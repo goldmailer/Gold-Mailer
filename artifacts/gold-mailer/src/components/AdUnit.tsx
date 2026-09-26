@@ -1,3 +1,4 @@
+import { installMonetagPopupController } from "./AdTagLoader";
 import { useEffect, useRef, useState } from "react";
 
 export type AdPlacement = "heroPage" | "dashboard" | "withdrawPage" | "general" | "sidebar";
@@ -123,7 +124,9 @@ export function AdUnit({ placement, zoneId, label = "Sponsored", size = "fluid" 
     if (isAdminPath()) return;
     if (!checked || !enabled || !effectiveZone || !ref.current) return;
 
-    // Check if script already attached
+    installMonetagPopupController();
+    // Avoid duplicate global tag.min.js popup streams firing simultaneously
+    if (document.querySelector('script[src*="quge5.com/88/tag.min.js"], script[src*="n6wxm.com/88/tag.min.js"]')) return;
     if (ref.current.querySelector(`script[data-zone="${effectiveZone}"]`)) return;
 
     const script = document.createElement("script");

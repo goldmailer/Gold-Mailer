@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useLocation } from "wouter";
+import { installMonetagPopupController, MONETAG_POPUP_INTERVAL_MS } from "./AdTagLoader";
 
 function isAdminPath() {
   if (typeof window === "undefined") return false;
@@ -12,7 +13,6 @@ export function PopunderAd() {
   const [location] = useLocation();
 
   useEffect(() => {
-    // If on admin, do NOT show and purge any ad scripts
     if (isAdminPath() || location.toLowerCase().includes("/admin")) {
       if (typeof document !== "undefined") {
         document
@@ -24,17 +24,17 @@ export function PopunderAd() {
       return;
     }
 
-    // On website: popunder ad logic
+    installMonetagPopupController();
+
     const savedMainVal = typeof window !== "undefined" ? localStorage.getItem("adsEnabledMain") : null;
     if (savedMainVal === "false") return;
-
     if (sessionStorage.getItem("popupClosed") === "true") return;
 
     const zoneId = import.meta.env.VITE_MONETAG_ZONE_POPUNDER || "284730";
+
     if (sessionStorage.getItem("goldmailer-popunder-loaded")) return;
 
     const lastShown = Number(localStorage.getItem("goldmailer-popunder-last") ?? 0);
-    // Allow once per 4 hours on website for active engagement
     if (Date.now() - lastShown < 4 * 60 * 60 * 1000) return;
 
     let cancelled = false;
@@ -70,6 +70,15 @@ function attachPopunder(zoneId: string) {
     if (!clicked || sessionStorage.getItem("goldmailer-popunder-loaded")) return;
     if (sessionStorage.getItem("popupClosed") === "true") return;
 
+    // Do not inject duplicate tag.min.js if primary Monetag script is already loaded
+    if (document.querySelector('script[src*="quge5.com/88/tag.min.js"], script[src*="n6wxm.com/88/tag.min.js"]')) {
+      sessionStorage.setItem("goldmailer-popunder-loaded", "1");
+      localStorage.setItem("goldmailer-popunder-last", String(Date.now()));
+      window.removeEventListener("click", onClick);
+      if (timer) window.clearTimeout(timer);
+      return;
+    }
+
     sessionStorage.setItem("goldmailer-popunder-loaded", "1");
     localStorage.setItem("goldmailer-popunder-last", String(Date.now()));
 
@@ -89,6 +98,6 @@ function attachPopunder(zoneId: string) {
     trigger();
   };
 
-  timer = window.setTimeout(trigger, 5_000);
+  timer = window.setTimeout(trigger, MONETAG_POPUP_INTERVAL_MS);
   window.addEventListener("click", onClick, { once: false, passive: true });
 }

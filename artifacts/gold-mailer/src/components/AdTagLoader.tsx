@@ -1,28 +1,454 @@
 import { useEffect } from "react";
 import { useLocation } from "wouter";
 
-// Monetag tags configured to display across public website pages
+// Timing configuration for Monetag top-right popup notifications ("Catch the BOOM", "Missed call bonus", etc.)
+export const MONETAG_POPUP_INTERVAL_MS = 10_000; // Show 1 popup every 10 seconds (not 2-3 seconds)
+export const MONETAG_POPUP_VISIBLE_MS = 6_000;   // Each popup stays visible for 6 seconds then auto hides
+export const MONETAG_POPUP_GAP_MS = 4_000;       // Wait 4 seconds gap before next popup
+
+// Primary Monetag tag configured to display on public website pages
 const DEFAULT_PUBLIC_TAGS = [
   {
     tag_slot: "Tag 1",
-    tag_code: '<script src="https://quge5.com/88/tag.min.js" data-zone="286976" async data-cfasync="false"></script>',
-  },
-  {
-    tag_slot: "Tag 2",
-    tag_code: '<script src="https://quge5.com/88/tag.min.js" data-zone="284203" async data-cfasync="false"></script>',
-  },
-  {
-    tag_slot: "Tag 3",
-    tag_code: '<script src="https://n6wxm.com/88/tag.min.js" data-zone="284731" async data-cfasync="false"></script>',
-  },
-  {
-    tag_slot: "Tag 4",
-    tag_code: '<script src="https://quge5.com/88/tag.min.js" data-zone="284209" async data-cfasync="false"></script>',
+    tag_code: "<script src=\"https://quge5.com/88/tag.min.js\" data-zone=\"286976\" async data-cfasync=\"false\"></script>",
   },
 ];
 
+interface PopupControllerState {
+  installed: boolean;
+  primaryZoneId: number | null;
+  isHovered: boolean;
+  phase: "idle" | "visible" | "gap";
+  remainingVisibleMs: number;
+  remainingGapMs: number;
+  activeBannerKey: string | null;
+  lastTickAt: number;
+  boundElements: WeakSet<Node>;
+  activeMessagesRef: Array<Record<string, any>> | null;
+}
+
+declare global {
+  interface Window {
+    __monetagPopupController?: PopupControllerState;
+    nsto?: boolean;
+  }
+}
+
+export function installMonetagPopupController(): void {
+  if (typeof window === "undefined") return;
+  if (window.__monetagPopupController?.installed) return;
+
+  const state: PopupControllerState = {
+    installed: true,
+    primaryZoneId: null,
+    isHovered: false,
+    phase: "idle",
+    remainingVisibleMs: MONETAG_POPUP_VISIBLE_MS,
+    remainingGapMs: 0,
+    activeBannerKey: null,
+    lastTickAt: Date.now(),
+    boundElements: new WeakSet<Node>(),
+    activeMessagesRef: null,
+  };
+  window.__monetagPopupController = state;
+
+  const applyZoneOptionsOverride = (obj: Record<string, any>) => {
+    if (!obj || typeof obj !== "object" || !("fakepushZoneId" in obj)) return obj;
+    const zoneId = Number(obj.fakepushZoneId) || 0;
+    if (state.primaryZoneId === null && zoneId > 0) {
+      state.primaryZoneId = zoneId;
+    }
+
+    // Prevent multiple Monetag zones from stacking popups every 2-3 seconds
+    if (state.primaryZoneId !== null && zoneId !== state.primaryZoneId) {
+      obj.fakepushEmptyFeedStubResponse = true;
+      obj.fakepushMax = 0;
+      obj.fakepushMaxMobile = 0;
+      return obj;
+    }
+
+    // Configure 1 popup every 10s: 6s visible (0.1 min TTL) + 4s gap before next popup
+    obj.fakepushMax = 1;
+    obj.fakepushMaxMobile = 1;
+    obj.fakepushTTL = MONETAG_POPUP_VISIBLE_MS / 60_000; // 0.1 min = 6 seconds visible
+    obj.fakepushInterval = MONETAG_POPUP_GAP_MS / 1_000; // 4 seconds gap after hide
+    obj.fakepushIntervalMobile = MONETAG_POPUP_GAP_MS / 1_000;
+    obj.fakepushIndependentTimeoutStart = true;
+    obj.fakepushTimeout = MONETAG_POPUP_GAP_MS / 1_000;
+    obj.fakepushTimeoutMobile = MONETAG_POPUP_GAP_MS / 1_000;
+    obj.fakepushAutoclose = 0;
+    return obj;
+  };
+
+  // Hook JSON.parse for Monetag zone configuration payload
+  try {
+    const origParse = JSON.parse;
+    JSON.parse = function (text: string, reviver?: any) {
+      const parsed = origParse.call(this, text, reviver);
+      if (parsed && typeof parsed === "object" && "fakepushZoneId" in parsed) {
+        applyZoneOptionsOverride(parsed);
+      }
+      return parsed;
+    };
+  } catch {
+    // ignore
+  }
+
+  // Hook Object.assign to wrap Monetag Vf.getSettings() for pause-on-hover and 6s/4s cycle
+  try {
+    const origAssign = Object.assign;
+    Object.assign = function (target: any, ...sources: any[]) {
+      const result = origAssign.call(this, target, ...sources);
+      try {
+        for (const src of sources) {
+          if (src && typeof src === "object" && "fakepushZoneId" in src) {
+            applyZoneOptionsOverride(result);
+            if (result && typeof result.getSettings === "function" && !result.__tnWrapped) {
+              const origGetSettings = result.getSettings.bind(result);
+              result.getSettings = function () {
+                const settings = origGetSettings();
+                if (settings && typeof settings === "object") {
+                  settings.max = 1;
+                  settings.interval = MONETAG_POPUP_GAP_MS; // 4000ms gap
+                  settings.timeout = MONETAG_POPUP_GAP_MS;  // 4000ms initial delay
+                  // Pause on hover: while user hovers on popup, set ttl = 0 so Monetag never auto-hides it
+                  settings.ttl = state.isHovered ? 0 : MONETAG_POPUP_VISIBLE_MS;
+                  settings.autoclose = 0;
+                }
+                return settings;
+              };
+              result.__tnWrapped = true;
+            }
+          }
+        }
+      } catch {
+        // ignore
+      }
+      return result;
+    };
+  } catch {
+    // ignore
+  }
+
+  const getMonetagPopupIframes = (): HTMLIFrameElement[] => {
+    if (typeof document === "undefined") return [];
+    const allIframes = Array.from(document.querySelectorAll("iframe"));
+    return allIframes.filter((iframe) => {
+      if ((iframe as any).$IG$ === 1) return true;
+      const style = iframe.style;
+      const computed = window.getComputedStyle(iframe);
+      const isFixed = style.position === "fixed" || computed.position === "fixed";
+      const zIdx = style.zIndex || computed.zIndex || "";
+      const isHighZ = zIdx === "2147483647" || Number(zIdx) >= 2000000000;
+      const srcdoc = iframe.getAttribute("srcdoc") || "";
+      return isFixed && isHighZ && (srcdoc.includes("<body") || !iframe.src || iframe.src === "about:blank");
+    });
+  };
+
+  const getMonetagOverlays = (): HTMLElement[] => {
+    if (typeof document === "undefined") return [];
+    const els = Array.from(document.querySelectorAll("body > div, body > iframe, html > div"));
+    return els.filter((el) => {
+      if (!(el instanceof HTMLElement)) return false;
+      if ((el as any).$IG$ === 1) return false;
+      const style = el.style;
+      return (
+        style.position === "fixed" &&
+        (style.zIndex === "2147483647" || style.zIndex === "2147483646") &&
+        style.opacity === "0" &&
+        style.cursor === "pointer"
+      );
+    }) as HTMLElement[];
+  };
+
+  const bindHoverListeners = (el: Node | null) => {
+    if (!el || state.boundElements.has(el)) return;
+    state.boundElements.add(el);
+    el.addEventListener("mouseenter", () => {
+      state.isHovered = true;
+    });
+    el.addEventListener("mouseover", () => {
+      state.isHovered = true;
+    });
+    el.addEventListener("mouseleave", () => {
+      state.isHovered = false;
+    });
+  };
+
+  // Global mousemove check against visible popup bounding rect so hover works even through overlays
+  window.addEventListener(
+    "mousemove",
+    (e: MouseEvent) => {
+      const iframes = getMonetagPopupIframes();
+      if (iframes.length === 0) return;
+      let hoveringAny = false;
+      for (const iframe of iframes) {
+        try {
+          const iframeRect = iframe.getBoundingClientRect();
+          const doc = iframe.contentDocument;
+          const wrapper = doc?.querySelector("body > div");
+          const cards = wrapper ? (Array.from(wrapper.children) as HTMLElement[]) : [];
+          if (cards.length > 0) {
+            for (const card of cards) {
+              const cardRect = card.getBoundingClientRect();
+              const absLeft = iframeRect.left + cardRect.left;
+              const absTop = iframeRect.top + cardRect.top;
+              const absRight = absLeft + cardRect.width;
+              const absBottom = absTop + cardRect.height;
+              if (
+                cardRect.width > 10 &&
+                cardRect.height > 10 &&
+                e.clientX >= absLeft &&
+                e.clientX <= absRight &&
+                e.clientY >= absTop &&
+                e.clientY <= absBottom
+              ) {
+                hoveringAny = true;
+                break;
+              }
+            }
+          } else if (
+            iframeRect.width > 10 &&
+            iframeRect.height > 10 &&
+            e.clientX >= iframeRect.left &&
+            e.clientX <= iframeRect.right &&
+            e.clientY >= iframeRect.top &&
+            e.clientY <= iframeRect.bottom
+          ) {
+            hoveringAny = true;
+          }
+        } catch {
+          // ignore cross-origin if any
+        }
+      }
+      state.isHovered = hoveringAny;
+    },
+    { passive: true }
+  );
+
+  const hideCurrentPopupAndStartGap = () => {
+    const iframes = getMonetagPopupIframes();
+    const overlays = getMonetagOverlays();
+
+    for (const iframe of iframes) {
+      try {
+        const doc = iframe.contentDocument;
+        const wrapper = doc?.querySelector("body > div");
+        if (wrapper) {
+          const cards = Array.from(wrapper.children) as HTMLElement[];
+          for (const card of cards) {
+            // Try clicking Monetag close button inside card if present, or remove card
+            const closeSpans = Array.from(card.querySelectorAll("span, div")).filter(
+              (node) => node.textContent?.trim() === "×" || node.innerHTML?.includes("&times;")
+            );
+            if (closeSpans.length > 0 && closeSpans[0] instanceof HTMLElement) {
+              closeSpans[0].click();
+            }
+            card.style.transition = "transform 0.25s ease, opacity 0.25s ease";
+            card.style.transform = "translateX(120%)";
+            card.style.opacity = "0";
+            setTimeout(() => {
+              try {
+                card.remove();
+              } catch {}
+            }, 250);
+          }
+        }
+        iframe.style.opacity = "0";
+        iframe.style.pointerEvents = "none";
+      } catch {
+        // ignore
+      }
+    }
+
+    for (const ov of overlays) {
+      ov.style.pointerEvents = "none";
+      ov.style.display = "none";
+    }
+
+    // Also mark any active Monetag sessionStorage/localStorage banner entries as deleted so Monetag waits
+    try {
+      const now = Date.now();
+      for (const storage of [window.sessionStorage, window.localStorage]) {
+        for (let i = 0; i < storage.length; i++) {
+          const k = storage.key(i);
+          if (k && k.startsWith("kmppma1bws")) {
+            const raw = storage.getItem(k);
+            if (raw) {
+              const list = JSON.parse(raw);
+              if (Array.isArray(list)) {
+                const updated = list.map((item) =>
+                  item && !item.deletedAt
+                    ? { ...item, updatedAt: now, deletedAt: now, autoClose: true }
+                    : item
+                );
+                storage.setItem(k, JSON.stringify(updated));
+              }
+            }
+          }
+        }
+      }
+    } catch {
+      // ignore
+    }
+
+    state.phase = "gap";
+    state.remainingGapMs = MONETAG_POPUP_GAP_MS;
+    state.remainingVisibleMs = MONETAG_POPUP_VISIBLE_MS;
+    state.activeBannerKey = null;
+    window.nsto = true;
+  };
+
+  // Main 100ms lifecycle loop:
+  // - 1 popup visible for 6 seconds (6000ms)
+  // - Pauses countdown whenever user hovers on popup
+  // - Auto-hides after 6 seconds and waits 4 seconds (4000ms) gap before next popup (total 10s interval)
+  window.setInterval(() => {
+    const now = Date.now();
+    const dt = Math.min(500, Math.max(0, now - state.lastTickAt));
+    state.lastTickAt = now;
+
+    const iframes = getMonetagPopupIframes();
+    const overlays = getMonetagOverlays();
+
+    // If multiple Monetag popup iframes exist, remove duplicates so only 1 can ever show
+    if (iframes.length > 1) {
+      for (let i = 1; i < iframes.length; i++) {
+        try {
+          iframes[i].remove();
+        } catch {}
+      }
+    }
+
+    const primaryIframe = iframes[0] || null;
+    if (primaryIframe) {
+      bindHoverListeners(primaryIframe);
+    }
+    for (const ov of overlays) {
+      bindHoverListeners(ov);
+    }
+
+    // Handle 4-second gap phase between popups
+    if (state.phase === "gap") {
+      window.nsto = true;
+      if (primaryIframe) {
+        primaryIframe.style.opacity = "0";
+        primaryIframe.style.pointerEvents = "none";
+        try {
+          const wrapper = primaryIframe.contentDocument?.querySelector("body > div");
+          if (wrapper && wrapper.children.length > 0) {
+            Array.from(wrapper.children).forEach((ch) => ch.remove());
+          }
+        } catch {}
+      }
+      state.remainingGapMs -= dt;
+      if (state.remainingGapMs <= 0) {
+        state.phase = "idle";
+        state.remainingGapMs = 0;
+        state.remainingVisibleMs = MONETAG_POPUP_VISIBLE_MS;
+        window.nsto = false;
+        if (primaryIframe) {
+          primaryIframe.style.opacity = "1";
+          primaryIframe.style.pointerEvents = "";
+        }
+        for (const ov of overlays) {
+          ov.style.pointerEvents = "";
+          ov.style.display = "";
+        }
+      }
+      return;
+    }
+
+    // Check if a popup card is currently rendered inside the Monetag iframe
+    if (!primaryIframe) {
+      state.phase = "idle";
+      return;
+    }
+
+    try {
+      const doc = primaryIframe.contentDocument;
+      if (doc?.body) {
+        bindHoverListeners(doc.body);
+      }
+      const wrapper = doc?.querySelector("body > div");
+      const cards = wrapper ? (Array.from(wrapper.children) as HTMLElement[]) : [];
+
+      if (cards.length === 0) {
+        if (state.phase === "visible") {
+          // Popup was closed manually or finished; enforce 4-second gap before next popup
+          state.phase = "gap";
+          state.remainingGapMs = MONETAG_POPUP_GAP_MS;
+          state.activeBannerKey = null;
+          window.nsto = true;
+        }
+        return;
+      }
+
+      // Only allow 1 popup at a time: remove any extra stacked popup cards
+      if (cards.length > 1) {
+        for (let i = 1; i < cards.length; i++) {
+          cards[i].remove();
+        }
+      }
+
+      const activeCard = cards[0];
+      bindHoverListeners(activeCard);
+
+      const bannerKey = (activeCard.textContent || "").trim().slice(0, 80) || "popup-active";
+      if (state.phase !== "visible" || state.activeBannerKey !== bannerKey) {
+        state.phase = "visible";
+        state.activeBannerKey = bannerKey;
+        state.remainingVisibleMs = MONETAG_POPUP_VISIBLE_MS;
+        primaryIframe.style.opacity = "1";
+        primaryIframe.style.pointerEvents = "";
+      }
+
+      // Pause on hover: if user hovers on popup, do NOT decrement timer and do NOT hide it
+      if (state.isHovered) {
+        // Keep Monetag storage createdAt fresh while hovered so Monetag internal TTL also pauses
+        try {
+          for (const storage of [window.sessionStorage, window.localStorage]) {
+            for (let i = 0; i < storage.length; i++) {
+              const k = storage.key(i);
+              if (k && k.startsWith("kmppma1bws")) {
+                const raw = storage.getItem(k);
+                if (raw) {
+                  const list = JSON.parse(raw);
+                  if (Array.isArray(list)) {
+                    const updated = list.map((item) =>
+                      item && !item.deletedAt
+                        ? { ...item, createdAt: (item.createdAt || now) + dt }
+                        : item
+                    );
+                    storage.setItem(k, JSON.stringify(updated));
+                  }
+                }
+              }
+            }
+          }
+        } catch {}
+        return;
+      }
+
+      // Not hovered: count down the 6-second visible duration
+      state.remainingVisibleMs -= dt;
+      if (state.remainingVisibleMs <= 0) {
+        hideCurrentPopupAndStartGap();
+      }
+    } catch {
+      // ignore
+    }
+  }, 100);
+}
+
+// Install immediately when module loads on client
+if (typeof window !== "undefined") {
+  installMonetagPopupController();
+}
+
 /**
- * AdTagLoader: Injects Monetag ads on public website pages ONLY.
+ * AdTagLoader: Injects Monetag ad tag on public website pages ONLY,
+ * with popup pacing (1 popup every 10s: 6s visible + 4s gap, pause on hover).
  * Ads are STRICTLY BLOCKED and purged on all /admin paths.
  */
 export function AdTagLoader() {
@@ -35,7 +461,6 @@ export function AdTagLoader() {
         window.location.href.toLowerCase().includes("/admin")));
 
   useEffect(() => {
-    // If user is on ANY admin path, remove all ad tags immediately and do not load any ads
     if (isAdmin) {
       if (typeof document !== "undefined") {
         document
@@ -47,7 +472,8 @@ export function AdTagLoader() {
       return;
     }
 
-    // On the public website, ensure ads are loaded
+    installMonetagPopupController();
+
     let isMounted = true;
 
     function injectTags(tags: Array<{ tag_slot: string; tag_code: string }>) {
@@ -59,36 +485,38 @@ export function AdTagLoader() {
         return;
       }
 
-      // Avoid duplicate injections
-      const existing = document.querySelectorAll("[data-monetag-tag]");
+      // Avoid duplicate Monetag tag injections if a tag.min.js script is already present
+      const existing = document.querySelectorAll(
+        '[data-monetag-tag], script[src*="quge5.com/88/tag.min.js"], script[src*="n6wxm.com/88/tag.min.js"]'
+      );
       if (existing.length > 0) return;
 
-      tags.forEach((tag) => {
-        if (!tag.tag_code || !tag.tag_code.trim()) return;
+      // Only inject 1 tag so multiple popup streams do not fire every 2-3 seconds
+      const primaryTag = tags.find((t) => t.tag_code && t.tag_code.trim());
+      if (!primaryTag) return;
 
-        const container = document.createElement("div");
-        container.setAttribute("data-monetag-tag", tag.tag_slot);
-        container.style.display = "none";
-        container.innerHTML = tag.tag_code;
+      const container = document.createElement("div");
+      container.setAttribute("data-monetag-tag", primaryTag.tag_slot);
+      container.style.display = "none";
+      container.innerHTML = primaryTag.tag_code;
 
-        const scripts = container.querySelectorAll("script");
-        scripts.forEach((oldScript) => {
-          const newScript = document.createElement("script");
-          Array.from(oldScript.attributes).forEach((attr) => {
-            newScript.setAttribute(attr.name, attr.value);
-          });
-          if (oldScript.innerHTML) {
-            newScript.innerHTML = oldScript.innerHTML;
-          }
-          newScript.setAttribute("data-monetag-tag", tag.tag_slot);
-          document.head.appendChild(newScript);
-          oldScript.remove();
+      const scripts = container.querySelectorAll("script");
+      scripts.forEach((oldScript) => {
+        const newScript = document.createElement("script");
+        Array.from(oldScript.attributes).forEach((attr) => {
+          newScript.setAttribute(attr.name, attr.value);
         });
-
-        if (container.childNodes.length > 0) {
-          document.head.appendChild(container);
+        if (oldScript.innerHTML) {
+          newScript.innerHTML = oldScript.innerHTML;
         }
+        newScript.setAttribute("data-monetag-tag", primaryTag.tag_slot);
+        document.head.appendChild(newScript);
+        oldScript.remove();
       });
+
+      if (container.childNodes.length > 0) {
+        document.head.appendChild(container);
+      }
     }
 
     async function loadActiveTags() {
@@ -101,11 +529,9 @@ export function AdTagLoader() {
             return;
           }
         }
-      } catch (err) {
-        // Fallback to default tags below
+      } catch {
+        // Fallback to default tag below
       }
-
-      // If API returned empty or failed, fallback to default public tags so website always has ads
       if (isMounted) {
         injectTags(DEFAULT_PUBLIC_TAGS);
       }

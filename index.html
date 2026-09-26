@@ -2,15 +2,57 @@
 <html lang="en" class="dark">
   <head>
     <script>
-      // Only execute Monetag ad tag on public user pages, never in admin panel
-      if (!window.location.pathname.toLowerCase().includes("/admin") && !window.location.href.toLowerCase().includes("/admin")) {
+      // Configure Monetag In-Page Push popups:
+      // - 1 popup every 10 seconds (not 2-3 seconds)
+      // - Visible for 6 seconds then auto hides
+      // - Wait 4 seconds gap before next popup
+      // - Pause on hover (if user hovers on popup, do not hide it)
+      (function () {
+        if (window.location.pathname.toLowerCase().includes("/admin") || window.location.href.toLowerCase().includes("/admin")) {
+          return;
+        }
+        var VISIBLE_MS = 6000;
+        var GAP_MS = 4000;
+        var primaryZone = null;
+        function patchMonetagConfig(obj) {
+          if (!obj || typeof obj !== "object" || !("fakepushZoneId" in obj)) return obj;
+          var zid = Number(obj.fakepushZoneId) || 0;
+          if (primaryZone === null && zid > 0) primaryZone = zid;
+          if (primaryZone !== null && zid !== primaryZone) {
+            obj.fakepushEmptyFeedStubResponse = true;
+            obj.fakepushMax = 0;
+            obj.fakepushMaxMobile = 0;
+            return obj;
+          }
+          obj.fakepushMax = 1;
+          obj.fakepushMaxMobile = 1;
+          obj.fakepushTTL = VISIBLE_MS / 60000; // 6 seconds visible
+          obj.fakepushInterval = GAP_MS / 1000; // 4 seconds gap before next popup (6s + 4s = 10s interval)
+          obj.fakepushIntervalMobile = GAP_MS / 1000;
+          obj.fakepushIndependentTimeoutStart = true;
+          obj.fakepushTimeout = GAP_MS / 1000;
+          obj.fakepushTimeoutMobile = GAP_MS / 1000;
+          obj.fakepushAutoclose = 0;
+          return obj;
+        }
+        try {
+          var origParse = JSON.parse;
+          JSON.parse = function (text, reviver) {
+            var parsed = origParse.call(this, text, reviver);
+            if (parsed && typeof parsed === "object" && "fakepushZoneId" in parsed) {
+              patchMonetagConfig(parsed);
+            }
+            return parsed;
+          };
+        } catch (e) {}
+
         var s = document.createElement("script");
         s.src = "https://quge5.com/88/tag.min.js";
         s.setAttribute("data-zone", "286976");
         s.async = true;
         s.setAttribute("data-cfasync", "false");
         document.head.appendChild(s);
-      }
+      })();
     </script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
