@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, ReactNode } from "react";
+import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getGetMeQueryKey } from "@workspace/api-client-react";
 
@@ -31,6 +31,7 @@ interface AuthContextType {
   login: (user: User) => void;
   logout: () => void;
   updateUser: (user: User) => void;
+  refreshUser: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -39,6 +40,7 @@ const AuthContext = createContext<AuthContextType>({
   login: () => {},
   logout: () => {},
   updateUser: () => {},
+  refreshUser: async () => {},
 });
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -46,18 +48,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const queryClient = useQueryClient();
 
+  const refreshUser = useCallback(async () => {
+    try {
+      const r = await fetch("/api/auth/me", { credentials: "include" });
+      if (r.ok) {
+        const data = await r.json();
+        if (data && data.id) setUser(data);
+      }
+    } catch {}
+  }, []);
+
   useEffect(() => {
     fetch("/api/auth/me", { credentials: "include" })
-      .then(r => {
-        if (r.ok) return r.json();
-        return null;
-      })
-      .then(data => {
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
         if (data && data.id) setUser(data);
       })
       .catch(() => {})
       .finally(() => setLoading(false));
   }, []);
+
+  // Poll /api/auth/me every 10 seconds when logged in so header & top balance stay synced
+  useEffect(() => {
+    if (!user?.id) return;
+    const interval = setInterval(refreshUser, 10000);
+    const onFocus = () => refreshUser();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [user?.id, refreshUser]);
 
   const login = (u: User) => setUser(u);
   const logout = () => {
@@ -67,7 +88,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const updateUser = (u: User) => setUser(u);
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, updateUser }}>
+    <AuthContext.Provider value={{ user, loading, login, logout, updateUser, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );

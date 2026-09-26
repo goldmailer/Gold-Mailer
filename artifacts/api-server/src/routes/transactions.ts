@@ -136,31 +136,26 @@ router.get("/transactions", requireAuth, async (req, res) => {
 });
 
 // GET /settings/deposit-account
-// Returns { accounts: Record<countryCode, { type, bankName?, accountNumber?, routingNumber?, accountName?, paypalEmail?, paypalName? }> }
-router.get("/settings/deposit-account", async (req, res) => {
+router.get("/settings/deposit-account", async (_req, res) => {
+  const defaultNgBank = {
+    type: "bank",
+    bankName: "Sterling",
+    accountName: "MFY/korapay-SPO-CHECKOUT",
+    accountNumber: "5294935765",
+  };
   const settings = await db.select().from(settingsTable).where(eq(settingsTable.key, "deposit_account")).limit(1);
   if (settings.length === 0) {
-    res.json({ accounts: {} });
+    res.json({ accounts: { NG: defaultNgBank } });
     return;
   }
   const d = JSON.parse(settings[0].value);
-  // New format: already a country-keyed object (has DEFAULT or country codes as keys)
   if (d.DEFAULT !== undefined || Object.keys(d).some(k => k.length === 2 || k === "DEFAULT")) {
-    res.json({ accounts: d });
+    res.json({ accounts: { ...d, NG: d.NG || defaultNgBank } });
     return;
   }
-  // Legacy format: migrate on the fly
-  const accounts: Record<string, any> = {};
+  const accounts: Record<string, any> = { NG: defaultNgBank };
   if (d.bankName && d.accountNumber) {
     accounts["NG"] = { type: "bank", bankName: d.bankName, accountNumber: d.accountNumber, routingNumber: d.routingNumber, accountName: d.accountName };
-  }
-  if (d.paypalEmail) {
-    accounts["DEFAULT"] = { type: "paypal", paypalEmail: d.paypalEmail, paypalName: d.paypalName };
-  }
-  if (d.usBankName && d.usShowBank) {
-    accounts["US"] = { type: "bank", bankName: d.usBankName, accountNumber: d.usAccountNumber, routingNumber: d.usRoutingNumber, accountName: d.usAccountName };
-  } else if (d.usPaypalEmail && d.usShowPaypal) {
-    accounts["US"] = { type: "paypal", paypalEmail: d.usPaypalEmail, paypalName: d.usPaypalName };
   }
   res.json({ accounts });
 });

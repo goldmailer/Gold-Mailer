@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Link } from "wouter";
 import {
   Wallet,
@@ -16,17 +16,18 @@ import {
   Clock,
   ClipboardList,
   ExternalLink,
+  ShieldAlert,
+  Star,
 } from "lucide-react";
 import { Sidebar } from "@/components/Sidebar";
 import { NotificationBell } from "@/components/NotificationBell";
-import { ShieldAlert } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { AdUnit } from "@/components/AdUnit";
+import { Button } from "@/components/ui/button";
 
 interface DashboardStats {
   balance: number;
-  coins?: number;
   totalDeposited: number;
   totalWithdrawn: number;
   pendingDeposits: number;
@@ -44,6 +45,8 @@ interface TransactionItem {
   type: string;
   amount: string | number;
   status: string;
+  transactionId?: string | null;
+  notes?: string | null;
   createdAt?: string;
   date?: string;
 }
@@ -58,50 +61,138 @@ interface SubmissionItem {
   createdAt: string;
 }
 
+interface SurveyCardItem {
+  id: string;
+  title: string;
+  category: string;
+  durationMinutes: number;
+  payoutUsd: number;
+  rating?: number;
+  href: string;
+}
+
+const DEFAULT_BITLABS_OFFERWALL_TOKEN =
+  import.meta.env.VITE_BITLABS_OFFERWALL_TOKEN ||
+  import.meta.env.VITE_BITLABS_TOKEN ||
+  "8f1daa8f-fdbc-41e7-9010-45973b88e45";
+
 export default function Dashboard() {
-  const { user } = useAuth();
+  const { user, updateUser } = useAuth();
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState<"overview" | "transactions" | "referrals">("overview");
+  const [surveyTab, setSurveyTab] = useState<"cpx" | "bitlabs">("cpx");
   const [copied, setCopied] = useState(false);
 
-  // Real stats states
   const [dashboardStats, setDashboardStats] = useState<DashboardStats>({
     balance: Number(user?.balance) || 0,
-    coins: Number((user as any)?.coins) || 0,
     totalDeposited: 0,
     totalWithdrawn: 0,
     pendingDeposits: 0,
     pendingWithdrawals: 0,
   });
+
   const [referralStats, setReferralStats] = useState<ReferralStats>({
     referralCode: user?.referralCode || null,
     totalReferrals: 0,
     totalEarned: 0,
   });
+
   const [transactions, setTransactions] = useState<TransactionItem[]>([]);
   const [submissions, setSubmissions] = useState<SubmissionItem[]>([]);
+  const [cpxSurveys, setCpxSurveys] = useState<SurveyCardItem[]>([]);
+  const [bitlabsOffers, setBitlabsOffers] = useState<SurveyCardItem[]>([]);
+  const [bitlabsToken, setBitlabsToken] = useState<string>(DEFAULT_BITLABS_OFFERWALL_TOKEN);
+  const [surveysLoading, setSurveysLoading] = useState(true);
   const [loading, setLoading] = useState(true);
+
+  const seenSurveyTxIds = useRef<Set<string>>(new Set());
+  const initializedTxRef = useRef(false);
+
+  const userId = user?.id ?? 0;
+  const bitlabsOfferwallUrl = `https://web.bitlabs.io?token=${encodeURIComponent(bitlabsToken)}&uid=${encodeURIComponent(String(userId))}`;
+
+  const fetchDashboardData = useCallback(async () => {
+    try {
+      const [dashRes, txRes] = await Promise.all([
+        fetch("/api/user/dashboard", { credentials: "include" }),
+        fetch("/api/transactions", { credentials: "include" }),
+      ]);
+
+      if (dashRes.ok) {
+        const data = await dashRes.json();
+        if (data) {
+          const newBal = typeof data.balance === "number" ? data.balance : Number(user?.balance) || 0;
+          setDashboardStats({
+            balance: newBal,
+            totalDeposited: data.totalDeposited || 0,
+            totalWithdrawn: data.totalWithdrawn || 0,
+            pendingDeposits: data.pendingDeposits || 0,
+            pendingWithdrawals: data.pendingWithdrawals || 0,
+          });
+          if (user && Math.abs(Number(user.balance) - newBal) > 0.001) {
+            updateUser({ ...user, balance: newBal });
+          }
+        }
+      }
+
+      if (txRes.ok) {
+        const txData = await txRes.json();
+        if (Array.isArray(txData)) {
+          setTransactions(txData);
+          // Check for newly completed survey_credit transactions to trigger instant toast
+          if (!initializedTxRef.current) {
+            for (const tx of txData) {
+              seenSurveyTxIds.current.add(String(tx.id));
+            }
+            initializedTxRef.current = true;
+          } else {
+            for (const tx of txData) {
+              const txKey = String(tx.id);
+              if (!seenSurveyTxIds.current.has(txKey)) {
+                seenSurveyTxIds.current.add(txKey);
+                if (tx.type === "survey_credit" && (tx.status === "completed" || tx.status === "approved")) {
+                  const amt = Number(tx.amount || 0).toFixed(2);
+                  toast({
+                    title: `You earned $${amt}!`,
+                    description: "Survey reward has been credited to your balance.",
+                  });
+                }
+              }
+            }
+          }
+        }
+      }
+    } catch {}
+  }, [user, updateUser, toast]);
+
+  const fetchSurveys = useCallback(async () => {
+    if (!userId) return;
+    try {
+      const res = await fetch("/api/offerwalls/config", { credentials: "include" });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.bitlabs?.token) {
+          setBitlabsToken(data.bitlabs.token);
+        }
+        if (Array.isArray(data?.cpx?.surveys) && data.cpx.surveys.length > 0) {
+          setCpxSurveys(data.cpx.surveys);
+        }
+        if (Array.isArray(data?.bitlabs?.offers) && data.bitlabs.offers.length > 0) {
+          setBitlabsOffers(data.bitlabs.offers);
+        }
+      }
+    } catch {} finally {
+      setSurveysLoading(false);
+    }
+  }, [userId]);
 
   useEffect(() => {
     let isMounted = true;
+    fetchDashboardData().finally(() => {
+      if (isMounted) setLoading(false);
+    });
+    fetchSurveys();
 
-    // Fetch real dashboard stats
-    fetch("/api/user/dashboard", { credentials: "include" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!isMounted || !data) return;
-        setDashboardStats({
-          balance: typeof data.balance === "number" ? data.balance : Number(user?.balance) || 0,
-          coins: typeof data.coins === "number" ? data.coins : Number((user as any)?.coins) || 0,
-          totalDeposited: data.totalDeposited || 0,
-          totalWithdrawn: data.totalWithdrawn || 0,
-          pendingDeposits: data.pendingDeposits || 0,
-          pendingWithdrawals: data.pendingWithdrawals || 0,
-        });
-      })
-      .catch(() => {});
-
-    // Fetch real referral stats
     fetch("/api/user/referral", { credentials: "include" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -114,18 +205,6 @@ export default function Dashboard() {
       })
       .catch(() => {});
 
-    // Fetch real transactions
-    fetch("/api/transactions", { credentials: "include" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!isMounted || !data) return;
-        if (Array.isArray(data)) {
-          setTransactions(data);
-        }
-      })
-      .catch(() => {});
-
-    // Fetch real submissions
     fetch("/api/tasks/my", { credentials: "include" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -134,22 +213,32 @@ export default function Dashboard() {
           setSubmissions(data);
         }
       })
-      .catch(() => {})
-      .finally(() => {
-        if (isMounted) setLoading(false);
-      });
+      .catch(() => {});
+
+    // Auto-refresh balance and transactions every 10 seconds OR immediately on window focus
+    const interval = setInterval(() => {
+      fetchDashboardData();
+    }, 10000);
+
+    const handleFocus = () => {
+      fetchDashboardData();
+    };
+    window.addEventListener("focus", handleFocus);
 
     return () => {
       isMounted = false;
+      clearInterval(interval);
+      window.removeEventListener("focus", handleFocus);
     };
-  }, [user]);
+  }, [userId, fetchDashboardData, fetchSurveys]);
 
-  const liveBalance = Number(user?.balance ?? dashboardStats.balance ?? 0);
+  const liveBalance = Number(dashboardStats.balance ?? user?.balance ?? 0);
+
   const referralCode = referralStats.referralCode || user?.referralCode || "GM" + (user?.id || "");
   const referralLink =
     typeof window !== "undefined"
       ? `${window.location.origin}/register?ref=${referralCode}`
-      : `https://goldmailer.com/register?ref=${referralCode}`;
+      : `https://tasknest.name.ng/register?ref=${referralCode}`;
 
   const copyReferralLink = () => {
     navigator.clipboard.writeText(referralLink);
@@ -168,6 +257,70 @@ export default function Dashboard() {
     window.open(`https://api.whatsapp.com/send?text=${text}`, "_blank");
   };
 
+  const handleOpenSurvey = (href: string) => {
+    window.open(href, "_blank", "noopener,noreferrer");
+  };
+
+  const displayedBitlabsOffers: SurveyCardItem[] =
+    bitlabsOffers.length > 0
+      ? bitlabsOffers.map((o) => ({ ...o, href: bitlabsOfferwallUrl }))
+      : [
+          {
+            id: "bl-1",
+            title: "BitLabs Daily Profile Match Survey",
+            category: "Featured Survey",
+            durationMinutes: 5,
+            payoutUsd: 0.65,
+            rating: 4.9,
+            href: bitlabsOfferwallUrl,
+          },
+          {
+            id: "bl-2",
+            title: "Global Consumer Products Research",
+            category: "Market Research",
+            durationMinutes: 8,
+            payoutUsd: 1.10,
+            rating: 4.8,
+            href: bitlabsOfferwallUrl,
+          },
+          {
+            id: "bl-3",
+            title: "Fintech & Mobile Wallet Feedback",
+            category: "App & Survey",
+            durationMinutes: 6,
+            payoutUsd: 0.85,
+            rating: 4.7,
+            href: bitlabsOfferwallUrl,
+          },
+          {
+            id: "bl-4",
+            title: "Entertainment & Gaming Trends Study",
+            category: "Gaming & Media",
+            durationMinutes: 10,
+            payoutUsd: 1.45,
+            rating: 4.9,
+            href: bitlabsOfferwallUrl,
+          },
+          {
+            id: "bl-5",
+            title: "Quick 3-Minute Shopper Pulse",
+            category: "Quick Poll",
+            durationMinutes: 3,
+            payoutUsd: 0.45,
+            rating: 4.8,
+            href: bitlabsOfferwallUrl,
+          },
+          {
+            id: "bl-6",
+            title: "Technology & AI Adoption Survey",
+            category: "Technology",
+            durationMinutes: 12,
+            payoutUsd: 1.80,
+            rating: 4.9,
+            href: bitlabsOfferwallUrl,
+          },
+        ];
+
   return (
     <div className="min-h-screen bg-[#0a0a0a] text-white flex flex-col font-sans selection:bg-[#00ff88] selection:text-black">
       {/* Desktop / Tablet Sidebar */}
@@ -175,7 +328,7 @@ export default function Dashboard() {
 
       {/* Main Content Area */}
       <main className="flex-1 pb-24 md:pb-12 pt-6 px-4 sm:px-6 lg:pl-72 lg:pr-8 max-w-7xl mx-auto w-full">
-        {/* Top Header */}
+        {/* Top Header with Synchronized Header Balance */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
           <div>
             <div className="flex items-center gap-2">
@@ -189,11 +342,21 @@ export default function Dashboard() {
               Welcome back, <span className="text-white">{user?.firstName || "Worker"}</span> 👋
             </h1>
             <p className="text-xs sm:text-sm text-[#888888] mt-1">
-              Live account statistics, deposit & withdrawal tracking, and referral activity.
+              Live account statistics, surveys, deposit & withdrawal tracking, and referral activity.
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            {/* Header Balance Badge showing exact same value as Top Balance Card */}
+            <Link
+              href="/transactions"
+              data-testid="header-balance"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#141414] border border-[#262626] hover:border-[#00ff88]/50 px-3.5 py-2 text-sm font-black text-white transition-colors"
+              title="Wallet & Transaction History"
+            >
+              <Wallet size={15} className="text-[#00ff88]" />
+              <span className="tabular-nums">${liveBalance.toFixed(2)}</span>
+            </Link>
             <NotificationBell />
             <Link
               href="/tasks"
@@ -226,41 +389,6 @@ export default function Dashboard() {
             </Link>
           </div>
         )}
-        {/* Featured Partner Offerwall Direct Card */}
-        <div className="mb-6 rounded-2xl border border-[#00ff88]/30 bg-gradient-to-r from-[#00ff88]/10 via-[#141414] to-[#141414] p-5 sm:p-6 transition hover:border-[#00ff88]/50 shadow-lg shadow-[#00ff88]/5">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-2">
-                <span className="rounded-full bg-[#00ff88] text-black px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider">
-                  Partner Offerwall
-                </span>
-                <span className="text-xs font-semibold text-[#00ff88]">
-                  Earn Extra Cash
-                </span>
-              </div>
-              <h3 className="text-lg sm:text-xl font-black text-white">
-                Complete Special Partner Tasks & Surveys
-              </h3>
-              <p className="text-xs sm:text-sm text-[#888888] max-w-xl">
-                Unlock extra earnings by browsing interactive sponsor offers, quizzes, and micro-tasks directly on our official partner network.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-              <Link
-                href="/dashboard/surveys"
-                className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl bg-[#00ff88] px-4 py-3 text-sm font-black text-black hover:bg-[#00dd77] transition-all shadow-md hover:scale-[1.02] active:scale-[0.98]"
-              >
-                CPX Surveys <ExternalLink size={15} />
-              </Link>
-              <Link
-                href="/dashboard/bitlabs"
-                className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl bg-[#262626] border border-[#00ff88]/40 px-4 py-3 text-sm font-black text-[#00ff88] hover:bg-[#333333] transition-all shadow-md hover:scale-[1.02] active:scale-[0.98]"
-              >
-                BitLabs Offers <ExternalLink size={15} />
-              </Link>
-            </div>
-          </div>
-        </div>
 
         {/* Ad Unit */}
         <div className="mb-6 flex justify-center">
@@ -278,11 +406,8 @@ export default function Dashboard() {
                   <Wallet size={16} className="text-[#00ff88]" />
                 </div>
               </div>
-              <p className="text-3xl font-black text-white mt-2 tracking-tight">
+              <p data-testid="top-balance-card" className="text-3xl font-black text-white mt-2 tracking-tight tabular-nums">
                 ${liveBalance.toFixed(2)}
-              </p>
-              <p className="text-xs font-bold text-[#00ff88] mt-1">
-                {(dashboardStats.coins ?? (user as any)?.coins ?? 0).toLocaleString()} Coins (700 Coins = $1)
               </p>
             </div>
             <div className="mt-4 pt-3 border-t border-[#262626] flex items-center justify-between text-xs">
@@ -304,7 +429,7 @@ export default function Dashboard() {
                   <ArrowDownCircle size={16} className="text-[#00ff88]" />
                 </div>
               </div>
-              <p className="text-3xl font-black text-white mt-2 tracking-tight">
+              <p className="text-3xl font-black text-white mt-2 tracking-tight tabular-nums">
                 ${Number(dashboardStats.totalDeposited).toFixed(2)}
               </p>
             </div>
@@ -326,7 +451,7 @@ export default function Dashboard() {
                   <ArrowUpCircle size={16} className="text-[#00ff88]" />
                 </div>
               </div>
-              <p className="text-3xl font-black text-white mt-2 tracking-tight">
+              <p className="text-3xl font-black text-white mt-2 tracking-tight tabular-nums">
                 ${Number(dashboardStats.totalWithdrawn).toFixed(2)}
               </p>
             </div>
@@ -348,7 +473,7 @@ export default function Dashboard() {
                   <Users size={16} className="text-[#00ff88]" />
                 </div>
               </div>
-              <p className="text-3xl font-black text-white mt-2 tracking-tight">
+              <p className="text-3xl font-black text-white mt-2 tracking-tight tabular-nums">
                 {referralStats.totalReferrals}
               </p>
             </div>
@@ -357,6 +482,136 @@ export default function Dashboard() {
             </div>
           </div>
         </div>
+
+        {/* AVAILABLE SURVEYS SECTION (Below Stats, Inside Dashboard, 2 Tabs: [CPX Surveys] [BitLabs Offers]) */}
+        <section className="mb-8 rounded-2xl bg-[#1a1a1a] border border-[#262626] p-5 sm:p-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
+            <div>
+              <h2 className="text-xl font-black text-white">Available Surveys</h2>
+              <p className="text-xs sm:text-sm text-[#888888] mt-0.5">
+                Complete surveys and offers below to credit your account balance immediately.
+              </p>
+            </div>
+
+            {/* 2 Tabs: [CPX Surveys] [BitLabs Offers] */}
+            <div className="flex items-center gap-2 bg-[#141414] p-1.5 rounded-xl border border-[#262626] w-fit">
+              <button
+                type="button"
+                onClick={() => setSurveyTab("cpx")}
+                className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+                  surveyTab === "cpx"
+                    ? "bg-[#00ff88] text-black"
+                    : "text-[#888888] hover:text-white"
+                }`}
+              >
+                CPX Surveys
+              </button>
+              <button
+                type="button"
+                onClick={() => setSurveyTab("bitlabs")}
+                className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+                  surveyTab === "bitlabs"
+                    ? "bg-[#00ff88] text-black"
+                    : "text-[#888888] hover:text-white"
+                }`}
+              >
+                BitLabs Offers
+              </button>
+            </div>
+          </div>
+
+          {/* CPX Surveys Tab Content (Default) - Native TaskNest Cards, No External Headers */}
+          {surveyTab === "cpx" && (
+            <div>
+              {surveysLoading ? (
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {[1, 2, 3, 4, 5, 6].map((i) => (
+                    <div key={i} className="h-28 rounded-2xl bg-[#141414] border border-[#262626] animate-pulse" />
+                  ))}
+                </div>
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {cpxSurveys.map((survey) => (
+                    <div
+                      key={survey.id}
+                      className="bg-[#141414] border border-[#262626] rounded-2xl p-4 flex flex-col justify-between gap-3 hover:border-[#00ff88]/40 transition-colors"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                          <span className="text-[11px] font-bold text-[#888888] uppercase tracking-wider truncate">
+                            {survey.category}
+                          </span>
+                          <span className="inline-flex items-center gap-1 text-xs text-amber-400 font-semibold shrink-0">
+                            <Star size={12} className="fill-amber-400 text-amber-400" />
+                            {(survey.rating || 4.8).toFixed(1)}
+                          </span>
+                        </div>
+                        <p className="font-bold text-white text-sm line-clamp-1">{survey.title}</p>
+                        <p className="text-xs text-[#888888] mt-1 flex items-center gap-1">
+                          <Clock size={12} className="text-[#00ff88]" /> {survey.durationMinutes} mins
+                        </p>
+                      </div>
+                      <div className="pt-2 border-t border-[#222222] flex items-center justify-between gap-2">
+                        <span className="text-base font-black text-[#00ff88]">
+                          +${Number(survey.payoutUsd).toFixed(2)}
+                        </span>
+                        <Button
+                          size="sm"
+                          onClick={() => handleOpenSurvey(survey.href)}
+                          className="h-9 px-3.5 text-xs bg-[#00ff88] text-black font-black hover:bg-[#00dd77] rounded-xl"
+                        >
+                          Start Survey <ExternalLink size={12} className="ml-1" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* BitLabs Offers Tab Content - Native TaskNest Cards linked to https://web.bitlabs.io?token=...&uid=USER_ID */}
+          {surveyTab === "bitlabs" && (
+            <div>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {displayedBitlabsOffers.map((offer) => (
+                  <div
+                    key={offer.id}
+                    className="bg-[#141414] border border-[#262626] rounded-2xl p-4 flex flex-col justify-between gap-3 hover:border-[#00ff88]/40 transition-colors"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <span className="text-[11px] font-bold text-[#888888] uppercase tracking-wider truncate">
+                          {offer.category}
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-xs text-amber-400 font-semibold shrink-0">
+                          <Star size={12} className="fill-amber-400 text-amber-400" />
+                          {(offer.rating || 4.8).toFixed(1)}
+                        </span>
+                      </div>
+                      <p className="font-bold text-white text-sm line-clamp-1">{offer.title}</p>
+                      <p className="text-xs text-[#888888] mt-1 flex items-center gap-1">
+                        <Clock size={12} className="text-[#00ff88]" /> {offer.durationMinutes} mins
+                      </p>
+                    </div>
+                    <div className="pt-2 border-t border-[#222222] flex items-center justify-between gap-2">
+                      <span className="text-base font-black text-[#00ff88]">
+                        +${Number(offer.payoutUsd).toFixed(2)}
+                      </span>
+                      <Button
+                        size="sm"
+                        onClick={() => handleOpenSurvey(offer.href)}
+                        className="h-9 px-3.5 text-xs bg-[#00ff88] text-black font-black hover:bg-[#00dd77] rounded-xl"
+                      >
+                        Start Offer <ExternalLink size={12} className="ml-1" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
 
         {/* Navigation Tabs */}
         <div className="flex gap-2 mb-6 border-b border-[#262626] pb-3">
@@ -385,109 +640,79 @@ export default function Dashboard() {
             {/* Quick Actions Bar */}
             <div className="rounded-2xl bg-[#1a1a1a] border border-[#262626] p-5 flex flex-wrap items-center justify-between gap-4">
               <div>
-                <h3 className="font-bold text-white text-base">Quick Actions</h3>
-                <p className="text-xs text-[#888888] mt-0.5">Manage your balance and explore opportunities</p>
+                <h3 className="font-bold text-white text-base">Ready to earn more today?</h3>
+                <p className="text-xs text-[#888888] mt-0.5">
+                  Browse available tasks, submit your proof, or invite friends with your referral link.
+                </p>
               </div>
               <div className="flex flex-wrap gap-2.5">
                 <Link
                   href="/tasks"
-                  className="inline-flex items-center gap-2 bg-[#00ff88] hover:bg-[#00dd77] text-black font-extrabold text-xs px-4 py-2.5 rounded-xl transition-all"
+                  className="inline-flex items-center gap-1.5 bg-[#00ff88] hover:bg-[#00dd77] text-black font-extrabold text-xs px-4 py-2.5 rounded-xl transition-all"
                 >
-                  Browse Tasks <ArrowUpRight size={14} />
-                </Link>
-                <Link
-                  href="/profile"
-                  className="inline-flex items-center gap-2 bg-[#1f1f1f] hover:bg-[#262626] border border-[#333333] hover:border-[#00ff88]/50 text-white font-bold text-xs px-4 py-2.5 rounded-xl transition-all"
-                >
-                  <Share2 size={14} className="text-[#00ff88]" /> Link Social Accounts
-                </Link>
-                <Link
-                  href="/post-task"
-                  className="inline-flex items-center gap-2 bg-[#262626] hover:bg-[#333333] text-white font-bold text-xs px-4 py-2.5 rounded-xl transition-all"
-                >
-                  Post a Task
+                  <ClipboardList size={14} /> Available Tasks
                 </Link>
                 <Link
                   href="/deposit"
-                  className="inline-flex items-center gap-2 bg-[#262626] hover:bg-[#333333] text-white font-bold text-xs px-4 py-2.5 rounded-xl transition-all"
+                  className="inline-flex items-center gap-1.5 bg-[#262626] hover:bg-[#333333] text-white font-bold text-xs px-4 py-2.5 rounded-xl transition-all"
                 >
-                  Deposit Funds
+                  <ArrowDownCircle size={14} className="text-[#00ff88]" /> Deposit
                 </Link>
                 <Link
                   href="/withdraw"
-                  className="inline-flex items-center gap-2 bg-[#262626] hover:bg-[#333333] text-white font-bold text-xs px-4 py-2.5 rounded-xl transition-all"
+                  className="inline-flex items-center gap-1.5 bg-[#262626] hover:bg-[#333333] text-white font-bold text-xs px-4 py-2.5 rounded-xl transition-all"
                 >
-                  Withdraw
+                  <ArrowUpCircle size={14} className="text-[#00ff88]" /> Withdraw
                 </Link>
               </div>
             </div>
 
-            {/* Real Submissions Table */}
+            {/* Recent Task Submissions */}
             <div className="rounded-2xl bg-[#1a1a1a] border border-[#262626] overflow-hidden">
               <div className="p-5 border-b border-[#262626] flex items-center justify-between">
                 <div>
-                  <h3 className="font-bold text-white text-base">My Task Submissions</h3>
-                  <p className="text-xs text-[#888888] mt-0.5">Tasks submitted for review and approval</p>
+                  <h3 className="font-bold text-white text-base">Recent Task Submissions</h3>
+                  <p className="text-xs text-[#888888] mt-0.5">Track your proof approvals and task rewards</p>
                 </div>
                 <Link href="/tasks" className="text-xs font-bold text-[#00ff88] hover:underline">
-                  View Available Tasks →
+                  View All &rarr;
                 </Link>
               </div>
 
-              {submissions.length === 0 ? (
-                <div className="p-12 text-center">
-                  <ClipboardList size={36} className="text-[#888888] mx-auto mb-3" />
+              {loading ? (
+                <div className="p-8 text-center text-xs text-[#888888]">Loading your activity...</div>
+              ) : submissions.length === 0 ? (
+                <div className="p-10 text-center">
+                  <CheckCircle2 size={36} className="text-[#00ff88]/50 mx-auto mb-3" />
                   <p className="text-sm font-semibold text-white">No task submissions yet</p>
                   <p className="text-xs text-[#888888] mt-1 max-w-sm mx-auto">
-                    Complete tasks from the marketplace and submit proof to earn real payouts.
+                    Head over to the tasks marketplace to complete your first task and submit proof.
                   </p>
-                  <Link
-                    href="/tasks"
-                    className="inline-flex items-center gap-2 mt-4 bg-[#00ff88] hover:bg-[#00dd77] text-black font-extrabold text-xs px-4 py-2 rounded-xl transition-all"
-                  >
-                    Explore Tasks
-                  </Link>
                 </div>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm">
-                    <thead className="bg-[#141414] text-[#888888] text-xs uppercase tracking-wider">
-                      <tr>
-                        <th className="py-3 px-5">Task</th>
-                        <th className="py-3 px-5">Submitted Date</th>
-                        <th className="py-3 px-5">Status</th>
-                        <th className="py-3 px-5 text-right">Earned</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#262626] text-white">
-                      {submissions.map((item) => (
-                        <tr key={item.id} className="hover:bg-white/[0.02] transition-colors">
-                          <td className="py-3.5 px-5 font-semibold text-white">
-                            {item.websiteName}
-                          </td>
-                          <td className="py-3.5 px-5 text-xs text-[#888888]">
-                            {item.createdAt ? new Date(item.createdAt).toLocaleDateString() : "Recent"}
-                          </td>
-                          <td className="py-3.5 px-5">
-                            <span
-                              className={`text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full ${
-                                item.status === "approved"
-                                  ? "text-[#00ff88] bg-[#00ff88]/10 border border-[#00ff88]/30"
-                                  : item.status === "declined"
-                                  ? "text-red-400 bg-red-500/10 border border-red-500/30"
-                                  : "text-zinc-400 bg-zinc-800 border border-zinc-700"
-                              }`}
-                            >
-                              {item.status}
-                            </span>
-                          </td>
-                          <td className="py-3.5 px-5 text-right font-black text-[#00ff88]">
-                            ${Number(item.earnedAmount || 0).toFixed(2)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                <div className="divide-y divide-[#262626]">
+                  {submissions.slice(0, 8).map((sub) => (
+                    <div key={sub.id} className="p-4 sm:px-5 flex items-center justify-between gap-4">
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-white truncate">{sub.websiteName}</p>
+                        <p className="text-xs text-[#888888] truncate mt-0.5">{sub.proofText}</p>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <p className="text-sm font-black text-[#00ff88]">+${Number(sub.earnedAmount).toFixed(2)}</p>
+                        <span
+                          className={`inline-block text-[10px] font-bold uppercase px-2 py-0.5 rounded-full mt-1 ${
+                            sub.status === "approved"
+                              ? "bg-[#00ff88]/10 text-[#00ff88] border border-[#00ff88]/30"
+                              : sub.status === "rejected"
+                              ? "bg-red-500/10 text-red-400 border border-red-500/30"
+                              : "bg-zinc-800 text-zinc-400 border border-zinc-700"
+                          }`}
+                        >
+                          {sub.status}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
@@ -500,7 +725,7 @@ export default function Dashboard() {
             <div className="p-5 border-b border-[#262626] flex items-center justify-between">
               <div>
                 <h3 className="font-bold text-white text-base">Transactions History</h3>
-                <p className="text-xs text-[#888888] mt-0.5">Approved and pending deposits and withdrawals</p>
+                <p className="text-xs text-[#888888] mt-0.5">Survey credits, deposits, and withdrawals</p>
               </div>
               <div className="flex gap-2">
                 <Link
@@ -523,7 +748,7 @@ export default function Dashboard() {
                 <Clock size={36} className="text-[#888888] mx-auto mb-3" />
                 <p className="text-sm font-semibold text-white">No transactions recorded yet</p>
                 <p className="text-xs text-[#888888] mt-1 max-w-sm mx-auto">
-                  Your deposits and withdrawals will appear here automatically.
+                  Your survey earnings, deposits, and withdrawals will appear here automatically.
                 </p>
               </div>
             ) : (
@@ -538,36 +763,48 @@ export default function Dashboard() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#262626] text-white">
-                    {transactions.map((tx) => (
-                      <tr key={tx.id} className="hover:bg-white/[0.02] transition-colors">
-                        <td className="py-3.5 px-5 font-medium text-xs text-[#888888]">
-                          {tx.createdAt ? new Date(tx.createdAt).toLocaleDateString() : tx.date || "Recent"}
-                        </td>
-                        <td className="py-3.5 px-5 font-semibold text-white capitalize">
-                          {tx.type}
-                        </td>
-                        <td className="py-3.5 px-5">
-                          <span
-                            className={`text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full ${
-                              tx.status === "approved"
-                                ? "text-[#00ff88] bg-[#00ff88]/10 border border-[#00ff88]/30"
-                                : tx.status === "rejected" || tx.status === "declined"
-                                ? "text-red-400 bg-red-500/10 border border-red-500/30"
-                                : "text-zinc-400 bg-zinc-800 border border-zinc-700"
+                    {transactions.map((tx) => {
+                      const isCredit =
+                        tx.type === "deposit" ||
+                        tx.type === "survey_credit" ||
+                        tx.type === "cpx_survey" ||
+                        tx.type === "bitlabs_offer";
+                      const typeLabel =
+                        tx.type === "survey_credit" || tx.type === "cpx_survey" || tx.type === "bitlabs_offer"
+                          ? "Survey Credit"
+                          : tx.type;
+                      return (
+                        <tr key={tx.id} className="hover:bg-white/[0.02] transition-colors">
+                          <td className="py-3.5 px-5 font-medium text-xs text-[#888888]">
+                            {tx.createdAt ? new Date(tx.createdAt).toLocaleDateString() : tx.date || "Recent"}
+                          </td>
+                          <td className="py-3.5 px-5 font-semibold text-white capitalize">
+                            {typeLabel}
+                            {tx.notes && <span className="block text-xs text-[#888888] font-normal">{tx.notes}</span>}
+                          </td>
+                          <td className="py-3.5 px-5">
+                            <span
+                              className={`text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full ${
+                                tx.status === "approved" || tx.status === "completed"
+                                  ? "text-[#00ff88] bg-[#00ff88]/10 border border-[#00ff88]/30"
+                                  : tx.status === "rejected" || tx.status === "declined"
+                                  ? "text-red-400 bg-red-500/10 border border-red-500/30"
+                                  : "text-zinc-400 bg-zinc-800 border border-zinc-700"
+                              }`}
+                            >
+                              {tx.status}
+                            </span>
+                          </td>
+                          <td
+                            className={`py-3.5 px-5 text-right font-black ${
+                              isCredit ? "text-[#00ff88]" : "text-white"
                             }`}
                           >
-                            {tx.status}
-                          </span>
-                        </td>
-                        <td
-                          className={`py-3.5 px-5 text-right font-black ${
-                            tx.type === "deposit" ? "text-[#00ff88]" : "text-white"
-                          }`}
-                        >
-                          ${Number(tx.amount || 0).toFixed(2)}
-                        </td>
-                      </tr>
-                    ))}
+                            {isCredit ? "+" : "-"}${Number(tx.amount || 0).toFixed(2)}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -634,7 +871,7 @@ export default function Dashboard() {
         )}
       </main>
 
-      {/* Mobile Bottom Navigation (Only Dashboard and Profile - Tasks, Refer & Earn, Withdraw removed as instructed) */}
+      {/* Mobile Bottom Navigation */}
       <nav className="fixed bottom-0 left-0 right-0 z-50 bg-[#0a0a0a]/95 backdrop-blur-md border-t border-[#262626] md:hidden flex justify-around items-center py-2.5 px-2">
         <Link
           href="/dashboard"

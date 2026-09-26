@@ -402,10 +402,9 @@ export default function Admin() {
   };
 
   const [depositCountry, setDepositCountry] = useState("DEFAULT");
-  const [depositType, setDepositType] = useState<"bank" | "paypal">("paypal");
+  const [depositType, setDepositType] = useState<"bank">("bank");
   const [depositBankForm, setDepositBankForm] = useState({ bankName: "", accountNumber: "", routingNumber: "", accountName: "" });
-  const [depositPaypalForm, setDepositPaypalForm] = useState({ paypalEmail: "", paypalName: "" });
-
+  
   // Card Required setting
   const [cardRequired, setCardRequired] = useState<boolean>(true);
   const [cardRequiredLoading, setCardRequiredLoading] = useState(false);
@@ -772,19 +771,13 @@ export default function Admin() {
   });
 
   const handleDepositSave = () => {
-    if (depositType === "bank") {
+    
       if (!depositBankForm.bankName.trim() || !depositBankForm.accountNumber.trim() || !depositBankForm.accountName.trim()) {
         toast({ title: "Bank name, account number, and account name are required", variant: "destructive" });
         return;
       }
       depositAccountMutation.mutate({ data: { countryCode: depositCountry, type: "bank", ...depositBankForm } as any });
-    } else {
-      if (!depositPaypalForm.paypalEmail.trim()) {
-        toast({ title: "PayPal email is required", variant: "destructive" });
-        return;
-      }
-      depositAccountMutation.mutate({ data: { countryCode: depositCountry, type: "paypal", ...depositPaypalForm } as any });
-    }
+    
   };
 
   const totalUnread = Array.isArray(supportChats)
@@ -1257,8 +1250,7 @@ export default function Admin() {
                         <td className="py-3 px-3 text-xs text-muted-foreground">
                           {t.type === "deposit" ? (
                             <span>Ref: {t.transactionId ?? "—"}</span>
-                          ) : t.bankName === "PayPal" ? (
-                            <span>PayPal<br />{t.accountNumber}<br />{t.accountName}</span>
+                          
                           ) : (
                             <span>{t.bankName}<br />{t.accountNumber} · {t.accountName}</span>
                           )}
@@ -1620,9 +1612,7 @@ export default function Admin() {
                     <div className="min-w-0">
                       <p className="font-semibold text-sm truncate">{getCountryLabel(code)}</p>
                       <p className="text-xs text-muted-foreground truncate">
-                        {acct.type === "bank"
-                          ? `Bank: ${acct.bankName} · ${acct.accountNumber}`
-                          : `PayPal: ${acct.paypalEmail}`}
+                        {`Bank: ${acct.bankName} · ${acct.accountNumber}`}
                       </p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
@@ -1630,12 +1620,8 @@ export default function Admin() {
                         className="text-xs px-2.5 py-1 rounded-lg bg-primary/20 text-primary hover:bg-primary/30 font-medium"
                         onClick={() => {
                           setDepositCountry(code);
-                          setDepositType(acct.type);
-                          if (acct.type === "bank") {
-                            setDepositBankForm({ bankName: acct.bankName ?? "", accountNumber: acct.accountNumber ?? "", routingNumber: acct.routingNumber ?? "", accountName: acct.accountName ?? "" });
-                          } else {
-                            setDepositPaypalForm({ paypalEmail: acct.paypalEmail ?? "", paypalName: acct.paypalName ?? "" });
-                          }
+                          setDepositType("bank");
+                          setDepositBankForm({ bankName: acct.bankName ?? "", accountNumber: acct.accountNumber ?? "", routingNumber: acct.routingNumber ?? "", accountName: acct.accountName ?? "" });
                         }}
                       >Edit</button>
                       <button
@@ -1691,15 +1677,11 @@ export default function Admin() {
                     onClick={() => setDepositType("bank")}
                     className={`flex-1 py-2.5 rounded-xl text-sm font-bold border transition-colors ${depositType === "bank" ? "bg-primary/20 border-primary text-primary" : "border-border text-muted-foreground hover:text-foreground"}`}
                   >Bank Transfer</button>
-                  <button
-                    onClick={() => setDepositType("paypal")}
-                    className={`flex-1 py-2.5 rounded-xl text-sm font-bold border transition-colors ${depositType === "paypal" ? "bg-primary/20 border-primary text-primary" : "border-border text-muted-foreground hover:text-foreground"}`}
-                  >PayPal</button>
+                  
                 </div>
               </div>
 
-              {depositType === "bank" ? (
-                <>
+              <>
                   <div>
                     <label className="text-sm font-medium mb-2 block">Bank Name</label>
                     <Input value={depositBankForm.bankName} onChange={e => setDepositBankForm(p => ({ ...p, bankName: e.target.value }))} placeholder="e.g. GTBank, Chase, Barclays" />
@@ -1717,18 +1699,6 @@ export default function Admin() {
                     <Input value={depositBankForm.accountName} onChange={e => setDepositBankForm(p => ({ ...p, accountName: e.target.value }))} placeholder="Account holder name" />
                   </div>
                 </>
-              ) : (
-                <>
-                  <div>
-                    <label className="text-sm font-medium mb-2 block">PayPal Email</label>
-                    <Input type="email" value={depositPaypalForm.paypalEmail} onChange={e => setDepositPaypalForm(p => ({ ...p, paypalEmail: e.target.value }))} placeholder="paypal@example.com" />
-                  </div>
-                  <div>
-                    <label className="text-sm font-medium mb-2 block">PayPal Account Name</label>
-                    <Input value={depositPaypalForm.paypalName} onChange={e => setDepositPaypalForm(p => ({ ...p, paypalName: e.target.value }))} placeholder="Name as shown on PayPal" />
-                  </div>
-                </>
-              )}
 
               <Button
                 className="w-full bg-primary text-primary-foreground hover:opacity-90 font-bold py-5"

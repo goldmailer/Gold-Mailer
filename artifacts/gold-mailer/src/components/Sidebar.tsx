@@ -30,8 +30,6 @@ export function Sidebar() {
     { href: "/exchange", label: "Exchange", icon: ArrowLeftRight },
     { href: "/crypto", label: "Crypto Prices", icon: BarChart2 },
     { href: "/tasks", label: "Browse Tasks", icon: ClipboardList },
-    { href: "/dashboard/surveys", label: "CPX Surveys", icon: ClipboardList },
-    { href: "/dashboard/bitlabs", label: "BitLabs Offers", icon: ClipboardList },
     { href: "/post-task", label: "Post a Task", icon: PlusCircle },
     { href: "/submissions", label: "My Submissions", icon: BriefcaseBusiness },
     { href: "/referrals", label: t("nav.referrals"), icon: Users },
@@ -113,6 +111,7 @@ export function Sidebar() {
                 {user?.firstName ? `${user.firstName} ${user.lastName ?? ""}`.trim() : "Profile"}
               </p>
               <p className="text-xs text-muted-foreground truncate">{user?.email}</p>
+              <p className="text-xs font-bold text-[#00ff88] mt-0.5 tabular-nums">${Number(user?.balance ?? 0).toFixed(2)}</p>
             </div>
             <User size={14} className="text-muted-foreground shrink-0" />
           </div>

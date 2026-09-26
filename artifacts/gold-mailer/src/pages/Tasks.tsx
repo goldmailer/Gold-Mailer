@@ -425,54 +425,7 @@ export default function Tasks() {
 
           {activeTab === "available" && (
             <div className="space-y-8">
-              {/* Featured Survey & Offerwall Networks */}
-              <div>
-                <h2 className="font-bold text-white text-lg mb-1">Official Survey & Offerwall Networks</h2>
-                <p className="text-sm text-[#888888] mb-4">
-                  Instant automated S2S coin crediting · 700 Coins = $1.00 USD (70 Coins screenout bonus)
-                </p>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="bg-gradient-to-br from-[#00ff88]/15 via-[#141414] to-[#141414] border border-[#00ff88]/40 rounded-2xl p-5 flex flex-col justify-between gap-4">
-                    <div>
-                      <div className="flex items-center justify-between gap-2 mb-2">
-                        <span className="text-[10px] font-black uppercase tracking-wider bg-[#00ff88] text-black px-2.5 py-0.5 rounded-full">
-                          CPX Research
-                        </span>
-                        <span className="text-xs font-bold text-[#00ff88]">700 Coins = $1.00 USD</span>
-                      </div>
-                      <h3 className="font-black text-white text-base">CPX Research Surveys</h3>
-                      <p className="text-xs text-[#888888] mt-1">
-                        Complete high-paying daily surveys with automatic coin crediting and 70 Coins/$1 screenout bonus.
-                      </p>
-                    </div>
-                    <Link href="/dashboard/surveys">
-                      <Button className="w-full bg-[#00ff88] text-black font-black hover:bg-[#00dd77] h-10 text-xs">
-                        Open CPX Surveys <ExternalLink size={13} className="ml-1.5" />
-                      </Button>
-                    </Link>
-                  </div>
-
-                  <div className="bg-gradient-to-br from-[#00ff88]/10 via-[#141414] to-[#141414] border border-[#262626] hover:border-[#00ff88]/40 rounded-2xl p-5 flex flex-col justify-between gap-4 transition-colors">
-                    <div>
-                      <div className="flex items-center justify-between gap-2 mb-2">
-                        <span className="text-[10px] font-black uppercase tracking-wider bg-[#262626] text-[#00ff88] border border-[#00ff88]/30 px-2.5 py-0.5 rounded-full">
-                          BitLabs AI
-                        </span>
-                        <span className="text-xs font-bold text-[#00ff88]">700 Coins = $1.00 USD</span>
-                      </div>
-                      <h3 className="font-black text-white text-base">BitLabs Offerwall & Surveys</h3>
-                      <p className="text-xs text-[#888888] mt-1">
-                        Browse premium surveys, apps, and games with instant Server-to-Server reward crediting.
-                      </p>
-                    </div>
-                    <Link href="/dashboard/bitlabs">
-                      <Button className="w-full bg-[#262626] border border-[#00ff88]/40 text-[#00ff88] font-black hover:bg-[#333333] h-10 text-xs">
-                        Open BitLabs Offerwall <ExternalLink size={13} className="ml-1.5" />
-                      </Button>
-                    </Link>
-                  </div>
-                </div>
-              </div>
+              
               <div>
                 <h2 className="font-bold text-white text-lg mb-1">Partner & Micro-Tasks</h2>
                 <p className="text-sm text-[#888888] mb-4">Complete actions and submit screenshot proof</p>

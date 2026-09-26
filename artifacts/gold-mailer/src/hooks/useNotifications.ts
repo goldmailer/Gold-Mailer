@@ -193,7 +193,7 @@ export function useNotificationPoller() {
 
     pollerRefCount++;
     if (!pollerInstance) {
-      pollerInstance = setInterval(poll, 20000); // poll every 20 seconds
+      pollerInstance = setInterval(poll, 10000); // poll every 20 seconds
     }
 
     return () => {

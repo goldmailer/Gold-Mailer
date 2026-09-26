@@ -10,81 +10,129 @@ use Illuminate\Database\Schema\Blueprint;
 
 class CpxPostbackController extends Controller
 {
-    private const CPX_APP_ID = '36554';
-    private const CPX_SECRET = '7pSyJPPfNZYNV2zLirffBdjnTt39SY67';
-    private const COIN_RATE = 700;   // 700 Coins = $1 USD (User gets 70%)
-    private const BONUS_RATE = 70;   // 70 Coins = $1 USD screenout bonus
+    private const CPX_APP_ID = "36554";
+    private const CPX_SECRET = "7pSyJPPfNZYNV2zLirffBdjnTt39SY67";
+    private const COIN_RATE  = 700; // 700 Coins = $1 USD
+    private const BONUS_RATE = 70;  // 70 Coins = $1 USD screenout bonus
 
     /**
-     * Handle GET https://tasknest.name.ng/api/postback/cpx
+     * Handle GET/POST https://tasknest.name.ng/api/postback/cpx
+     * Supports:
+     *   /api/postback/cpx?user_id={USERID}&amount_cent={AMOUNT}&hash={HASH}
+     *   /api/postback/cpx?status={status}&user_id={user_id}&amount_usd={amount_usd}&hash={secure_hash}&trans_id={trans_id}
      */
     public function handle(Request $request): Response
     {
-        $status    = (string) $request->query('status', $request->input('status', ''));
-        $userId    = (string) $request->query('user_id', $request->input('user_id', ''));
-        $amountUsd = (float)  $request->query('amount_usd', $request->input('amount_usd', 0));
-        $hash      = (string) ($request->query('hash') ?? $request->query('secure_hash') ?? $request->input('hash') ?? '');
-        $transId   = (string) $request->query('trans_id', $request->input('trans_id', ''));
+        $status     = (string) $request->input("status", "1");
+        $userId     = trim((string) ($request->input("user_id") ?? $request->input("ext_user_id") ?? $request->input("uid") ?? ""));
+        $amountCent = $request->input("amount_cent") ?? $request->input("amount_cents");
+        $amountUsd  = $request->input("amount_usd") ?? $request->input("amount");
+        $amountLocal = $request->input("amount_local") ?? $request->input("coins");
+        $hash       = trim((string) ($request->input("hash") ?? $request->input("secure_hash") ?? ""));
+        $transId    = trim((string) ($request->input("trans_id") ?? $request->input("transaction_id") ?? ("cpx_" . $userId . "_" . ($amountCent ?? $amountUsd ?? time()))));
 
-        // 1. Security verification: hash must equal md5(user_id . "-" . "7pSyJPPfNZYNV2zLirffBdjnTt39SY67")
-        $secret = config('services.cpx.secret', self::CPX_SECRET);
-        $expectedHash = md5($userId . '-' . $secret);
+        $secret = config("services.cpx.secret", self::CPX_SECRET);
+        $expectedUserHash  = md5($userId . "-" . $secret);
+        $expectedTransHash = md5($transId . "-" . $secret);
 
-        if (empty($userId) || empty($hash) || !hash_equals(strtolower($expectedHash), strtolower($hash))) {
-            return response('hash invalid', 200)
-                ->header('Content-Type', 'text/plain');
+        if (
+            empty($userId) ||
+            empty($hash) ||
+            (!hash_equals(strtolower($expectedUserHash), strtolower($hash)) &&
+             !hash_equals(strtolower($expectedTransHash), strtolower($hash)))
+        ) {
+            return response("hash invalid", 200)->header("Content-Type", "text/plain");
         }
 
-        // 2. Ensure cpx_transactions table exists if migration has not run yet
-        if (!Schema::hasTable('cpx_transactions')) {
-            Schema::create('cpx_transactions', function (Blueprint $table) {
+        if (!Schema::hasTable("cpx_transactions")) {
+            Schema::create("cpx_transactions", function (Blueprint $table) {
                 $table->id();
-                $table->string('trans_id', 191)->unique();
-                $table->unsignedBigInteger('user_id')->index();
-                $table->decimal('amount_usd', 12, 4)->default(0);
-                $table->integer('coins')->default(0);
-                $table->string('status', 64);
-                $table->timestamp('created_at')->useCurrent();
+                $table->string("trans_id", 191)->unique();
+                $table->unsignedBigInteger("user_id")->index();
+                $table->decimal("amount_usd", 12, 4)->default(0);
+                $table->integer("coins")->default(0);
+                $table->string("status", 64)->default("complete");
+                $table->timestamp("created_at")->useCurrent();
             });
         }
 
-        // 3. Prevent duplicate: Check if trans_id already exists
-        if (DB::table('cpx_transactions')->where('trans_id', $transId)->exists()) {
-            return response('OK - duplicate', 200)
-                ->header('Content-Type', 'text/plain');
+        if (DB::table("cpx_transactions")->where("trans_id", $transId)->exists()) {
+            return response("OK - duplicate", 200)->header("Content-Type", "text/plain");
         }
 
-        // 4. Credit logic: Only credit if status = "complete" or status = 1 or status = "1"
         $normalizedStatus = strtolower(trim($status));
-        $isComplete = ($normalizedStatus === 'complete' || $status === '1' || $status === 1);
-        $isScreenoutBonus = ($normalizedStatus === 'screenout_bonus');
+        $isComplete = ($normalizedStatus === "" || $normalizedStatus === "complete" || $status === "1" || $status === 1);
+        $isBonus    = ($normalizedStatus === "screenout_bonus");
+
+        // Calculate USD & Coins (700 coins = $1 USD)
+        $usd = 0.0;
+        if ($amountUsd !== null && $amountUsd !== "") {
+            $usd = (float) $amountUsd;
+        } elseif ($amountCent !== null && $amountCent !== "") {
+            $raw = (float) $amountCent;
+            $usd = $raw > 50 ? ($raw / self::COIN_RATE) : ($raw / 100.0);
+        } elseif ($amountLocal !== null && $amountLocal !== "") {
+            $usd = ((float) $amountLocal) / self::COIN_RATE;
+        }
 
         $coins = 0;
+        $creditedUsd = 0.0;
         if ($isComplete) {
-            $coins = (int) round($amountUsd * self::COIN_RATE);
-        } elseif ($isScreenoutBonus) {
-            $coins = (int) round($amountUsd * self::BONUS_RATE);
+            $coins = (int) round($usd * self::COIN_RATE);
+            $creditedUsd = round($coins / self::COIN_RATE, 4);
+        } elseif ($isBonus) {
+            $coins = (int) round($usd * self::BONUS_RATE);
+            $creditedUsd = round($coins / self::COIN_RATE, 4);
         }
 
-        DB::transaction(function () use ($transId, $userId, $amountUsd, $coins, $status, $isComplete, $isScreenoutBonus) {
-            DB::table('cpx_transactions')->insert([
-                'trans_id'   => $transId,
-                'user_id'    => (int) $userId,
-                'amount_usd' => $amountUsd,
-                'coins'      => $coins,
-                'status'     => (string) $status,
-                'created_at' => now(),
+        DB::transaction(function () use ($transId, $userId, $creditedUsd, $coins, $status, $isComplete, $isBonus) {
+            DB::table("cpx_transactions")->insert([
+                "trans_id"   => $transId,
+                "user_id"    => (int) $userId,
+                "amount_usd" => $creditedUsd,
+                "coins"      => $coins,
+                "status"     => $status ?: "complete",
+                "created_at" => now(),
             ]);
 
-            if (($isComplete || $isScreenoutBonus) && $coins > 0) {
-                DB::table('users')
-                    ->where('id', (int) $userId)
-                    ->increment('coins', $coins);
+            if (($isComplete || $isBonus) && $creditedUsd > 0) {
+                // 1. Add amount to users.balance in database (700 coins = $1 for CPX)
+                DB::table("users")
+                    ->where("id", (int) $userId)
+                    ->update([
+                        "balance" => DB::raw("COALESCE(balance, 0) + " . (float) $creditedUsd),
+                        "coins"   => DB::raw("COALESCE(coins, 0) + " . (int) $coins),
+                    ]);
+
+                // 2. Create transaction in transactions table: type=survey_credit, status=completed
+                if (Schema::hasTable("transactions")) {
+                    DB::table("transactions")->insert([
+                        "user_id"      => (int) $userId,
+                        "type"         => "survey_credit",
+                        "amount"       => $creditedUsd,
+                        "status"       => "completed",
+                        "provider"     => "cpx_research",
+                        "reference_id" => $transId,
+                        "coins"        => $coins,
+                        "description"  => sprintf("CPX Survey reward credited (+$%0.2f / %d coins)", $creditedUsd, $coins),
+                        "created_at"   => now(),
+                    ]);
+                }
+
+                // 3. Instant notification to user if online: "You earned $0.50!"
+                if (Schema::hasTable("notifications")) {
+                    DB::table("notifications")->insert([
+                        "user_id"    => (int) $userId,
+                        "type"       => "survey_credit",
+                        "title"      => sprintf("You earned $%0.2f!", $creditedUsd),
+                        "message"    => sprintf("You earned $%0.2f! Your CPX Research survey reward (+%s coins) has been added to your balance.", $creditedUsd, number_format($coins)),
+                        "is_read"    => false,
+                        "created_at" => now(),
+                    ]);
+                }
             }
         });
 
-        // 5. Always return plain text "OK" at end so CPX knows success. No HTML.
-        return response('OK', 200)
-            ->header('Content-Type', 'text/plain');
+        return response("OK", 200)->header("Content-Type", "text/plain");
     }
 }

@@ -916,12 +916,7 @@ components:
           type: string
         accountName:
           type: string
-        paypalEmail:
-          type: string
-          nullable: true
-        paypalName:
-          type: string
-          nullable: true
+
         usBankName:
           type: string
           nullable: true
@@ -931,16 +926,8 @@ components:
         usAccountName:
           type: string
           nullable: true
-        usPaypalEmail:
-          type: string
-          nullable: true
-        usPaypalName:
-          type: string
-          nullable: true
+
         usShowBank:
-          type: boolean
-          nullable: true
-        usShowPaypal:
           type: boolean
           nullable: true
 

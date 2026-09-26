@@ -1,39 +1,40 @@
-import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
-import { ArrowRight, CheckCircle2, ChevronRight, Search, ShieldCheck, Sparkles, Users, WalletCards } from "lucide-react";
+import { ArrowRight, ChevronRight, PlayCircle, ShieldCheck, Sparkles, Users, WalletCards, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AdUnit } from "@/components/AdUnit";
 import { PopunderAd } from "@/components/PopunderAd";
 import { EarthGlobe } from "@/components/EarthGlobe";
 import { categories } from "@/lib/marketplace";
 
-
+const TRUST_BADGES = [
+  {
+    title: "Instant Payouts",
+    subtitle: "Crypto & Bank in 24hrs",
+    icon: Zap,
+  },
+  {
+    title: "100% Free to Join",
+    subtitle: "No fees",
+    icon: ShieldCheck,
+  },
+  {
+    title: "500+ Daily Tasks",
+    subtitle: "Surveys & offers",
+    icon: Sparkles,
+  },
+];
 
 export default function MarketplaceHome() {
   const [, setLocation] = useLocation();
-  const [stats, setStats] = useState({ users: 0, payouts: 0, payoutAmount: 0 });
 
-  useEffect(() => {
-    let active = true;
-    fetch("/api/public/stats")
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data) => {
-        if (active && data) {
-          setStats({
-            users: Number(data.users) || 0,
-            payouts: Number(data.payouts) || 0,
-            payoutAmount: Number(data.payoutAmount) || 0,
-          });
-        }
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const formatMetric = (value: number) => value.toLocaleString("en-US");
-  const formatCurrency = (value: number) => `$${value.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+  const scrollToHowItWorks = () => {
+    const el = document.getElementById("how-it-works");
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth" });
+    } else {
+      setLocation("/register");
+    }
+  };
 
   return (
     <div className="min-h-screen min-w-0 overflow-x-hidden bg-[#0a0a0a] text-white selection:bg-[#00ff88] selection:text-black">
@@ -48,7 +49,6 @@ export default function MarketplaceHome() {
               Task <span className="text-[#00ff88]">Nest</span>
             </span>
           </Link>
-
           <div className="flex shrink-0 items-center gap-2">
             <Button
               variant="ghost"
@@ -61,7 +61,7 @@ export default function MarketplaceHome() {
               onClick={() => setLocation("/register")}
               className="bg-[#00ff88] hover:bg-[#00dd77] px-4 font-black text-black sm:px-5 rounded-xl shadow-lg shadow-[#00ff88]/20 transition-all hover:scale-[1.02] active:scale-[0.98]"
             >
-              Join free
+              Start Earning Free
             </Button>
           </div>
         </nav>
@@ -78,35 +78,46 @@ export default function MarketplaceHome() {
               <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-[#00ff88]/30 bg-[#00ff88]/10 px-3 py-1.5 text-xs font-bold text-[#00ff88]">
                 <Sparkles size={14} /> The task marketplace that pays
               </div>
-              <h1 className="max-w-3xl text-[2.65rem] font-black leading-[1.02] tracking-[-0.03em] sm:text-6xl lg:text-7xl text-white">
-                Earn real money doing <span className="text-[#00ff88]">simple tasks.</span>
+              <h1 className="max-w-3xl text-[2.65rem] font-black leading-[1.05] tracking-[-0.03em] sm:text-6xl lg:text-7xl text-white">
+                Turn Your Spare Time Into <span className="text-[#00ff88]">Daily Income</span>
               </h1>
-              <p className="mt-6 max-w-xl text-base leading-relaxed text-[#888888] sm:text-lg">
-                Find social, survey, review, and app tasks from advertisers around the world. Complete them, submit proof, and build your balance.
+              <p className="mt-6 max-w-xl text-base leading-relaxed text-[#888888] sm:text-xl">
+                Join thousands earning daily on TaskNest.
               </p>
 
-              {/* Search Box */}
-              <div className="mt-8 flex w-full max-w-xl flex-col gap-2 rounded-2xl border border-[#262626] bg-[#1a1a1a] p-2 shadow-2xl shadow-black sm:flex-row sm:items-center">
-                <Search className="ml-3 hidden shrink-0 text-[#888888] sm:block" size={20} />
-                <input
-                  className="min-w-0 w-full flex-1 bg-transparent px-3 py-2.5 text-sm text-white placeholder-[#888888] outline-none"
-                  placeholder="What do you want to earn from?"
-                  onKeyDown={(event) => event.key === "Enter" && setLocation("/tasks")}
-                />
+              {/* Hero Action Buttons: [Start Earning Free] [Watch How It Works] */}
+              <div className="mt-8 flex flex-wrap items-center gap-3.5">
                 <Button
-                  onClick={() => setLocation("/tasks")}
-                  className="w-full shrink-0 bg-[#00ff88] hover:bg-[#00dd77] font-black text-black sm:w-auto px-5 rounded-xl shadow-md transition-all"
+                  onClick={() => setLocation("/register")}
+                  className="h-12 bg-[#00ff88] hover:bg-[#00dd77] font-black text-black px-7 rounded-xl shadow-lg shadow-[#00ff88]/20 text-sm sm:text-base transition-all hover:scale-[1.02] active:scale-[0.98]"
                 >
-                  Browse tasks
+                  Start Earning Free
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={scrollToHowItWorks}
+                  className="h-12 border-[#262626] bg-[#141414] hover:bg-[#1a1a1a] hover:border-[#00ff88]/40 text-white font-bold px-6 rounded-xl text-sm sm:text-base inline-flex items-center gap-2"
+                >
+                  <PlayCircle size={18} className="text-[#00ff88]" />
+                  Watch How It Works
                 </Button>
               </div>
 
-              <div className="mt-7 flex flex-wrap gap-x-6 gap-y-2 text-xs text-[#888888]">
-                {["Free to join", "Proof-based approval", "Crypto withdrawals"].map((item) => (
-                  <span key={item} className="flex items-center gap-1.5 font-medium">
-                    <CheckCircle2 size={14} className="text-[#00ff88]" />
-                    {item}
-                  </span>
+              {/* 3 Trust Badges (Replacing user/payout numbers) */}
+              <div className="mt-10 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {TRUST_BADGES.map(({ title, subtitle, icon: Icon }) => (
+                  <div
+                    key={title}
+                    className="rounded-2xl border border-[#262626] bg-[#141414] p-4 flex items-start gap-3 hover:border-[#00ff88]/40 transition-colors"
+                  >
+                    <div className="w-9 h-9 rounded-xl bg-[#00ff88]/15 text-[#00ff88] flex items-center justify-center shrink-0 mt-0.5">
+                      <Icon size={17} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-black text-white">{title}</p>
+                      <p className="text-xs text-[#888888] mt-0.5">{subtitle}</p>
+                    </div>
+                  </div>
                 ))}
               </div>
             </div>
@@ -118,9 +129,8 @@ export default function MarketplaceHome() {
 
           <div className="relative mx-auto mt-10 flex min-w-0 justify-center">
             <AdUnit
-              placement="heroPage"
-              zoneId={import.meta.env.VITE_MONETAG_ZONE_HERO || "284203"}
-              size="leaderboard"
+              placement="hero"
+              zoneId={import.meta.env.VITE_MONETAG_ZONE_HERO || "284729"}
               label="Sponsored"
             />
           </div>
@@ -141,7 +151,6 @@ export default function MarketplaceHome() {
               All tasks <ChevronRight size={16} />
             </Link>
           </div>
-
           <div className="mt-8 grid grid-cols-2 gap-3.5 md:grid-cols-3 lg:grid-cols-6">
             {categories.map((category) => (
               <Link
@@ -183,52 +192,50 @@ export default function MarketplaceHome() {
                 </div>
                 <h3 className="text-lg font-bold text-white">Verified Proof Reviews</h3>
                 <p className="mt-2 text-sm text-[#888888] leading-relaxed">
-                  Every submission is backed by uploaded screenshot proof or automated API checks, ensuring fair payouts for workers and real results for advertisers.
+                  Every submission is backed by uploaded screenshot proof or automated S2S survey callbacks, ensuring fair payouts for workers.
                 </p>
               </div>
-
               <div className="rounded-2xl border border-[#262626] bg-[#1a1a1a] p-6 hover:border-[#00ff88]/40 transition-colors">
                 <div className="w-10 h-10 rounded-xl bg-[#00ff88]/15 border border-[#00ff88]/30 flex items-center justify-center text-[#00ff88] font-black mb-4">
                   02
                 </div>
-                <h3 className="text-lg font-bold text-white">Social & Micro-Tasks</h3>
+                <h3 className="text-lg font-bold text-white">500+ Daily Tasks & Surveys</h3>
                 <p className="mt-2 text-sm text-[#888888] leading-relaxed">
-                  From Instagram and TikTok comments to YouTube subscriptions and app testing, earn on tasks you already do daily.
+                  From CPX Research surveys and BitLabs offers to social media micro-tasks, earn on tasks you already do daily.
                 </p>
               </div>
-
               <div className="rounded-2xl border border-[#262626] bg-[#1a1a1a] p-6 hover:border-[#00ff88]/40 transition-colors">
                 <div className="w-10 h-10 rounded-xl bg-[#00ff88]/15 border border-[#00ff88]/30 flex items-center justify-center text-[#00ff88] font-black mb-4">
                   03
                 </div>
-                <h3 className="text-lg font-bold text-white">Direct Balance Payouts</h3>
+                <h3 className="text-lg font-bold text-white">Instant Payouts in 24hrs</h3>
                 <p className="mt-2 text-sm text-[#888888] leading-relaxed">
-                  Approved earnings are immediately credited to your balance with zero delays and transparent tracking in your personal dashboard.
+                  Approved earnings are immediately credited to your balance with fast Crypto and Bank payouts within 24 hours.
                 </p>
               </div>
             </div>
           </div>
         </section>
-        {/* Three Steps Section */}
-        <section className="mx-auto max-w-7xl px-5 py-20 lg:px-8 bg-[#0a0a0a]">
+
+        {/* Three Steps Section (#how-it-works) */}
+        <section id="how-it-works" className="mx-auto max-w-7xl px-5 py-20 lg:px-8 bg-[#0a0a0a]">
           <div className="grid gap-12 lg:grid-cols-[.8fr_1.2fr] lg:items-center">
             <div>
               <p className="text-sm font-bold uppercase tracking-[0.18em] text-[#00ff88]">
-                Simple by design
+                How it works
               </p>
               <h2 className="mt-2 text-4xl font-black text-white">
                 From signup to payout in three steps.
               </h2>
               <p className="mt-4 text-[#888888] leading-relaxed">
-                Advertisers fund tasks. Workers complete them. Our review flow keeps both sides accountable and rewards instant.
+                Advertisers and survey partners fund tasks. Workers complete them. Rewards go directly to your balance.
               </p>
             </div>
-
             <div className="grid gap-4 sm:grid-cols-3">
               {[
-                { icon: Users, title: "Create an account", copy: "Join free and set up your worker profile in seconds." },
-                { icon: WalletCards, title: "Complete tasks", copy: "Follow instructions carefully and upload proof." },
-                { icon: ShieldCheck, title: "Get paid", copy: "Approved earnings go directly to your verified balance." },
+                { icon: Users, title: "Create an account", copy: "Join 100% free with no fees and set up your profile in seconds." },
+                { icon: WalletCards, title: "Complete surveys & tasks", copy: "Pick from 500+ daily surveys, offers, and micro-tasks." },
+                { icon: ShieldCheck, title: "Get paid fast", copy: "Withdraw your earnings via Crypto or Bank transfer within 24hrs." },
               ].map(({ icon: Icon, title, copy }, index) => (
                 <div key={title} className="rounded-2xl border border-[#262626] bg-[#1a1a1a] p-5">
                   <div className="mb-5 flex h-10 w-10 items-center justify-center rounded-xl bg-[#00ff88]/15 text-[#00ff88]">
@@ -243,7 +250,7 @@ export default function MarketplaceHome() {
           </div>
         </section>
 
-        {/* Real Stats Section (Zero-based real database metrics) */}
+        {/* Bottom Ad & Trust Badges Recap */}
         <section className="px-5 pb-20 lg:px-8 bg-[#0a0a0a]">
           <div className="mx-auto max-w-7xl">
             <AdUnit
@@ -251,18 +258,6 @@ export default function MarketplaceHome() {
               zoneId={import.meta.env.VITE_MONETAG_ZONE_FOOTER || "284731"}
               label="Sponsored"
             />
-            <div className="mt-16 grid gap-5 md:grid-cols-3">
-              {[
-                [formatMetric(stats.users), "registered workers"],
-                [formatMetric(stats.payouts), "approved payouts"],
-                [formatCurrency(stats.payoutAmount), "paid to workers"],
-              ].map(([value, label]) => (
-                <div key={label} className="rounded-2xl border border-[#262626] bg-[#1a1a1a] p-6 text-center">
-                  <p className="text-3xl font-black text-[#00ff88]">{value}</p>
-                  <p className="mt-2 text-sm text-[#888888] font-medium">{label}</p>
-                </div>
-              ))}
-            </div>
           </div>
         </section>
       </main>

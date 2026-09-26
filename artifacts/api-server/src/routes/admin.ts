@@ -361,9 +361,9 @@ router.patch("/admin/users/:id", requireAdmin, async (req, res) => {
 });
 
 // PUT /admin/deposit-account
-// Body: { countryCode: string, type: "bank"|"paypal", bankName?, accountNumber?, accountName?, paypalEmail?, paypalName? }
+// Body: { countryCode: string, type: "bank", bankName, accountNumber, accountName }
 router.put("/admin/deposit-account", requireAdmin, async (req, res) => {
-  const { countryCode, type, bankName, accountNumber, routingNumber, accountName, paypalEmail, paypalName } = req.body;
+  const { countryCode, type, bankName, accountNumber, routingNumber, accountName } = req.body;
   if (!countryCode || !type) {
     res.status(400).json({ error: "countryCode and type are required" });
     return;
@@ -372,10 +372,7 @@ router.put("/admin/deposit-account", requireAdmin, async (req, res) => {
     res.status(400).json({ error: "Bank name, account number, and account name are required" });
     return;
   }
-  if (type === "paypal" && !paypalEmail) {
-    res.status(400).json({ error: "PayPal email is required" });
-    return;
-  }
+  
 
   // Load existing accounts
   const existing = await db.select().from(settingsTable).where(eq(settingsTable.key, "deposit_account")).limit(1);
@@ -388,16 +385,11 @@ router.put("/admin/deposit-account", requireAdmin, async (req, res) => {
     } else {
       // Migrate legacy format
       if (d.bankName && d.accountNumber) accounts["NG"] = { type: "bank", bankName: d.bankName, accountNumber: d.accountNumber, accountName: d.accountName };
-      if (d.paypalEmail) accounts["DEFAULT"] = { type: "paypal", paypalEmail: d.paypalEmail, paypalName: d.paypalName };
-    }
+          }
   }
 
   // Update specific country
-  if (type === "bank") {
-    accounts[countryCode] = { type: "bank", bankName, accountNumber, routingNumber: routingNumber || null, accountName };
-  } else {
-    accounts[countryCode] = { type: "paypal", paypalEmail, paypalName: paypalName || null };
-  }
+  accounts[countryCode] = { type: "bank", bankName, accountNumber, routingNumber: routingNumber || null, accountName };
 
   const value = JSON.stringify(accounts);
   if (existing.length > 0) {

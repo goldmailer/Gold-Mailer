@@ -19,8 +19,6 @@ import ResetPassword from "@/pages/ResetPassword";
 import SetupProfile from "@/pages/SetupProfile";
 import Profile from "@/pages/Profile";
 import Dashboard from "@/pages/Dashboard";
-import CpxSurveys from "@/pages/CpxSurveys";
-import BitlabsOfferwall from "@/pages/BitlabsOfferwall";
 import Deposit from "@/pages/Deposit";
 import Withdraw from "@/pages/Withdraw";
 import Transactions from "@/pages/Transactions";
@@ -151,16 +149,16 @@ function Router() {
         <ProtectedRoute><Dashboard /></ProtectedRoute>
       </Route>
       <Route path="/dashboard/surveys">
-        <ProtectedRoute><CpxSurveys /></ProtectedRoute>
+        <ProtectedRoute><Dashboard /></ProtectedRoute>
       </Route>
       <Route path="/surveys">
-        <ProtectedRoute><CpxSurveys /></ProtectedRoute>
+        <ProtectedRoute><Dashboard /></ProtectedRoute>
       </Route>
       <Route path="/dashboard/bitlabs">
-        <ProtectedRoute><BitlabsOfferwall /></ProtectedRoute>
+        <ProtectedRoute><Dashboard /></ProtectedRoute>
       </Route>
       <Route path="/bitlabs">
-        <ProtectedRoute><BitlabsOfferwall /></ProtectedRoute>
+        <ProtectedRoute><Dashboard /></ProtectedRoute>
       </Route>
       <Route path="/deposit">
         <ProtectedRoute><Deposit /></ProtectedRoute>
@@ -169,6 +167,9 @@ function Router() {
         <ProtectedRoute><Withdraw /></ProtectedRoute>
       </Route>
       <Route path="/transactions">
+        <ProtectedRoute><Transactions /></ProtectedRoute>
+      </Route>
+      <Route path="/wallet">
         <ProtectedRoute><Transactions /></ProtectedRoute>
       </Route>
       <Route path="/settings">
