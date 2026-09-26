@@ -184,7 +184,7 @@ router.get("/user/referral", requireAuth, async (req, res) => {
     totalReferrals = Number(rows[0]?.cnt ?? 0);
   }
 
-  const BONUS_PER_REFERRAL = 500;
+  const BONUS_PER_REFERRAL = 0.5;
   res.json({
     referralCode: code ?? null,
     totalReferrals,

@@ -1,10 +1,10 @@
 import { Router } from "express";
 import { db, transactionsTable, usersTable, settingsTable } from "@workspace/db";
-import { eq, and, count } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { requireAuth } from "../lib/auth-middleware";
-import { getCountryConfig } from "../lib/currency";
 
 const router = Router();
+const MIN_WITHDRAWAL_USD = 1;
 
 // POST /transactions/deposit
 router.post("/transactions/deposit", requireAuth, async (req, res) => {
@@ -21,6 +21,7 @@ router.post("/transactions/deposit", requireAuth, async (req, res) => {
     transactionId,
     status: "pending",
   }).returning();
+
   const t = inserted[0];
   res.status(201).json({
     id: t.id,
@@ -44,65 +45,34 @@ router.post("/transactions/withdraw", requireAuth, async (req, res) => {
     return;
   }
 
-  // Fetch user first (needed for country check)
   const users = await db.select().from(usersTable).where(eq(usersTable.id, req.session.userId!)).limit(1);
   if (users.length === 0) {
     res.status(401).json({ error: "User not found" });
     return;
   }
 
-  // Require at least one approved deposit before withdrawing
-  const depositCheck = await db
-    .select({ total: count() })
-    .from(transactionsTable)
-    .where(
-      and(
-        eq(transactionsTable.userId, req.session.userId!),
-        eq(transactionsTable.type, "deposit"),
-        eq(transactionsTable.status, "approved"),
-      ),
-    );
-  if ((depositCheck[0]?.total ?? 0) === 0) {
-    res.status(403).json({ error: "You must make a deposit of at least ₦1,000 before you can withdraw." });
+  const withdrawAmountUsd = parseFloat(amount);
+  if (!Number.isFinite(withdrawAmountUsd) || withdrawAmountUsd < MIN_WITHDRAWAL_USD) {
+    res.status(400).json({ error: "Minimum withdrawal amount is $" + MIN_WITHDRAWAL_USD.toFixed(2) + " USD." });
     return;
   }
 
-  const cfg = getCountryConfig(users[0].country);
-  const FIRST_WITHDRAWAL_MIN = cfg.firstWithdrawMin;
-
-  // First withdrawal must meet minimum
-  const prevWithdrawals = await db
-    .select({ total: count() })
-    .from(transactionsTable)
-    .where(
-      and(
-        eq(transactionsTable.userId, req.session.userId!),
-        eq(transactionsTable.type, "withdrawal"),
-        eq(transactionsTable.status, "approved"),
-      ),
-    );
-  const isFirstWithdrawal = (prevWithdrawals[0]?.total ?? 0) === 0;
-  if (isFirstWithdrawal && parseFloat(amount) < FIRST_WITHDRAWAL_MIN) {
-    res.status(400).json({
-      error: `Your first withdrawal must be at least ${cfg.symbol}${FIRST_WITHDRAWAL_MIN.toLocaleString()}. After your first approved withdrawal, you can withdraw any amount.`,
-    });
-    return;
-  }
-
-  const balance = parseFloat(users[0].balance);
-  if (balance < parseFloat(amount)) {
+  const balanceUsd = parseFloat(users[0].balance);
+  if (balanceUsd < withdrawAmountUsd) {
     res.status(400).json({ error: "Insufficient balance" });
     return;
   }
+
   const inserted = await db.insert(transactionsTable).values({
     userId: req.session.userId!,
     type: "withdrawal",
-    amount: parseFloat(amount).toString(),
+    amount: withdrawAmountUsd.toFixed(2),
     bankName,
     accountNumber,
     accountName,
     status: "pending",
   }).returning();
+
   const t = inserted[0];
   res.status(201).json({
     id: t.id,
@@ -140,16 +110,21 @@ router.get("/settings/deposit-account", async (_req, res) => {
   const defaultNgBank = {
     type: "bank",
     bankName: "Sterling",
-    accountName: "MFY/korapay-SPO-CHECKOUT",
     accountNumber: "5294935765",
+    routingNumber: "",
+    accountName: "MFY/korapay-SPO-CHECKOUT",
   };
-  const settings = await db.select().from(settingsTable).where(eq(settingsTable.key, "deposit_account")).limit(1);
-  if (settings.length === 0) {
+  const row = await db.select().from(settingsTable).limit(1);
+  if (row.length === 0) {
     res.json({ accounts: { NG: defaultNgBank } });
     return;
   }
-  const d = JSON.parse(settings[0].value);
-  if (d.DEFAULT !== undefined || Object.keys(d).some(k => k.length === 2 || k === "DEFAULT")) {
+  const d = row[0] as any;
+  if (d.accounts) {
+    res.json({ accounts: { ...d.accounts, NG: d.accounts.NG || defaultNgBank } });
+    return;
+  }
+  if (d.US || d.NG || Object.keys(d).some(k => k.length === 2 || k === "DEFAULT")) {
     res.json({ accounts: { ...d, NG: d.NG || defaultNgBank } });
     return;
   }

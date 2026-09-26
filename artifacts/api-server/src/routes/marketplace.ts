@@ -7,7 +7,7 @@ import { verifyTaskScreenshotWithExistingAI } from "../lib/ai-verify";
 
 const router = Router();
 const COMMISSION_RATE = 0.2;
-const MIN_PAYOUT = 5;
+const MIN_PAYOUT = 1;
 
 export const MARKETPLACE_TASK_TYPES = [
   // ── Social Tasks ──
@@ -746,10 +746,10 @@ router.post("/webhooks/nowpayments", async (req, res) => {
   }
 });
 
-router.post("/marketplace/payouts", requireAuth, async (req, res) => {
+const handleCryptoPayout = async (req: any, res: any) => {
   const amount = getNumber(req.body?.amount);
-  const payCurrency = String(req.body?.payCurrency ?? "usdttrc20").toLowerCase();
-  const payoutAddress = String(req.body?.payoutAddress ?? "").trim();
+  const payCurrency = String(req.body?.payCurrency ?? req.body?.currency ?? "usdttrc20").toLowerCase();
+  const payoutAddress = String(req.body?.payoutAddress ?? req.body?.address ?? "").trim();
   if (!Number.isFinite(amount) || amount < MIN_PAYOUT || !payoutAddress) {
     res.status(400).json({ error: `Payouts require at least $${MIN_PAYOUT} and a crypto address` });
     return;
@@ -785,7 +785,9 @@ router.post("/marketplace/payouts", requireAuth, async (req, res) => {
   } finally {
     client.release();
   }
-});
+};
+router.post("/marketplace/payouts", requireAuth, handleCryptoPayout);
+router.post("/payments/nowpayments/withdraw", requireAuth, handleCryptoPayout);
 
 router.get("/marketplace/preferences", requireAuth, async (req, res) => {
   const result = await pool.query(`SELECT daily_update, new_task_alert FROM email_preferences WHERE user_id = $1`, [req.session.userId]);

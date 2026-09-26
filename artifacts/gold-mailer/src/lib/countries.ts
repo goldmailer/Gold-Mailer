@@ -12,7 +12,7 @@ export const ALL_COUNTRIES: CountryInfo[] = [
   { code: "GB", name: "United Kingdom", currencySymbol: "£", currencyCode: "GBP", exchangeRate: 0.79 },
   { code: "CA", name: "Canada", currencySymbol: "C$", currencyCode: "CAD", exchangeRate: 1.38 },
   { code: "AU", name: "Australia", currencySymbol: "A$", currencyCode: "AUD", exchangeRate: 1.55 },
-  { code: "NG", name: "Nigeria", currencySymbol: "₦", currencyCode: "NGN", exchangeRate: 1600 },
+  { code: "NG", name: "Nigeria", currencySymbol: "₦", currencyCode: "NGN", exchangeRate: 1550 },
   { code: "GH", name: "Ghana", currencySymbol: "₵", currencyCode: "GHS", exchangeRate: 15 },
   { code: "ZA", name: "South Africa", currencySymbol: "R", currencyCode: "ZAR", exchangeRate: 18.5 },
   { code: "KE", name: "Kenya", currencySymbol: "KSh", currencyCode: "KES", exchangeRate: 130 },

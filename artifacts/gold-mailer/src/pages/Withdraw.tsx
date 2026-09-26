@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Link } from "wouter";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSubmitWithdrawal, getGetTransactionsQueryKey, getGetMeQueryKey } from "@workspace/api-client-react";
 import { useAuth } from "@/contexts/AuthContext";
@@ -8,9 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowUpRight, Banknote, Check, ShieldCheck, WalletCards } from "lucide-react";
-import { getConfig, getLocalCurrency, fmt as currencyFmt } from "@/lib/currency";
+import { ArrowUpRight, Banknote, Check, ShieldCheck, Wallet, WalletCards } from "lucide-react";
+import { USD_TO_NGN_RATE } from "@/lib/currency";
 import { AdUnit } from "@/components/AdUnit";
+
+const MIN_WITHDRAWAL_USD = 1;
 
 const BANKS_BY_COUNTRY: Record<string, string[]> = {
   NG: [
@@ -33,19 +34,21 @@ export default function Withdraw() {
   const [amount, setAmount] = useState("");
   const [bankForm, setBankForm] = useState({ bankName: "", accountNumber: "", accountName: "" });
   const [customBank, setCustomBank] = useState("");
-  const [cryptoAmount, setCryptoAmount] = useState("");
   const [cryptoCurrency, setCryptoCurrency] = useState("usdttrc20");
   const [cryptoAddress, setCryptoAddress] = useState("");
   const [cryptoLoading, setCryptoLoading] = useState(false);
   const [success, setSuccess] = useState(false);
 
   const country = user?.country ?? "NG";
-  const cfg = getConfig(country);
-  const localCurrency = getLocalCurrency(country);
-  const fmt = (value: number) => currencyFmt(value, country);
   const bankList = BANKS_BY_COUNTRY[country] ?? [];
-  const cryptoBalance = Number((user as any)?.taskWalletBalance ?? user?.balance ?? 0);
-  const cryptoValue = Number(cryptoAmount) || 0;
+
+  // Single unified Task Earning Wallet in USD (converted to Naira only for display using 1 USD = 1550 NGN)
+  const balanceUsd = Number(user?.balance ?? 0);
+  const balanceNgnFormatted = Math.round(balanceUsd * USD_TO_NGN_RATE).toLocaleString("en-US");
+  const availableText = "Available: $" + balanceUsd.toFixed(2) + " (≈ ₦" + balanceNgnFormatted + ")";
+
+  const enteredUsd = parseFloat(amount) || 0;
+  const convertedNgnFormatted = Math.round(enteredUsd * USD_TO_NGN_RATE).toLocaleString("en-US");
 
   const mutation = useSubmitWithdrawal({
     mutation: {
@@ -54,7 +57,12 @@ export default function Withdraw() {
         queryClient.invalidateQueries({ queryKey: getGetTransactionsQueryKey() });
         queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
       },
-      onError: (err: any) => toast({ title: "Withdrawal failed", description: err?.data?.error || err?.message || "Please try again", variant: "destructive" }),
+      onError: (err: any) =>
+        toast({
+          title: "Withdrawal failed",
+          description: err?.data?.error || err?.message || "Please try again",
+          variant: "destructive",
+        }),
     },
   });
 
@@ -64,7 +72,11 @@ export default function Withdraw() {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amount: cryptoValue, currency: cryptoCurrency, address: cryptoAddress.trim() }),
+        body: JSON.stringify({
+          amount: Number(enteredUsd.toFixed(2)),
+          currency: cryptoCurrency,
+          address: cryptoAddress.trim(),
+        }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Failed to request crypto payout");
@@ -75,25 +87,40 @@ export default function Withdraw() {
       queryClient.invalidateQueries({ queryKey: getGetTransactionsQueryKey() });
       queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
     },
-    onError: (error: any) => toast({ title: "Withdrawal failed", description: error.message, variant: "destructive" }),
+    onError: (error: any) =>
+      toast({ title: "Withdrawal failed", description: error.message, variant: "destructive" }),
   });
 
   const submitManual = () => {
-    const raw = parseFloat(amount);
-    if (!raw || raw <= 0) {
-      toast({ title: "Enter a valid amount", variant: "destructive" });
+    if (!Number.isFinite(enteredUsd) || enteredUsd < MIN_WITHDRAWAL_USD) {
+      toast({
+        title: "Minimum withdrawal is $" + MIN_WITHDRAWAL_USD.toFixed(2),
+        description: "Please enter at least $" + MIN_WITHDRAWAL_USD.toFixed(2) + " USD.",
+        variant: "destructive",
+      });
       return;
     }
-    const enteredAmount = localCurrency ? parseFloat((raw / localCurrency.rate).toFixed(4)) : raw;
-    if (enteredAmount > (user?.balance ?? 0)) {
-      toast({ title: "Insufficient balance", variant: "destructive" });
+    if (enteredUsd > balanceUsd) {
+      toast({
+        title: "Insufficient balance",
+        description: availableText,
+        variant: "destructive",
+      });
       return;
     }
     const resolvedBank = bankList.length > 0 ? bankForm.bankName : customBank;
     if (!resolvedBank || !bankForm.accountNumber || !bankForm.accountName) {
       toast({ title: "Complete all bank fields", variant: "destructive" });
     } else {
-      mutation.mutate({ data: { amount: enteredAmount, bankName: resolvedBank, accountNumber: bankForm.accountNumber, accountName: bankForm.accountName } });
+      // Store USD only in database
+      mutation.mutate({
+        data: {
+          amount: Number(enteredUsd.toFixed(2)),
+          bankName: resolvedBank,
+          accountNumber: bankForm.accountNumber,
+          accountName: bankForm.accountName,
+        },
+      });
     }
   };
 
@@ -102,6 +129,7 @@ export default function Withdraw() {
     setAmount("");
     setBankForm({ bankName: "", accountNumber: "", accountName: "" });
     setCustomBank("");
+    setCryptoAddress("");
   };
 
   if (success) {
@@ -114,8 +142,12 @@ export default function Withdraw() {
               <Check size={32} className="text-emerald-300" />
             </div>
             <h2 className="mb-2 text-2xl font-black">Withdrawal submitted</h2>
-            <p className="mb-6 text-muted-foreground">Your request is pending admin approval. Approved funds are sent within 24–48 hours.</p>
-            <Button className="bg-primary text-primary-foreground" onClick={reset}>New withdrawal</Button>
+            <p className="mb-6 text-muted-foreground">
+              Your request is pending admin approval. Approved funds are sent within 24–48 hours.
+            </p>
+            <Button className="bg-primary text-primary-foreground" onClick={reset}>
+              New withdrawal
+            </Button>
           </div>
         </main>
       </div>
@@ -130,22 +162,27 @@ export default function Withdraw() {
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">Wallet transfers</p>
             <h1 className="mt-2 text-3xl font-black">Withdraw funds</h1>
-            <p className="mt-2 text-sm text-muted-foreground">Choose where you want to receive your available balance.</p>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Choose where you want to receive your task earnings.
+            </p>
           </div>
           <div className="flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-2 text-xs font-semibold text-emerald-300">
-            <ShieldCheck size={14} /> Reviewed before payout
+            <ShieldCheck size={14} /> No deposit required to withdraw
           </div>
         </header>
 
-        <div className="mb-5 grid gap-3 sm:grid-cols-2">
-          <div className="rounded-2xl border border-primary/25 bg-primary/5 p-5">
-            <p className="text-xs text-muted-foreground">Available account balance</p>
-            <p className="mt-2 text-2xl font-black text-primary">{fmt(user?.balance ?? 0)}</p>
+        {/* Single Unified Task Earning Wallet in USD with Naira Display Conversion */}
+        <div className="mb-6 rounded-2xl border border-primary/25 bg-primary/5 p-5">
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <Wallet size={15} className="text-primary" />
+            <span>Task Earning Wallet</span>
           </div>
-          <div className="rounded-2xl border border-border bg-card p-5">
-            <p className="text-xs text-muted-foreground">Task earning wallet</p>
-            <p className="mt-2 text-2xl font-black">{cryptoBalance.toFixed(2)} USD</p>
-          </div>
+          <p className="mt-2 text-2xl sm:text-3xl font-black text-primary" data-testid="withdraw-available-balance">
+            {availableText}
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Exchange rate: 1 USD = ₦{USD_TO_NGN_RATE.toLocaleString("en-US")} NGN
+          </p>
         </div>
 
         <div className="grid gap-5 lg:grid-cols-[1.1fr_.9fr]">
@@ -159,14 +196,18 @@ export default function Withdraw() {
                 <p className="text-xs text-muted-foreground">Use accurate details to avoid delays.</p>
               </div>
             </div>
+
             <div className="mb-6 grid grid-cols-2 gap-2">
-              {([["bank", "Bank transfer", Banknote], ["crypto", "Crypto", WalletCards]] as const).map(([value, label, Icon]) => (
+              {([
+                ["bank", "Bank transfer", Banknote],
+                ["crypto", "Crypto", WalletCards],
+              ] as const).map(([value, label, Icon]) => (
                 <button
                   key={value}
                   onClick={() => setMethod(value)}
-                  className={`rounded-2xl border p-3 text-left transition-colors ${
+                  className={"rounded-2xl border p-3 text-left transition-colors " + (
                     method === value ? "border-primary bg-primary/10" : "border-border hover:border-primary/40"
-                  }`}
+                  )}
                 >
                   <Icon size={17} className="mb-2 text-primary" />
                   <p className="text-xs font-bold">{label}</p>
@@ -174,25 +215,67 @@ export default function Withdraw() {
               ))}
             </div>
 
+            {/* Unified Amount (USD) Input + Live Naira Converter */}
+            <div className="mb-5">
+              <label className="mb-2 block text-sm font-bold">Amount (USD)</label>
+              <Input
+                type="number"
+                min="1"
+                step="0.01"
+                value={amount}
+                onChange={(event) => setAmount(event.target.value)}
+                placeholder="Enter amount in USD (e.g. 10)"
+              />
+              <p className="mt-2 text-sm font-extrabold text-primary" data-testid="live-naira-converter">
+                ≈ ₦{convertedNgnFormatted} will be sent
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {availableText}
+              </p>
+              {enteredUsd > balanceUsd && (
+                <p className="mt-1 text-xs font-semibold text-destructive">
+                  Amount exceeds your available balance ($
+                  {balanceUsd.toFixed(2)} USD).
+                </p>
+              )}
+            </div>
+
             {method === "crypto" ? (
               <div className="space-y-4">
                 <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4">
                   <p className="font-semibold">NowPayments crypto payout</p>
-                  <p className="mt-1 text-xs text-muted-foreground">Minimum $5. A 20% platform commission is deducted; you receive 80% after approval.</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Withdraw directly in USDT, BTC, ETH, or LTC. Minimum withdrawal is $1.00 USD.
+                  </p>
                 </div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <Input type="number" min="5" step="0.01" value={cryptoAmount} onChange={(event) => setCryptoAmount(event.target.value)} placeholder="Total amount in USD" />
-                  <select value={cryptoCurrency} onChange={(event) => setCryptoCurrency(event.target.value)} className="rounded-lg border border-border bg-background px-3 text-sm outline-none">
+                <div>
+                  <label className="mb-2 block text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                    Select Crypto Network
+                  </label>
+                  <select
+                    value={cryptoCurrency}
+                    onChange={(event) => setCryptoCurrency(event.target.value)}
+                    className="w-full h-10 rounded-lg border border-border bg-background px-3 text-sm outline-none"
+                  >
                     <option value="usdttrc20">USDT TRC20</option>
                     <option value="btc">Bitcoin</option>
                     <option value="eth">Ethereum</option>
                     <option value="ltc">Litecoin</option>
                   </select>
                 </div>
-                <Input value={cryptoAddress} onChange={(event) => setCryptoAddress(event.target.value)} placeholder="Destination wallet address" />
+                <Input
+                  value={cryptoAddress}
+                  onChange={(event) => setCryptoAddress(event.target.value)}
+                  placeholder="Destination wallet address"
+                />
                 <Button
                   className="w-full bg-primary font-bold text-primary-foreground"
-                  disabled={cryptoLoading || cryptoValue < 5 || cryptoValue > cryptoBalance || !cryptoAddress.trim()}
+                  disabled={
+                    cryptoLoading ||
+                    enteredUsd < MIN_WITHDRAWAL_USD ||
+                    enteredUsd > balanceUsd ||
+                    !cryptoAddress.trim()
+                  }
                   onClick={() => {
                     setCryptoLoading(true);
                     cryptoMutation.mutate(undefined, { onSettled: () => setCryptoLoading(false) });
@@ -200,29 +283,52 @@ export default function Withdraw() {
                 >
                   {cryptoLoading ? "Requesting payout..." : "Request crypto payout"}
                 </Button>
-                {cryptoValue > cryptoBalance && <p className="text-xs text-destructive">This is more than your task earning wallet.</p>}
               </div>
             ) : (
               <div className="space-y-4">
-                <div>
-                  <label className="mb-2 block text-sm font-medium">Amount ({localCurrency?.symbol ?? cfg.symbol})</label>
-                  <Input type="number" min="0.01" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="Enter amount" />
-                  <p className="mt-2 text-xs text-muted-foreground">Requests are sent for admin review. Available balance: {fmt(user?.balance ?? 0)}</p>
-                </div>
                 <div className="space-y-4 rounded-2xl border border-border bg-background/40 p-4">
                   <h3 className="text-sm font-bold">Bank details</h3>
                   {bankList.length ? (
-                    <Select value={bankForm.bankName} onValueChange={(value) => setBankForm({ ...bankForm, bankName: value })}>
-                      <SelectTrigger><SelectValue placeholder="Select your bank" /></SelectTrigger>
-                      <SelectContent className="max-h-64">{bankList.map((bank) => <SelectItem key={bank} value={bank}>{bank}</SelectItem>)}</SelectContent>
+                    <Select
+                      value={bankForm.bankName}
+                      onValueChange={(value) => setBankForm({ ...bankForm, bankName: value })}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select your bank" />
+                      </SelectTrigger>
+                      <SelectContent className="max-h-64">
+                        {bankList.map((bank) => (
+                          <SelectItem key={bank} value={bank}>
+                            {bank}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
                     </Select>
                   ) : (
-                    <Input value={customBank} onChange={(event) => setCustomBank(event.target.value)} placeholder="Enter your bank name" />
+                    <Input
+                      value={customBank}
+                      onChange={(event) => setCustomBank(event.target.value)}
+                      placeholder="Enter your bank name"
+                    />
                   )}
-                  <Input value={bankForm.accountNumber} onChange={(event) => setBankForm({ ...bankForm, accountNumber: event.target.value.slice(0, 30) })} placeholder="Account number" />
-                  <Input value={bankForm.accountName} onChange={(event) => setBankForm({ ...bankForm, accountName: event.target.value })} placeholder="Account name" />
+                  <Input
+                    value={bankForm.accountNumber}
+                    onChange={(event) =>
+                      setBankForm({ ...bankForm, accountNumber: event.target.value.slice(0, 30) })
+                    }
+                    placeholder="Account number"
+                  />
+                  <Input
+                    value={bankForm.accountName}
+                    onChange={(event) => setBankForm({ ...bankForm, accountName: event.target.value })}
+                    placeholder="Account name"
+                  />
                 </div>
-                <Button className="w-full bg-primary font-bold text-primary-foreground" onClick={submitManual} disabled={mutation.isPending || !amount}>
+                <Button
+                  className="w-full bg-primary font-bold text-primary-foreground"
+                  onClick={submitManual}
+                  disabled={mutation.isPending || !amount || enteredUsd < MIN_WITHDRAWAL_USD || enteredUsd > balanceUsd}
+                >
                   {mutation.isPending ? "Submitting..." : "Submit withdrawal request"}
                 </Button>
               </div>
@@ -230,20 +336,19 @@ export default function Withdraw() {
           </section>
 
           <aside className="space-y-4">
-            <AdUnit placement="withdrawPage" zoneId={import.meta.env.VITE_MONETAG_ZONE_WITHDRAW || import.meta.env.VITE_MONETAG_ZONE_FEED || "284731"} label="Sponsored" />
+            <AdUnit
+              placement="withdrawPage"
+              zoneId={import.meta.env.VITE_MONETAG_ZONE_WITHDRAW || import.meta.env.VITE_MONETAG_ZONE_FEED || "284731"}
+              label="Sponsored"
+            />
             <div className="rounded-3xl border border-border bg-card p-6">
               <h2 className="font-bold">Withdrawal checklist</h2>
               <ul className="mt-5 space-y-4 text-sm text-muted-foreground">
                 <li>Make sure the recipient name matches your account.</li>
                 <li>Double-check bank and wallet details before submitting.</li>
-                <li>Never send your password or verification code to support.</li>
+                <li>Minimum withdrawal is $1.00 USD (no deposit required).</li>
                 <li>Follow status updates in Transactions.</li>
               </ul>
-            </div>
-            <div className="rounded-3xl border border-border/80 bg-background/40 p-6">
-              <p className="text-sm font-bold">Need to add funds first?</p>
-              <p className="mt-2 text-xs text-muted-foreground">Use a verified deposit method before making a withdrawal request.</p>
-              <Link href="/deposit"><Button variant="outline" className="mt-4 w-full">Go to deposits</Button></Link>
             </div>
           </aside>
         </div>

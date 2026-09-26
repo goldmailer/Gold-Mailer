@@ -133,7 +133,7 @@ router.post("/admin/kyc/:id/approve", requireAdmin, async (req, res) => {
 
     // Credit referral bonus to referrer (if they were referred)
     if (user.referredBy) {
-      const referralBonus = (user.country ?? "NG") === "NG" ? 500 : 0.5;
+      const referralBonus = 0.5;
       await db.update(usersTable)
         .set({ balance: sql`${usersTable.balance} + ${referralBonus}` })
         .where(eq(usersTable.referralCode, user.referredBy));
