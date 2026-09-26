@@ -29,6 +29,7 @@ import Crypto from "@/pages/Crypto";
 import Admin from "@/pages/Admin";
 import Marketplace from "@/pages/Marketplace";
 import PostTask from "@/pages/PostTask";
+import MyTasks from "@/pages/MyTasks";
 import Submissions from "@/pages/Submissions";
 import Inbox from "@/pages/Inbox";
 import NotFound from "@/pages/not-found";
@@ -190,6 +191,9 @@ function Router() {
       </Route>
       <Route path="/post-task">
         <ProtectedRoute><PostTask /></ProtectedRoute>
+      </Route>
+      <Route path="/my-tasks">
+        <ProtectedRoute><MyTasks /></ProtectedRoute>
       </Route>
       <Route path="/submissions">
         <ProtectedRoute><Submissions /></ProtectedRoute>

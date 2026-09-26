@@ -31,6 +31,7 @@ export function Sidebar() {
     { href: "/crypto", label: "Crypto Prices", icon: BarChart2 },
     { href: "/tasks", label: "Browse Tasks", icon: ClipboardList },
     { href: "/post-task", label: "Post a Task", icon: PlusCircle },
+    { href: "/my-tasks", label: "My Tasks", icon: BriefcaseBusiness },
     { href: "/submissions", label: "My Submissions", icon: BriefcaseBusiness },
     { href: "/referrals", label: t("nav.referrals"), icon: Users },
     { href: "/profile", label: "Social Accounts", icon: User },

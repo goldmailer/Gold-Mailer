@@ -87,6 +87,9 @@ export type MarketplaceTask = {
   workersCompleted: number;
   payPerTask: number;
   totalCost: number;
+  lockedBudget?: number;
+  approvalType?: "auto" | "manual";
+  approval_type?: "auto" | "manual";
   status: string;
   createdAt: string;
   creatorName: string;

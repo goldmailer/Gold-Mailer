@@ -3,6 +3,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { pool } from "@workspace/db";
 import { requireAdmin, requireAuth } from "../lib/auth-middleware";
 import { sendNewTaskBroadcastEmail } from "../lib/email";
+import { verifyTaskScreenshotWithExistingAI } from "../lib/ai-verify";
 
 const router = Router();
 const COMMISSION_RATE = 0.2;
@@ -86,16 +87,22 @@ export const MARKETPLACE_TASK_TYPES = [
 const taskTypeSet = new Set<string>(MARKETPLACE_TASK_TYPES);
 
 function publicTask(row: any) {
+  const approvalType = row.approval_type === "manual" ? "manual" : "auto";
   return {
     id: row.id,
+    creatorId: row.creator_id,
     title: row.title,
     taskType: row.task_type,
     description: row.description,
     proofType: row.proof_type,
+    taskUrl: row.task_url ?? null,
     workersNeeded: Number(row.workers_needed),
     workersCompleted: Number(row.workers_completed),
     payPerTask: Number(row.pay_per_task),
     totalCost: Number(row.total_cost),
+    lockedBudget: Number(row.locked_budget ?? row.total_cost ?? 0),
+    approvalType,
+    approval_type: approvalType,
     status: row.status,
     createdAt: row.created_at,
     creatorName: row.creator_name ?? "Verified advertiser",
@@ -162,14 +169,18 @@ router.get("/marketplace/tasks/:id", requireAuth, async (req, res) => {
   res.json(publicTask(result.rows[0]));
 });
 
-router.post("/marketplace/tasks", requireAuth, async (req, res) => {
-  const { title, taskType, description, proofType, workersNeeded } = req.body ?? {};
+const handleCreateTask = async (req: any, res: any) => {
+  const { title, taskType, description, proofType, workersNeeded, approvalType, approval_type, taskUrl, url } = req.body ?? {};
   const workers = getNumber(workersNeeded);
+  const resolvedApprovalType = (approvalType ?? approval_type) === "manual" ? "manual" : "auto";
+  const resolvedTaskUrl = String(taskUrl ?? url ?? "").trim() || null;
+
   const pricing = await pool.query(`SELECT key, value FROM settings WHERE key IN ('task_price', 'task_prices')`);
   const pricingMap = Object.fromEntries(pricing.rows.map((row: any) => [row.key, row.value]));
   let priceByType: Record<string, number> = {};
   try { priceByType = JSON.parse(pricingMap.task_prices ?? "{}"); } catch { priceByType = {}; }
   const pay = getNumber(priceByType[taskType] ?? pricingMap.task_price ?? "0.70");
+
   if (!title?.trim() || !description?.trim() || !taskTypeSet.has(taskType) || !["screenshot", "link", "text"].includes(proofType)) {
     res.status(400).json({ error: "Title, task type, description, and proof type are required" });
     return;
@@ -178,6 +189,7 @@ router.post("/marketplace/tasks", requireAuth, async (req, res) => {
     res.status(400).json({ error: "Workers value is invalid" });
     return;
   }
+
   const totalCost = Number((workers * pay).toFixed(2));
   const client = await pool.connect();
   try {
@@ -190,20 +202,33 @@ router.post("/marketplace/tasks", requireAuth, async (req, res) => {
       res.status(402).json({ error: "Advertising Wallet balance is too low", required: totalCost });
       return;
     }
+
     if (req.session.isAdmin) {
       await client.query(`UPDATE admin_balances SET balance = balance - $1, updated_at = now() WHERE id = 1`, [totalCost]);
       await client.query(`INSERT INTO admin_wallet_transactions (type, amount, description) VALUES ('task_spend', $1, $2)`, [totalCost, `Funding task: ${title.trim()}`]);
     } else {
       await client.query(`UPDATE users SET advertising_wallet = advertising_wallet - $1 WHERE id = $2`, [totalCost, req.session.userId]);
     }
+
     const created = await client.query(
       `INSERT INTO marketplace_tasks
-       (creator_id, title, task_type, description, proof_type, workers_needed, pay_per_task, total_cost)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
-      [req.session.userId, title.trim(), taskType, description.trim(), proofType, workers, pay, totalCost],
+       (creator_id, title, task_type, description, proof_type, task_url, workers_needed, pay_per_task, total_cost, locked_budget, approval_type, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'approved') RETURNING *`,
+      [req.session.userId, title.trim(), taskType, description.trim(), proofType, resolvedTaskUrl, workers, pay, totalCost, totalCost, resolvedApprovalType],
     );
-    await client.query("COMMIT");
+
     const taskRecord = created.rows[0];
+
+    // Also save in custom_tasks table with approval_type = "auto" or "manual" and locked_budget
+    await client.query(
+      `INSERT INTO custom_tasks
+       (id, creator_id, title, task_type, description, proof_type, task_url, workers_needed, workers_completed, pay_per_task, total_cost, locked_budget, approval_type, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $9, $10, $11, $12, 'approved')
+       ON CONFLICT (id) DO UPDATE SET approval_type = EXCLUDED.approval_type, locked_budget = EXCLUDED.locked_budget`,
+      [taskRecord.id, req.session.userId, title.trim(), taskType, description.trim(), proofType, resolvedTaskUrl, workers, pay, totalCost, totalCost, resolvedApprovalType]
+    );
+
+    await client.query("COMMIT");
     res.status(201).json(publicTask(taskRecord));
 
     // Asynchronously notify users about the newly posted task via email
@@ -234,63 +259,232 @@ router.post("/marketplace/tasks", requireAuth, async (req, res) => {
   } finally {
     client.release();
   }
-});
+};
+
+router.post("/marketplace/tasks", requireAuth, handleCreateTask);
+router.post("/custom-tasks", requireAuth, handleCreateTask);
 
 router.get("/marketplace/submissions", requireAuth, async (req, res) => {
   const result = await pool.query(
-    `SELECT s.*, t.title, t.task_type
+    `SELECT s.*, t.title, t.task_type, t.approval_type
      FROM marketplace_submissions s JOIN marketplace_tasks t ON t.id = s.task_id
      WHERE s.worker_id = $1 ORDER BY s.created_at DESC`,
     [req.session.userId],
   );
   res.json(result.rows.map((row: any) => ({
-    id: row.id, taskId: row.task_id, title: row.title, taskType: row.task_type,
-    proofText: row.proof_text, proofUrl: row.proof_url, status: row.status,
-    amount: Number(row.amount), createdAt: row.created_at, reviewedAt: row.reviewed_at,
+    id: row.id,
+    taskId: row.task_id,
+    title: row.title,
+    taskType: row.task_type,
+    approvalType: row.approval_type === "manual" ? "manual" : "auto",
+    proofText: row.proof_text,
+    proofUrl: row.proof_url,
+    screenshotUrl: row.screenshot_url ?? row.proof_url,
+    submittedUsername: row.submitted_username,
+    status: row.status,
+    aiVerified: row.ai_verified,
+    aiReason: row.ai_reason,
+    retryCount: Number(row.retry_count ?? 0),
+    amount: Number(row.amount),
+    createdAt: row.created_at,
+    reviewedAt: row.reviewed_at,
   })));
 });
 
 router.post("/marketplace/tasks/:id/submit", requireAuth, async (req, res) => {
   const taskId = Number(req.params.id);
-  const proofText = String(req.body?.proofText ?? "").trim();
-  const proofUrl = req.body?.proofUrl ? String(req.body.proofUrl).trim() : null;
-  if (proofText.length < 10) {
-    res.status(400).json({ error: "Please provide at least 10 characters of proof" });
+  const screenshotUrl = String(req.body?.screenshotUrl ?? req.body?.proofUrl ?? "").trim();
+  const submittedUsername = String(req.body?.submittedUsername ?? "").trim();
+  const proofText = String(req.body?.proofText ?? (submittedUsername ? `Submitted by ${submittedUsername}` : "")).trim();
+
+  if (!screenshotUrl && proofText.length < 5) {
+    res.status(400).json({ error: "Please upload a screenshot to verify task completion" });
     return;
   }
+
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const task = await client.query(
+    const taskRes = await client.query(
       `SELECT * FROM marketplace_tasks WHERE id = $1 AND status = 'approved' AND workers_completed < workers_needed FOR UPDATE`,
       [taskId],
     );
-    if (!task.rows[0]) {
+    if (!taskRes.rows[0]) {
       await client.query("ROLLBACK");
       res.status(404).json({ error: "Task is no longer available" });
       return;
     }
-    if (task.rows[0].creator_id === req.session.userId) {
+    const task = taskRes.rows[0];
+    if (task.creator_id === req.session.userId && !req.session.isAdmin) {
       await client.query("ROLLBACK");
       res.status(400).json({ error: "You cannot submit your own task" });
       return;
     }
+
     const existing = await client.query(
-      `SELECT id FROM marketplace_submissions WHERE task_id = $1 AND worker_id = $2 LIMIT 1`,
+      `SELECT id, status, COALESCE(retry_count, 0) AS retry_count FROM marketplace_submissions WHERE task_id = $1 AND worker_id = $2 LIMIT 1 FOR UPDATE`,
       [taskId, req.session.userId],
     );
+
+    let isRetry = false;
+    let existingId: number | null = null;
     if (existing.rows[0]) {
-      await client.query("ROLLBACK");
-      res.status(409).json({ error: "You already submitted this task" });
-      return;
+      const prev = existing.rows[0];
+      if (prev.status === "approved") {
+        await client.query("ROLLBACK");
+        res.status(409).json({ error: "You have already completed and been paid for this task" });
+        return;
+      }
+      if (prev.status === "pending") {
+        await client.query("ROLLBACK");
+        res.status(409).json({ error: "Your submission is already pending review" });
+        return;
+      }
+      if (prev.status === "rejected" && Number(prev.retry_count) >= 1) {
+        await client.query("ROLLBACK");
+        res.status(409).json({ error: "You have already used your 1 retry for this task" });
+        return;
+      }
+      isRetry = true;
+      existingId = prev.id;
     }
-    const created = await client.query(
-      `INSERT INTO marketplace_submissions (task_id, worker_id, proof_text, proof_url, amount)
-       VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-      [taskId, req.session.userId, proofText, proofUrl, task.rows[0].pay_per_task],
-    );
+
+    const approvalType = task.approval_type === "manual" ? "manual" : "auto";
+    const reward = Number(task.pay_per_task);
+
+    if (approvalType === "auto") {
+      await client.query("COMMIT");
+      // Call EXISTING AI with exact prompt
+      const aiCheck = await verifyTaskScreenshotWithExistingAI(task.title, task.description, screenshotUrl);
+
+      await client.query("BEGIN");
+      if (aiCheck.verified) {
+        let subRow: any;
+        if (isRetry && existingId) {
+          const updated = await client.query(
+            `UPDATE marketplace_submissions
+             SET proof_text = $1, proof_url = $2, screenshot_url = $2, submitted_username = $3,
+                 status = 'approved', ai_verified = true, ai_reason = $4, retry_count = 1, reviewed_at = now()
+             WHERE id = $5 RETURNING *`,
+            [proofText, screenshotUrl, submittedUsername || null, aiCheck.reason, existingId]
+          );
+          subRow = updated.rows[0];
+        } else {
+          const created = await client.query(
+            `INSERT INTO marketplace_submissions
+             (task_id, worker_id, proof_text, proof_url, screenshot_url, submitted_username, status, amount, ai_verified, ai_reason, retry_count, reviewed_at)
+             VALUES ($1, $2, $3, $4, $4, $5, 'approved', $6, true, $7, 0, now()) RETURNING *`,
+            [taskId, req.session.userId, proofText, screenshotUrl, submittedUsername || null, reward, aiCheck.reason]
+          );
+          subRow = created.rows[0];
+        }
+
+        // Deduct from locked_budget and increment workers_completed
+        await client.query(
+          `UPDATE marketplace_tasks
+           SET locked_budget = GREATEST(0, COALESCE(locked_budget, total_cost) - $1),
+               workers_completed = workers_completed + 1,
+               status = CASE WHEN workers_completed + 1 >= workers_needed THEN 'completed' ELSE status END
+           WHERE id = $2`,
+          [reward, taskId]
+        );
+        await client.query(
+          `UPDATE custom_tasks
+           SET locked_budget = GREATEST(0, COALESCE(locked_budget, total_cost) - $1),
+               workers_completed = workers_completed + 1,
+               status = CASE WHEN workers_completed + 1 >= workers_needed THEN 'completed' ELSE status END
+           WHERE id = $2`,
+          [reward, taskId]
+        );
+
+        // Credit worker instantly from locked_budget
+        await client.query(`UPDATE users SET balance = balance + $1 WHERE id = $2`, [reward, req.session.userId]);
+        await client.query(
+          `INSERT INTO transactions (user_id, type, amount, status, notes) VALUES ($1, 'task_earning', $2, 'completed', $3)`,
+          [req.session.userId, reward, `AI Auto-Approved Task: ${task.title}`]
+        );
+        await client.query(
+          `INSERT INTO user_inbox (user_id, title, message, type) VALUES ($1, $2, $3, 'reward')`,
+          [req.session.userId, `You earned $${reward.toFixed(2)}!`, `AI verified your screenshot for "${task.title}" and credited +$${reward.toFixed(2)} to your balance instantly.`]
+        );
+
+        await client.query("COMMIT");
+        res.status(201).json({
+          id: subRow.id,
+          status: "approved",
+          verified: true,
+          autoApproved: true,
+          reason: aiCheck.reason,
+          reward,
+          message: `AI Verified! +$${reward.toFixed(2)} credited to your balance instantly.`,
+        });
+        return;
+      } else {
+        // verified = false => auto reject + show AI reason + allow 1 retry
+        const newRetryCount = isRetry ? 1 : 0;
+        let subRow: any;
+        if (isRetry && existingId) {
+          const updated = await client.query(
+            `UPDATE marketplace_submissions
+             SET proof_text = $1, proof_url = $2, screenshot_url = $2, submitted_username = $3,
+                 status = 'rejected', ai_verified = false, ai_reason = $4, retry_count = $5, reviewed_at = now()
+             WHERE id = $6 RETURNING *`,
+            [proofText, screenshotUrl, submittedUsername || null, aiCheck.reason, newRetryCount, existingId]
+          );
+          subRow = updated.rows[0];
+        } else {
+          const created = await client.query(
+            `INSERT INTO marketplace_submissions
+             (task_id, worker_id, proof_text, proof_url, screenshot_url, submitted_username, status, amount, ai_verified, ai_reason, retry_count, reviewed_at)
+             VALUES ($1, $2, $3, $4, $4, $5, 'rejected', $6, false, $7, $8, now()) RETURNING *`,
+            [taskId, req.session.userId, proofText, screenshotUrl, submittedUsername || null, reward, aiCheck.reason, newRetryCount]
+          );
+          subRow = created.rows[0];
+        }
+        await client.query("COMMIT");
+        res.status(200).json({
+          id: subRow.id,
+          status: "rejected",
+          verified: false,
+          autoApproved: false,
+          autoRejected: true,
+          reason: aiCheck.reason,
+          canRetry: !isRetry,
+          retriesRemaining: isRetry ? 0 : 1,
+          message: aiCheck.reason,
+        });
+        return;
+      }
+    }
+
+    // Manual Approve tasks: status = pending, poster must click Approve/Reject in /my-tasks
+    let createdRow: any;
+    if (isRetry && existingId) {
+      const updated = await client.query(
+        `UPDATE marketplace_submissions
+         SET proof_text = $1, proof_url = $2, screenshot_url = $2, submitted_username = $3,
+             status = 'pending', retry_count = 1, reviewed_at = NULL
+         WHERE id = $4 RETURNING *`,
+        [proofText, screenshotUrl, submittedUsername || null, existingId]
+      );
+      createdRow = updated.rows[0];
+    } else {
+      const created = await client.query(
+        `INSERT INTO marketplace_submissions (task_id, worker_id, proof_text, proof_url, screenshot_url, submitted_username, status, amount)
+         VALUES ($1, $2, $3, $4, $4, $5, 'pending', $6) RETURNING *`,
+        [taskId, req.session.userId, proofText, screenshotUrl, submittedUsername || null, reward],
+      );
+      createdRow = created.rows[0];
+    }
+
     await client.query("COMMIT");
-    res.status(201).json({ id: created.rows[0].id, status: "pending" });
+    res.status(201).json({
+      id: createdRow.id,
+      status: "pending",
+      verified: false,
+      autoApproved: false,
+      message: "Submission pending — the task poster will review and click Approve/Reject in /my-tasks.",
+    });
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;
@@ -298,6 +492,155 @@ router.post("/marketplace/tasks/:id/submit", requireAuth, async (req, res) => {
     client.release();
   }
 });
+
+// GET /marketplace/my-tasks — poster views their posted tasks and worker submissions
+const handleGetMyTasks = async (req: any, res: any) => {
+  const userId = req.session.userId;
+  const isAdmin = Boolean(req.session.isAdmin);
+
+  const tasksResult = await pool.query(
+    isAdmin
+      ? `SELECT t.*, COALESCE(NULLIF(TRIM(CONCAT(u.first_name, ' ', u.last_name)), ''), u.email, 'Advertiser') AS creator_name
+         FROM marketplace_tasks t LEFT JOIN users u ON u.id = t.creator_id
+         ORDER BY t.created_at DESC`
+      : `SELECT t.*, COALESCE(NULLIF(TRIM(CONCAT(u.first_name, ' ', u.last_name)), ''), u.email, 'You') AS creator_name
+         FROM marketplace_tasks t LEFT JOIN users u ON u.id = t.creator_id
+         WHERE t.creator_id = $1
+         ORDER BY t.created_at DESC`,
+    isAdmin ? [] : [userId]
+  );
+
+  const taskIds = tasksResult.rows.map((r: any) => r.id);
+  let submissionsByTask: Record<number, any[]> = {};
+
+  if (taskIds.length > 0) {
+    const subsResult = await pool.query(
+      `SELECT s.*, u.email AS worker_email, u.first_name AS worker_first_name, u.last_name AS worker_last_name
+       FROM marketplace_submissions s
+       LEFT JOIN users u ON u.id = s.worker_id
+       WHERE s.task_id = ANY($1::int[])
+       ORDER BY s.created_at DESC`,
+      [taskIds]
+    );
+    for (const s of subsResult.rows) {
+      if (!submissionsByTask[s.task_id]) submissionsByTask[s.task_id] = [];
+      submissionsByTask[s.task_id].push({
+        id: s.id,
+        taskId: s.task_id,
+        workerId: s.worker_id,
+        workerEmail: s.worker_email ?? `Worker #${s.worker_id}`,
+        workerName: [s.worker_first_name, s.worker_last_name].filter(Boolean).join(" ") || s.submitted_username || s.worker_email || `Worker #${s.worker_id}`,
+        submittedUsername: s.submitted_username,
+        screenshotUrl: s.screenshot_url ?? s.proof_url,
+        proofText: s.proof_text,
+        status: s.status,
+        amount: Number(s.amount),
+        aiVerified: s.ai_verified,
+        aiReason: s.ai_reason,
+        retryCount: Number(s.retry_count ?? 0),
+        createdAt: s.created_at,
+        reviewedAt: s.reviewed_at,
+      });
+    }
+  }
+
+  res.json(
+    tasksResult.rows.map((row: any) => ({
+      ...publicTask(row),
+      submissions: submissionsByTask[row.id] ?? [],
+    }))
+  );
+};
+
+router.get("/marketplace/my-tasks", requireAuth, handleGetMyTasks);
+router.get("/my-tasks", requireAuth, handleGetMyTasks);
+
+// POST /marketplace/my-tasks/submissions/:id/:decision — poster clicks Approve/Reject in /my-tasks
+const handlePosterReviewSubmission = async (req: any, res: any) => {
+  const decision = req.params.decision === "approve" ? "approved" : req.params.decision === "reject" ? "rejected" : null;
+  if (!decision) {
+    res.status(400).json({ error: "Invalid decision" });
+    return;
+  }
+
+  const submissionId = Number(req.params.id);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const subQuery = await client.query(
+      `SELECT s.*, t.creator_id, t.title, t.workers_completed, t.workers_needed, t.locked_budget, t.total_cost
+       FROM marketplace_submissions s
+       JOIN marketplace_tasks t ON t.id = s.task_id
+       WHERE s.id = $1 FOR UPDATE`,
+      [submissionId]
+    );
+    if (!subQuery.rows[0]) {
+      await client.query("ROLLBACK");
+      res.status(404).json({ error: "Submission not found" });
+      return;
+    }
+    const row = subQuery.rows[0];
+    if (row.creator_id !== req.session.userId && !req.session.isAdmin) {
+      await client.query("ROLLBACK");
+      res.status(403).json({ error: "Only the task poster can review this submission" });
+      return;
+    }
+    if (row.status !== "pending") {
+      await client.query("ROLLBACK");
+      res.status(400).json({ error: `Submission is already ${row.status}` });
+      return;
+    }
+
+    await client.query(
+      `UPDATE marketplace_submissions SET status = $1, reviewed_at = now() WHERE id = $2`,
+      [decision, row.id]
+    );
+    await client.query(
+      `UPDATE task_submissions SET status = $1 WHERE task_id = $2 AND user_id = $3 AND status = 'pending'`,
+      [decision, row.task_id, row.worker_id]
+    );
+
+    if (decision === "approved") {
+      const reward = Number(row.amount);
+      await client.query(`UPDATE users SET balance = balance + $1 WHERE id = $2`, [reward, row.worker_id]);
+      await client.query(
+        `UPDATE marketplace_tasks
+         SET locked_budget = GREATEST(0, COALESCE(locked_budget, total_cost) - $1),
+             workers_completed = workers_completed + 1,
+             status = CASE WHEN workers_completed + 1 >= workers_needed THEN 'completed' ELSE status END
+         WHERE id = $2`,
+        [reward, row.task_id]
+      );
+      await client.query(
+        `UPDATE custom_tasks
+         SET locked_budget = GREATEST(0, COALESCE(locked_budget, total_cost) - $1),
+             workers_completed = workers_completed + 1,
+             status = CASE WHEN workers_completed + 1 >= workers_needed THEN 'completed' ELSE status END
+         WHERE id = $2`,
+        [reward, row.task_id]
+      );
+      await client.query(
+        `INSERT INTO transactions (user_id, type, amount, status, notes) VALUES ($1, 'task_earning', $2, 'completed', $3)`,
+        [row.worker_id, reward, `Approved Task: ${row.title}`]
+      );
+      await client.query(
+        `INSERT INTO user_inbox (user_id, title, message, type) VALUES ($1, $2, $3, 'reward')`,
+        [row.worker_id, `You earned $${reward.toFixed(2)}!`, `Your proof for "${row.title}" was approved by the poster and +$${reward.toFixed(2)} has been added to your balance.`]
+      );
+    }
+
+    await client.query("COMMIT");
+    res.json({ id: row.id, status: decision });
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+};
+
+router.post("/marketplace/my-tasks/submissions/:id/:decision", requireAuth, handlePosterReviewSubmission);
+router.post("/my-tasks/submissions/:id/:decision", requireAuth, handlePosterReviewSubmission);
 
 router.post("/payments/nowpayments/deposit", requireAuth, async (req, res) => {
   const amount = getNumber(req.body?.amount);

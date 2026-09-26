@@ -3,6 +3,8 @@ import { db, usersTable, taskSubmissionsTable } from "@workspace/db";
 import { eq, sql, and, inArray } from "drizzle-orm";
 import { requireAuth, requireAdmin } from "../lib/auth-middleware";
 import { checkTelegramChannelMember } from "../lib/telegram";
+import { verifyTaskScreenshotWithExistingAI } from "../lib/ai-verify";
+import { pool } from "@workspace/db";
 
 const router = Router();
 
@@ -78,7 +80,6 @@ router.post("/tasks/submit", requireAuth, async (req, res) => {
     res.status(400).json({ error: "Upload Screenshot is required to verify task completion" });
     return;
   }
-
   if (!submittedUsername || !submittedUsername.trim()) {
     res.status(400).json({ error: "Please enter the username you used to perform the task" });
     return;
@@ -88,21 +89,193 @@ router.post("/tasks/submit", requireAuth, async (req, res) => {
   const cleanUrl = String(websiteUrl || "").trim();
   const parsedTaskId = taskId ? parseInt(String(taskId)) : null;
 
-  // Find reward amount
+  // Check if this taskId belongs to marketplace_tasks / custom_tasks
+  if (parsedTaskId) {
+    const mpTaskRes = await pool.query(
+      `SELECT * FROM marketplace_tasks WHERE id = $1 LIMIT 1`,
+      [parsedTaskId]
+    );
+    if (mpTaskRes.rows[0]) {
+      const mpTask = mpTaskRes.rows[0];
+      if (mpTask.creator_id === userId && !req.session.isAdmin) {
+        res.status(400).json({ error: "You cannot submit your own task" });
+        return;
+      }
+      if (mpTask.status !== "approved" || Number(mpTask.workers_completed) >= Number(mpTask.workers_needed)) {
+        res.status(404).json({ error: "Task is no longer available" });
+        return;
+      }
+
+      const existingRes = await pool.query(
+        `SELECT id, status, COALESCE(retry_count, 0) AS retry_count FROM marketplace_submissions WHERE task_id = $1 AND worker_id = $2 LIMIT 1`,
+        [parsedTaskId, userId]
+      );
+
+      let isRetry = false;
+      let existingId: number | null = null;
+      if (existingRes.rows[0]) {
+        const prev = existingRes.rows[0];
+        if (prev.status === "approved") {
+          res.status(409).json({ error: "You have already completed and been paid for this task" });
+          return;
+        }
+        if (prev.status === "pending") {
+          res.status(409).json({ error: "Your submission is already pending review" });
+          return;
+        }
+        if (prev.status === "rejected" && Number(prev.retry_count) >= 1) {
+          res.status(409).json({ error: "You have already used your 1 retry for this task" });
+          return;
+        }
+        isRetry = true;
+        existingId = prev.id;
+      }
+
+      const approvalType = mpTask.approval_type === "manual" ? "manual" : "auto";
+      const reward = Number(mpTask.pay_per_task);
+      const finalProofText = proofText.trim() || `Submitted by ${submittedUsername.trim()}`;
+
+      if (approvalType === "auto") {
+        const aiCheck = await verifyTaskScreenshotWithExistingAI(mpTask.title, mpTask.description, screenshotUrl.trim());
+        const client = await pool.connect();
+        try {
+          await client.query("BEGIN");
+          if (aiCheck.verified) {
+            if (isRetry && existingId) {
+              await client.query(
+                `UPDATE marketplace_submissions
+                 SET proof_text = $1, proof_url = $2, screenshot_url = $2, submitted_username = $3,
+                     status = 'approved', ai_verified = true, ai_reason = $4, retry_count = 1, reviewed_at = now()
+                 WHERE id = $5`,
+                [finalProofText, screenshotUrl.trim(), submittedUsername.trim(), aiCheck.reason, existingId]
+              );
+            } else {
+              await client.query(
+                `INSERT INTO marketplace_submissions
+                 (task_id, worker_id, proof_text, proof_url, screenshot_url, submitted_username, status, amount, ai_verified, ai_reason, retry_count, reviewed_at)
+                 VALUES ($1, $2, $3, $4, $4, $5, 'approved', $6, true, $7, 0, now())`,
+                [parsedTaskId, userId, finalProofText, screenshotUrl.trim(), submittedUsername.trim(), reward, aiCheck.reason]
+              );
+            }
+
+            await client.query(
+              `UPDATE marketplace_tasks
+               SET locked_budget = GREATEST(0, COALESCE(locked_budget, total_cost) - $1),
+                   workers_completed = workers_completed + 1,
+                   status = CASE WHEN workers_completed + 1 >= workers_needed THEN 'completed' ELSE status END
+               WHERE id = $2`,
+              [reward, parsedTaskId]
+            );
+            await client.query(
+              `UPDATE custom_tasks
+               SET locked_budget = GREATEST(0, COALESCE(locked_budget, total_cost) - $1),
+                   workers_completed = workers_completed + 1,
+                   status = CASE WHEN workers_completed + 1 >= workers_needed THEN 'completed' ELSE status END
+               WHERE id = $2`,
+              [reward, parsedTaskId]
+            );
+            await client.query(`UPDATE users SET balance = balance + $1 WHERE id = $2`, [reward, userId]);
+            await client.query(
+              `INSERT INTO transactions (user_id, type, amount, status, notes) VALUES ($1, 'task_earning', $2, 'completed', $3)`,
+              [userId, reward, `AI Auto-Approved Task: ${mpTask.title}`]
+            );
+            await client.query(
+              `INSERT INTO user_inbox (user_id, title, message, type) VALUES ($1, $2, $3, 'reward')`,
+              [userId, `You earned $${reward.toFixed(2)}!`, `AI verified your screenshot for "${mpTask.title}" and credited +$${reward.toFixed(2)} to your balance instantly.`]
+            );
+
+            await client.query("COMMIT");
+            res.json({
+              success: true,
+              verified: true,
+              autoApproved: true,
+              status: "approved",
+              reason: aiCheck.reason,
+              reward,
+              message: `AI Verified! +$${reward.toFixed(2)} credited to your balance instantly.`,
+            });
+            return;
+          } else {
+            const newRetryCount = isRetry ? 1 : 0;
+            if (isRetry && existingId) {
+              await client.query(
+                `UPDATE marketplace_submissions
+                 SET proof_text = $1, proof_url = $2, screenshot_url = $2, submitted_username = $3,
+                     status = 'rejected', ai_verified = false, ai_reason = $4, retry_count = $5, reviewed_at = now()
+                 WHERE id = $6`,
+                [finalProofText, screenshotUrl.trim(), submittedUsername.trim(), aiCheck.reason, newRetryCount, existingId]
+              );
+            } else {
+              await client.query(
+                `INSERT INTO marketplace_submissions
+                 (task_id, worker_id, proof_text, proof_url, screenshot_url, submitted_username, status, amount, ai_verified, ai_reason, retry_count, reviewed_at)
+                 VALUES ($1, $2, $3, $4, $4, $5, 'rejected', $6, false, $7, $8, now())`,
+                [parsedTaskId, userId, finalProofText, screenshotUrl.trim(), submittedUsername.trim(), reward, aiCheck.reason, newRetryCount]
+              );
+            }
+            await client.query("COMMIT");
+            res.json({
+              success: false,
+              verified: false,
+              autoApproved: false,
+              autoRejected: true,
+              status: "rejected",
+              reason: aiCheck.reason,
+              canRetry: !isRetry,
+              retriesRemaining: isRetry ? 0 : 1,
+              message: aiCheck.reason,
+            });
+            return;
+          }
+        } catch (e) {
+          await client.query("ROLLBACK");
+          throw e;
+        } finally {
+          client.release();
+        }
+      } else {
+        // Manual Approve task -> status = pending, poster must click Approve/Reject in /my-tasks
+        if (isRetry && existingId) {
+          await pool.query(
+            `UPDATE marketplace_submissions
+             SET proof_text = $1, proof_url = $2, screenshot_url = $2, submitted_username = $3,
+                 status = 'pending', retry_count = 1, reviewed_at = NULL
+             WHERE id = $4`,
+            [finalProofText, screenshotUrl.trim(), submittedUsername.trim(), existingId]
+          );
+        } else {
+          await pool.query(
+            `INSERT INTO marketplace_submissions
+             (task_id, worker_id, proof_text, proof_url, screenshot_url, submitted_username, status, amount)
+             VALUES ($1, $2, $3, $4, $4, $5, 'pending', $6)`,
+            [parsedTaskId, userId, finalProofText, screenshotUrl.trim(), submittedUsername.trim(), reward]
+          );
+        }
+        res.json({
+          success: true,
+          verified: false,
+          autoApproved: false,
+          status: "pending",
+          message: "Proof submitted! Waiting for task poster to review and click Approve/Reject in /my-tasks.",
+        });
+        return;
+      }
+    }
+  }
+
+  // Standard partner tasks fallback
   let reward = 0.70;
   const standardTask = TASK_WEBSITES.find(t => (parsedTaskId && t.id === parsedTaskId) || t.name === cleanName);
   if (standardTask) {
     reward = standardTask.earn;
   }
 
-  // Telegram auto-check
   const isTelegramTask = cleanName.toLowerCase().includes("telegram") ||
     cleanUrl.toLowerCase().includes("t.me") ||
     (req.body.taskType && String(req.body.taskType).toLowerCase().includes("telegram"));
 
   let isAutoApproved = false;
   let telegramStatus = "no";
-
   if (isTelegramTask) {
     const check = await checkTelegramChannelMember(cleanUrl, submittedUsername.trim());
     if (check.joined) {
@@ -128,14 +301,15 @@ router.post("/tasks/submit", requireAuth, async (req, res) => {
     telegramVerified: telegramStatus,
   }).returning();
 
-  // If auto-approved via Telegram Bot API, credit user balance immediately
   if (isAutoApproved) {
     await db.update(usersTable)
       .set({ balance: sql`${usersTable.balance} + ${reward}` })
       .where(eq(usersTable.id, userId));
+
     res.json({
       success: true,
       autoApproved: true,
+      verified: true,
       message: `Telegram membership verified automatically! $${reward.toFixed(2)} credited to your balance.`,
       submission: inserted[0],
     });
@@ -145,7 +319,7 @@ router.post("/tasks/submit", requireAuth, async (req, res) => {
   res.json({
     success: true,
     autoApproved: false,
-    message: "Proof submitted successfully. Awaiting admin review.",
+    message: "Proof submitted successfully. Awaiting review.",
     submission: inserted[0],
   });
 });

@@ -255,6 +255,46 @@ pool.query(`
    CREATE UNIQUE INDEX IF NOT EXISTS "UQ_marketplace_submission_worker_task"
      ON "marketplace_submissions" ("task_id", "worker_id");
 
+   CREATE TABLE IF NOT EXISTS "custom_tasks" (
+     "id" serial PRIMARY KEY,
+     "creator_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+     "title" text NOT NULL,
+     "task_type" text NOT NULL,
+     "description" text NOT NULL,
+     "proof_type" text NOT NULL DEFAULT 'screenshot',
+     "task_url" text,
+     "workers_needed" integer NOT NULL,
+     "workers_completed" integer NOT NULL DEFAULT 0,
+     "pay_per_task" numeric(15,2) NOT NULL,
+     "total_cost" numeric(15,2) NOT NULL,
+     "locked_budget" numeric(15,2) NOT NULL DEFAULT 0,
+     "approval_type" text NOT NULL DEFAULT 'auto',
+     "status" text NOT NULL DEFAULT 'approved',
+     "created_at" timestamp NOT NULL DEFAULT now()
+   );
+
+   ALTER TABLE "custom_tasks" ADD COLUMN IF NOT EXISTS "approval_type" text NOT NULL DEFAULT 'auto';
+   ALTER TABLE "custom_tasks" ADD COLUMN IF NOT EXISTS "locked_budget" numeric(15,2) NOT NULL DEFAULT 0;
+   ALTER TABLE "custom_tasks" ADD COLUMN IF NOT EXISTS "task_url" text;
+
+   ALTER TABLE "marketplace_tasks" ADD COLUMN IF NOT EXISTS "approval_type" text NOT NULL DEFAULT 'auto';
+   ALTER TABLE "marketplace_tasks" ADD COLUMN IF NOT EXISTS "locked_budget" numeric(15,2) NOT NULL DEFAULT 0;
+   ALTER TABLE "marketplace_tasks" ADD COLUMN IF NOT EXISTS "task_url" text;
+
+   ALTER TABLE "marketplace_submissions" ADD COLUMN IF NOT EXISTS "screenshot_url" text;
+   ALTER TABLE "marketplace_submissions" ADD COLUMN IF NOT EXISTS "submitted_username" text;
+   ALTER TABLE "marketplace_submissions" ADD COLUMN IF NOT EXISTS "ai_verified" boolean;
+   ALTER TABLE "marketplace_submissions" ADD COLUMN IF NOT EXISTS "ai_reason" text;
+   ALTER TABLE "marketplace_submissions" ADD COLUMN IF NOT EXISTS "retry_count" integer NOT NULL DEFAULT 0;
+
+   ALTER TABLE "task_submissions" ADD COLUMN IF NOT EXISTS "task_id" integer;
+   ALTER TABLE "task_submissions" ADD COLUMN IF NOT EXISTS "screenshot_url" text;
+   ALTER TABLE "task_submissions" ADD COLUMN IF NOT EXISTS "submitted_username" text;
+   ALTER TABLE "task_submissions" ADD COLUMN IF NOT EXISTS "telegram_verified" text DEFAULT 'no';
+   ALTER TABLE "task_submissions" ADD COLUMN IF NOT EXISTS "ai_verified" boolean;
+   ALTER TABLE "task_submissions" ADD COLUMN IF NOT EXISTS "ai_reason" text;
+   ALTER TABLE "task_submissions" ADD COLUMN IF NOT EXISTS "retry_count" integer NOT NULL DEFAULT 0;
+
    CREATE TABLE IF NOT EXISTS "marketplace_deposits" (
      "id" serial PRIMARY KEY,
      "user_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,

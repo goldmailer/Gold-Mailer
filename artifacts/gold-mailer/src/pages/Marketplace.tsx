@@ -1,4 +1,4 @@
-import { useMemo, useState, useRef } from "react";
+import { useMemo, useState, useRef, useEffect } from "react";
 import { Link } from "wouter";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -11,13 +11,34 @@ import {
   Upload,
   AlertCircle,
   Share2,
+  Sparkles,
+  UserCheck,
+  BriefcaseBusiness,
+  RotateCcw,
 } from "lucide-react";
 import { Sidebar } from "@/components/Sidebar";
 import { AdUnit } from "@/components/AdUnit";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
+import { getGetMeQueryKey } from "@workspace/api-client-react";
 import { taskTypes, type MarketplaceTask } from "@/lib/marketplace";
+
+function ApprovalBadge({ approvalType }: { approvalType?: "auto" | "manual" }) {
+  const isManual = approvalType === "manual";
+  if (isManual) {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-md border border-amber-400/30 bg-amber-400/15 px-2 py-0.5 text-[11px] font-extrabold text-amber-300">
+        <UserCheck size={11} /> [Manual Review]
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 rounded-md border border-[#00ff88]/30 bg-[#00ff88]/15 px-2 py-0.5 text-[11px] font-extrabold text-[#00ff88]">
+      <Sparkles size={11} /> [AI Auto]
+    </span>
+  );
+}
 
 function SubmissionModal({
   task,
@@ -31,7 +52,6 @@ function SubmissionModal({
   const client = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Auto-fill username if available from social handles
   const getDefaultUsername = () => {
     const t = (task.title + " " + task.taskType).toLowerCase();
     if (t.includes("telegram")) return (user as any)?.telegramHandle || "";
@@ -48,14 +68,28 @@ function SubmissionModal({
   const [proofText, setProofText] = useState("");
   const [imagePreview, setImagePreview] = useState<string | null>(null);
 
-  const isTelegram = task.title.toLowerCase().includes("telegram") ||
-    task.taskType.toLowerCase().includes("telegram") ||
-    (task.taskUrl && task.taskUrl.includes("t.me"));
+  // 30 sec timer before submit button
+  const [secondsLeft, setSecondsLeft] = useState<number>(30);
+  // AI rejection state & retry tracking
+  const [aiRejection, setAiRejection] = useState<{
+    reason: string;
+    canRetry: boolean;
+    retriesRemaining: number;
+  } | null>(null);
+
+  useEffect(() => {
+    setSecondsLeft(30);
+    const interval = setInterval(() => {
+      setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [task.id]);
+
+  const approvalType = (task.approvalType ?? task.approval_type ?? "auto") === "manual" ? "manual" : "auto";
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
     const reader = new FileReader();
     reader.onload = (event) => {
       const dataUrl = event.target?.result as string;
@@ -67,10 +101,11 @@ function SubmissionModal({
 
   const mutation = useMutation({
     mutationFn: async () => {
+      if (secondsLeft > 0) throw new Error(`Please wait ${secondsLeft}s before submitting`);
       if (!screenshotUrl) throw new Error("Upload Screenshot is required to verify task completion");
       if (!submittedUsername.trim()) throw new Error("Please enter your username used for this task");
 
-      const response = await fetch(`/api/tasks/submit`, {
+      const response = await fetch(`/api/marketplace/tasks/${task.id}/submit`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
@@ -79,12 +114,12 @@ function SubmissionModal({
           websiteName: task.title,
           websiteUrl: task.taskUrl || task.url || `https://tasknest.name.ng/tasks/${task.id}`,
           screenshotUrl,
+          proofUrl: screenshotUrl,
           submittedUsername: submittedUsername.trim(),
           proofText: proofText.trim() || `Submitted by ${submittedUsername.trim()}`,
           taskType: task.taskType,
         }),
       });
-
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Could not submit proof");
       return data;
@@ -92,15 +127,34 @@ function SubmissionModal({
     onSuccess: (data) => {
       client.invalidateQueries({ queryKey: ["tasks-my"] });
       client.invalidateQueries({ queryKey: ["marketplace-submissions"] });
-      if (data.autoApproved) {
+      client.invalidateQueries({ queryKey: ["marketplace-tasks"] });
+      client.invalidateQueries({ queryKey: getGetMeQueryKey() });
+
+      if (data.autoRejected || data.verified === false && data.status === "rejected") {
+        setAiRejection({
+          reason: data.reason || "Screenshot did not verify task completion.",
+          canRetry: Boolean(data.canRetry),
+          retriesRemaining: Number(data.retriesRemaining ?? 0),
+        });
         toast({
-          title: "Telegram Verified! 🎉",
-          description: data.message || "Reward has been credited to your balance.",
+          title: "AI Check Rejected Screenshot",
+          description: data.canRetry
+            ? `${data.reason} (You have 1 retry remaining)`
+            : `${data.reason} (No retries remaining)`,
+          variant: "destructive",
+        });
+        return;
+      }
+
+      if (data.autoApproved || data.verified === true) {
+        toast({
+          title: "AI Verified & Paid Instantly! 🎉",
+          description: data.message || `+$${task.payPerTask.toFixed(2)} credited to your balance from locked budget.`,
         });
       } else {
         toast({
-          title: "Proof submitted",
-          description: "Your submission is waiting for admin review.",
+          title: "Proof submitted for Manual Review",
+          description: "Waiting for the task poster to review and click Approve/Reject in /my-tasks.",
         });
       }
       onClose();
@@ -115,8 +169,11 @@ function SubmissionModal({
       <div className="w-full max-w-lg rounded-3xl border border-[#262626] bg-[#141414] p-6 sm:p-8 shadow-2xl my-8">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-bold uppercase tracking-widest text-[#00ff88]">{task.taskType}</p>
-            <h2 className="mt-1 text-2xl font-black text-white">{task.title}</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-xs font-bold uppercase tracking-widest text-[#00ff88]">{task.taskType}</p>
+              <ApprovalBadge approvalType={approvalType} />
+            </div>
+            <h2 className="mt-1.5 text-2xl font-black text-white">{task.title}</h2>
           </div>
           <button
             onClick={onClose}
@@ -128,12 +185,27 @@ function SubmissionModal({
         </div>
 
         <div className="mt-4 rounded-2xl bg-[#00ff88]/10 border border-[#00ff88]/20 p-4 text-sm text-zinc-300">
-          <span className="font-black text-[#00ff88]">Earn ${task.payPerTask.toFixed(2)}</span> when your proof is approved. {task.description}
+          <span className="font-black text-[#00ff88]">Earn ${task.payPerTask.toFixed(2)}</span>{" "}
+          {approvalType === "auto"
+            ? "instantly when AI verifies your screenshot."
+            : "when the task poster approves your proof."}{" "}
+          {task.description}
         </div>
 
-        {isTelegram && (
-          <div className="mt-4 rounded-xl bg-sky-500/10 border border-sky-500/20 p-3 text-xs text-sky-300 leading-relaxed">
-            <strong>Telegram Bot Auto-Check:</strong> We verify Telegram joins automatically. Make sure your Telegram handle below is accurate.
+        {aiRejection && (
+          <div className="mt-4 rounded-2xl border border-red-500/40 bg-red-500/10 p-4 text-xs text-red-200 space-y-1.5">
+            <div className="flex items-center gap-2 font-black text-red-400 text-sm">
+              <AlertCircle size={16} />
+              <span>AI Verification Rejected</span>
+            </div>
+            <p className="leading-relaxed">
+              <strong>AI Reason:</strong> {aiRejection.reason}
+            </p>
+            <p className="font-bold text-amber-300">
+              {aiRejection.canRetry
+                ? "You have 1 retry allowed! Upload a clear screenshot showing the completed task and click Retry below."
+                : "You have used your 1 retry for this task."}
+            </p>
           </div>
         )}
 
@@ -144,13 +216,12 @@ function SubmissionModal({
               Upload Screenshot <span className="text-red-400">*</span>
             </label>
             <input
-              type="file"
               ref={fileInputRef}
+              type="file"
               accept="image/*"
               className="hidden"
               onChange={handleFileChange}
             />
-
             {imagePreview ? (
               <div className="relative rounded-2xl border border-[#00ff88]/40 bg-[#0a0a0a] p-3 text-center">
                 <img
@@ -205,6 +276,23 @@ function SubmissionModal({
               placeholder="Any comments, details, or profile link..."
             />
           </div>
+
+          {/* 30 sec timer before submit button */}
+          <div className="rounded-xl border border-[#262626] bg-[#0a0a0a] px-4 py-3 flex items-center justify-between text-xs">
+            <span className="flex items-center gap-2 text-zinc-300 font-semibold">
+              <Clock3 size={14} className={secondsLeft > 0 ? "text-amber-400 animate-spin" : "text-[#00ff88]"} />
+              {secondsLeft > 0
+                ? "Complete the task before submitting proof"
+                : "30s verification timer complete — ready to submit!"}
+            </span>
+            <span
+              className={`font-mono font-black px-2 py-0.5 rounded ${
+                secondsLeft > 0 ? "bg-amber-400/15 text-amber-300" : "bg-[#00ff88]/15 text-[#00ff88]"
+              }`}
+            >
+              {secondsLeft}s
+            </span>
+          </div>
         </div>
 
         <div className="mt-6 flex gap-3">
@@ -216,11 +304,27 @@ function SubmissionModal({
             Cancel
           </Button>
           <Button
-            className="flex-1 bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77] h-12"
-            disabled={!screenshotUrl || !submittedUsername.trim() || mutation.isPending}
+            className="flex-1 bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77] h-12 gap-1.5"
+            disabled={
+              secondsLeft > 0 ||
+              !screenshotUrl ||
+              !submittedUsername.trim() ||
+              mutation.isPending ||
+              Boolean(aiRejection && !aiRejection.canRetry)
+            }
             onClick={() => mutation.mutate()}
           >
-            {mutation.isPending ? "Submitting..." : "Submit Proof"}
+            {mutation.isPending ? (
+              approvalType === "auto" ? "AI Checking Screenshot..." : "Submitting..."
+            ) : secondsLeft > 0 ? (
+              `Wait ${secondsLeft}s to Submit`
+            ) : aiRejection?.canRetry ? (
+              <>
+                <RotateCcw size={14} /> Retry Submission (1 Left)
+              </>
+            ) : (
+              "Submit Proof"
+            )}
           </Button>
         </div>
       </div>
@@ -248,7 +352,6 @@ export default function Marketplace() {
   });
 
   const handleStartTask = (task: MarketplaceTask) => {
-    // 1. Social account requirement check
     const t = (task.title + " " + task.taskType).toLowerCase();
     if (t.includes("telegram") && !(user as any)?.telegramHandle) {
       toast({
@@ -283,11 +386,8 @@ export default function Marketplace() {
       return;
     }
 
-    // 2. Open task link in new tab
     const targetUrl = task.taskUrl || task.url || "https://tasknest.name.ng";
     window.open(targetUrl, "_blank", "noopener,noreferrer");
-
-    // 3. Open Submit Proof modal
     setSelected(task);
   };
 
@@ -305,7 +405,6 @@ export default function Marketplace() {
     <div className="min-h-screen bg-[#0a0a0a] text-white selection:bg-[#00ff88] selection:text-black">
       <Sidebar />
       {selected && <SubmissionModal task={selected} onClose={() => setSelected(null)} />}
-
       <main className="px-4 pb-16 pt-20 sm:ml-16 sm:px-8">
         <div className="mx-auto max-w-6xl">
           <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
@@ -315,10 +414,15 @@ export default function Marketplace() {
               </p>
               <h1 className="mt-1 text-3xl sm:text-4xl font-black tracking-tight">Browse Tasks</h1>
               <p className="mt-1.5 text-sm text-[#888888]">
-                Click Start Task to open in a new tab, complete the instructions, and submit screenshot proof.
+                Click Start Task to open in a new tab, wait the 30s timer while completing instructions, and submit screenshot proof.
               </p>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              <Link href="/my-tasks">
+                <Button variant="outline" className="border-[#262626] bg-[#141414] text-white hover:border-[#00ff88]/50 gap-2">
+                  <BriefcaseBusiness size={15} className="text-[#00ff88]" /> My Tasks
+                </Button>
+              </Link>
               <Link href="/profile">
                 <Button variant="outline" className="border-[#262626] bg-[#141414] text-white hover:border-[#00ff88]/50 gap-2">
                   <Share2 size={15} className="text-[#00ff88]" /> Link Social Accounts
@@ -348,82 +452,53 @@ export default function Marketplace() {
               className="rounded-xl border border-[#262626] bg-[#0a0a0a] px-3 py-3 text-sm text-white outline-none md:w-72"
             >
               <option value="">All task types & comments</option>
-              {taskTypes.map((item) => (
-                <option key={item} value={item}>
-                  {item}
+              {taskTypes.map((taskType) => (
+                <option key={taskType} value={taskType}>
+                  {taskType}
                 </option>
               ))}
             </select>
           </div>
 
-          {/* Featured Monetag Partner Offerwall Banner */}
-          <div className="mt-6 rounded-2xl border border-[#00ff88]/30 bg-gradient-to-r from-[#00ff88]/10 via-[#141414] to-[#141414] p-5 sm:p-6 transition hover:border-[#00ff88]/50 shadow-lg shadow-[#00ff88]/5">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-2">
-                  <span className="rounded-full bg-[#00ff88] text-black px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider">
-                    Featured Partner
-                  </span>
-                  <span className="text-xs font-semibold text-[#00ff88]">
-                    Instant Access · High Reward Offerwall
-                  </span>
-                </div>
-                <h3 className="text-lg sm:text-xl font-black text-white">
-                  Explore Premium Partner Offers & Surveys
-                </h3>
-                <p className="text-xs sm:text-sm text-[#888888] max-w-xl">
-                  Visit our verified partner portal to complete special tasks, quick surveys, and interactive sponsorships with direct rewards.
-                </p>
-              </div>
-              <a
-                href="https://omg10.com/4/11895163"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl bg-[#00ff88] px-5 py-3 text-sm font-black text-black hover:bg-[#00dd77] transition-all shadow-md hover:scale-[1.02] active:scale-[0.98] shrink-0"
-              >
-                Open Partner Offer <ExternalLink size={15} />
-              </a>
-            </div>
-          </div>
-
-          <div className="mt-8 space-y-8">
+          <div className="mt-8 space-y-6">
             {isLoading ? (
               <div className="grid gap-4 md:grid-cols-2">
                 {[1, 2, 3, 4].map((item) => (
-                  <div key={item} className="h-48 animate-pulse rounded-2xl border border-[#262626] bg-[#141414]" />
+                  <div key={item} className="h-44 animate-pulse rounded-2xl border border-[#262626] bg-[#141414]" />
                 ))}
               </div>
             ) : isError ? (
-              <div className="rounded-2xl border border-red-400/20 bg-red-400/5 p-8 text-center text-sm text-red-300">
-                Tasks could not be loaded. Try again shortly.
+              <div className="rounded-3xl border border-red-500/20 bg-red-500/5 p-10 text-center">
+                <AlertCircle className="mx-auto text-red-400 mb-2" size={28} />
+                <p className="font-bold text-white">Could not load tasks</p>
+                <p className="mt-1 text-xs text-[#888888]">Please refresh the page and try again.</p>
               </div>
             ) : tasks.length === 0 ? (
-              <div className="rounded-2xl border border-[#262626] bg-[#141414] p-12 text-center">
-                <p className="font-bold text-white text-lg">No tasks match that search.</p>
+              <div className="rounded-3xl border border-[#262626] bg-[#141414] p-12 text-center">
+                <CheckCircle2 className="mx-auto text-[#00ff88]" size={32} />
+                <h2 className="mt-4 text-xl font-black">No tasks match that filter</h2>
                 <p className="mt-2 text-sm text-[#888888]">
-                  Browse our partner tasks or check back soon for new user campaigns.
+                  Try clearing your search or post a new task for workers.
                 </p>
-                <Link href="/post-task">
-                  <Button className="mt-4 bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77]">
-                    Post a new task
-                  </Button>
-                </Link>
               </div>
             ) : (
               grouped.map((group, groupIndex) => (
-                <div key={groupIndex} className="space-y-4">
+                <div key={groupIndex} className="space-y-6">
                   <div className="grid gap-4 md:grid-cols-2">
                     {group.map((task) => (
                       <article
                         key={task.id}
-                        className="group rounded-2xl border border-[#262626] bg-[#141414] p-5 transition hover:-translate-y-0.5 hover:border-[#00ff88]/35"
+                        className="flex flex-col justify-between rounded-2xl border border-[#262626] bg-[#141414] p-5 transition hover:border-[#00ff88]/50"
                       >
                         <div className="flex items-start justify-between gap-4">
                           <div className="min-w-0">
-                            <span className="rounded-full bg-[#00ff88]/10 border border-[#00ff88]/20 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-[#00ff88]">
-                              {task.taskType}
-                            </span>
-                            <h2 className="mt-3 truncate text-lg font-black text-white">{task.title}</h2>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="inline-block rounded-full bg-[#00ff88]/10 px-2.5 py-0.5 text-[11px] font-bold text-[#00ff88]">
+                                {task.taskType}
+                              </span>
+                              <ApprovalBadge approvalType={task.approvalType ?? task.approval_type} />
+                            </div>
+                            <h2 className="mt-2 text-lg font-extrabold text-white">{task.title}</h2>
                             <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-[#888888]">
                               {task.description}
                             </p>
@@ -435,7 +510,7 @@ export default function Marketplace() {
                         <div className="mt-5 flex items-center justify-between border-t border-[#262626] pt-4 text-xs text-[#888888]">
                           <span>{task.workersNeeded - task.workersCompleted} spots left</span>
                           <span className="flex items-center gap-1">
-                            <Clock3 size={13} /> Screenshot proof
+                            <Clock3 size={13} /> 30s timer · Screenshot
                           </span>
                           <Button
                             size="sm"
@@ -449,7 +524,11 @@ export default function Marketplace() {
                     ))}
                   </div>
                   {groupIndex < grouped.length - 1 && (
-                    <AdUnit placement="general" zoneId={import.meta.env.VITE_MONETAG_ZONE_FEED || "284730"} label="Sponsored task" />
+                    <AdUnit
+                      placement="general"
+                      zoneId={import.meta.env.VITE_MONETAG_ZONE_FEED || "284730"}
+                      label="Sponsored task"
+                    />
                   )}
                 </div>
               ))
