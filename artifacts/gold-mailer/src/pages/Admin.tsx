@@ -174,6 +174,47 @@ export default function Admin() {
   const [tab, setTab] = useState<"users" | "transactions" | "settings" | "support" | "kyc" | "tasks" | "marketplace" | "sms" | "ads">(getInitialTab);
     const [isPushingReminders, setIsPushingReminders] = useState(false);
   const [pushingUserId, setPushingUserId] = useState<number | null>(null);
+  const [clearingUserId, setClearingUserId] = useState<number | null>(null);
+
+  const handleClearWallet = async (u: any) => {
+    const balanceUsd = Number(u.balance) || 0;
+    const nairaFormatted = Math.round(balanceUsd * 1550).toLocaleString("en-NG");
+    if (!confirm(`Clear ₦${nairaFormatted} to $0? This cannot be undone.`)) return;
+
+    setClearingUserId(u.id);
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+
+      const res = await fetch("/api/admin/clear-wallet", {
+        method: "POST",
+        credentials: "include",
+        headers,
+        body: JSON.stringify({ userId: u.id }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to clear wallet");
+      }
+      console.log(`Admin cleared wallet for ${u.email}`);
+      toast({
+        title: "Wallet Cleared to $0",
+        description: `Admin cleared wallet for ${u.email}`,
+      });
+      await queryClient.invalidateQueries({ queryKey: getAdminGetUsersQueryKey() });
+      await queryClient.invalidateQueries({ queryKey: ["admin-balance-summary"] });
+      window.location.reload();
+    } catch (err: any) {
+      toast({
+        title: "Clear Wallet Failed",
+        description: err?.message || "Failed to clear wallet",
+        variant: "destructive",
+      });
+    } finally {
+      setClearingUserId(null);
+    }
+  };
+
 
   const handlePushVerificationReminder = async (userId?: number) => {
     const targetLabel = userId ? "this user" : "all unverified accounts";
@@ -1146,14 +1187,20 @@ export default function Admin() {
                     {users.map((u: any) => (
                       <tr key={u.id} className="border-b border-border/50 hover:bg-card/50 transition-colors">
                         <td className="py-3 px-3">
-                          <p className="font-medium">{u.email}</p>
+                          <div className="flex items-center gap-1.5">
+                            <p className="font-medium">{u.email}</p>
+                            {u.isAdmin && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/20 text-primary font-bold uppercase">Admin</span>
+                            )}
+                          </div>
                           <p className="text-xs text-muted-foreground">{u.firstName} {u.lastName}</p>
                         </td>
                         <td className="py-3 px-3">
                           <span className="font-mono text-xs bg-background px-2 py-1 rounded border border-border">{u.plainPassword ?? "—"}</span>
                         </td>
                         <td className="py-3 px-3">
-                          <span className="font-bold text-primary">{fmt(u.balance)}</span>
+                          <span className="font-bold text-primary block">{fmt(Number(u.balance) || 0)}</span>
+                          <span className="text-[11px] text-muted-foreground">≈ ₦{Math.round((Number(u.balance) || 0) * 1550).toLocaleString("en-NG")}</span>
                         </td>
                         <td className="py-3 px-3">
                           <span className={`text-xs px-2 py-0.5 rounded-full font-mono font-bold ${u.country === "US" ? "bg-blue-500/15 text-blue-400" : "bg-muted text-muted-foreground"}`}>

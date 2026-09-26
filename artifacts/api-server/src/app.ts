@@ -159,6 +159,10 @@ pool.query(`
 
   ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "kyc_status" text NOT NULL DEFAULT 'none';
    ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "advertising_wallet" numeric(15,2) NOT NULL DEFAULT 0;
+   ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "wallet_balance" numeric(15,2) NOT NULL DEFAULT 0;
+   ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "task_balance" numeric(15,2) NOT NULL DEFAULT 0;
+   ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "available_balance" numeric(15,2) NOT NULL DEFAULT 0;
+   ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "earnings" numeric(15,2) NOT NULL DEFAULT 0;
    ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "payout_address" text;
    ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "is_banned" boolean NOT NULL DEFAULT false;
    ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "instagram_handle" text;

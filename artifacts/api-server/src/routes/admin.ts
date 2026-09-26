@@ -55,7 +55,7 @@ router.post("/admin/login", async (req, res) => {
 
 // GET /admin/users
 router.get("/admin/users", requireAdmin, async (req, res) => {
-  const users = await db.select().from(usersTable).where(eq(usersTable.isAdmin, false));
+  const users = await db.select().from(usersTable);
 
   // Count referrals per referral code
   const allUsers = await db.select({ referredBy: usersTable.referredBy }).from(usersTable);
@@ -75,6 +75,11 @@ router.get("/admin/users", requireAdmin, async (req, res) => {
     country: u.country ?? "NG",
     phone: u.phone,
     balance: parseFloat(u.balance),
+    wallet_balance: parseFloat((u as any).walletBalance ?? u.balance ?? "0"),
+    task_balance: parseFloat((u as any).taskBalance ?? u.balance ?? "0"),
+    available_balance: parseFloat((u as any).availableBalance ?? u.balance ?? "0"),
+    earnings: parseFloat((u as any).earnings ?? u.balance ?? "0"),
+    isAdmin: u.isAdmin,
     isVerified: u.isVerified,
     profileComplete: u.profileComplete,
     referralCode: u.referralCode,
@@ -90,6 +95,97 @@ router.delete("/admin/users/:id", requireAdmin, async (req, res) => {
   const id = parseInt(String(req.params.id));
   await db.delete(usersTable).where(eq(usersTable.id, id));
   res.json({ message: "User deleted successfully" });
+});
+
+
+// Helper for clearing user wallet fields across all users (including admin accounts)
+const User = {
+  async findByIdAndUpdate(
+    userId: number | string,
+    updates: {
+      balance?: number;
+      wallet_balance?: number;
+      task_balance?: number;
+      available_balance?: number;
+      earnings?: number;
+    }
+  ) {
+    const id = Number(userId);
+    if (!Number.isFinite(id)) return null;
+
+    await pool.query(`
+      ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "wallet_balance" numeric(15,2) NOT NULL DEFAULT 0;
+      ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "task_balance" numeric(15,2) NOT NULL DEFAULT 0;
+      ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "available_balance" numeric(15,2) NOT NULL DEFAULT 0;
+      ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "earnings" numeric(15,2) NOT NULL DEFAULT 0;
+    `).catch(() => {});
+
+    const result = await pool.query(
+      `UPDATE users
+       SET balance = $2,
+           wallet_balance = $3,
+           task_balance = $4,
+           available_balance = $5,
+           earnings = $6,
+           advertising_wallet = 0,
+           coins = 0
+       WHERE id = $1
+       RETURNING *`,
+      [
+        id,
+        updates.balance ?? 0,
+        updates.wallet_balance ?? 0,
+        updates.task_balance ?? 0,
+        updates.available_balance ?? 0,
+        updates.earnings ?? 0,
+      ]
+    );
+    return result.rows[0] || null;
+  },
+};
+
+// POST /admin/clear-wallet — Clear wallet for any user (including admin accounts) to $0
+router.post("/admin/clear-wallet", requireAdmin, async (req, res) => {
+  try {
+    const userId = req.body?.userId ?? req.body?.id;
+    if (userId === undefined || userId === null || userId === "") {
+      res.status(400).json({ error: "userId is required" });
+      return;
+    }
+
+    // Works for ALL users INCLUDING admin accounts (no isAdmin or role === "admin" block)
+    const updatedUser = await User.findByIdAndUpdate(userId, {
+      balance: 0,
+      wallet_balance: 0,
+      task_balance: 0,
+      available_balance: 0,
+      earnings: 0,
+    });
+
+    if (!updatedUser) {
+      res.status(404).json({ error: "User not found" });
+      return;
+    }
+
+    console.log(`Admin cleared wallet for ${updatedUser.email}`);
+
+    res.json({
+      success: true,
+      message: `Admin cleared wallet for ${updatedUser.email}`,
+      user: {
+        id: updatedUser.id,
+        email: updatedUser.email,
+        balance: 0,
+        wallet_balance: 0,
+        task_balance: 0,
+        available_balance: 0,
+        earnings: 0,
+      },
+    });
+  } catch (err: any) {
+    console.error("[Admin Clear Wallet ERROR]", err);
+    res.status(500).json({ error: err?.message || "Failed to clear wallet" });
+  }
 });
 
 // POST /admin/users/:id/balance
@@ -305,7 +401,7 @@ router.post("/admin/maintenance/clear-financial-history", requireAdmin, async (r
     await client.query(`DELETE FROM stakes`);
     await client.query(`DELETE FROM marketplace_submissions`);
     await client.query(`DELETE FROM marketplace_tasks`);
-    await client.query(`UPDATE users SET balance = 0, advertising_wallet = 0 WHERE is_admin = false`);
+    await client.query(`UPDATE users SET balance = 0, advertising_wallet = 0, coins = 0`);
     await client.query("COMMIT");
     res.json({ success: true, message: "User financial history and balances were cleared." });
   } catch (error) {
@@ -522,7 +618,7 @@ router.get("/admin/users/balance-summary", requireAdmin, async (_req, res) => {
   const result = await db.select({
     totalBalance: sql<string>`COALESCE(SUM(balance), 0)`,
     userCount: sql<number>`COUNT(*)`,
-  }).from(usersTable).where(eq(usersTable.isAdmin, false));
+  }).from(usersTable);
   res.json({
     totalBalance: parseFloat(result[0]?.totalBalance ?? "0"),
     userCount: Number(result[0]?.userCount ?? 0),
