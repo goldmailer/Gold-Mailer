@@ -158,7 +158,7 @@ async function handleCpxPostback(req: Request, res: Response) {
 
     // Credit user if complete (or bonus) and valid userId
     if ((isComplete || isScreenoutBonus) && coins > 0 && !isNaN(userId)) {
-      const usdCredit = Number((coins / 1000).toFixed(2));
+      const usdCredit = Number((coins / 700).toFixed(2));
       await pool.query(
         `UPDATE "users"
          SET "coins" = COALESCE("coins", 0) + $1,
@@ -279,7 +279,7 @@ async function handleBitlabsPostback(req: Request, res: Response) {
     );
 
     if (!isNaN(userId) && coins !== 0) {
-      const usdDelta = Number((coins / 1000).toFixed(2));
+      const usdDelta = Number((coins / 700).toFixed(2));
       await pool.query(
         `UPDATE "users"
          SET "coins" = GREATEST(0, COALESCE("coins", 0) + $1),

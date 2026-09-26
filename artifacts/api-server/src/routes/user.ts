@@ -32,6 +32,7 @@ router.post("/user/skip-card", requireAuth, async (req, res) => {
     firstName: user.firstName,
     lastName: user.lastName,
     balance: parseFloat(user.balance),
+    coins: Number(user.coins) || 0,
     isVerified: user.isVerified,
     profileComplete: user.profileComplete,
     cardAdded: user.cardAdded,
@@ -81,6 +82,7 @@ router.put("/user/profile", requireAuth, async (req, res) => {
     profileComplete: user.profileComplete,
     cardAdded: user.cardAdded,
     balance: parseFloat(user.balance),
+    coins: Number(user.coins) || 0,
     hasDeposited,
     referralCode: user.referralCode,
     country: user.country ?? "NG",
@@ -149,6 +151,7 @@ router.get("/user/dashboard", requireAuth, async (req, res) => {
 
   res.json({
     balance: parseFloat(user.balance),
+    coins: Number(user.coins) || 0,
     totalStaked: 0,
     totalProfit: 0,
     activeStakes: 0,

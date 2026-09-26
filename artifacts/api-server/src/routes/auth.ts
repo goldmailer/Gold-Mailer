@@ -20,6 +20,7 @@ function buildUserResponse(user: any, hasDeposited: boolean) {
     profileComplete: user.profileComplete,
     cardAdded: user.cardAdded,
     balance: parseFloat(user.balance),
+    coins: Number(user.coins) || 0,
     hasDeposited,
     referralCode: user.referralCode,
     country: user.country ?? "NG",

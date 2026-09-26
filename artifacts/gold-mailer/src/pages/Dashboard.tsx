@@ -26,6 +26,7 @@ import { AdUnit } from "@/components/AdUnit";
 
 interface DashboardStats {
   balance: number;
+  coins?: number;
   totalDeposited: number;
   totalWithdrawn: number;
   pendingDeposits: number;
@@ -66,6 +67,7 @@ export default function Dashboard() {
   // Real stats states
   const [dashboardStats, setDashboardStats] = useState<DashboardStats>({
     balance: Number(user?.balance) || 0,
+    coins: Number((user as any)?.coins) || 0,
     totalDeposited: 0,
     totalWithdrawn: 0,
     pendingDeposits: 0,
@@ -90,6 +92,7 @@ export default function Dashboard() {
         if (!isMounted || !data) return;
         setDashboardStats({
           balance: typeof data.balance === "number" ? data.balance : Number(user?.balance) || 0,
+          coins: typeof data.coins === "number" ? data.coins : Number((user as any)?.coins) || 0,
           totalDeposited: data.totalDeposited || 0,
           totalWithdrawn: data.totalWithdrawn || 0,
           pendingDeposits: data.pendingDeposits || 0,
@@ -277,6 +280,9 @@ export default function Dashboard() {
               </div>
               <p className="text-3xl font-black text-white mt-2 tracking-tight">
                 ${liveBalance.toFixed(2)}
+              </p>
+              <p className="text-xs font-bold text-[#00ff88] mt-1">
+                {(dashboardStats.coins ?? (user as any)?.coins ?? 0).toLocaleString()} Coins (700 Coins = $1)
               </p>
             </div>
             <div className="mt-4 pt-3 border-t border-[#262626] flex items-center justify-between text-xs">
