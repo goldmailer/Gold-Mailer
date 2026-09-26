@@ -11,7 +11,7 @@
         $userId = Auth::id();
         $bitlabsUrl = isset($iframeUrl)
             ? $iframeUrl
-            : "https://web.bitlabs.ai?token=8f1daa8f-fdbc-41e7-9010-45973b88e45&uid={$userId}";
+            : "https://web.bitlabs.ai?token=81fdaa8f-fd8c-41e7-9010-459713b88e45&uid={$userId}";
     @endphp
 
     <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur">

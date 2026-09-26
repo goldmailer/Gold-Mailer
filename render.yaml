@@ -14,6 +14,12 @@ services:
           property: connectionString
       - key: SESSION_SECRET
         generateValue: true
+      - key: BITLABS_TOKEN
+        value: '81fdaa8f-fd8c-41e7-9010-459713b88e45'
+      - key: BITLABS_APP_TOKEN
+        value: '81fdaa8f-fd8c-41e7-9010-459713b88e45'
+      - key: VITE_BITLABS_TOKEN
+        value: '81fdaa8f-fd8c-41e7-9010-459713b88e45'
 
 databases:
   - name: goldmailer-db

@@ -71,16 +71,65 @@ interface SurveyCardItem {
   href: string;
 }
 
-const DEFAULT_BITLABS_OFFERWALL_TOKEN =
-  import.meta.env.VITE_BITLABS_OFFERWALL_TOKEN ||
+const BITLABS_TOKEN =
   import.meta.env.VITE_BITLABS_TOKEN ||
-  "8f1daa8f-fdbc-41e7-9010-45973b88e45";
+  import.meta.env.VITE_BITLABS_APP_TOKEN ||
+  import.meta.env.VITE_BITLABS_OFFERWALL_TOKEN ||
+  "81fdaa8f-fd8c-41e7-9010-459713b88e45";
+
+const BitLabsSDK = {
+  show: async ({ token, userId }: { token: string; userId: string | number }): Promise<SurveyCardItem[]> => {
+    const activeToken = token || BITLABS_TOKEN;
+    const uid = String(userId || "");
+    if (!activeToken || !uid || uid === "0") return [];
+    try {
+      const res = await fetch("https://api.bitlabs.ai/v2/client/surveys?platform=WEB", {
+        headers: {
+          "X-Api-Token": activeToken,
+          "X-User-Id": uid,
+          Accept: "application/json",
+        },
+      });
+      if (!res.ok) return [];
+      const json = await res.json();
+      const rawSurveys = json?.data?.surveys;
+      if (!Array.isArray(rawSurveys) || rawSurveys.length === 0) return [];
+      return rawSurveys.map((s: any, idx: number): SurveyCardItem => {
+        const rawVal = parseFloat(String(s.cpi ?? s.value ?? "0")) || 0;
+        const payoutUsd = rawVal > 10 ? Number((rawVal / 700).toFixed(2)) : Number(rawVal.toFixed(2));
+        const category =
+          typeof s.category === "object" && s.category?.name
+            ? String(s.category.name)
+            : String(s.category || "Consumer Survey");
+        return {
+          id: String(s.id || `bl-${idx}`),
+          title: `${category} Survey #${String(s.id || idx + 101).slice(-4)}`,
+          category,
+          durationMinutes: Math.max(1, Math.round(Number(s.loi) || 5)),
+          payoutUsd: payoutUsd > 0 ? payoutUsd : 0.5,
+          rating: Number(s.rating) || 4.8,
+          href:
+            s.click_url ||
+            `https://web.bitlabs.ai?token=${encodeURIComponent(activeToken)}&uid=${encodeURIComponent(uid)}`,
+        };
+      });
+    } catch {
+      return [];
+    }
+  },
+};
+
+if (typeof window !== "undefined") {
+  (window as any).BitLabsSDK = BitLabsSDK;
+}
 
 export default function Dashboard() {
   const { user, updateUser } = useAuth();
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState<"overview" | "transactions" | "referrals">("overview");
-  const [surveyTab, setSurveyTab] = useState<"cpx" | "bitlabs">("cpx");
+  const [surveyTab, setSurveyTab] = useState<"cpx" | "bitlabs">(() =>
+    typeof window !== "undefined" && window.location.pathname.includes("bitlabs") ? "bitlabs" : "cpx"
+  );
   const [copied, setCopied] = useState(false);
 
   const [dashboardStats, setDashboardStats] = useState<DashboardStats>({
@@ -101,7 +150,7 @@ export default function Dashboard() {
   const [submissions, setSubmissions] = useState<SubmissionItem[]>([]);
   const [cpxSurveys, setCpxSurveys] = useState<SurveyCardItem[]>([]);
   const [bitlabsOffers, setBitlabsOffers] = useState<SurveyCardItem[]>([]);
-  const [bitlabsToken, setBitlabsToken] = useState<string>(DEFAULT_BITLABS_OFFERWALL_TOKEN);
+  const [bitlabsToken, setBitlabsToken] = useState<string>(BITLABS_TOKEN);
   const [surveysLoading, setSurveysLoading] = useState(true);
   const [loading, setLoading] = useState(true);
 
@@ -109,7 +158,7 @@ export default function Dashboard() {
   const initializedTxRef = useRef(false);
 
   const userId = user?.id ?? 0;
-  const bitlabsOfferwallUrl = `https://web.bitlabs.io?token=${encodeURIComponent(bitlabsToken)}&uid=${encodeURIComponent(String(userId))}`;
+  const bitlabsOfferwallUrl = `https://web.bitlabs.ai?token=${encodeURIComponent(bitlabsToken)}&uid=${encodeURIComponent(String(userId))}`;
 
   const fetchDashboardData = useCallback(async () => {
     try {
@@ -166,25 +215,38 @@ export default function Dashboard() {
   }, [user, updateUser, toast]);
 
   const fetchSurveys = useCallback(async () => {
-    if (!userId) return;
+    if (!user?.id) {
+      setSurveysLoading(false);
+      return;
+    }
     try {
-      const res = await fetch("/api/offerwalls/config", { credentials: "include" });
-      if (res.ok) {
-        const data = await res.json();
+      const [configRes, sdkSurveys] = await Promise.all([
+        fetch("/api/offerwalls/config", { credentials: "include" }).catch(() => null),
+        BitLabsSDK.show({ token: BITLABS_TOKEN, userId: user.id }),
+      ]);
+
+      let serverBitlabs: SurveyCardItem[] = [];
+      if (configRes && configRes.ok) {
+        const data = await configRes.json();
         if (data?.bitlabs?.token) {
           setBitlabsToken(data.bitlabs.token);
         }
-        if (Array.isArray(data?.cpx?.surveys) && data.cpx.surveys.length > 0) {
-          setCpxSurveys(data.cpx.surveys);
+        setCpxSurveys(Array.isArray(data?.cpx?.surveys) ? data.cpx.surveys : []);
+        if (Array.isArray(data?.bitlabs?.offers)) {
+          serverBitlabs = data.bitlabs.offers;
         }
-        if (Array.isArray(data?.bitlabs?.offers) && data.bitlabs.offers.length > 0) {
-          setBitlabsOffers(data.bitlabs.offers);
-        }
+      } else {
+        setCpxSurveys([]);
       }
-    } catch {} finally {
+
+      setBitlabsOffers(sdkSurveys.length > 0 ? sdkSurveys : serverBitlabs);
+    } catch {
+      setCpxSurveys([]);
+      setBitlabsOffers([]);
+    } finally {
       setSurveysLoading(false);
     }
-  }, [userId]);
+  }, [user?.id]);
 
   useEffect(() => {
     let isMounted = true;
@@ -261,65 +323,7 @@ export default function Dashboard() {
     window.open(href, "_blank", "noopener,noreferrer");
   };
 
-  const displayedBitlabsOffers: SurveyCardItem[] =
-    bitlabsOffers.length > 0
-      ? bitlabsOffers.map((o) => ({ ...o, href: bitlabsOfferwallUrl }))
-      : [
-          {
-            id: "bl-1",
-            title: "BitLabs Daily Profile Match Survey",
-            category: "Featured Survey",
-            durationMinutes: 5,
-            payoutUsd: 0.65,
-            rating: 4.9,
-            href: bitlabsOfferwallUrl,
-          },
-          {
-            id: "bl-2",
-            title: "Global Consumer Products Research",
-            category: "Market Research",
-            durationMinutes: 8,
-            payoutUsd: 1.10,
-            rating: 4.8,
-            href: bitlabsOfferwallUrl,
-          },
-          {
-            id: "bl-3",
-            title: "Fintech & Mobile Wallet Feedback",
-            category: "App & Survey",
-            durationMinutes: 6,
-            payoutUsd: 0.85,
-            rating: 4.7,
-            href: bitlabsOfferwallUrl,
-          },
-          {
-            id: "bl-4",
-            title: "Entertainment & Gaming Trends Study",
-            category: "Gaming & Media",
-            durationMinutes: 10,
-            payoutUsd: 1.45,
-            rating: 4.9,
-            href: bitlabsOfferwallUrl,
-          },
-          {
-            id: "bl-5",
-            title: "Quick 3-Minute Shopper Pulse",
-            category: "Quick Poll",
-            durationMinutes: 3,
-            payoutUsd: 0.45,
-            rating: 4.8,
-            href: bitlabsOfferwallUrl,
-          },
-          {
-            id: "bl-6",
-            title: "Technology & AI Adoption Survey",
-            category: "Technology",
-            durationMinutes: 12,
-            payoutUsd: 1.80,
-            rating: 4.9,
-            href: bitlabsOfferwallUrl,
-          },
-        ];
+  const displayedBitlabsOffers: SurveyCardItem[] = bitlabsOffers;
 
   return (
     <div className="min-h-screen bg-[#0a0a0a] text-white flex flex-col font-sans selection:bg-[#00ff88] selection:text-black">
@@ -520,14 +524,20 @@ export default function Dashboard() {
             </div>
           </div>
 
-          {/* CPX Surveys Tab Content (Default) - Native TaskNest Cards, No External Headers */}
+          {/* CPX Surveys Tab Content (Default) - Real Surveys Only */}
           {surveyTab === "cpx" && (
             <div>
               {surveysLoading ? (
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {[1, 2, 3, 4, 5, 6].map((i) => (
+                  {[1, 2, 3].map((i) => (
                     <div key={i} className="h-28 rounded-2xl bg-[#141414] border border-[#262626] animate-pulse" />
                   ))}
+                </div>
+              ) : cpxSurveys.length === 0 ? (
+                <div className="rounded-2xl bg-[#141414] border border-[#262626] p-8 text-center">
+                  <p className="text-sm font-bold text-[#888888]">
+                    No surveys available for your country right now
+                  </p>
                 </div>
               ) : (
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -570,45 +580,59 @@ export default function Dashboard() {
             </div>
           )}
 
-          {/* BitLabs Offers Tab Content - Native TaskNest Cards linked to https://web.bitlabs.io?token=...&uid=USER_ID */}
+          {/* BitLabs Offers Tab Content - Real Surveys Only */}
           {surveyTab === "bitlabs" && (
             <div>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {displayedBitlabsOffers.map((offer) => (
-                  <div
-                    key={offer.id}
-                    className="bg-[#141414] border border-[#262626] rounded-2xl p-4 flex flex-col justify-between gap-3 hover:border-[#00ff88]/40 transition-colors"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2 mb-1.5">
-                        <span className="text-[11px] font-bold text-[#888888] uppercase tracking-wider truncate">
-                          {offer.category}
-                        </span>
-                        <span className="inline-flex items-center gap-1 text-xs text-amber-400 font-semibold shrink-0">
-                          <Star size={12} className="fill-amber-400 text-amber-400" />
-                          {(offer.rating || 4.8).toFixed(1)}
-                        </span>
+              {surveysLoading ? (
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {[1, 2, 3].map((i) => (
+                    <div key={i} className="h-28 rounded-2xl bg-[#141414] border border-[#262626] animate-pulse" />
+                  ))}
+                </div>
+              ) : displayedBitlabsOffers.length === 0 ? (
+                <div className="rounded-2xl bg-[#141414] border border-[#262626] p-8 text-center">
+                  <p className="text-sm font-bold text-[#888888]">
+                    No surveys available for your country right now
+                  </p>
+                </div>
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {displayedBitlabsOffers.map((offer) => (
+                    <div
+                      key={offer.id}
+                      className="bg-[#141414] border border-[#262626] rounded-2xl p-4 flex flex-col justify-between gap-3 hover:border-[#00ff88]/40 transition-colors"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                          <span className="text-[11px] font-bold text-[#888888] uppercase tracking-wider truncate">
+                            {offer.category}
+                          </span>
+                          <span className="inline-flex items-center gap-1 text-xs text-amber-400 font-semibold shrink-0">
+                            <Star size={12} className="fill-amber-400 text-amber-400" />
+                            {(offer.rating || 4.8).toFixed(1)}
+                          </span>
+                        </div>
+                        <p className="font-bold text-white text-sm line-clamp-1">{offer.title}</p>
+                        <p className="text-xs text-[#888888] mt-1 flex items-center gap-1">
+                          <Clock size={12} className="text-[#00ff88]" /> {offer.durationMinutes} mins
+                        </p>
                       </div>
-                      <p className="font-bold text-white text-sm line-clamp-1">{offer.title}</p>
-                      <p className="text-xs text-[#888888] mt-1 flex items-center gap-1">
-                        <Clock size={12} className="text-[#00ff88]" /> {offer.durationMinutes} mins
-                      </p>
+                      <div className="pt-2 border-t border-[#222222] flex items-center justify-between gap-2">
+                        <span className="text-base font-black text-[#00ff88]">
+                          +${Number(offer.payoutUsd).toFixed(2)}
+                        </span>
+                        <Button
+                          size="sm"
+                          onClick={() => handleOpenSurvey(offer.href)}
+                          className="h-9 px-3.5 text-xs bg-[#00ff88] text-black font-black hover:bg-[#00dd77] rounded-xl"
+                        >
+                          Start Offer <ExternalLink size={12} className="ml-1" />
+                        </Button>
+                      </div>
                     </div>
-                    <div className="pt-2 border-t border-[#222222] flex items-center justify-between gap-2">
-                      <span className="text-base font-black text-[#00ff88]">
-                        +${Number(offer.payoutUsd).toFixed(2)}
-                      </span>
-                      <Button
-                        size="sm"
-                        onClick={() => handleOpenSurvey(offer.href)}
-                        className="h-9 px-3.5 text-xs bg-[#00ff88] text-black font-black hover:bg-[#00dd77] rounded-xl"
-                      >
-                        Start Offer <ExternalLink size={12} className="ml-1" />
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </section>

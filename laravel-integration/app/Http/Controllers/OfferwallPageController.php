@@ -9,7 +9,7 @@ class OfferwallPageController extends Controller
 {
     private const CPX_APP_ID    = '36554';
     private const CPX_SECRET    = '7pSyJPPfNZYNV2zLirffBdjnTt39SY67';
-    private const BITLABS_TOKEN = '8f1daa8f-fdbc-41e7-9010-45973b88e45';
+    private const BITLABS_TOKEN = '81fdaa8f-fd8c-41e7-9010-459713b88e45';
 
     /**
      * GET https://tasknest.name.ng/dashboard/surveys

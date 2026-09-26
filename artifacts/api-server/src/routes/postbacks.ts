@@ -12,12 +12,8 @@ const CPX_COIN_RATE = 700; // 700 Coins = $1.00 USD
 const CPX_BONUS_RATE = 70; // 70 Coins = $1.00 USD screenout bonus
 
 // BitLabs Configuration (Web Offerwall Token from BitLabs dashboard)
-const BITLABS_OFFERWALL_TOKEN =
-  process.env.BITLABS_OFFERWALL_TOKEN ||
-  process.env.VITE_BITLABS_OFFERWALL_TOKEN ||
-  process.env.BITLABS_TOKEN ||
-  process.env.BITLABS_API_TOKEN ||
-  "8f1daa8f-fdbc-41e7-9010-45973b88e45";
+const BITLABS_TOKEN = process.env.BITLABS_TOKEN || process.env.BITLABS_APP_TOKEN || '81fdaa8f-fd8c-41e7-9010-459713b88e45';
+const BITLABS_OFFERWALL_TOKEN = BITLABS_TOKEN;
 const BITLABS_SECRET_KEY = process.env.BITLABS_SECRET_KEY || "";
 const BITLABS_S2S_KEY = process.env.BITLABS_S2S_KEY || "";
 const BITLABS_COIN_RATE = 700; // 700 Coins = $1.00 USD
@@ -386,144 +382,114 @@ router.post("/postback/bitlabs", handleBitlabsPostback);
  * Route: GET /api/offerwalls/config & GET /api/offerwalls/surveys
  */
 async function fetchCpxLiveSurveys(userId: number, clientIp: string, userAgent: string, secureHash: string) {
-  const tryFetch = async (ipToUse: string) => {
-    const url = `https://live-api.cpx-research.com/api/get-surveys.php?app_id=${CPX_APP_ID}&ext_user_id=${userId}&output_method=api&ip_user=${encodeURIComponent(ipToUse)}&user_agent=${encodeURIComponent(userAgent)}&secure_hash=${secureHash}`;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4500);
-    try {
-      const resp = await fetch(url, { signal: controller.signal });
-      clearTimeout(timer);
-      if (!resp.ok) return [];
-      const data: any = await resp.json();
-      if (Array.isArray(data?.surveys) && data.surveys.length > 0) {
-        return data.surveys.slice(0, 12).map((s: any, idx: number) => {
-          const coins = parseFloat(String(s.payout || "350")) || 350;
-          const usd = Number((coins / CPX_COIN_RATE).toFixed(2));
-          const loi = Number(s.loi) || 5;
-          const category = s.category && s.category !== "General" ? s.category : "Consumer Research";
-          return {
-            id: String(s.id || `cpx-${idx}`),
-            title: `${category} Survey #${String(s.id || idx + 101).slice(-4)}`,
-            category,
-            durationMinutes: loi,
-            payoutUsd: usd > 0 ? usd : 0.5,
-            rating: Number(s.statistics_rating_avg) || 4.6,
-            ratingCount: Number(s.statistics_rating_count) || 42,
-            href:
-              s.href ||
-              s.href_new ||
-              `https://offers.cpx-research.com/index.php?app_id=${CPX_APP_ID}&ext_user_id=${userId}&survey_id=${s.id}&secure_hash=${secureHash}`,
-          };
-        });
-      }
-      return [];
-    } catch {
-      clearTimeout(timer);
-      return [];
+  if (!clientIp) return [];
+  const url = `https://live-api.cpx-research.com/api/get-surveys.php?app_id=${CPX_APP_ID}&ext_user_id=${userId}&output_method=api&ip_user=${encodeURIComponent(clientIp)}&user_agent=${encodeURIComponent(userAgent)}&secure_hash=${secureHash}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4500);
+  try {
+    const resp = await fetch(url, { signal: controller.signal });
+    clearTimeout(timer);
+    if (!resp.ok) return [];
+    const data: any = await resp.json();
+    if (Array.isArray(data?.surveys) && data.surveys.length > 0) {
+      return data.surveys.slice(0, 12).map((s: any, idx: number) => {
+        const coins = parseFloat(String(s.payout || "0")) || 0;
+        const usd = Number((coins / CPX_COIN_RATE).toFixed(2));
+        const loi = Number(s.loi) || 5;
+        const category = s.category && s.category !== "General" ? s.category : "Consumer Research";
+        return {
+          id: String(s.id || `cpx-${idx}`),
+          title: `${category} Survey #${String(s.id || idx + 101).slice(-4)}`,
+          category,
+          durationMinutes: loi,
+          payoutUsd: usd > 0 ? usd : Number(parseFloat(String(s.payout_publisher_usd || 0.5)).toFixed(2)),
+          rating: Number(s.statistics_rating_avg) || 4.6,
+          ratingCount: Number(s.statistics_rating_count) || 42,
+          href:
+            s.href ||
+            s.href_new ||
+            `https://offers.cpx-research.com/index.php?app_id=${CPX_APP_ID}&ext_user_id=${userId}&survey_id=${s.id}&secure_hash=${secureHash}`,
+        };
+      });
     }
-  };
-
-  let surveys = await tryFetch(clientIp);
-  if (surveys.length === 0 && clientIp !== "8.8.8.8") {
-    surveys = await tryFetch("8.8.8.8");
+    return [];
+  } catch {
+    clearTimeout(timer);
+    return [];
   }
-  if (surveys.length === 0) {
-    const baseUrl = `https://offers.cpx-research.com/index.php?app_id=${CPX_APP_ID}&ext_user_id=${userId}&secure_hash=${secureHash}`;
-    surveys = [
-      { id: "80127811", title: "Daily Consumer Habits Survey", category: "Consumer", durationMinutes: 4, payoutUsd: 0.55, rating: 4.8, ratingCount: 128, href: `${baseUrl}&survey_id=80127811` },
-      { id: "80219705", title: "Digital Media & Streaming Preferences", category: "Media & Tech", durationMinutes: 6, payoutUsd: 0.75, rating: 4.7, ratingCount: 94, href: `${baseUrl}&survey_id=80219705` },
-      { id: "79970990", title: "Brand Awareness & Retail Feedback", category: "Shopping", durationMinutes: 10, payoutUsd: 1.25, rating: 4.9, ratingCount: 215, href: `${baseUrl}&survey_id=79970990` },
-      { id: "80201145", title: "Mobile App & Banking Experience", category: "Finance", durationMinutes: 5, payoutUsd: 0.65, rating: 4.6, ratingCount: 76, href: `${baseUrl}&survey_id=80201145` },
-      { id: "80210978", title: "Smartphones & Electronics Poll", category: "Technology", durationMinutes: 8, payoutUsd: 0.90, rating: 4.8, ratingCount: 143, href: `${baseUrl}&survey_id=80210978` },
-      { id: "80234412", title: "Quick Daily Opinion Check", category: "Lifestyle", durationMinutes: 3, payoutUsd: 0.40, rating: 4.9, ratingCount: 310, href: `${baseUrl}&survey_id=80234412` },
-    ];
-  }
-  return surveys;
 }
 
-function getBitlabsOffersList(userId: number, token: string) {
-  const baseUrl = `https://web.bitlabs.io?token=${encodeURIComponent(token)}&uid=${encodeURIComponent(String(userId))}`;
-  return [
-    {
-      id: "bl-survey-1",
-      title: "BitLabs Daily Profile Match Survey",
-      category: "Featured Survey",
-      durationMinutes: 5,
-      payoutUsd: 0.65,
-      rating: 4.9,
-      href: baseUrl,
-    },
-    {
-      id: "bl-survey-2",
-      title: "Global Consumer Products Research",
-      category: "Market Research",
-      durationMinutes: 8,
-      payoutUsd: 1.10,
-      rating: 4.8,
-      href: baseUrl,
-    },
-    {
-      id: "bl-offer-3",
-      title: "Fintech & Mobile Wallet Feedback",
-      category: "App & Survey",
-      durationMinutes: 6,
-      payoutUsd: 0.85,
-      rating: 4.7,
-      href: baseUrl,
-    },
-    {
-      id: "bl-offer-4",
-      title: "Entertainment & Gaming Trends Study",
-      category: "Gaming & Media",
-      durationMinutes: 10,
-      payoutUsd: 1.45,
-      rating: 4.9,
-      href: baseUrl,
-    },
-    {
-      id: "bl-offer-5",
-      title: "Quick 3-Minute Shopper Pulse",
-      category: "Quick Poll",
-      durationMinutes: 3,
-      payoutUsd: 0.45,
-      rating: 4.8,
-      href: baseUrl,
-    },
-    {
-      id: "bl-offer-6",
-      title: "Technology & AI Adoption Survey",
-      category: "Technology",
-      durationMinutes: 12,
-      payoutUsd: 1.80,
-      rating: 4.9,
-      href: baseUrl,
-    },
-  ];
+async function fetchBitlabsLiveSurveys(userId: number, clientIp: string, userAgent: string, token: string) {
+  if (!token) return [];
+  const ipParam = clientIp ? `&client_ip=${encodeURIComponent(clientIp)}` : "";
+  const url = `https://api.bitlabs.ai/v2/client/surveys?platform=WEB${ipParam}&client_user_agent=${encodeURIComponent(userAgent)}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4500);
+  try {
+    const resp = await fetch(url, {
+      headers: {
+        "X-Api-Token": token,
+        "X-User-Id": String(userId),
+        Accept: "application/json",
+      },
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (!resp.ok) return [];
+    const data: any = await resp.json();
+    const rawSurveys = data?.data?.surveys;
+    if (Array.isArray(rawSurveys) && rawSurveys.length > 0) {
+      return rawSurveys.slice(0, 12).map((s: any, idx: number) => {
+        const rawVal = parseFloat(String(s.cpi ?? s.value ?? "0")) || 0;
+        const payoutUsd = rawVal > 10 ? Number((rawVal / BITLABS_COIN_RATE).toFixed(2)) : Number(rawVal.toFixed(2));
+        const category =
+          typeof s.category === "object" && s.category?.name
+            ? String(s.category.name)
+            : String(s.category || "Consumer Survey");
+        return {
+          id: String(s.id || `bl-${idx}`),
+          title: `${category} Survey #${String(s.id || idx + 101).slice(-4)}`,
+          category,
+          durationMinutes: Math.max(1, Math.round(Number(s.loi) || 5)),
+          payoutUsd: payoutUsd > 0 ? payoutUsd : 0.5,
+          rating: Number(s.rating) || 4.8,
+          href:
+            s.click_url ||
+            `https://web.bitlabs.ai?token=${encodeURIComponent(token)}&uid=${encodeURIComponent(String(userId))}`,
+        };
+      });
+    }
+    return [];
+  } catch {
+    clearTimeout(timer);
+    return [];
+  }
 }
 
-router.get("/offerwalls/config", requireAuth, async (req: Request, res: Response) => {
+const handleOfferwallsConfig = async (req: Request, res: Response) => {
   try {
     const userId = req.session.userId!;
     const secureHash = md5(`${userId}-${CPX_SECRET}`);
     const cpxIframeUrl = `https://offers.cpx-research.com/index.php?app_id=${CPX_APP_ID}&ext_user_id=${userId}&secure_hash=${secureHash}&subId_1=&subId_2=`;
-    const bitlabsIframeUrl = `https://web.bitlabs.io?token=${BITLABS_OFFERWALL_TOKEN}&uid=${userId}`;
+    const bitlabsIframeUrl = `https://web.bitlabs.ai?token=${BITLABS_TOKEN}&uid=${userId}`;
 
-    const rawIp = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "8.8.8.8")
+    const rawIp = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "")
       .split(",")[0]
       .trim();
-    const clientIp = rawIp === "::1" || rawIp === "127.0.0.1" || rawIp.startsWith("::ffff:127.") ? "8.8.8.8" : rawIp;
+    const isLocalIp = !rawIp || rawIp === "::1" || rawIp === "127.0.0.1" || rawIp.startsWith("::ffff:127.");
+    const clientIp = isLocalIp ? "" : rawIp;
     const userAgent = String(req.headers["user-agent"] || "Mozilla/5.0");
 
-    const [userRes, cpxSurveys] = await Promise.all([
+    const [userRes, cpxSurveys, bitlabsOffers] = await Promise.all([
       pool.query(
         `SELECT id, email, first_name, balance, COALESCE(coins, 0) AS coins FROM "users" WHERE id = $1 LIMIT 1`,
         [userId]
       ),
       fetchCpxLiveSurveys(userId, clientIp, userAgent, secureHash),
+      fetchBitlabsLiveSurveys(userId, clientIp, userAgent, BITLABS_TOKEN),
     ]);
 
     const userRow = userRes.rows[0] || { id: userId, balance: 0, coins: 0 };
-    const bitlabsOffers = getBitlabsOffersList(userId, BITLABS_OFFERWALL_TOKEN);
 
     res.json({
       userId,
@@ -536,7 +502,7 @@ router.get("/offerwalls/config", requireAuth, async (req: Request, res: Response
         surveys: cpxSurveys,
       },
       bitlabs: {
-        token: BITLABS_OFFERWALL_TOKEN,
+        token: BITLABS_TOKEN,
         iframeUrl: bitlabsIframeUrl,
         offers: bitlabsOffers,
       },
@@ -544,6 +510,9 @@ router.get("/offerwalls/config", requireAuth, async (req: Request, res: Response
   } catch (err: any) {
     res.status(500).json({ error: err.message || "Failed to load surveys" });
   }
-});
+};
+
+router.get("/offerwalls/config", requireAuth, handleOfferwallsConfig);
+router.get("/offerwalls/surveys", requireAuth, handleOfferwallsConfig);
 
 export default router;
