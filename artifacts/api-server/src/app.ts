@@ -1,3 +1,4 @@
+import webhooksRouter from "./routes/webhooks";
 import express, { type Express, type Request, type Response, type NextFunction } from "express";
 import cors from "cors";
 import pinoHttp from "pino-http";
@@ -466,10 +467,11 @@ app.use(cors({
   origin: true,
   credentials: true,
 }));
-app.use(express.json({ limit: "25mb" }));
+app.use(express.json({ limit: "25mb", verify: (req, _res, buf) => { req.rawBody = buf.toString("utf-8"); } }));
 app.use(express.urlencoded({ extended: true, limit: "25mb" }));
 app.use(sessionMiddleware as any);
 
+app.use(webhooksRouter);
 app.use("/api", router);
 
 // Monetag ads standalone scripts (if needed) at /monetag-ads - never intercept /admin

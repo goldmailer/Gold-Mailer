@@ -1,155 +1,332 @@
 import { useState, useRef, useEffect } from "react";
-import { useLocation } from "wouter";
-import { useVerifyEmail, useResendVerification } from "@workspace/api-client-react";
+import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
+import {
+  Mail,
+  ShieldCheck,
+  RefreshCw,
+  Pencil,
+  Check,
+  Phone,
+  MessageSquare,
+  ArrowRight,
+  ChevronLeft,
+} from "lucide-react";
+import { CountryCodeSelect } from "@/components/CountryCodeSelect";
+import { CountryDialInfo, ALL_COUNTRY_DIAL_CODES } from "@/lib/countryCodes";
 import { useAuth } from "@/contexts/AuthContext";
-import { Mail, RefreshCw, Pencil, Check, ShieldCheck, MessageSquare, Phone } from "lucide-react";
-import { Link } from "wouter";
+
+type VerificationStep = "email_code" | "phone_input" | "phone_code";
 
 export default function VerifyEmail() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
-  const { login } = useAuth();
-  
-  const [email, setEmail] = useState<string>(() => {
-    if (typeof window !== "undefined") {
-      const urlEmail = new URLSearchParams(window.location.search).get("email");
-      if (urlEmail) return urlEmail.trim();
-      return (sessionStorage.getItem("verify_email") || "").trim();
-    }
-    return "";
-  });
+  const { refreshUser } = useAuth();
 
-  const [phone, setPhone] = useState<string>(() => {
-    if (typeof window !== "undefined") {
-      return (
-        sessionStorage.getItem("verify_masked_phone") ||
-        sessionStorage.getItem("verify_phone") ||
-        ""
-      ).trim();
-    }
-    return "";
-  });
+  // Search parameters for initial email or step
+  const searchParams = new URLSearchParams(window.location.search);
+  const initialEmail = searchParams.get("email") || sessionStorage.getItem("verify_email") || "";
+  const initialStep = (searchParams.get("step") as VerificationStep) || "email_code";
 
-  const [isEditingEmail, setIsEditingEmail] = useState(!email);
-  const [editEmailVal, setEditEmailVal] = useState(email);
-  const [code, setCode] = useState(["", "", "", "", "", ""]);
-  const [cooldown, setCooldown] = useState(0);
-  const inputs = useRef<(HTMLInputElement | null)[]>([]);
+  const [step, setStep] = useState<VerificationStep>(initialStep);
+  const [email, setEmail] = useState(initialEmail);
+  const [isEditingEmail, setIsEditingEmail] = useState(false);
+  const [editEmailVal, setEditEmailVal] = useState(initialEmail);
+
+  // Email OTP state
+  const [emailCode, setEmailCode] = useState<string[]>(Array(6).fill(""));
+  const emailInputsRef = useRef<(HTMLInputElement | null)[]>([]);
+  const [emailCooldown, setEmailCooldown] = useState(60);
+  const [isEmailLoading, setIsEmailLoading] = useState(false);
+  const [isEmailResending, setIsEmailResending] = useState(false);
+
+  // Phone state
+  const [selectedCountry, setSelectedCountry] = useState<CountryDialInfo>(
+    ALL_COUNTRY_DIAL_CODES.find((c) => c.code === "NG") || ALL_COUNTRY_DIAL_CODES[0]
+  );
+  const [phoneNumber, setPhoneNumber] = useState("");
+  const [fullPhoneFormatted, setFullPhoneFormatted] = useState("");
+  const [maskedPhone, setMaskedPhone] = useState("");
+  const [isSendingPhoneOtp, setIsSendingPhoneOtp] = useState(false);
+
+  // Phone OTP state
+  const [phoneCode, setPhoneCode] = useState<string[]>(Array(6).fill(""));
+  const phoneInputsRef = useRef<(HTMLInputElement | null)[]>([]);
+  const [phoneCooldown, setPhoneCooldown] = useState(60);
+  const [isPhoneLoading, setIsPhoneLoading] = useState(false);
+  const [isPhoneResending, setIsPhoneResending] = useState(false);
+
+  // Cooldown timers
+  useEffect(() => {
+    if (emailCooldown <= 0) return;
+    const t = setInterval(() => setEmailCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearInterval(t);
+  }, [emailCooldown]);
 
   useEffect(() => {
-    if (email) {
-      sessionStorage.setItem("verify_email", email);
-      setEditEmailVal(email);
-    }
-  }, [email]);
+    if (phoneCooldown <= 0) return;
+    const t = setInterval(() => setPhoneCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearInterval(t);
+  }, [phoneCooldown]);
 
-  useEffect(() => {
-    if (cooldown > 0) {
-      const timer = setTimeout(() => setCooldown(cooldown - 1), 1000);
-      return () => clearTimeout(timer);
-    }
-  }, [cooldown]);
-
-  const verifyMutation = useVerifyEmail({
-    mutation: {
-      onSuccess: async () => {
-        sessionStorage.removeItem("verify_dev_code");
-        // Refresh auth state — server auto-logs in on verify
-        try {
-          const r = await fetch("/api/auth/me", { credentials: "include" });
-          if (r.ok) {
-            const user = await r.json();
-            login(user);
-          }
-        } catch {}
-        toast({
-          title: "Account Verified!",
-          description: "Human verification passed. Welcome to Task Nest!",
-        });
-        setLocation("/setup-profile");
-      },
-      onError: (err: any) => {
-        toast({
-          title: "Verification failed",
-          description: err?.data?.error || err?.message || "Invalid or expired code",
-          variant: "destructive",
-        });
-      },
-    },
-  });
-
-  const resendMutation = useResendVerification({
-    mutation: {
-      onSuccess: (data: any) => {
-        setCooldown(30);
-        toast({
-          title: "Code resent!",
-          description: data?.message || "A fresh 6-digit verification code has been dispatched to your WhatsApp number.",
-        });
-      },
-      onError: (err: any) => {
-        toast({
-          title: "Failed to resend",
-          description: err?.data?.error || err?.message || "Please try again later or check your details.",
-          variant: "destructive",
-        });
-      },
-    },
-  });
-
-  const handleChange = (idx: number, val: string) => {
+  // Handle Email OTP input
+  const handleEmailCodeChange = (idx: number, val: string) => {
     if (!/^\d*$/.test(val)) return;
-    const next = [...code];
+    const next = [...emailCode];
     next[idx] = val.slice(-1);
-    setCode(next);
-    if (val && idx < 5) inputs.current[idx + 1]?.focus();
+    setEmailCode(next);
+    if (val && idx < 5) emailInputsRef.current[idx + 1]?.focus();
   };
 
-  const handleKeyDown = (idx: number, e: React.KeyboardEvent) => {
-    if (e.key === "Backspace" && !code[idx] && idx > 0) {
-      inputs.current[idx - 1]?.focus();
+  const handleEmailKeyDown = (idx: number, e: React.KeyboardEvent) => {
+    if (e.key === "Backspace" && !emailCode[idx] && idx > 0) {
+      emailInputsRef.current[idx - 1]?.focus();
     }
   };
 
-  const handlePaste = (e: React.ClipboardEvent) => {
+  const handleEmailPaste = (e: React.ClipboardEvent) => {
     e.preventDefault();
     const text = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
     const next = Array(6).fill("").map((_, i) => text[i] || "");
-    setCode(next);
-    inputs.current[Math.min(text.length, 5)]?.focus();
+    setEmailCode(next);
+    emailInputsRef.current[Math.min(text.length, 5)]?.focus();
   };
 
-  const handleResendClick = () => {
+  // Submit Email OTP
+  const handleVerifyEmail = async () => {
     const targetEmail = (email || editEmailVal).trim().toLowerCase();
     if (!targetEmail || !targetEmail.includes("@")) {
       toast({
-        title: "Valid email required",
-        description: "Please enter your registered email address before requesting a new code.",
+        title: "Email Required",
+        description: "Please specify your registered email address.",
         variant: "destructive",
       });
       setIsEditingEmail(true);
       return;
     }
-    setEmail(targetEmail);
-    resendMutation.mutate({ data: { email: targetEmail } });
-  };
 
-  const handleSubmit = () => {
-    const targetEmail = (email || editEmailVal).trim().toLowerCase();
-    if (!targetEmail || !targetEmail.includes("@")) {
-      toast({ title: "Email required", description: "Please enter your registered email address.", variant: "destructive" });
-      setIsEditingEmail(true);
-      return;
-    }
-    const fullCode = code.join("");
+    const fullCode = emailCode.join("");
     if (fullCode.length !== 6) {
       toast({ title: "Enter the complete 6-digit code", variant: "destructive" });
       return;
     }
-    verifyMutation.mutate({ data: { email: targetEmail, code: fullCode } });
+
+    setIsEmailLoading(true);
+    try {
+      const res = await fetch("/api/auth/verify-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ email: targetEmail, code: fullCode }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to verify email.");
+      }
+
+      toast({
+        title: "Email Verified!",
+        description: "Please verify your WhatsApp phone number to complete human verification.",
+      });
+
+      // Transition smoothly to Step 2: Phone number verification
+      setStep("phone_input");
+    } catch (err: any) {
+      toast({
+        title: "Verification Failed",
+        description: err.message || "Invalid or expired code. Please request a new code.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsEmailLoading(false);
+    }
+  };
+
+  // Resend Email OTP
+  const handleResendEmail = async () => {
+    const targetEmail = (email || editEmailVal).trim().toLowerCase();
+    if (!targetEmail) return;
+
+    setIsEmailResending(true);
+    try {
+      const res = await fetch("/api/auth/resend-verification", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ email: targetEmail, type: "email" }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to resend");
+
+      setEmailCooldown(60);
+      toast({
+        title: "Code Dispatched",
+        description: data.message || "A new 6-digit code was sent to your email.",
+      });
+    } catch (err: any) {
+      toast({
+        title: "Resend Failed",
+        description: err.message || "Please try again later.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsEmailResending(false);
+    }
+  };
+
+  // Send WhatsApp Phone OTP
+  const handleSendPhoneOtp = async () => {
+    const cleanedNumber = phoneNumber.trim().replace(/[^\d]/g, "");
+    if (!cleanedNumber || cleanedNumber.length < 6) {
+      toast({
+        title: "Valid Phone Number Required",
+        description: "Please enter your WhatsApp phone number.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setIsSendingPhoneOtp(true);
+    try {
+      const res = await fetch("/api/auth/send-phone-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          phone: phoneNumber.trim(),
+          country: selectedCountry.code,
+          dialCode: selectedCountry.dialCode,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to send WhatsApp verification code.");
+      }
+
+      setFullPhoneFormatted(data.phone || phoneNumber);
+      setMaskedPhone(data.maskedPhone || `${selectedCountry.dialCode} ${phoneNumber}`);
+      setPhoneCooldown(60);
+      setStep("phone_code");
+
+      toast({
+        title: "WhatsApp Code Sent!",
+        description: data.message || "Check your WhatsApp for the 6-digit verification code.",
+      });
+    } catch (err: any) {
+      toast({
+        title: "Delivery Error",
+        description: err.message || "Could not dispatch WhatsApp OTP. Check phone number.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsSendingPhoneOtp(false);
+    }
+  };
+
+  // Handle Phone OTP input
+  const handlePhoneCodeChange = (idx: number, val: string) => {
+    if (!/^\d*$/.test(val)) return;
+    const next = [...phoneCode];
+    next[idx] = val.slice(-1);
+    setPhoneCode(next);
+    if (val && idx < 5) phoneInputsRef.current[idx + 1]?.focus();
+  };
+
+  const handlePhoneKeyDown = (idx: number, e: React.KeyboardEvent) => {
+    if (e.key === "Backspace" && !phoneCode[idx] && idx > 0) {
+      phoneInputsRef.current[idx - 1]?.focus();
+    }
+  };
+
+  const handlePhonePaste = (e: React.ClipboardEvent) => {
+    e.preventDefault();
+    const text = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
+    const next = Array(6).fill("").map((_, i) => text[i] || "");
+    setPhoneCode(next);
+    phoneInputsRef.current[Math.min(text.length, 5)]?.focus();
+  };
+
+  // Submit Phone OTP
+  const handleVerifyPhone = async () => {
+    const fullCode = phoneCode.join("");
+    if (fullCode.length !== 6) {
+      toast({ title: "Enter the complete 6-digit code", variant: "destructive" });
+      return;
+    }
+
+    setIsPhoneLoading(true);
+    try {
+      const res = await fetch("/api/auth/verify-phone", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          phone: fullPhoneFormatted || phoneNumber,
+          code: fullCode,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to verify phone OTP.");
+      }
+
+      toast({
+        title: "Account Activated!",
+        description: "Your email and WhatsApp phone number are verified.",
+      });
+
+      await refreshUser();
+      sessionStorage.removeItem("verify_email");
+      setLocation("/setup-profile");
+    } catch (err: any) {
+      toast({
+        title: "Verification Failed",
+        description: err.message || "Invalid or expired WhatsApp OTP code.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsPhoneLoading(false);
+    }
+  };
+
+  // Resend Phone OTP
+  const handleResendPhoneOtp = async () => {
+    setIsPhoneResending(true);
+    try {
+      const res = await fetch("/api/auth/resend-verification", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          type: "whatsapp",
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to resend WhatsApp code.");
+
+      setPhoneCooldown(60);
+      toast({
+        title: "WhatsApp Code Resent",
+        description: data.message || "A new 6-digit code was sent to your WhatsApp.",
+      });
+    } catch (err: any) {
+      toast({
+        title: "Resend Failed",
+        description: err.message || "Please try again later.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsPhoneResending(false);
+    }
   };
 
   const saveEditedEmail = () => {
@@ -158,13 +335,14 @@ export default function VerifyEmail() {
       setEmail(cleaned);
       sessionStorage.setItem("verify_email", cleaned);
       setIsEditingEmail(false);
-      toast({ title: "Email updated", description: `Sending codes to ${cleaned}` });
+      toast({ title: "Email Updated", description: `Codes will be sent to ${cleaned}` });
     }
   };
 
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-4">
       <div className="w-full max-w-md">
+        {/* Brand Header */}
         <div className="text-center mb-6">
           <Link href="/">
             <div className="flex items-center justify-center gap-2.5 cursor-pointer">
@@ -176,119 +354,308 @@ export default function VerifyEmail() {
           </Link>
         </div>
 
-        <div className="bg-card border border-border rounded-2xl p-6 sm:p-8 shadow-xl text-center">
-          <div className="w-16 h-16 rounded-full bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center mx-auto mb-4 text-emerald-400">
-            <MessageSquare size={30} />
+        {/* Step Progress Bar */}
+        <div className="flex items-center justify-between mb-4 px-2 text-xs font-semibold">
+          <div className="flex items-center gap-1.5">
+            <span
+              className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${
+                step === "email_code"
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-emerald-500 text-white"
+              }`}
+            >
+              {step === "email_code" ? "1" : <Check size={14} />}
+            </span>
+            <span className={step === "email_code" ? "text-foreground" : "text-muted-foreground"}>
+              Verify Email
+            </span>
           </div>
 
-          <h1 className="text-2xl font-bold mb-1">WhatsApp Verification</h1>
-          <p className="text-muted-foreground text-xs mb-4">
-            Human verification required to prevent spam and activate your account
-          </p>
+          <div className="w-12 h-0.5 bg-border rounded-full" />
 
-          {/* Delivery target badge */}
-          <div className="bg-muted/40 border border-border rounded-xl p-3.5 mb-5 text-center space-y-1">
-            <div className="flex items-center justify-center gap-1 text-[11px] font-semibold text-emerald-400 uppercase tracking-wider">
-              <ShieldCheck size={14} />
-              <span>WhatsApp Security Code Dispatched</span>
-            </div>
-            {phone ? (
-              <p className="font-mono text-base font-bold text-foreground tracking-wide">
-                {phone}
-              </p>
-            ) : (
-              <p className="text-xs text-foreground font-medium">
-                Sent to your registered WhatsApp phone
-              </p>
-            )}
-            {email && (
-              <div className="flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground pt-0.5">
-                <span>Backup email:</span>
-                <span className="font-medium text-foreground">{email}</span>
-                {!isEditingEmail && (
+          <div className="flex items-center gap-1.5">
+            <span
+              className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${
+                step !== "email_code"
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-muted text-muted-foreground"
+              }`}
+            >
+              2
+            </span>
+            <span className={step !== "email_code" ? "text-foreground" : "text-muted-foreground"}>
+              Verify WhatsApp
+            </span>
+          </div>
+        </div>
+
+        {/* Main Card */}
+        <div className="bg-card border border-border rounded-2xl p-6 sm:p-8 shadow-xl text-center">
+          {/* ═══════════════════════════════════════════════════════ */}
+          {/* STEP 1: EMAIL VERIFICATION */}
+          {/* ═══════════════════════════════════════════════════════ */}
+          {step === "email_code" && (
+            <div className="space-y-4 animate-in fade-in-0 slide-in-from-right-2 duration-200">
+              <div className="w-14 h-14 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center mx-auto text-primary">
+                <Mail size={28} />
+              </div>
+
+              <div>
+                <h1 className="text-xl font-bold">Verify Your Email</h1>
+                <p className="text-muted-foreground text-xs mt-1">
+                  Step 1 of 2: We sent a 6-digit confirmation code to:
+                </p>
+              </div>
+
+              {/* Target Email Banner */}
+              <div className="bg-muted/40 border border-border rounded-xl p-3 flex items-center justify-between">
+                <span className="font-mono text-xs font-bold text-foreground truncate max-w-[240px]">
+                  {email || "your.email@example.com"}
+                </span>
+                {!isEditingEmail ? (
                   <button
                     onClick={() => setIsEditingEmail(true)}
-                    className="text-muted-foreground hover:text-foreground p-0.5 rounded"
+                    className="text-muted-foreground hover:text-foreground p-1 text-xs flex items-center gap-1"
                     title="Change email"
                   >
-                    <Pencil size={11} />
+                    <Pencil size={12} /> Edit
                   </button>
+                ) : (
+                  <div className="flex items-center gap-1">
+                    <Input
+                      type="email"
+                      value={editEmailVal}
+                      onChange={(e) => setEditEmailVal(e.target.value)}
+                      className="text-xs h-7 w-36"
+                    />
+                    <Button size="sm" onClick={saveEditedEmail} className="h-7 px-2 text-xs">
+                      <Check size={12} />
+                    </Button>
+                  </div>
                 )}
               </div>
-            )}
-          </div>
 
-          {isEditingEmail && (
-            <div className="flex items-center gap-2 mb-4 max-w-xs mx-auto">
-              <Input
-                type="email"
-                placeholder="your.email@example.com"
-                value={editEmailVal}
-                onChange={(e) => setEditEmailVal(e.target.value)}
-                className="text-xs h-9 text-center"
-              />
-              <Button size="sm" onClick={saveEditedEmail} className="h-9 px-3 bg-primary text-black font-bold">
-                <Check size={14} />
+              {/* 6-Digit OTP inputs */}
+              <div className="flex gap-2 justify-center py-2" onPaste={handleEmailPaste}>
+                {emailCode.map((digit, idx) => (
+                  <input
+                    key={idx}
+                    ref={(el) => {
+                      emailInputsRef.current[idx] = el;
+                    }}
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={1}
+                    value={digit}
+                    onChange={(e) => handleEmailCodeChange(idx, e.target.value)}
+                    onKeyDown={(e) => handleEmailKeyDown(idx, e)}
+                    data-testid={`input-email-otp-${idx}`}
+                    className="w-11 h-13 text-center text-2xl font-bold bg-background border-2 border-input rounded-xl focus:border-primary focus:outline-none transition-colors"
+                  />
+                ))}
+              </div>
+
+              <p className="text-xs text-muted-foreground">
+                Code expires in <span className="text-primary font-semibold">10 minutes</span>
+              </p>
+
+              <Button
+                className="w-full bg-primary text-primary-foreground hover:opacity-90 py-5 font-bold"
+                onClick={handleVerifyEmail}
+                disabled={isEmailLoading || emailCode.join("").length !== 6}
+                data-testid="button-verify-email-submit"
+              >
+                {isEmailLoading ? "Verifying Email..." : "Verify Email & Continue"}
+              </Button>
+
+              <button
+                type="button"
+                onClick={handleResendEmail}
+                disabled={isEmailResending || emailCooldown > 0}
+                data-testid="button-resend-email-code"
+                className={`flex items-center gap-1.5 text-xs transition-colors mx-auto font-medium ${
+                  emailCooldown > 0
+                    ? "text-muted-foreground cursor-not-allowed"
+                    : "text-muted-foreground hover:text-primary cursor-pointer"
+                }`}
+              >
+                <RefreshCw size={13} className={isEmailResending ? "animate-spin" : ""} />
+                <span>
+                  {isEmailResending
+                    ? "Resending..."
+                    : emailCooldown > 0
+                    ? `Resend code in ${emailCooldown}s`
+                    : "Resend Email Code"}
+                </span>
+              </button>
+            </div>
+          )}
+
+          {/* ═══════════════════════════════════════════════════════ */}
+          {/* STEP 2A: PHONE NUMBER INPUT WITH COUNTRY DROPDOWN */}
+          {/* ═══════════════════════════════════════════════════════ */}
+          {step === "phone_input" && (
+            <div className="space-y-4 animate-in fade-in-0 slide-in-from-right-2 duration-200 text-left">
+              <div className="w-14 h-14 rounded-full bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center mx-auto text-emerald-400">
+                <MessageSquare size={28} />
+              </div>
+
+              <div className="text-center">
+                <div className="inline-flex items-center gap-1 bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[11px] font-bold px-2.5 py-0.5 rounded-full mb-1.5">
+                  <ShieldCheck size={12} /> Step 2: Anti-Spam Human Verification
+                </div>
+                <h1 className="text-xl font-bold text-foreground">Verify WhatsApp Phone</h1>
+                <p className="text-muted-foreground text-xs mt-1">
+                  Select your country and enter your WhatsApp phone number to receive your 6-digit verification code.
+                </p>
+              </div>
+
+              <div className="space-y-2 pt-2">
+                <label className="text-xs font-semibold text-foreground flex items-center justify-between">
+                  <span>Country & WhatsApp Number</span>
+                  <span className="text-[11px] text-muted-foreground">e.g. 08012345678</span>
+                </label>
+
+                {/* Country Code Dropdown + Phone Input */}
+                <div className="flex items-center gap-2">
+                  <CountryCodeSelect
+                    value={selectedCountry.code}
+                    onChange={(c) => setSelectedCountry(c)}
+                  />
+
+                  <div className="relative flex-1">
+                    <Phone
+                      size={15}
+                      className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+                    />
+                    <Input
+                      type="tel"
+                      value={phoneNumber}
+                      onChange={(e) => setPhoneNumber(e.target.value)}
+                      placeholder={selectedCountry.placeholder || "0801 234 5678"}
+                      data-testid="input-whatsapp-phone"
+                      className="pl-9 font-medium text-sm h-11"
+                      autoFocus
+                    />
+                  </div>
+                </div>
+
+                <p className="text-[11px] text-muted-foreground leading-relaxed pt-1">
+                  We will send a 6-digit code via WhatsApp from TaskNest (powered by Whisper360).
+                </p>
+              </div>
+
+              <Button
+                className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-5 mt-2"
+                onClick={handleSendPhoneOtp}
+                disabled={isSendingPhoneOtp || !phoneNumber.trim()}
+                data-testid="button-send-whatsapp-code"
+              >
+                {isSendingPhoneOtp ? (
+                  <span className="flex items-center gap-2">
+                    <RefreshCw size={15} className="animate-spin" />
+                    Sending WhatsApp Code...
+                  </span>
+                ) : (
+                  <span className="flex items-center gap-2">
+                    Send WhatsApp Verification Code <ArrowRight size={16} />
+                  </span>
+                )}
               </Button>
             </div>
           )}
 
-          <div className="flex gap-2 justify-center mb-2" onPaste={handlePaste}>
-            {code.map((digit, idx) => (
-              <input
-                key={idx}
-                ref={(el) => {
-                  inputs.current[idx] = el;
-                }}
-                type="text"
-                inputMode="numeric"
-                maxLength={1}
-                value={digit}
-                onChange={(e) => handleChange(idx, e.target.value)}
-                onKeyDown={(e) => handleKeyDown(idx, e)}
-                data-testid={`input-otp-${idx}`}
-                className="w-12 h-14 text-center text-2xl font-bold bg-background border-2 border-input rounded-xl focus:border-primary focus:outline-none focus:ring-0 transition-colors"
-              />
-            ))}
-          </div>
+          {/* ═══════════════════════════════════════════════════════ */}
+          {/* STEP 2B: WHATSAPP OTP ENTRY */}
+          {/* ═══════════════════════════════════════════════════════ */}
+          {step === "phone_code" && (
+            <div className="space-y-4 animate-in fade-in-0 slide-in-from-right-2 duration-200">
+              <div className="w-14 h-14 rounded-full bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center mx-auto text-emerald-400">
+                <MessageSquare size={28} />
+              </div>
 
-          <p className="text-xs text-muted-foreground mb-6">
-            Code expires in <span className="text-primary font-semibold">10 minutes</span>
-          </p>
+              <div>
+                <h1 className="text-xl font-bold">Enter WhatsApp Code</h1>
+                <p className="text-muted-foreground text-xs mt-1">
+                  We sent a 6-digit security verification code to your WhatsApp:
+                </p>
+              </div>
 
-          <Button
-            className="w-full bg-primary text-primary-foreground hover:opacity-90 py-5 font-bold mb-4"
-            onClick={handleSubmit}
-            disabled={verifyMutation.isPending || code.join("").length !== 6}
-            data-testid="button-verify-submit"
-          >
-            {verifyMutation.isPending ? "Verifying..." : "Verify & Activate Account"}
-          </Button>
+              {/* Masked Phone Badge */}
+              <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 flex items-center justify-between text-xs">
+                <span className="font-mono font-bold text-foreground">
+                  {maskedPhone || phoneNumber}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setStep("phone_input")}
+                  className="text-emerald-400 hover:underline flex items-center gap-1 font-medium"
+                >
+                  <Pencil size={11} /> Change
+                </button>
+              </div>
 
-          <div className="bg-background/80 border border-border/60 rounded-xl p-3 mb-5 text-xs text-muted-foreground text-left flex items-start gap-2">
-            <span className="text-emerald-400 font-bold text-sm leading-none mt-0.5">💬</span>
-            <span className="text-[11px] leading-relaxed">
-              <strong>WhatsApp Delivery:</strong> The code was sent via WhatsApp through Whisper360. If you do not see it immediately, you can also check your registered email inbox or spam folder.
-            </span>
-          </div>
+              {/* 6-Digit WhatsApp OTP inputs */}
+              <div className="flex gap-2 justify-center py-2" onPaste={handlePhonePaste}>
+                {phoneCode.map((digit, idx) => (
+                  <input
+                    key={idx}
+                    ref={(el) => {
+                      phoneInputsRef.current[idx] = el;
+                    }}
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={1}
+                    value={digit}
+                    onChange={(e) => handlePhoneCodeChange(idx, e.target.value)}
+                    onKeyDown={(e) => handlePhoneKeyDown(idx, e)}
+                    data-testid={`input-whatsapp-otp-${idx}`}
+                    className="w-11 h-13 text-center text-2xl font-bold bg-background border-2 border-emerald-500/50 focus:border-emerald-500 focus:outline-none transition-colors"
+                  />
+                ))}
+              </div>
 
-          <button
-            onClick={handleResendClick}
-            disabled={resendMutation.isPending || cooldown > 0}
-            data-testid="button-resend-code"
-            className={`flex items-center gap-2 text-sm transition-colors mx-auto font-medium ${
-              cooldown > 0 ? "text-muted-foreground cursor-not-allowed" : "text-muted-foreground hover:text-primary"
-            }`}
-          >
-            <RefreshCw size={14} className={resendMutation.isPending ? "animate-spin" : ""} />
-            <span>
-              {resendMutation.isPending
-                ? "Resending..."
-                : cooldown > 0
-                ? `Resend in ${cooldown}s`
-                : "Resend WhatsApp Code"}
-            </span>
-          </button>
+              <Button
+                className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-5"
+                onClick={handleVerifyPhone}
+                disabled={isPhoneLoading || phoneCode.join("").length !== 6}
+                data-testid="button-verify-phone-submit"
+              >
+                {isPhoneLoading ? "Activating Account..." : "Verify WhatsApp & Activate"}
+              </Button>
+
+              <div className="flex items-center justify-between text-xs pt-1">
+                <button
+                  type="button"
+                  onClick={() => setStep("phone_input")}
+                  className="text-muted-foreground hover:text-foreground flex items-center gap-1"
+                >
+                  <ChevronLeft size={13} /> Re-enter Phone
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleResendPhoneOtp}
+                  disabled={isPhoneResending || phoneCooldown > 0}
+                  data-testid="button-resend-whatsapp-code"
+                  className={`flex items-center gap-1.5 font-medium ${
+                    phoneCooldown > 0
+                      ? "text-muted-foreground cursor-not-allowed"
+                      : "text-emerald-400 hover:underline cursor-pointer"
+                  }`}
+                >
+                  <RefreshCw size={13} className={isPhoneResending ? "animate-spin" : ""} />
+                  <span>
+                    {isPhoneResending
+                      ? "Resending..."
+                      : phoneCooldown > 0
+                      ? `Resend in ${phoneCooldown}s`
+                      : "Resend WhatsApp Code"}
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

@@ -1,99 +1,96 @@
 import { useState } from "react";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
-import { useRegister } from "@workspace/api-client-react";
+import * as z from "zod";
+import { Mail, Lock, Eye, EyeOff, Shield, ChevronRight, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { useToast } from "@/hooks/use-toast";
-import { Eye, EyeOff, Mail, Lock, Shield, ChevronRight, Phone, ShieldCheck } from "lucide-react";
-import { Link } from "wouter";
 import { useLanguage } from "@/i18n/LanguageContext";
 
-const schema = z.object({
-  email: z.string().email("Enter a valid email address"),
+const formSchema = z.object({
+  email: z.string().email("Please enter a valid email address"),
   password: z.string().min(6, "Password must be at least 6 characters"),
-  phone: z
-    .string()
-    .min(7, "WhatsApp phone number is required for human verification to reduce spam")
-    .regex(/^[\d\s+\-()]+$/, "Enter a valid phone number (e.g. +234 801 234 5678 or 08012345678)"),
-  country: z.string().default("NG"),
 });
 
-type FormData = z.infer<typeof schema>;
+type FormValues = z.infer<typeof formSchema>;
 
-const TERMS = `TERMS OF SERVICE
-By using Task Nest, you agree to use the service lawfully, provide accurate account information, and keep your login details secure.
+const TERMS = `
+Welcome to Task Nest & Gold Mailer! By creating an account, you agree to:
 
-Wallet deposits and withdrawals may be reviewed before approval. Do not submit false information, misuse payment callbacks, bypass access controls, or interfere with another account.
-
-ANTI-SPAM & HUMAN VERIFICATION:
-To prevent spam, multi-accounting, and bot exploitation, every new account must provide a genuine WhatsApp phone number. A 6-digit security code is dispatched via WhatsApp to confirm human identity before account activation.
-
-Task Nest collects the information needed to provide the service, process account activity, prevent abuse, and provide support. We do not sell personal information. Read the full Terms and Privacy Policy at TaskNest.name.ng/terms and TaskNest.name.ng/privacy.
-
-Questions: 1xemailsupportbox@gmail.com`;
+1. One Account Per Person: Multi-accounting and automated bot activity are strictly prohibited.
+2. Honest Micro-Tasks: All completed tasks and surveys are subject to audit before payouts.
+3. Anti-Spam Human Verification: You agree to verify your email and WhatsApp number to ensure real human participation.
+4. Privacy: We protect your data and do not sell your personal contact details to third parties.
+`;
 
 export default function Register() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const { t } = useLanguage();
-  const [showTerms, setShowTerms] = useState(true);
-  const [agreed, setAgreed] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [showTerms, setShowTerms] = useState(false);
+  const [agreed, setAgreed] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const form = useForm<FormData>({
-    resolver: zodResolver(schema),
+  // Extract referral code from URL if present
+  const searchParams = new URLSearchParams(window.location.search);
+  const refCode = searchParams.get("ref") || "";
+
+  const form = useForm<FormValues>({
+    resolver: zodResolver(formSchema),
     defaultValues: {
       email: "",
       password: "",
-      phone: "",
-      country: "NG",
     },
   });
 
-  const registerMutation = useRegister({
-    mutation: {
-      onSuccess: (data: any) => {
-        const email = form.getValues("email");
-        const phone = form.getValues("phone");
-        sessionStorage.setItem("verify_email", email);
-        sessionStorage.setItem("verify_phone", data?.phone || phone);
-        if (data?.maskedPhone) {
-          sessionStorage.setItem("verify_masked_phone", data.maskedPhone);
-        }
-        if (data?.devCode) {
-          sessionStorage.setItem("verify_dev_code", data.devCode);
-        } else {
-          sessionStorage.removeItem("verify_dev_code");
-        }
-        toast({
-          title: "WhatsApp Verification Code Sent",
-          description: data?.message || "Please check your WhatsApp for your 6-digit human verification code.",
-        });
-        setLocation("/verify-email");
-      },
-      onError: (err: any) => {
-        toast({
-          title: "Registration failed",
-          description: err?.data?.error || err?.message || "Something went wrong",
-          variant: "destructive",
-        });
-      },
-    },
-  });
+  const onSubmit = async (data: FormValues) => {
+    if (!agreed) {
+      toast({
+        title: "Terms of Service Required",
+        description: "Please accept the Terms of Service to create an account.",
+        variant: "destructive",
+      });
+      return;
+    }
 
-  const refCode = new URLSearchParams(window.location.search).get("ref") || undefined;
+    setIsSubmitting(true);
+    try {
+      const res = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          email: data.email.trim().toLowerCase(),
+          password: data.password,
+          referralCode: refCode || undefined,
+        }),
+      });
 
-  const onSubmit = (data: FormData) => {
-    registerMutation.mutate({
-      data: {
-        ...data,
-        referralCode: refCode,
-      } as any,
-    });
+      const result = await res.json();
+      if (!res.ok) {
+        throw new Error(result.error || "Failed to create account. Please try again.");
+      }
+
+      sessionStorage.setItem("verify_email", data.email.trim().toLowerCase());
+      toast({
+        title: "Account Created!",
+        description: result.message || "A 6-digit verification code has been dispatched to your email.",
+      });
+
+      setLocation(`/verify-email?email=${encodeURIComponent(data.email.trim().toLowerCase())}`);
+    } catch (err: any) {
+      toast({
+        title: "Registration Failed",
+        description: err.message || "An unexpected error occurred",
+        variant: "destructive",
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   if (showTerms) {
@@ -124,13 +121,15 @@ export default function Register() {
               </span>
             </label>
             <div className="flex gap-3">
-              <Button variant="outline" className="flex-1" onClick={() => setLocation("/")}>
-                Decline
+              <Button variant="outline" className="flex-1" onClick={() => setShowTerms(false)}>
+                Close
               </Button>
               <Button
-                className="flex-1 bg-primary text-primary-foreground hover:opacity-90"
-                disabled={!agreed}
-                onClick={() => setShowTerms(false)}
+                className="flex-1 bg-primary text-primary-foreground hover:opacity-90 font-bold"
+                onClick={() => {
+                  setAgreed(true);
+                  setShowTerms(false);
+                }}
                 data-testid="button-terms-agree"
               >
                 Agree & Continue <ChevronRight size={16} className="ml-1" />
@@ -159,17 +158,9 @@ export default function Register() {
         </div>
 
         <div className="bg-card border border-border rounded-2xl p-6 sm:p-8 shadow-xl space-y-5">
-          {/* Anti-Spam Human Verification Notification Box */}
-          <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3.5 flex items-start gap-3 text-xs text-muted-foreground">
-            <ShieldCheck size={20} className="text-emerald-400 shrink-0 mt-0.5" />
-            <div>
-              <span className="font-bold text-foreground flex items-center gap-1.5 text-xs text-emerald-400">
-                Anti-Spam Human Verification
-              </span>
-              <p className="mt-0.5 leading-relaxed text-[11px] text-muted-foreground">
-                To prevent spam bots and ensure only real people join, provide your WhatsApp number below to receive your 6-digit verification code.
-              </p>
-            </div>
+          <div className="bg-primary/5 border border-primary/20 rounded-xl p-3 flex items-center gap-2.5 text-xs text-muted-foreground">
+            <CheckCircle2 size={16} className="text-primary shrink-0" />
+            <span>Join thousands of earners worldwide. Quick 2-step verification.</span>
           </div>
 
           <Form {...form}>
@@ -192,39 +183,6 @@ export default function Register() {
                         />
                       </div>
                     </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="phone"
-                render={({ field }) => (
-                  <FormItem>
-                    <div className="flex items-center justify-between">
-                      <FormLabel className="flex items-center gap-1.5">
-                        <span>WhatsApp Phone Number</span>
-                      </FormLabel>
-                      <span className="text-[10px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded-full">
-                        Human Verification
-                      </span>
-                    </div>
-                    <FormControl>
-                      <div className="relative">
-                        <Phone size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                        <Input
-                          {...field}
-                          type="tel"
-                          placeholder="+234 801 234 5678 or 08012345678"
-                          data-testid="input-phone"
-                          className="pl-9"
-                        />
-                      </div>
-                    </FormControl>
-                    <p className="text-[11px] text-muted-foreground mt-0.5">
-                      Your 6-digit human verification code will be sent via WhatsApp.
-                    </p>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -260,13 +218,40 @@ export default function Register() {
                 )}
               />
 
+              {refCode && (
+                <div className="text-xs bg-muted/50 border border-border rounded-lg p-2.5 flex items-center justify-between text-muted-foreground">
+                  <span>Referred by:</span>
+                  <span className="font-mono font-bold text-primary">{refCode}</span>
+                </div>
+              )}
+
+              <div className="flex items-start gap-2 pt-1 text-xs text-muted-foreground">
+                <input
+                  type="checkbox"
+                  id="agree-checkbox"
+                  checked={agreed}
+                  onChange={(e) => setAgreed(e.target.checked)}
+                  className="mt-0.5 rounded accent-primary cursor-pointer"
+                />
+                <label htmlFor="agree-checkbox" className="cursor-pointer leading-tight">
+                  I agree to the{" "}
+                  <button
+                    type="button"
+                    onClick={() => setShowTerms(true)}
+                    className="text-primary hover:underline font-medium"
+                  >
+                    Terms of Service & Privacy Policy
+                  </button>
+                </label>
+              </div>
+
               <Button
                 type="submit"
                 className="w-full bg-primary text-primary-foreground hover:opacity-90 py-5 font-bold mt-2"
-                disabled={registerMutation.isPending}
+                disabled={isSubmitting}
                 data-testid="button-register-submit"
               >
-                {registerMutation.isPending ? "Sending Verification Code..." : "Create Account & Verify via WhatsApp"}
+                {isSubmitting ? "Creating Account..." : "Create Account"}
               </Button>
             </form>
           </Form>
