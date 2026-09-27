@@ -178,7 +178,7 @@ export default function Admin() {
 
   const handleClearWallet = async (u: any) => {
     const balanceUsd = Number(u.balance) || 0;
-    const nairaFormatted = Math.round(balanceUsd * 1550).toLocaleString("en-NG");
+    const nairaFormatted = Math.round(balanceUsd * getLiveUsdToNgnRate()).toLocaleString("en-NG");
     if (!confirm(`Clear ₦${nairaFormatted} to $0? This cannot be undone.`)) return;
 
     setClearingUserId(u.id);
@@ -1200,7 +1200,7 @@ export default function Admin() {
                         </td>
                         <td className="py-3 px-3">
                           <span className="font-bold text-primary block">{fmt(Number(u.balance) || 0)}</span>
-                          <span className="text-[11px] text-muted-foreground">≈ ₦{Math.round((Number(u.balance) || 0) * 1550).toLocaleString("en-NG")}</span>
+                          <span className="text-[11px] text-muted-foreground">≈ {convertUsdToLocal(Number(u.balance) || 0, u.country).symbol}{convertUsdToLocal(Number(u.balance) || 0, u.country).formatted} {convertUsdToLocal(Number(u.balance) || 0, u.country).currencyCode}</span>
                         </td>
                         <td className="py-3 px-3">
                           <span className={`text-xs px-2 py-0.5 rounded-full font-mono font-bold ${u.country === "US" ? "bg-blue-500/15 text-blue-400" : "bg-muted text-muted-foreground"}`}>

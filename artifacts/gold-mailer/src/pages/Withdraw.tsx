@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { ArrowUpRight, Banknote, Check, CreditCard, ShieldCheck, Wallet, WalletCards } from "lucide-react";
-import { USD_TO_NGN_RATE } from "@/lib/currency";
+import { useLiveCurrency } from "@/lib/currency";
 import { AdUnit } from "@/components/AdUnit";
 
 const MIN_WITHDRAWAL_USD = 1;
@@ -50,12 +50,15 @@ export default function Withdraw() {
   const country = user?.country ?? "NG";
   const bankList = BANKS_BY_COUNTRY[country] ?? [];
 
-  // Single unified Task Earning Wallet in USD (converted to Naira only for display using 1 USD = 1550 NGN)
+  // Unified Task Earning Wallet in USD with live exchange rate conversion for all countries
+  const { convert: convertCurrency, formatDual } = useLiveCurrency(user?.country);
   const balanceUsd = Number(user?.balance ?? 0);
-  const balanceNgnFormatted = Math.round(balanceUsd * USD_TO_NGN_RATE).toLocaleString("en-US");
-  const availableText = "Available: $" + balanceUsd.toFixed(2) + " (≈ ₦" + balanceNgnFormatted + ")";
+  const balanceConv = convertCurrency(balanceUsd);
+  const availableText = balanceConv.currencyCode !== "USD"
+    ? `Available: $${balanceUsd.toFixed(2)} (≈ ${balanceConv.symbol}${balanceConv.formatted} ${balanceConv.currencyCode})`
+    : `Available: $${balanceUsd.toFixed(2)} USD`;
   const enteredUsd = parseFloat(amount) || 0;
-  const convertedNgnFormatted = Math.round(enteredUsd * USD_TO_NGN_RATE).toLocaleString("en-US");
+  const enteredConv = convertCurrency(enteredUsd);
 
   const mutation = useSubmitWithdrawal({
     mutation: {
@@ -262,9 +265,11 @@ export default function Withdraw() {
                 onChange={(event) => setAmount(event.target.value)}
                 placeholder="Enter amount in USD (e.g. 10)"
               />
-              <p className="mt-2 text-sm font-extrabold text-primary" data-testid="live-naira-converter">
-                ≈ ₦{convertedNgnFormatted} will be sent
-              </p>
+              {enteredConv.currencyCode !== "USD" && (
+                <p className="mt-2 text-sm font-extrabold text-primary" data-testid="live-naira-converter">
+                  ≈ {enteredConv.symbol}{enteredConv.formatted} {enteredConv.currencyCode} will be sent (Live Rate: 1 USD = {enteredConv.symbol}{enteredConv.rate.toLocaleString()})
+                </p>
+              )}
               <p className="mt-1 text-xs text-muted-foreground">
                 {availableText}
               </p>

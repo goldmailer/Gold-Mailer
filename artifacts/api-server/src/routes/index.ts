@@ -14,6 +14,8 @@ import smsRouter from "./sms";
 import settingsRouter from "./settings";
 import marketplaceRouter from "./marketplace";
 import publicRouter from "./public";
+import surveysRouter from "./surveys";
+import currencyRouter from "./currency";
 
 const router: IRouter = Router();
 
@@ -32,5 +34,7 @@ router.use(settingsRouter);
 router.use(marketplaceRouter);
 router.use(publicRouter);
 router.use(postbacksRouter);
+router.use(surveysRouter);
+router.use(currencyRouter);
 
 export default router;

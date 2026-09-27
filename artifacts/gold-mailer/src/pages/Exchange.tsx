@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ArrowLeftRight, TrendingUp } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { ALL_COUNTRIES } from "@/lib/countries";
-import { fmt as currencyFmt } from "@/lib/currency";
+import { fmt as currencyFmt, getLiveRate, useLiveCurrency } from "@/lib/currency";
 
 export default function Exchange() {
   const { user } = useAuth();
@@ -14,18 +14,21 @@ export default function Exchange() {
   const [toCurrency, setToCurrency] = useState(user?.country ?? "NG");
   const [amount, setAmount] = useState("");
 
+  useLiveCurrency();
   const allCurrencyOptions = [
     { code: "USD", label: "USD — US Dollar", symbol: "$", rate: 1 },
     ...ALL_COUNTRIES
       .filter(c => c.currencyCode !== "USD")
-      .map(c => ({ code: c.code, label: `${c.currencyCode} — ${c.name}`, symbol: c.currencySymbol, rate: c.exchangeRate }))
+      .map(c => ({ code: c.code, label: `${c.currencyCode} — ${c.name}`, symbol: c.currencySymbol, rate: getLiveRate(c.currencyCode) || c.exchangeRate }))
       .filter((v, i, arr) => arr.findIndex(x => x.label === v.label) === i),
   ];
 
   function getRate(code: string): { symbol: string; rate: number } {
     if (code === "USD") return { symbol: "$", rate: 1 };
     const c = ALL_COUNTRIES.find(x => x.code === code);
-    return c ? { symbol: c.currencySymbol, rate: c.exchangeRate } : { symbol: "$", rate: 1 };
+    if (!c) return { symbol: "$", rate: 1 };
+    const live = getLiveRate(c.currencyCode);
+    return { symbol: c.currencySymbol, rate: live > 0 ? live : c.exchangeRate };
   }
 
   const numAmount = parseFloat(amount) || 0;

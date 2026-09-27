@@ -6,8 +6,8 @@ import { Sidebar } from "@/components/Sidebar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { Copy, Check, ArrowDownLeft, ShieldCheck, Wallet, Banknote, CreditCard } from "lucide-react";
-import { getLocalCurrency, USD_TO_NGN_RATE } from "@/lib/currency";
+import { Copy, Check, ShieldCheck, Wallet, Banknote, CreditCard, Sparkles } from "lucide-react";
+import { useLiveCurrency, getLiveUsdToNgnRate } from "@/lib/currency";
 import { useLanguage } from "@/i18n/LanguageContext";
 
 const NIGERIA_BANK_DETAILS = {
@@ -22,13 +22,17 @@ export default function Deposit() {
   const { t } = useLanguage();
   const queryClient = useQueryClient();
 
+  const userCountry = user?.country || "NG";
+  const { rate, currencyCode, currencySymbol, convert } = useLiveCurrency(userCountry);
+
   const isNigeria =
     user?.country?.toUpperCase() === "NG" ||
     Boolean(user?.phone && user.phone.trim().startsWith("+234"));
 
   const [depositMethod, setDepositMethod] = useState<"bank" | "stripe" | "crypto">(
-    isNigeria ? "bank" : "stripe",
+    isNigeria ? "bank" : "stripe"
   );
+
   const [amount, setAmount] = useState("");
   const [txId, setTxId] = useState("");
   const [copied, setCopied] = useState<string | null>(null);
@@ -85,8 +89,7 @@ export default function Deposit() {
     }
   }, [queryClient, toast]);
 
-  const localCurrency = getLocalCurrency("NG");
-  const ngnRate = localCurrency?.rate || USD_TO_NGN_RATE || 1550;
+  const liveNgnRate = getLiveUsdToNgnRate();
 
   const mutation = useSubmitDeposit({
     mutation: {
@@ -106,24 +109,29 @@ export default function Deposit() {
   const copyValue = (value: string, key: string) => {
     navigator.clipboard.writeText(value);
     setCopied(key);
-    toast({ title: t.deposit.copiedToClipboard });
+    const msg = typeof t === "function" ? t("deposit.copied") : "Copied to clipboard";
+    toast({ title: msg || "Copied to clipboard" });
     setTimeout(() => setCopied(null), 2000);
   };
 
-  const CopyButton = ({ value, id }: { value: string; id: string }) => (
-    <button
-      type="button"
-      onClick={() => copyValue(value, id)}
-      className="inline-flex items-center gap-1.5 rounded-lg border border-primary/25 bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/20 cursor-pointer"
-    >
-      {copied === id ? <Check size={12} /> : <Copy size={12} />}
-      {copied === id ? t.deposit.copied : t.deposit.copy}
-    </button>
-  );
+  const CopyButton = ({ value, id }: { value: string; id: string }) => {
+    const copyLabel = typeof t === "function" ? t("deposit.copy") : "Copy";
+    const copiedLabel = typeof t === "function" ? t("deposit.copied") : "Copied";
+    return (
+      <button
+        type="button"
+        onClick={() => copyValue(value, id)}
+        className="inline-flex items-center gap-1.5 rounded-lg border border-primary/25 bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/20 cursor-pointer"
+      >
+        {copied === id ? <Check size={12} /> : <Copy size={12} />}
+        {copied === id ? copiedLabel || "Copied" : copyLabel || "Copy"}
+      </button>
+    );
+  };
 
   const numericAmount = Number(amount) || 0;
   const numericStripeUsd = Number(stripeAmount) || 0;
-  const stripeNgnEquivalent = Math.round(numericStripeUsd * USD_TO_NGN_RATE).toLocaleString("en-US");
+  const stripeConversion = convert(numericStripeUsd);
 
   const createStripeCheckout = async () => {
     const value = Number(stripeAmount);
@@ -201,10 +209,12 @@ export default function Deposit() {
       });
       return;
     }
-    const usdAmount = Number((numericAmount / ngnRate).toFixed(2)) || numericAmount;
+    const effectiveRate = liveNgnRate > 0 ? liveNgnRate : 1328.78;
+    const usdAmount = Number((numericAmount / effectiveRate).toFixed(2)) || numericAmount;
     const reference =
       txId.trim() ||
       "BANK-NGN-" + numericAmount + "-" + Date.now().toString().slice(-6);
+
     mutation.mutate({
       data: {
         amount: usdAmount,
@@ -220,6 +230,10 @@ export default function Deposit() {
   };
 
   if (success) {
+    const submittedTitle = typeof t === "function" ? t("deposit.submittedTitle") : "Deposit Submitted";
+    const submittedDesc = typeof t === "function" ? t("deposit.submittedDesc") : "Your deposit request has been received. Your wallet balance updates once confirmed.";
+    const anotherBtn = typeof t === "function" ? t("deposit.another") : "Make Another Deposit";
+
     return (
       <div className="min-h-screen bg-background">
         <Sidebar />
@@ -228,12 +242,10 @@ export default function Deposit() {
             <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500/15">
               <Check size={32} className="text-emerald-300" />
             </div>
-            <h2 className="mb-2 text-2xl font-black">{t.deposit.depositSubmitted}</h2>
-            <p className="mb-6 text-muted-foreground">
-              Your deposit request has been received. Your wallet balance updates once confirmed.
-            </p>
-            <Button onClick={reset} className="bg-primary text-primary-foreground">
-              {t.deposit.makeAnotherDeposit}
+            <h2 className="mb-2 text-2xl font-black">{submittedTitle || "Deposit Submitted"}</h2>
+            <p className="mb-6 text-muted-foreground">{submittedDesc || "Your deposit request has been received. Your wallet balance updates once confirmed."}</p>
+            <Button onClick={reset} className="bg-primary text-primary-foreground font-bold">
+              {anotherBtn || "Make Another Deposit"}
             </Button>
           </div>
         </main>
@@ -242,7 +254,7 @@ export default function Deposit() {
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background text-foreground">
       <Sidebar />
       <main className="mx-auto max-w-4xl px-4 py-8 pt-16 sm:px-6 lg:py-12 lg:pl-72">
         <header className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -260,19 +272,9 @@ export default function Deposit() {
           </div>
         </header>
 
-        <div className="grid gap-5 lg:grid-cols-[1.1fr_.9fr]">
-          <section className="rounded-3xl border border-primary/25 bg-card p-6 shadow-lg shadow-primary/5">
-            <div className="mb-5 flex items-center gap-3">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/15 text-primary">
-                <ArrowDownLeft size={19} />
-              </span>
-              <div>
-                <h2 className="font-bold">Choose a deposit gateway</h2>
-                <p className="text-xs text-muted-foreground">Funds are added after confirmation.</p>
-              </div>
-            </div>
-
-            <div className={"mb-6 grid gap-3 " + (isNigeria ? "sm:grid-cols-3" : "grid-cols-2")}>
+        <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
+          <section className="space-y-6">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {isNigeria && (
                 <button
                   type="button"
@@ -287,7 +289,7 @@ export default function Deposit() {
                   <p className="text-sm font-bold flex items-center gap-1.5">
                     <Banknote size={16} className="text-primary" /> Bank Transfer
                   </p>
-                  <p className="mt-1 text-xs text-muted-foreground">Manual Sterling Bank transfer</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Direct Naira bank transfer</p>
                 </button>
               )}
 
@@ -318,7 +320,7 @@ export default function Deposit() {
                 }
               >
                 <p className="text-sm font-bold">NowPayments Crypto</p>
-                <p className="mt-1 text-xs text-muted-foreground">Crypto checkout · minimum $5</p>
+                <p className="mt-1 text-xs text-muted-foreground">Crypto checkout · min $5</p>
               </button>
             </div>
 
@@ -343,9 +345,12 @@ export default function Deposit() {
                     onChange={(event) => setStripeAmount(event.target.value)}
                     placeholder="Amount in USD (min $2)"
                   />
-                  <p className="mt-1.5 text-xs font-semibold text-primary">
-                    ≈ ₦{stripeNgnEquivalent} NGN (1 USD = ₦{USD_TO_NGN_RATE.toLocaleString("en-US")})
-                  </p>
+                  {stripeConversion.currencyCode !== "USD" && (
+                    <p className="mt-1.5 text-xs font-semibold text-primary flex items-center gap-1">
+                      <Sparkles size={12} />
+                      ≈ {stripeConversion.symbol}{stripeConversion.formatted} {stripeConversion.currencyCode} (Live Rate: 1 USD = {stripeConversion.symbol}{stripeConversion.rate.toLocaleString()})
+                    </p>
+                  )}
                 </div>
 
                 <Button
@@ -364,6 +369,7 @@ export default function Deposit() {
                     Instant crypto invoice via NowPayments. Minimum deposit is $5.00 USD.
                   </p>
                 </div>
+
                 <div className="grid gap-3 sm:grid-cols-[1fr_170px]">
                   <Input
                     type="number"
@@ -385,6 +391,7 @@ export default function Deposit() {
                     <option value="ltc">Litecoin (LTC)</option>
                   </select>
                 </div>
+
                 <Button
                   onClick={createCryptoInvoice}
                   disabled={cryptoLoading}
@@ -414,6 +421,7 @@ export default function Deposit() {
                     <CopyButton value={NIGERIA_BANK_DETAILS.accountNumber} id="sterling-account" />
                   </div>
                 </div>
+
                 <div>
                   <label className="mb-2 block text-sm font-medium">Amount (₦)</label>
                   <Input
@@ -423,7 +431,13 @@ export default function Deposit() {
                     onChange={(event) => setAmount(event.target.value)}
                     placeholder="Enter amount in ₦"
                   />
+                  {numericAmount > 0 && (
+                    <p className="mt-1 text-xs text-primary font-semibold">
+                      ≈ ${(numericAmount / liveNgnRate).toFixed(2)} USD (Live Rate: ₦{Math.round(liveNgnRate).toLocaleString()} / USD)
+                    </p>
+                  )}
                 </div>
+
                 <div>
                   <label className="mb-2 block text-xs font-medium text-muted-foreground">
                     Payment Reference / Sender Name (Optional)
@@ -434,6 +448,7 @@ export default function Deposit() {
                     placeholder="Optional receipt reference or sender name"
                   />
                 </div>
+
                 <Button
                   type="button"
                   className="w-full bg-primary font-bold text-primary-foreground"
@@ -456,9 +471,10 @@ export default function Deposit() {
                 <li>Use an account, card, or wallet you control.</li>
                 <li>Stripe deposits are credited automatically after checkout.</li>
                 <li>Keep your payment confirmation until approval.</li>
-                <li>Never share your password or verification code.</li>
+                <li>All balances are securely maintained in USD.</li>
               </ul>
             </div>
+
             <div className="rounded-3xl border border-border/80 bg-background/40 p-6">
               <p className="text-sm font-bold">Need help?</p>
               <p className="mt-2 text-xs leading-relaxed text-muted-foreground">

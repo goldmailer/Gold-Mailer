@@ -19,6 +19,7 @@ import ResetPassword from "@/pages/ResetPassword";
 import SetupProfile from "@/pages/SetupProfile";
 import Profile from "@/pages/Profile";
 import Dashboard from "@/pages/Dashboard";
+import Surveys from "@/pages/Surveys";
 import Deposit from "@/pages/Deposit";
 import Withdraw from "@/pages/Withdraw";
 import Transactions from "@/pages/Transactions";

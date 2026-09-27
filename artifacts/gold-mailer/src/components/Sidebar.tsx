@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { SupportChat } from "@/components/SupportChat";
 import { NotificationBell } from "@/components/NotificationBell";
 import { useLanguage } from "@/i18n/LanguageContext";
+import { useLiveCurrency } from "@/lib/currency";
 import { AdUnit } from "@/components/AdUnit";
 
 export function Sidebar() {
@@ -20,6 +21,8 @@ export function Sidebar() {
   const [location] = useLocation();
   const queryClient = useQueryClient();
   const { t } = useLanguage();
+  const { convert: convertCurrency } = useLiveCurrency(user?.country);
+  const userBalanceConv = convertCurrency(Number(user?.balance ?? 0));
 
   const navItems = [
     { href: "/dashboard", label: t("nav.dashboard"), icon: LayoutDashboard },
@@ -29,6 +32,7 @@ export function Sidebar() {
     { href: "/transactions", label: t("nav.transactions"), icon: List },
     { href: "/exchange", label: "Exchange", icon: ArrowLeftRight },
     { href: "/crypto", label: "Crypto Prices", icon: BarChart2 },
+    { href: "/dashboard/surveys", label: "Paid Surveys", icon: ClipboardList },
     { href: "/tasks", label: "Browse Tasks", icon: ClipboardList },
     { href: "/post-task", label: "Post a Task", icon: PlusCircle },
     { href: "/my-tasks", label: "My Tasks", icon: BriefcaseBusiness },
@@ -112,7 +116,14 @@ export function Sidebar() {
                 {user?.firstName ? `${user.firstName} ${user.lastName ?? ""}`.trim() : "Profile"}
               </p>
               <p className="text-xs text-muted-foreground truncate">{user?.email}</p>
-              <p className="text-xs font-bold text-[#00ff88] mt-0.5 tabular-nums">${Number(user?.balance ?? 0).toFixed(2)}</p>
+              <p className="text-xs font-bold text-[#00ff88] mt-0.5 tabular-nums">
+                ${Number(user?.balance ?? 0).toFixed(2)}
+                {userBalanceConv.currencyCode !== "USD" && (
+                  <span className="text-[10px] text-muted-foreground ml-1 font-normal">
+                    (≈ {userBalanceConv.symbol}{userBalanceConv.formatted})
+                  </span>
+                )}
+              </p>
             </div>
             <User size={14} className="text-muted-foreground shrink-0" />
           </div>

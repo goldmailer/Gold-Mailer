@@ -1,65 +1,246 @@
+import { useState, useEffect, useCallback } from "react";
+import { ALL_COUNTRIES, type CountryInfo, getCountryByCode } from "./countries";
+
 export type CountryCode = string;
 
-export const USD_TO_NGN_RATE = 1550;
+// Live cached rates in memory & localStorage
+let liveRatesMemory: Record<string, number> = {};
+let ratesFetchedAt = 0;
+const LISTENERS = new Set<() => void>();
 
-export type StakePlan = {
-  tier: number;
-  entry: number;
-  weeklyReturn: number;
-};
-
-export const NG_PLANS: StakePlan[] = Array.from({ length: 10 }, (_, i) => ({
-  tier: i + 1,
-  entry: (i + 1) * 1000,
-  weeklyReturn: (i + 1) * 15800,
-}));
-
-const USD_ENTRIES = [10, 120, 230, 340, 450, 560, 670, 780, 890, 1000];
-export const USD_PLANS: StakePlan[] = USD_ENTRIES.map((entry, i) => ({
-  tier: i + 1,
-  entry,
-  weeklyReturn: Math.round(entry * 15),
-}));
-
-const NG = {
-  symbol: "$",
-  localSymbol: "₦",
-  rate: USD_TO_NGN_RATE,
-  name: "Nigeria",
-  flag: "🇳🇬",
-  minStake: 10,
-  maxStake: 1000,
-  signupBonus: 2,
-  referralBonus: 0.5,
-  baseProfit: 150,
-  dailyReward: 0.1,
-  firstWithdrawMin: 1,
-  plans: USD_PLANS,
-};
-
-const USD = {
-  symbol: "$",
-  localSymbol: "$",
-  rate: 1,
-  name: "Global",
-  flag: "🌍",
-  minStake: 10,
-  maxStake: 1000,
-  signupBonus: 2,
-  referralBonus: 0.5,
-  baseProfit: 150,
-  dailyReward: 0.1,
-  firstWithdrawMin: 1,
-  plans: USD_PLANS,
-};
-
-export function getConfig(country?: string | null) {
-  if (country === "NG") return NG;
-  return { ...USD };
+function notifyRateListeners() {
+  LISTENERS.forEach((fn) => {
+    try {
+      fn();
+    } catch {}
+  });
 }
 
+// Load cached rates from localStorage on initial script execution
+if (typeof window !== "undefined") {
+  try {
+    const saved = localStorage.getItem("tn_live_exchange_rates");
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (parsed?.rates && typeof parsed.rates === "object") {
+        liveRatesMemory = parsed.rates;
+        ratesFetchedAt = parsed.time || 0;
+      }
+    }
+  } catch {}
+}
+
+export async function fetchLiveRates(): Promise<Record<string, number>> {
+  const now = Date.now();
+  // Cache for 10 minutes in memory
+  if (Object.keys(liveRatesMemory).length > 20 && now - ratesFetchedAt < 10 * 60 * 1000) {
+    return liveRatesMemory;
+  }
+
+  // 1. Try Backend endpoint /api/currency/rates
+  try {
+    const res = await fetch("/api/currency/rates", { credentials: "include" });
+    if (res.ok) {
+      const data = await res.json();
+      if (data?.rates && Object.keys(data.rates).length > 10) {
+        liveRatesMemory = { ...data.rates, USD: 1 };
+        ratesFetchedAt = now;
+        if (typeof window !== "undefined") {
+          localStorage.setItem("tn_live_exchange_rates", JSON.stringify({ rates: liveRatesMemory, time: now }));
+        }
+        notifyRateListeners();
+        return liveRatesMemory;
+      }
+    }
+  } catch {}
+
+  // 2. Direct Internet API fallback (free, no key required)
+  try {
+    const res = await fetch("https://open.er-api.com/v6/latest/USD");
+    if (res.ok) {
+      const data = await res.json();
+      if (data?.rates && Object.keys(data.rates).length > 10) {
+        liveRatesMemory = { ...data.rates, USD: 1 };
+        ratesFetchedAt = now;
+        if (typeof window !== "undefined") {
+          localStorage.setItem("tn_live_exchange_rates", JSON.stringify({ rates: liveRatesMemory, time: now }));
+        }
+        notifyRateListeners();
+        return liveRatesMemory;
+      }
+    }
+  } catch {}
+
+  return liveRatesMemory;
+}
+
+// Initial eager fetch
+if (typeof window !== "undefined") {
+  setTimeout(() => {
+    fetchLiveRates().catch(() => {});
+  }, 100);
+}
+
+// Automatic Country Detection (IP Geo + Browser Locale)
+let detectedCountryCache: string = "NG";
+if (typeof window !== "undefined") {
+  const savedCountry = localStorage.getItem("tn_user_country");
+  if (savedCountry) {
+    detectedCountryCache = savedCountry.toUpperCase();
+  } else {
+    // Guess from browser language e.g. en-NG -> NG, en-GB -> GB
+    const lang = (navigator.language || "").toUpperCase();
+    if (lang.includes("-")) {
+      const parts = lang.split("-");
+      if (parts[1] && parts[1].length === 2) {
+        detectedCountryCache = parts[1];
+      }
+    }
+    // Async IP geo lookup
+    fetch("https://ipapi.co/json/")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.country_code) {
+          detectedCountryCache = data.country_code.toUpperCase();
+          localStorage.setItem("tn_user_country", detectedCountryCache);
+          notifyRateListeners();
+        }
+      })
+      .catch(() => {});
+  }
+}
+
+export function detectUserCountry(userCountry?: string | null): string {
+  if (userCountry && userCountry.trim()) {
+    return userCountry.trim().toUpperCase();
+  }
+  return detectedCountryCache || "NG";
+}
+
+export function getCurrencyInfoForCountry(countryCode?: string | null): {
+  code: string;
+  name: string;
+  currencyCode: string;
+  currencySymbol: string;
+} {
+  const cCode = (countryCode || detectUserCountry()).toUpperCase();
+  const info = getCountryByCode(cCode);
+  if (info) {
+    return {
+      code: info.code,
+      name: info.name,
+      currencyCode: info.currencyCode || "USD",
+      currencySymbol: info.currencySymbol || "$",
+    };
+  }
+  return {
+    code: cCode,
+    name: "Global",
+    currencyCode: "USD",
+    currencySymbol: "$",
+  };
+}
+
+export function getLiveRate(currencyCode: string): number {
+  const c = (currencyCode || "USD").toUpperCase();
+  if (c === "USD") return 1;
+  const rate = liveRatesMemory[c];
+  if (typeof rate === "number" && rate > 0) return rate;
+  // Emergency fallbacks if rate hasn't loaded yet
+  if (c === "NGN") return 1328.78;
+  if (c === "EUR") return 0.92;
+  if (c === "GBP") return 0.78;
+  if (c === "KES") return 129.5;
+  if (c === "GHS") return 14.8;
+  if (c === "INR") return 83.5;
+  if (c === "CAD") return 1.36;
+  if (c === "AUD") return 1.52;
+  return 1;
+}
+
+// Dynamic getter for USD to NGN rate
+export function getLiveUsdToNgnRate(): number {
+  return getLiveRate("NGN");
+}
+
+export const USD_TO_NGN_RATE = 1328.78; // for any legacy static imports
+
+export function convertUsdToLocal(amountUsd: number, countryCode?: string | null) {
+  const val = Number(amountUsd) || 0;
+  const info = getCurrencyInfoForCountry(countryCode);
+  const rate = getLiveRate(info.currencyCode);
+  const localVal = val * rate;
+  
+  let formatted = "";
+  if (rate >= 100) {
+    formatted = Math.round(localVal).toLocaleString("en-US");
+  } else if (rate >= 1) {
+    formatted = localVal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  } else {
+    formatted = localVal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  return {
+    amountUsd: val,
+    localAmount: localVal,
+    formatted,
+    symbol: info.currencySymbol,
+    currencyCode: info.currencyCode,
+    countryCode: info.code,
+    rate,
+    displayFull: `${info.currencySymbol}${formatted} ${info.currencyCode}`,
+  };
+}
+
+export function formatDualBalance(amountUsd: number, countryCode?: string | null): string {
+  const val = Number(amountUsd) || 0;
+  const conv = convertUsdToLocal(val, countryCode);
+  if (conv.currencyCode === "USD") {
+    return `$${val.toFixed(2)} USD`;
+  }
+  return `$${val.toFixed(2)} (≈ ${conv.symbol}${conv.formatted} ${conv.currencyCode})`;
+}
+
+// React Hook for live reactive currency updates
+export function useLiveCurrency(userCountry?: string | null) {
+  const [, setTick] = useState(0);
+  const activeCountry = detectUserCountry(userCountry);
+  const currencyInfo = getCurrencyInfoForCountry(activeCountry);
+  const currentRate = getLiveRate(currencyInfo.currencyCode);
+
+  useEffect(() => {
+    fetchLiveRates().catch(() => {});
+    const onUpdate = () => setTick((t) => t + 1);
+    LISTENERS.add(onUpdate);
+    return () => {
+      LISTENERS.delete(onUpdate);
+    };
+  }, []);
+
+  const convert = useCallback(
+    (amountUsd: number) => convertUsdToLocal(amountUsd, activeCountry),
+    [activeCountry, currentRate]
+  );
+
+  const formatDual = useCallback(
+    (amountUsd: number) => formatDualBalance(amountUsd, activeCountry),
+    [activeCountry, currentRate]
+  );
+
+  return {
+    country: activeCountry,
+    currencyCode: currencyInfo.currencyCode,
+    currencySymbol: currencyInfo.currencySymbol,
+    rate: currentRate,
+    convert,
+    formatDual,
+    refreshRates: fetchLiveRates,
+  };
+}
+
+// Legacy helper adapters for backward compatibility
 export function usdToNgn(amountUsd: number): number {
-  return Math.round((Number(amountUsd) || 0) * USD_TO_NGN_RATE);
+  return Math.round((Number(amountUsd) || 0) * getLiveUsdToNgnRate());
 }
 
 export function fmtNgn(amountUsd: number): string {
@@ -71,17 +252,17 @@ export function fmtUsd(amountUsd: number): string {
   return "$" + val.toFixed(2);
 }
 
-export function fmtAvailableUsdAndNgn(amountUsd: number): string {
-  const val = Number(amountUsd) || 0;
-  return "Available: $" + val.toFixed(2) + " (≈ ₦" + usdToNgn(val).toLocaleString("en-US") + ")";
+export function fmtAvailableUsdAndNgn(amountUsd: number, country?: string | null): string {
+  return formatDualBalance(amountUsd, country);
 }
 
 export function fmt(amount: number, country?: string | null): string {
-  const val = Number(amount) || 0;
-  if (country === "NG") {
-    return "$" + val.toFixed(2) + " (≈ ₦" + usdToNgn(val).toLocaleString("en-US") + ")";
-  }
-  return "$" + val.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return formatDualBalance(amount, country);
 }
 
-export { getLocalCurrency } from "./countries";
+export function getLocalCurrency(country?: string | null) {
+  const info = getCurrencyInfoForCountry(country);
+  if (info.currencyCode === "USD") return null;
+  const rate = getLiveRate(info.currencyCode);
+  return { symbol: info.currencySymbol, rate, name: info.currencyCode };
+}

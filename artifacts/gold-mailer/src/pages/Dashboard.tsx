@@ -22,6 +22,7 @@ import {
 import { Sidebar } from "@/components/Sidebar";
 import { NotificationBell } from "@/components/NotificationBell";
 import { useAuth } from "@/contexts/AuthContext";
+import { useLiveCurrency } from "@/lib/currency";
 import { useToast } from "@/hooks/use-toast";
 import { AdUnit } from "@/components/AdUnit";
 import { Button } from "@/components/ui/button";
@@ -125,6 +126,7 @@ if (typeof window !== "undefined") {
 
 export default function Dashboard() {
   const { user, updateUser } = useAuth();
+  const { convert: convertCurrency } = useLiveCurrency(user?.country);
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState<"overview" | "transactions" | "referrals">("overview");
   const [surveyTab, setSurveyTab] = useState<"cpx" | "bitlabs">(() =>
@@ -158,6 +160,7 @@ export default function Dashboard() {
   const initializedTxRef = useRef(false);
 
   const userId = user?.id ?? 0;
+  const cpxDirectUrl = `https://offers.cpx-research.com/?app_id=36554&user_id=${user?.id || 1}`;
   const bitlabsOfferwallUrl = `https://web.bitlabs.ai?token=${encodeURIComponent(bitlabsToken)}&uid=${encodeURIComponent(String(userId))}`;
 
   const fetchDashboardData = useCallback(async () => {
@@ -215,34 +218,51 @@ export default function Dashboard() {
   }, [user, updateUser, toast]);
 
   const fetchSurveys = useCallback(async () => {
-    if (!user?.id) {
-      setSurveysLoading(false);
-      return;
-    }
+    setSurveysLoading(true);
     try {
-      const [configRes, sdkSurveys] = await Promise.all([
-        fetch("/api/offerwalls/config", { credentials: "include" }).catch(() => null),
-        BitLabsSDK.show({ token: BITLABS_TOKEN, userId: user.id }),
-      ]);
+      const token =
+        typeof window !== "undefined"
+          ? localStorage.getItem("token") ||
+            localStorage.getItem("authToken") ||
+            localStorage.getItem("access_token")
+          : null;
+      const headers: Record<string, string> = {};
+      if (token) headers["Authorization"] = `Bearer ${token}`;
 
-      let serverBitlabs: SurveyCardItem[] = [];
-      if (configRes && configRes.ok) {
-        const data = await configRes.json();
-        if (data?.bitlabs?.token) {
-          setBitlabsToken(data.bitlabs.token);
-        }
-        setCpxSurveys(Array.isArray(data?.cpx?.surveys) ? data.cpx.surveys : []);
-        if (Array.isArray(data?.bitlabs?.offers)) {
-          serverBitlabs = data.bitlabs.offers;
-        }
-      } else {
-        setCpxSurveys([]);
+      const res = await fetch(`/api/surveys/fetch-live?userId=${user?.id || 1}`, {
+        headers,
+        credentials: "include",
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const list = Array.isArray(data) ? data : [];
+        const cpxItems: SurveyCardItem[] = list
+          .filter((s: any) => s.provider === "CPX")
+          .map((s: any) => ({
+            id: s.id,
+            title: s.title,
+            category: "CPX Research",
+            durationMinutes: parseInt(s.time) || 15,
+            payoutUsd: parseFloat(String(s.reward).replace(/[^0-9.]/g, "")) || 0.75,
+            rating: 4.9,
+            href: s.url,
+          }));
+        const blItems: SurveyCardItem[] = list
+          .filter((s: any) => s.provider === "BitLabs")
+          .map((s: any) => ({
+            id: s.id,
+            title: s.title,
+            category: "BitLabs Survey",
+            durationMinutes: parseInt(s.time) || 10,
+            payoutUsd: parseFloat(String(s.reward).replace(/[^0-9.]/g, "")) || 0.5,
+            rating: 4.8,
+            href: s.url,
+          }));
+        setCpxSurveys(cpxItems);
+        setBitlabsOffers(blItems);
       }
-
-      setBitlabsOffers(sdkSurveys.length > 0 ? sdkSurveys : serverBitlabs);
-    } catch {
-      setCpxSurveys([]);
-      setBitlabsOffers([]);
+    } catch (err) {
+      console.error("Dashboard live surveys error:", err);
     } finally {
       setSurveysLoading(false);
     }
@@ -360,6 +380,11 @@ export default function Dashboard() {
             >
               <Wallet size={15} className="text-[#00ff88]" />
               <span className="tabular-nums">${liveBalance.toFixed(2)}</span>
+              {convertCurrency(liveBalance).currencyCode !== "USD" && (
+                <span className="text-[11px] text-[#888888] font-normal hidden sm:inline">
+                  (≈ {convertCurrency(liveBalance).symbol}{convertCurrency(liveBalance).formatted})
+                </span>
+              )}
             </Link>
             <NotificationBell />
             <Link
@@ -413,6 +438,11 @@ export default function Dashboard() {
               <p data-testid="top-balance-card" className="text-3xl font-black text-white mt-2 tracking-tight tabular-nums">
                 ${liveBalance.toFixed(2)}
               </p>
+              {convertCurrency(liveBalance).currencyCode !== "USD" && (
+                <p className="text-xs font-semibold text-[#00ff88] mt-1">
+                  ≈ {convertCurrency(liveBalance).symbol}{convertCurrency(liveBalance).formatted} {convertCurrency(liveBalance).currencyCode}
+                </p>
+              )}
             </div>
             <div className="mt-4 pt-3 border-t border-[#262626] flex items-center justify-between text-xs">
               <Link href="/withdraw" className="text-[#00ff88] hover:underline font-bold inline-flex items-center gap-1">
@@ -534,10 +564,21 @@ export default function Dashboard() {
                   ))}
                 </div>
               ) : cpxSurveys.length === 0 ? (
-                <div className="rounded-2xl bg-[#141414] border border-[#262626] p-8 text-center">
-                  <p className="text-sm font-bold text-[#888888]">
-                    No surveys available for your country right now
+                <div className="rounded-2xl bg-[#141414] border border-[#262626] p-8 text-center space-y-3">
+                  <p className="text-sm font-bold text-white">
+                    Direct survey cards are refreshing
                   </p>
+                  <p className="text-xs text-[#888888] max-w-md mx-auto">
+                    If cards are not showing directly, access live surveys immediately through the CPX Research portal.
+                  </p>
+                  <a
+                    href={cpxDirectUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#00ff88] text-black font-extrabold text-xs hover:bg-[#00dd77] transition-all shadow-md shadow-[#00ff88]/20"
+                  >
+                    Check CPX Direct <ExternalLink size={13} />
+                  </a>
                 </div>
               ) : (
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -590,10 +631,31 @@ export default function Dashboard() {
                   ))}
                 </div>
               ) : displayedBitlabsOffers.length === 0 ? (
-                <div className="rounded-2xl bg-[#141414] border border-[#262626] p-8 text-center">
-                  <p className="text-sm font-bold text-[#888888]">
-                    No surveys available for your country right now
+                <div className="rounded-2xl bg-[#141414] border border-[#262626] p-8 text-center space-y-3">
+                  <p className="text-sm font-bold text-white">
+                    {cpxSurveys.length > 0
+                      ? "BitLabs is currently quiet, but CPX surveys are ready!"
+                      : "Direct survey cards are refreshing"}
                   </p>
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                    {cpxSurveys.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSurveyTab("cpx")}
+                        className="px-4 py-2 rounded-xl bg-[#00ff88] text-black font-extrabold text-xs hover:bg-[#00dd77] transition-all"
+                      >
+                        View CPX Surveys ({cpxSurveys.length})
+                      </button>
+                    )}
+                    <a
+                      href={cpxDirectUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#222222] hover:bg-[#2c2c2c] text-white font-bold text-xs transition-colors"
+                    >
+                      Check CPX Direct <ExternalLink size={13} />
+                    </a>
+                  </div>
                 </div>
               ) : (
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

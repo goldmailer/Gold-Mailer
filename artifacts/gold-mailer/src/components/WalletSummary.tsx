@@ -1,10 +1,14 @@
 import { Link } from "wouter";
-import { ArrowUpRight, Wallet } from "lucide-react";
+import { ArrowUpRight, Wallet, Sparkles } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import type { Wallets } from "@/lib/marketplace";
-import { USD_TO_NGN_RATE } from "@/lib/currency";
+import { useAuth } from "@/contexts/AuthContext";
+import { useLiveCurrency } from "@/lib/currency";
 
 export function WalletSummary({ compact: _compact = false }: { compact?: boolean }) {
+  const { user } = useAuth();
+  const { convert } = useLiveCurrency(user?.country);
+
   const { data, isLoading } = useQuery<Wallets>({
     queryKey: ["marketplace-wallets"],
     queryFn: async () => {
@@ -15,8 +19,8 @@ export function WalletSummary({ compact: _compact = false }: { compact?: boolean
     staleTime: 15_000,
   });
 
-  const usdVal = Number(data?.earningWallet ?? 0);
-  const ngnVal = Math.round(usdVal * USD_TO_NGN_RATE).toLocaleString("en-US");
+  const usdVal = Number(data?.earningWallet ?? user?.balance ?? 0);
+  const conversion = convert(usdVal);
 
   return (
     <div className="rounded-2xl border border-white/10 bg-[#1a1a1a] p-4">
@@ -28,10 +32,22 @@ export function WalletSummary({ compact: _compact = false }: { compact?: boolean
           <ArrowUpRight size={14} />
         </Link>
       </div>
-      <p className="mt-3 text-2xl font-black text-[#00ff88]">
-        {isLoading ? "—" : "Available: $" + usdVal.toFixed(2) + " (≈ ₦" + ngnVal + ")"}
+
+      <p className="mt-3 text-2xl font-black text-[#00ff88] tabular-nums">
+        {isLoading
+          ? "—"
+          : conversion.currencyCode !== "USD"
+          ? `Available: $${usdVal.toFixed(2)} (≈ ${conversion.symbol}${conversion.formatted} ${conversion.currencyCode})`
+          : `Available: $${usdVal.toFixed(2)} USD`}
       </p>
-      <p className="mt-1 text-[11px] text-[#888888]">Withdrawable via Bank Transfer or Crypto (1 USD = ₦1,550)</p>
+
+      <p className="mt-1 text-[11px] text-[#888888] flex items-center gap-1">
+        <Sparkles size={11} className="text-[#00ff88]" />
+        Withdrawable via Bank Transfer or Crypto
+        {conversion.currencyCode !== "USD" && (
+          <span>· Live rate: 1 USD = {conversion.symbol}{conversion.rate.toLocaleString()}</span>
+        )}
+      </p>
     </div>
   );
 }
