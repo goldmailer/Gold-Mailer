@@ -780,6 +780,7 @@ router.post("/payments/stripe/deposit", requireAuth, async (req, res) => {
 
   const params = new URLSearchParams();
   params.append("mode", "payment");
+  params.append("payment_method_types[0]", "card");
   params.append("success_url", origin + "/deposit?status=success&gateway=stripe&session_id={CHECKOUT_SESSION_ID}");
   params.append("cancel_url", origin + "/deposit?status=cancelled&gateway=stripe");
   params.append("client_reference_id", String(req.user!.id));

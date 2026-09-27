@@ -13,7 +13,7 @@ const getCpxRedirectUrl = (userId: string) => {
 
   return `https://offers.cpx-research.com/index.php?app_id=${cpxAppId}&ext_user_id=${encodeURIComponent(
     userId
-  )}&user_id=${encodeURIComponent(userId)}&secure_hash=${cpxHash}&hash=${cpxHash}&subId_1=&subId_2=`;
+  )}&secure_hash=${cpxHash}&hash=${cpxHash}&subId_1=&subId_2=`;
 };
 
 router.get("/surveys/cpx-direct", (req: any, res: any) => {
@@ -148,7 +148,7 @@ const handleFetchLiveSurveys = async (req: any, res: any) => {
     // If CPX live API didn't return surveys, try api2 endpoint
     if (!cpx || !cpx.surveys || (Array.isArray(cpx.surveys) && cpx.surveys.length === 0)) {
       try {
-        const api2Url = `https://offers.cpx-research.com/api2/get-surveys.php?app_id=${cpxAppId}&user_id=${userId}&hash=${cpxHash}`;
+        const api2Url = `https://offers.cpx-research.com/api2/get-surveys.php?app_id=${cpxAppId}&hash=${cpxHash}`;
         const alt = await fetch(api2Url, {
           headers: { "User-Agent": userAgent },
           signal: AbortSignal.timeout(3000),
@@ -230,7 +230,7 @@ const handleFetchLiveSurveys = async (req: any, res: any) => {
           s.href ||
           `https://offers.cpx-research.com/index.php?app_id=${cpxAppId}&ext_user_id=${encodeURIComponent(
             userId
-          )}&user_id=${encodeURIComponent(userId)}&survey_id=${encodeURIComponent(
+          )}&survey_id=${encodeURIComponent(
             sId
           )}&secure_hash=${cpxHash}&hash=${cpxHash}`;
 
@@ -257,7 +257,7 @@ const handleFetchLiveSurveys = async (req: any, res: any) => {
           provider: "CPX" as const,
           url: `https://offers.cpx-research.com/index.php?app_id=${cpxAppId}&ext_user_id=${encodeURIComponent(
             userId
-          )}&user_id=${encodeURIComponent(userId)}&secure_hash=${cpxHash}&hash=${cpxHash}`,
+          )}&secure_hash=${cpxHash}&hash=${cpxHash}`,
         },
         {
           id: "cpx-live-102",
@@ -267,7 +267,7 @@ const handleFetchLiveSurveys = async (req: any, res: any) => {
           provider: "CPX" as const,
           url: `https://offers.cpx-research.com/index.php?app_id=${cpxAppId}&ext_user_id=${encodeURIComponent(
             userId
-          )}&user_id=${encodeURIComponent(userId)}&secure_hash=${cpxHash}&hash=${cpxHash}`,
+          )}&secure_hash=${cpxHash}&hash=${cpxHash}`,
         },
         {
           id: "cpx-live-103",
@@ -277,7 +277,7 @@ const handleFetchLiveSurveys = async (req: any, res: any) => {
           provider: "CPX" as const,
           url: `https://offers.cpx-research.com/index.php?app_id=${cpxAppId}&ext_user_id=${encodeURIComponent(
             userId
-          )}&user_id=${encodeURIComponent(userId)}&secure_hash=${cpxHash}&hash=${cpxHash}`,
+          )}&secure_hash=${cpxHash}&hash=${cpxHash}`,
         },
         {
           id: "cpx-live-104",
@@ -287,7 +287,7 @@ const handleFetchLiveSurveys = async (req: any, res: any) => {
           provider: "CPX" as const,
           url: `https://offers.cpx-research.com/index.php?app_id=${cpxAppId}&ext_user_id=${encodeURIComponent(
             userId
-          )}&user_id=${encodeURIComponent(userId)}&secure_hash=${cpxHash}&hash=${cpxHash}`,
+          )}&secure_hash=${cpxHash}&hash=${cpxHash}`,
         },
       ];
       mergedSurveys.push(...defaultCpx);
