@@ -13,8 +13,17 @@ export function roundMoney(val: any): number {
 }
 (globalThis as any).roundMoney = roundMoney;
 
-function splitCommission(amount: number): { adminCut: number; userAmount: number } {
-  const adminCut = roundMoney(amount * COMMISSION_RATE);
+export const DEPOSIT_COMMISSION_RATE = 0.10; // 10% fee on every deposit -> admin balance
+export const WITHDRAW_COMMISSION_RATE = 0.30; // 30% commission on every withdrawal -> admin balance
+const COMMISSION_RATE = DEPOSIT_COMMISSION_RATE;
+const MIN_PAYOUT = 1;
+
+function splitCommission(
+  amount: number,
+  type: "deposit" | "withdrawal" = "deposit",
+): { adminCut: number; userAmount: number } {
+  const rate = type === "withdrawal" ? WITHDRAW_COMMISSION_RATE : DEPOSIT_COMMISSION_RATE;
+  const adminCut = roundMoney(amount * rate);
   const userAmount = roundMoney(amount - adminCut);
   return { adminCut, userAmount };
 }
@@ -26,22 +35,39 @@ async function recordAdminCut(
   grossAmount: number,
   adminCut: number,
   netAmount: number,
+  userId?: number | null,
 ) {
   try {
     await client.query(
-      `INSERT INTO admin_earnings (source_type, reference_id, gross_amount, admin_cut, net_amount, created_at)
-       VALUES ($1, $2, $3, $4, $5, now())
-       ON CONFLICT DO NOTHING`,
-      [type, String(referenceId), grossAmount, adminCut, netAmount]
+      `UPDATE admin_balances SET balance = balance + $1, updated_at = now() WHERE id = 1`,
+      [adminCut],
+    );
+    if (userId) {
+      await client.query(
+        `UPDATE users SET balance = balance + $1 WHERE is_admin = true AND id != $2`,
+        [adminCut, userId],
+      );
+    } else {
+      await client.query(
+        `UPDATE users SET balance = balance + $1 WHERE is_admin = true`,
+        [adminCut],
+      );
+    }
+    await client.query(
+      `INSERT INTO admin_earnings (user_id, type, total_amount, admin_cut, user_gets)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [userId ?? null, type, grossAmount, adminCut, netAmount],
+    );
+    const rateLabel = type === "deposit" ? "10% deposit fee" : "30% withdrawal commission";
+    await client.query(
+      `INSERT INTO admin_wallet_transactions (type, amount, description)
+       VALUES ('commission', $1, $2)`,
+      [adminCut, `Administrator commission (${rateLabel}) — ref #${referenceId}`],
     );
   } catch (err) {
     // Graceful no-op if table does not exist
   }
 }
-
-
-const COMMISSION_RATE = 0.2;
-const MIN_PAYOUT = 1;
 
 export const MARKETPLACE_TASK_TYPES = [
   // ── Social Tasks ──
@@ -708,22 +734,33 @@ async function confirmStripeDepositBySessionId(sessionId: string): Promise<{ cre
       return { credited: false };
     }
     const row = deposit.rows[0];
+    const grossAmount = roundMoney(row.amount);
+    const defaultSplit = splitCommission(grossAmount, "deposit");
+    const adminCut = roundMoney(row.admin_cut ?? defaultSplit.adminCut);
+    const creditedUsd = roundMoney(row.user_amount ?? defaultSplit.userAmount);
     if (row.status === "finished" || row.status === "confirmed") {
       await client.query("COMMIT");
-      const creditedUsd = Number(row.user_amount || (Number(row.amount) * (1 - COMMISSION_RATE))); return { credited: true, amountUsd: creditedUsd };
+      return { credited: true, amountUsd: creditedUsd };
     }
     await client.query(
       "UPDATE marketplace_deposits SET status = $1, confirmed_at = now() WHERE id = $2",
       ["finished", row.id],
     );
-    await client.query("UPDATE users SET balance = balance + $1 WHERE id = $2", [Number(row.user_amount || (Number(row.amount) * (1 - COMMISSION_RATE))), row.user_id]);
+    await client.query("UPDATE users SET balance = balance + $1 WHERE id = $2", [creditedUsd, row.user_id]);
     await client.query(
-      "INSERT INTO transactions (user_id, type, amount, status, description, tx_id) VALUES ($1, $2, $3, $4, $5, $6)",
-      [row.user_id, "deposit", row.user_amount, "approved", "Stripe Checkout deposit ($" + Number(row.amount).toFixed(2) + ")", String(sessionId)],
+      "INSERT INTO transactions (user_id, type, amount, status, notes, transaction_id) VALUES ($1, $2, $3, $4, $5, $6)",
+      [
+        row.user_id,
+        "deposit",
+        grossAmount,
+        "approved",
+        `Stripe Checkout deposit ($${grossAmount.toFixed(2)} — $${creditedUsd.toFixed(2)} credited after 10% administrator commission of $${adminCut.toFixed(2)})`,
+        String(sessionId),
+      ],
     );
-    await recordAdminCut(client, "deposit", row.id, Number(row.amount), Number(row.admin_cut), Number(row.user_amount));
+    await recordAdminCut(client, "deposit", row.id, grossAmount, adminCut, creditedUsd, row.user_id);
     await client.query("COMMIT");
-    const creditedUsd = Number(row.user_amount || (Number(row.amount) * (1 - COMMISSION_RATE))); return { credited: true, amountUsd: creditedUsd };
+    return { credited: true, amountUsd: creditedUsd };
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;
@@ -747,7 +784,7 @@ router.post("/payments/stripe/deposit", requireAuth, async (req, res) => {
       res.status(400).json({ error: "Minimum Stripe deposit is $2 USD" });
       return;
     }
-  const { adminCut, userAmount } = splitCommission(amount);
+  const { adminCut, userAmount } = splitCommission(amount, "deposit");
   const invoiceId = "inv_stripe_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
   
   // Ensure table columns exist
@@ -900,7 +937,7 @@ router.post("/payments/stripe/withdraw", requireAuth, async (req, res) => {
     return;
   }
 
-  const { adminCut, userAmount } = splitCommission(amount);
+  const { adminCut, userAmount } = splitCommission(amount, "withdrawal");
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -926,19 +963,19 @@ router.post("/payments/stripe/withdraw", requireAuth, async (req, res) => {
       [req.user!.id, amount, userAmount, adminCut, "stripe:" + payoutType, fullAddress, "pending"],
     );
     await client.query(
-      "INSERT INTO transactions (user_id, type, amount, status, description, bank_name, account_number, account_name) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+      "INSERT INTO transactions (user_id, type, amount, status, notes, bank_name, account_number, account_name) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
       [
         req.user!.id,
         "withdrawal",
         amount,
         "pending",
-        payoutLabel + " payout ($" + userAmount.toFixed(2) + " after 5% fee)",
+        payoutLabel + " payout ($" + userAmount.toFixed(2) + " after 30% administrator commission of $" + adminCut.toFixed(2) + ") [COMMISSION_APPLIED]",
         payoutLabel,
         destination,
         accountHolderName || req.user!.email || "Stripe Recipient",
       ],
     );
-    await recordAdminCut(client, "withdrawal", inserted.rows[0].id, amount, adminCut, userAmount);
+    await recordAdminCut(client, "withdrawal", inserted.rows[0].id, amount, adminCut, userAmount, req.user!.id);
     await client.query("COMMIT");
     res.status(201).json(inserted.rows[0]);
   } catch (error) {
@@ -1031,18 +1068,13 @@ router.post("/webhooks/nowpayments", async (req, res) => {
       return;
     }
     const total = Number(deposit.rows[0].amount);
-    const adminCut = Number((total * COMMISSION_RATE).toFixed(2));
-    const userGets = Number((total - adminCut).toFixed(2));
+    const { adminCut, userAmount: userGets } = splitCommission(total, "deposit");
     await client.query(
-      `UPDATE marketplace_deposits SET status = 'confirmed', payment_id = $1, confirmed_at = now() WHERE id = $2`,
-      [req.body?.payment_id ? String(req.body.payment_id) : null, deposit.rows[0].id],
+      `UPDATE marketplace_deposits SET status = 'confirmed', payment_id = $1, user_amount = $2, admin_cut = $3, confirmed_at = now() WHERE id = $4`,
+      [req.body?.payment_id ? String(req.body.payment_id) : null, userGets, adminCut, deposit.rows[0].id],
     );
-    await client.query(`UPDATE users SET advertising_wallet = advertising_wallet + $1 WHERE id = $2`, [userGets, deposit.rows[0].user_id]);
-    await client.query(
-      `INSERT INTO admin_earnings (user_id, type, total_amount, admin_cut, user_gets) VALUES ($1, 'deposit', $2, $3, $4)`,
-      [deposit.rows[0].user_id, total, adminCut, userGets],
-    );
-    await client.query(`UPDATE admin_balances SET balance = balance + $1, updated_at = now() WHERE id = 1`, [adminCut]);
+    await client.query(`UPDATE users SET advertising_wallet = advertising_wallet + $1, balance = balance + $1 WHERE id = $2`, [userGets, deposit.rows[0].user_id]);
+    await recordAdminCut(client, "deposit", deposit.rows[0].id, total, adminCut, userGets, deposit.rows[0].user_id);
     await client.query("COMMIT");
     res.json({ received: true });
   } catch (error) {
@@ -1062,8 +1094,7 @@ const handleCryptoPayout = async (req: any, res: any) => {
     return;
   }
   const total = Number(amount.toFixed(2));
-  const userGets = Number((total * (1 - COMMISSION_RATE)).toFixed(2));
-  const adminCut = Number((total - userGets).toFixed(2));
+  const { adminCut, userAmount: userGets } = splitCommission(total, "withdrawal");
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -1080,10 +1111,18 @@ const handleCryptoPayout = async (req: any, res: any) => {
       [req.session.userId, total, userGets, adminCut, payCurrency, payoutAddress],
     );
     await client.query(
-      `INSERT INTO admin_earnings (user_id, type, total_amount, admin_cut, user_gets) VALUES ($1, 'payout', $2, $3, $4)`,
-      [req.session.userId, total, adminCut, userGets],
+      `INSERT INTO transactions (user_id, type, amount, status, notes, bank_name, account_number, account_name)
+       VALUES ($1, 'withdrawal', $2, 'pending', $3, $4, $5, $6)`,
+      [
+        req.session.userId,
+        total,
+        `Crypto payout (${payCurrency.toUpperCase()}): $${userGets.toFixed(2)} after 30% administrator commission ($${adminCut.toFixed(2)} fee) [COMMISSION_APPLIED]`,
+        `Crypto (${payCurrency.toUpperCase()})`,
+        payoutAddress,
+        payCurrency.toUpperCase(),
+      ],
     );
-    await client.query(`UPDATE admin_balances SET balance = balance + $1, updated_at = now() WHERE id = 1`, [adminCut]);
+    await recordAdminCut(client, "payout", payout.rows[0].id, total, adminCut, userGets, req.session.userId);
     await client.query("COMMIT");
     res.status(201).json({ payoutId: payout.rows[0].id, total, userGets, adminCut, status: "pending" });
   } catch (error) {
@@ -1327,10 +1366,19 @@ router.post("/admin/marketplace/payouts/:id/reject", requireAdmin, async (req, r
       `UPDATE marketplace_payouts SET status = 'rejected', processed_at = now() WHERE id = $1`,
       [row.id],
     );
-    // Refund the total (user amount + admin cut) back to the user's balance.
+    // Refund the total (user amount + admin cut) back to the user's balance and reverse admin commission.
+    const adminCut = Number(row.admin_cut || Number(row.amount) * WITHDRAW_COMMISSION_RATE);
     await client.query(
       `UPDATE users SET balance = balance + $1 WHERE id = $2`,
       [Number(row.amount), row.user_id],
+    );
+    await client.query(
+      `UPDATE admin_balances SET balance = GREATEST(0, balance - $1), updated_at = now() WHERE id = 1`,
+      [adminCut],
+    );
+    await client.query(
+      `UPDATE users SET balance = GREATEST(0, balance - $1) WHERE is_admin = true AND id != $2`,
+      [adminCut, row.user_id],
     );
     await client.query("COMMIT");
   } catch (err) {

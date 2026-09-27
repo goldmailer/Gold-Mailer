@@ -1,10 +1,12 @@
 import { Router } from "express";
-import { db, transactionsTable, usersTable, settingsTable } from "@workspace/db";
+import { db, pool, transactionsTable, usersTable, settingsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { requireAuth } from "../lib/auth-middleware";
 
 const router = Router();
 const MIN_WITHDRAWAL_USD = 1;
+const DEPOSIT_COMMISSION_RATE = 0.10; // 10% fee on every deposit to admin balance
+const WITHDRAW_COMMISSION_RATE = 0.30; // 30% commission on every withdrawal to admin balance
 
 // POST /transactions/deposit
 router.post("/transactions/deposit", requireAuth, async (req, res) => {
@@ -14,11 +16,21 @@ router.post("/transactions/deposit", requireAuth, async (req, res) => {
     return;
   }
 
+  const depositAmountUsd = parseFloat(amount);
+  if (!Number.isFinite(depositAmountUsd) || depositAmountUsd <= 0) {
+    res.status(400).json({ error: "Valid deposit amount is required" });
+    return;
+  }
+
+  const commission = Number((depositAmountUsd * DEPOSIT_COMMISSION_RATE).toFixed(2));
+  const netCredit = Number((depositAmountUsd - commission).toFixed(2));
+
   const inserted = await db.insert(transactionsTable).values({
     userId: req.session.userId!,
     type: "deposit",
-    amount: parseFloat(amount).toString(),
+    amount: depositAmountUsd.toFixed(2),
     transactionId,
+    notes: `Pending approval: $${netCredit.toFixed(2)} net credit after 10% administrator commission ($${commission.toFixed(2)} fee).`,
     status: "pending",
   }).returning();
 
@@ -27,12 +39,14 @@ router.post("/transactions/deposit", requireAuth, async (req, res) => {
     id: t.id,
     type: t.type,
     amount: parseFloat(t.amount),
+    netAmount: netCredit,
+    commission,
     status: t.status,
     transactionId: t.transactionId,
     bankName: null,
     accountNumber: null,
     accountName: null,
-    notes: null,
+    notes: t.notes,
     createdAt: t.createdAt.toISOString(),
   });
 });
@@ -45,46 +59,79 @@ router.post("/transactions/withdraw", requireAuth, async (req, res) => {
     return;
   }
 
-  const users = await db.select().from(usersTable).where(eq(usersTable.id, req.session.userId!)).limit(1);
-  if (users.length === 0) {
-    res.status(401).json({ error: "User not found" });
-    return;
-  }
-
   const withdrawAmountUsd = parseFloat(amount);
   if (!Number.isFinite(withdrawAmountUsd) || withdrawAmountUsd < MIN_WITHDRAWAL_USD) {
     res.status(400).json({ error: "Minimum withdrawal amount is $" + MIN_WITHDRAWAL_USD.toFixed(2) + " USD." });
     return;
   }
 
-  const balanceUsd = parseFloat(users[0].balance);
-  if (balanceUsd < withdrawAmountUsd) {
-    res.status(400).json({ error: "Insufficient balance" });
-    return;
+  const commission = Number((withdrawAmountUsd * WITHDRAW_COMMISSION_RATE).toFixed(2));
+  const netPayout = Number((withdrawAmountUsd - commission).toFixed(2));
+  const userId = req.session.userId!;
+
+  const client = await pool.connect();
+  let t: any;
+  try {
+    await client.query("BEGIN");
+    const userRes = await client.query(`SELECT id, balance FROM users WHERE id = $1 FOR UPDATE`, [userId]);
+    if (!userRes.rows[0]) {
+      await client.query("ROLLBACK");
+      res.status(401).json({ error: "User not found" });
+      return;
+    }
+
+    const balanceUsd = parseFloat(userRes.rows[0].balance);
+    if (balanceUsd < withdrawAmountUsd) {
+      await client.query("ROLLBACK");
+      res.status(400).json({ error: "Insufficient balance" });
+      return;
+    }
+
+    // Deduct withdrawal amount from user balance
+    await client.query(`UPDATE users SET balance = balance - $1 WHERE id = $2`, [withdrawAmountUsd, userId]);
+
+    const notes = `User payout: $${netPayout.toFixed(2)} after 30% administrator commission ($${commission.toFixed(2)} fee). [COMMISSION_APPLIED]`;
+    const txRes = await client.query(
+      `INSERT INTO transactions (user_id, type, amount, bank_name, account_number, account_name, notes, status)
+       VALUES ($1, 'withdrawal', $2, $3, $4, $5, $6, 'pending')
+       RETURNING *`,
+      [userId, withdrawAmountUsd.toFixed(2), bankName, accountNumber, accountName, notes],
+    );
+    t = txRes.rows[0];
+
+    // Credit 30% administrator commission to admin balance
+    await client.query(`UPDATE admin_balances SET balance = balance + $1, updated_at = now() WHERE id = 1`, [commission]);
+    await client.query(`UPDATE users SET balance = balance + $1 WHERE is_admin = true AND id != $2`, [commission, userId]);
+    await client.query(
+      `INSERT INTO admin_earnings (user_id, type, total_amount, admin_cut, user_gets) VALUES ($1, 'withdrawal', $2, $3, $4)`,
+      [userId, withdrawAmountUsd, commission, netPayout],
+    );
+    await client.query(
+      `INSERT INTO admin_wallet_transactions (type, amount, description) VALUES ('commission', $1, $2)`,
+      [commission, `Administrator commission (30% withdrawal fee) from withdrawal #${t.id}`],
+    );
+
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
   }
 
-  const inserted = await db.insert(transactionsTable).values({
-    userId: req.session.userId!,
-    type: "withdrawal",
-    amount: withdrawAmountUsd.toFixed(2),
-    bankName,
-    accountNumber,
-    accountName,
-    status: "pending",
-  }).returning();
-
-  const t = inserted[0];
   res.status(201).json({
     id: t.id,
     type: t.type,
     amount: parseFloat(t.amount),
+    netAmount: netPayout,
+    commission,
     status: t.status,
     transactionId: null,
-    bankName: t.bankName,
-    accountNumber: t.accountNumber,
-    accountName: t.accountName,
-    notes: null,
-    createdAt: t.createdAt.toISOString(),
+    bankName: t.bank_name,
+    accountNumber: t.account_number,
+    accountName: t.account_name,
+    notes: t.notes,
+    createdAt: new Date(t.created_at).toISOString(),
   });
 });
 

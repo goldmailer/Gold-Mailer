@@ -58,7 +58,10 @@ export default function Withdraw() {
     ? `Available: $${balanceUsd.toFixed(2)} (≈ ${balanceConv.symbol}${balanceConv.formatted} ${balanceConv.currencyCode})`
     : `Available: $${balanceUsd.toFixed(2)} USD`;
   const enteredUsd = parseFloat(amount) || 0;
+  const withdrawCommissionUsd = Number((enteredUsd * 0.30).toFixed(2));
+  const netPayoutUsd = Number((enteredUsd - withdrawCommissionUsd).toFixed(2));
   const enteredConv = convertCurrency(enteredUsd);
+  const netPayoutConv = convertCurrency(netPayoutUsd);
 
   const mutation = useSubmitWithdrawal({
     mutation: {
@@ -256,7 +259,7 @@ export default function Withdraw() {
               ))}
             </div>
 
-            {/* Unified Amount (USD) Input + Live Naira Converter */}
+            {/* Unified Amount (USD) Input + Live Naira Converter + 30% Administrator Commission Breakdown */}
             <div className="mb-5">
               <label className="mb-2 block text-sm font-bold">Amount (USD)</label>
               <Input
@@ -267,9 +270,25 @@ export default function Withdraw() {
                 onChange={(event) => setAmount(event.target.value)}
                 placeholder="Enter amount in USD (e.g. 10)"
               />
-              {enteredConv.currencyCode !== "USD" && (
+              {enteredUsd > 0 && (
+                <div className="mt-2.5 rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs space-y-1">
+                  <div className="flex justify-between text-muted-foreground">
+                    <span>Withdrawal amount</span>
+                    <span className="font-mono font-semibold text-foreground">${enteredUsd.toFixed(2)} USD</span>
+                  </div>
+                  <div className="flex justify-between text-amber-400">
+                    <span>Administrator commission (30% fee)</span>
+                    <span className="font-mono font-semibold">-${withdrawCommissionUsd.toFixed(2)} USD</span>
+                  </div>
+                  <div className="flex justify-between border-t border-border/60 pt-1 font-bold text-primary">
+                    <span>Net payout you receive (70%)</span>
+                    <span className="font-mono">${netPayoutUsd.toFixed(2)} USD</span>
+                  </div>
+                </div>
+              )}
+              {netPayoutConv.currencyCode !== "USD" && enteredUsd > 0 && (
                 <p className="mt-2 text-sm font-extrabold text-primary" data-testid="live-naira-converter">
-                  ≈ {enteredConv.symbol}{enteredConv.formatted} {enteredConv.currencyCode} will be sent (Live Rate: 1 USD = {enteredConv.symbol}{enteredConv.rate.toLocaleString()})
+                  ≈ {netPayoutConv.symbol}{netPayoutConv.formatted} {netPayoutConv.currencyCode} net payout will be sent after 30% fee (Live Rate: 1 USD = {netPayoutConv.symbol}{netPayoutConv.rate.toLocaleString()})
                 </p>
               )}
               <p className="mt-1 text-xs text-muted-foreground">
@@ -462,6 +481,7 @@ export default function Withdraw() {
               <h2 className="font-bold">Withdrawal checklist</h2>
               <ul className="mt-5 space-y-4 text-sm text-muted-foreground">
                 <li>Make sure the recipient name matches your account.</li>
+                <li>Every withdrawal has a 30% administrator commission fee deducted automatically.</li>
                 <li>Stripe, Bank transfer, and Crypto payouts are supported.</li>
                 <li>Minimum withdrawal is $1.00 USD (no deposit required).</li>
                 <li>Follow status updates in Transactions.</li>

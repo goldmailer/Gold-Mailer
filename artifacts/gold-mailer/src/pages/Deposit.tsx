@@ -351,6 +351,22 @@ export default function Deposit() {
                       ≈ {stripeConversion.symbol}{stripeConversion.formatted} {stripeConversion.currencyCode} (Live Rate: 1 USD = {stripeConversion.symbol}{stripeConversion.rate.toLocaleString()})
                     </p>
                   )}
+                  {numericStripeUsd > 0 && (
+                    <div className="mt-2.5 rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs space-y-1">
+                      <div className="flex justify-between text-muted-foreground">
+                        <span>Deposit amount</span>
+                        <span className="font-mono font-semibold text-foreground">${numericStripeUsd.toFixed(2)} USD</span>
+                      </div>
+                      <div className="flex justify-between text-amber-400">
+                        <span>Administrator commission (10% fee)</span>
+                        <span className="font-mono font-semibold">-${(numericStripeUsd * 0.10).toFixed(2)} USD</span>
+                      </div>
+                      <div className="flex justify-between border-t border-border/60 pt-1 font-bold text-primary">
+                        <span>Net credited to your wallet (90%)</span>
+                        <span className="font-mono">${(numericStripeUsd * 0.90).toFixed(2)} USD</span>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <Button
@@ -366,7 +382,7 @@ export default function Deposit() {
                 <div className="rounded-2xl border border-sky-400/20 bg-sky-400/5 p-4">
                   <p className="font-semibold">NowPayments Crypto Checkout (Minimum $5)</p>
                   <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                    Instant crypto invoice via NowPayments. Minimum deposit is $5.00 USD.
+                    Instant crypto invoice via NowPayments. Minimum deposit is $5.00 USD (10% administrator commission fee applies).
                   </p>
                 </div>
 
@@ -391,6 +407,23 @@ export default function Deposit() {
                     <option value="ltc">Litecoin (LTC)</option>
                   </select>
                 </div>
+
+                {Number(cryptoAmount) > 0 && (
+                  <div className="rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs space-y-1">
+                    <div className="flex justify-between text-muted-foreground">
+                      <span>Deposit amount</span>
+                      <span className="font-mono font-semibold text-foreground">${Number(cryptoAmount).toFixed(2)} USD</span>
+                    </div>
+                    <div className="flex justify-between text-amber-400">
+                      <span>Administrator commission (10% fee)</span>
+                      <span className="font-mono font-semibold">-${(Number(cryptoAmount) * 0.10).toFixed(2)} USD</span>
+                    </div>
+                    <div className="flex justify-between border-t border-border/60 pt-1 font-bold text-primary">
+                      <span>Net credited to your wallet (90%)</span>
+                      <span className="font-mono">${(Number(cryptoAmount) * 0.90).toFixed(2)} USD</span>
+                    </div>
+                  </div>
+                )}
 
                 <Button
                   onClick={createCryptoInvoice}
@@ -432,9 +465,25 @@ export default function Deposit() {
                     placeholder="Enter amount in ₦"
                   />
                   {numericAmount > 0 && (
-                    <p className="mt-1 text-xs text-primary font-semibold">
-                      ≈ ${(numericAmount / liveNgnRate).toFixed(2)} USD (Live Rate: ₦{Math.round(liveNgnRate).toLocaleString()} / USD)
-                    </p>
+                    <div className="mt-2 space-y-2">
+                      <p className="text-xs text-primary font-semibold">
+                        ≈ ${(numericAmount / liveNgnRate).toFixed(2)} USD (Live Rate: ₦{Math.round(liveNgnRate).toLocaleString()} / USD)
+                      </p>
+                      <div className="rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs space-y-1">
+                        <div className="flex justify-between text-muted-foreground">
+                          <span>Deposit amount</span>
+                          <span className="font-mono font-semibold text-foreground">${(numericAmount / liveNgnRate).toFixed(2)} USD</span>
+                        </div>
+                        <div className="flex justify-between text-amber-400">
+                          <span>Administrator commission (10% fee)</span>
+                          <span className="font-mono font-semibold">-${((numericAmount / liveNgnRate) * 0.10).toFixed(2)} USD</span>
+                        </div>
+                        <div className="flex justify-between border-t border-border/60 pt-1 font-bold text-primary">
+                          <span>Net credited to your wallet (90%)</span>
+                          <span className="font-mono">${((numericAmount / liveNgnRate) * 0.90).toFixed(2)} USD</span>
+                        </div>
+                      </div>
+                    </div>
                   )}
                 </div>
 
@@ -469,6 +518,7 @@ export default function Deposit() {
               </div>
               <ul className="mt-5 space-y-4 text-sm text-muted-foreground">
                 <li>Use an account, card, or wallet you control.</li>
+                <li>Every deposit has a 10% administrator commission fee applied.</li>
                 <li>Stripe deposits are credited automatically after checkout.</li>
                 <li>Keep your payment confirmation until approval.</li>
                 <li>All balances are securely maintained in USD.</li>

@@ -147,6 +147,9 @@ export default function Transactions() {
                           {tx.transactionId && (
                             <p className="text-xs text-muted-foreground font-mono">Ref: {tx.transactionId}</p>
                           )}
+                          <p className="text-[11px] text-amber-400/90 mt-0.5">
+                            10% admin fee (-{fmt(Number(tx.amount) * 0.10)}) · Net credited: {fmt(Number(tx.amount) * 0.90)}
+                          </p>
                         </div>
                       </div>
                       <div className="text-right">
@@ -187,6 +190,9 @@ export default function Transactions() {
                               {tx.bankName} — {tx.accountNumber}
                             </p>
                           )}
+                          <p className="text-[11px] text-amber-400/90 mt-0.5">
+                            30% admin commission (-{fmt(Number(tx.amount) * 0.30)}) · Net payout: {fmt(Number(tx.amount) * 0.70)}
+                          </p>
                         </div>
                       </div>
                       <div className="text-right">

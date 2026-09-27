@@ -255,28 +255,50 @@ router.post("/admin/transactions/:id/approve", requireAdmin, async (req, res) =>
       return;
     }
     const amount = Number(tx.amount);
-    const commission = Number((amount * 0.2).toFixed(2));
+    const commissionRate = tx.type === "deposit" ? 0.10 : 0.30;
+    const commission = Number((amount * commissionRate).toFixed(2));
     const userAmount = Number((amount - commission).toFixed(2));
+    const alreadyApplied = String(tx.notes || "").includes("[COMMISSION_APPLIED]");
+
     if (tx.type === "deposit") {
       await client.query(`UPDATE users SET balance = balance + $1 WHERE id = $2`, [userAmount, tx.user_id]);
+      await client.query(`UPDATE admin_balances SET balance = balance + $1, updated_at = now() WHERE id = 1`, [commission]);
+      await client.query(`UPDATE users SET balance = balance + $1 WHERE is_admin = true AND id != $2`, [commission, tx.user_id]);
+      await client.query(
+        `INSERT INTO admin_earnings (user_id, type, total_amount, admin_cut, user_gets) VALUES ($1, $2, $3, $4, $5)`,
+        [tx.user_id, tx.type, amount, commission, userAmount],
+      );
+      await client.query(
+        `INSERT INTO admin_wallet_transactions (type, amount, description) VALUES ('commission', $1, $2)`,
+        [commission, `Administrator commission (10% deposit fee) from deposit #${id}`],
+      );
     } else if (tx.type === "withdrawal") {
-      const user = await client.query(`SELECT balance FROM users WHERE id = $1 FOR UPDATE`, [tx.user_id]);
-      if (!user.rows[0] || Number(user.rows[0].balance) < amount) {
-        await client.query("ROLLBACK");
-        res.status(400).json({ error: "User no longer has enough balance for this withdrawal" });
-        return;
+      if (!alreadyApplied) {
+        const user = await client.query(`SELECT balance FROM users WHERE id = $1 FOR UPDATE`, [tx.user_id]);
+        if (!user.rows[0] || Number(user.rows[0].balance) < amount) {
+          await client.query("ROLLBACK");
+          res.status(400).json({ error: "User no longer has enough balance for this withdrawal" });
+          return;
+        }
+        await client.query(`UPDATE users SET balance = balance - $1 WHERE id = $2`, [amount, tx.user_id]);
+        await client.query(`UPDATE admin_balances SET balance = balance + $1, updated_at = now() WHERE id = 1`, [commission]);
+        await client.query(`UPDATE users SET balance = balance + $1 WHERE is_admin = true AND id != $2`, [commission, tx.user_id]);
+        await client.query(
+          `INSERT INTO admin_earnings (user_id, type, total_amount, admin_cut, user_gets) VALUES ($1, $2, $3, $4, $5)`,
+          [tx.user_id, tx.type, amount, commission, userAmount],
+        );
+        await client.query(
+          `INSERT INTO admin_wallet_transactions (type, amount, description) VALUES ('commission', $1, $2)`,
+          [commission, `Administrator commission (30% withdrawal fee) from withdrawal #${id}`],
+        );
       }
-      await client.query(`UPDATE users SET balance = balance - $1 WHERE id = $2`, [amount, tx.user_id]);
     }
     await client.query(`UPDATE transactions SET status = 'approved', notes = $1 WHERE id = $2`, [
-      `${tx.type === "deposit" ? "User credited" : "User payout"}: ${userAmount.toFixed(2)} after 20% platform commission.`,
+      tx.type === "deposit"
+        ? `User credited: $${userAmount.toFixed(2)} after 10% administrator commission ($${commission.toFixed(2)} fee).`
+        : `User payout: $${userAmount.toFixed(2)} after 30% administrator commission ($${commission.toFixed(2)} fee).`,
       id,
     ]);
-    await client.query(`UPDATE admin_balances SET balance = balance + $1, updated_at = now() WHERE id = 1`, [commission]);
-    await client.query(
-      `INSERT INTO admin_earnings (user_id, type, total_amount, admin_cut, user_gets) VALUES ($1, $2, $3, $4, $5)`,
-      [tx.user_id, tx.type, amount, commission, userAmount],
-    );
     updated = await client.query(`SELECT * FROM transactions WHERE id = $1`, [id]);
     await client.query("COMMIT");
   } catch (error) {
@@ -304,23 +326,44 @@ router.post("/admin/transactions/:id/approve", requireAdmin, async (req, res) =>
 // POST /admin/transactions/:id/decline
 router.post("/admin/transactions/:id/decline", requireAdmin, async (req, res) => {
   const id = parseInt(String(req.params.id));
-  const updated = await db.update(transactionsTable).set({ status: "declined" }).where(eq(transactionsTable.id, id)).returning();
-  if (updated.length === 0) {
-    res.status(404).json({ error: "Transaction not found" });
-    return;
+  const client = await pool.connect();
+  let t: any;
+  try {
+    await client.query("BEGIN");
+    const result = await client.query(`SELECT * FROM transactions WHERE id = $1 FOR UPDATE`, [id]);
+    const tx = result.rows[0];
+    if (!tx) {
+      await client.query("ROLLBACK");
+      res.status(404).json({ error: "Transaction not found" });
+      return;
+    }
+    if (tx.status === "pending" && tx.type === "withdrawal" && String(tx.notes || "").includes("[COMMISSION_APPLIED]")) {
+      const amount = Number(tx.amount);
+      const commission = Number((amount * 0.30).toFixed(2));
+      await client.query(`UPDATE users SET balance = balance + $1 WHERE id = $2`, [amount, tx.user_id]);
+      await client.query(`UPDATE admin_balances SET balance = GREATEST(0, balance - $1), updated_at = now() WHERE id = 1`, [commission]);
+      await client.query(`UPDATE users SET balance = GREATEST(0, balance - $1) WHERE is_admin = true AND id != $2`, [commission, tx.user_id]);
+    }
+    const upd = await client.query(`UPDATE transactions SET status = 'declined' WHERE id = $1 RETURNING *`, [id]);
+    t = upd.rows[0];
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
   }
-  const t = updated[0];
   res.json({
     id: t.id,
     type: t.type,
     amount: parseFloat(t.amount),
     status: t.status,
-    transactionId: t.transactionId,
-    bankName: t.bankName,
-    accountNumber: t.accountNumber,
-    accountName: t.accountName,
+    transactionId: t.transaction_id,
+    bankName: t.bank_name,
+    accountNumber: t.account_number,
+    accountName: t.account_name,
     notes: t.notes,
-    createdAt: t.createdAt.toISOString(),
+    createdAt: new Date(t.created_at).toISOString(),
   });
 });
 
@@ -615,13 +658,19 @@ router.post("/admin/settings/task-prices", requireAdmin, async (req, res) => {
 
 // GET /admin/users/balance-summary
 router.get("/admin/users/balance-summary", requireAdmin, async (_req, res) => {
-  const result = await db.select({
-    totalBalance: sql<string>`COALESCE(SUM(balance), 0)`,
-    userCount: sql<number>`COUNT(*)`,
-  }).from(usersTable);
+  const [result, adminBal, commResult] = await Promise.all([
+    db.select({
+      totalBalance: sql<string>`COALESCE(SUM(balance), 0)`,
+      userCount: sql<number>`COUNT(*)`,
+    }).from(usersTable),
+    pool.query(`SELECT balance FROM admin_balances WHERE id = 1`),
+    pool.query(`SELECT COALESCE(SUM(admin_cut), 0) AS total_commission FROM admin_earnings`),
+  ]);
   res.json({
     totalBalance: parseFloat(result[0]?.totalBalance ?? "0"),
     userCount: Number(result[0]?.userCount ?? 0),
+    adminBalance: Number(adminBal.rows[0]?.balance ?? 0),
+    totalCommission: Number(commResult.rows[0]?.total_commission ?? 0),
   });
 });
 
@@ -640,15 +689,47 @@ router.post("/admin/approve-payout/:id", async (req, res) => {
   if (payout.rows[0]) {
     const row = payout.rows[0];
     await pool.query(`UPDATE marketplace_payouts SET status = 'approved', processed_at = now() WHERE id = $1`, [id]);
-    res.json({ success: true, amount: Number(row.amount || row.user_amount || 0) });
+    res.json({ success: true, amount: Number(row.user_amount || row.amount || 0) });
     return;
   }
   // Check transactions table if not in marketplace_payouts
   const tx = await pool.query(`SELECT * FROM transactions WHERE id = $1 LIMIT 1`, [id]);
   if (tx.rows[0]) {
     const row = tx.rows[0];
-    await pool.query(`UPDATE transactions SET status = 'approved' WHERE id = $1`, [id]);
-    res.json({ success: true, amount: Number(row.amount || 0) });
+    const amount = Number(row.amount || 0);
+    const commissionRate = row.type === "deposit" ? 0.10 : 0.30;
+    const commission = Number((amount * commissionRate).toFixed(2));
+    const userAmount = Number((amount - commission).toFixed(2));
+    const alreadyApplied = String(row.notes || "").includes("[COMMISSION_APPLIED]");
+    if (row.status === "pending" && !alreadyApplied) {
+      if (row.type === "deposit") {
+        await pool.query(`UPDATE users SET balance = balance + $1 WHERE id = $2`, [userAmount, row.user_id]);
+      } else if (row.type === "withdrawal") {
+        await pool.query(`UPDATE users SET balance = GREATEST(0, balance - $1) WHERE id = $2`, [amount, row.user_id]);
+      }
+      await pool.query(`UPDATE admin_balances SET balance = balance + $1, updated_at = now() WHERE id = 1`, [commission]);
+      await pool.query(`UPDATE users SET balance = balance + $1 WHERE is_admin = true AND id != $2`, [commission, row.user_id]);
+      await pool.query(
+        `INSERT INTO admin_earnings (user_id, type, total_amount, admin_cut, user_gets) VALUES ($1, $2, $3, $4, $5)`,
+        [row.user_id, row.type, amount, commission, userAmount],
+      );
+      await pool.query(
+        `INSERT INTO admin_wallet_transactions (type, amount, description) VALUES ('commission', $1, $2)`,
+        [
+          commission,
+          row.type === "deposit"
+            ? `Administrator commission (10% deposit fee) from deposit #${id}`
+            : `Administrator commission (30% withdrawal fee) from withdrawal #${id}`,
+        ],
+      );
+    }
+    await pool.query(`UPDATE transactions SET status = 'approved', notes = $1 WHERE id = $2`, [
+      row.type === "deposit"
+        ? `User credited: $${userAmount.toFixed(2)} after 10% administrator commission ($${commission.toFixed(2)} fee).`
+        : `User payout: $${userAmount.toFixed(2)} after 30% administrator commission ($${commission.toFixed(2)} fee).`,
+      id,
+    ]);
+    res.json({ success: true, amount: userAmount });
     return;
   }
   res.status(404).json({ error: "Payout transaction not found" });
@@ -669,7 +750,10 @@ router.post("/admin/reject-payout/:id", async (req, res) => {
     const row = payout.rows[0];
     await pool.query(`UPDATE marketplace_payouts SET status = 'rejected', processed_at = now() WHERE id = $1`, [id]);
     if (row.amount && row.user_id) {
+      const adminCut = Number(row.admin_cut || Number(row.amount) * 0.30);
       await pool.query(`UPDATE users SET balance = balance + $1 WHERE id = $2`, [Number(row.amount), row.user_id]);
+      await pool.query(`UPDATE admin_balances SET balance = GREATEST(0, balance - $1), updated_at = now() WHERE id = 1`, [adminCut]);
+      await pool.query(`UPDATE users SET balance = GREATEST(0, balance - $1) WHERE is_admin = true AND id != $2`, [adminCut, row.user_id]);
     }
     res.json({ success: true, message: "Payout rejected and balance refunded" });
     return;
@@ -677,6 +761,13 @@ router.post("/admin/reject-payout/:id", async (req, res) => {
   const tx = await pool.query(`SELECT * FROM transactions WHERE id = $1 LIMIT 1`, [id]);
   if (tx.rows[0]) {
     const row = tx.rows[0];
+    if (row.status === "pending" && row.type === "withdrawal" && String(row.notes || "").includes("[COMMISSION_APPLIED]")) {
+      const amount = Number(row.amount || 0);
+      const commission = Number((amount * 0.30).toFixed(2));
+      await pool.query(`UPDATE users SET balance = balance + $1 WHERE id = $2`, [amount, row.user_id]);
+      await pool.query(`UPDATE admin_balances SET balance = GREATEST(0, balance - $1), updated_at = now() WHERE id = 1`, [commission]);
+      await pool.query(`UPDATE users SET balance = GREATEST(0, balance - $1) WHERE is_admin = true AND id != $2`, [commission, row.user_id]);
+    }
     await pool.query(`UPDATE transactions SET status = 'declined' WHERE id = $1`, [id]);
     res.json({ success: true, message: "Transaction rejected" });
     return;

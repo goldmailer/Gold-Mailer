@@ -787,14 +787,28 @@ export default function Admin() {
 
   const approveMutation = useAdminApproveTransaction({
     mutation: {
-      onSuccess: () => { toast({ title: "Transaction approved" }); queryClient.invalidateQueries({ queryKey: getAdminGetTransactionsQueryKey() }); },
+      onSuccess: () => {
+        toast({ title: "Transaction approved", description: "Administrator commission credited to admin balance." });
+        queryClient.invalidateQueries({ queryKey: getAdminGetTransactionsQueryKey() });
+        queryClient.invalidateQueries({ queryKey: getAdminGetUsersQueryKey() });
+        queryClient.invalidateQueries({ queryKey: ["admin-balance-summary"] });
+        queryClient.invalidateQueries({ queryKey: ["admin-wallet"] });
+        queryClient.invalidateQueries({ queryKey: ["admin-marketplace"] });
+      },
       onError: () => toast({ title: "Failed", variant: "destructive" }),
     },
   });
 
   const declineMutation = useAdminDeclineTransaction({
     mutation: {
-      onSuccess: () => { toast({ title: "Transaction declined" }); queryClient.invalidateQueries({ queryKey: getAdminGetTransactionsQueryKey() }); },
+      onSuccess: () => {
+        toast({ title: "Transaction declined" });
+        queryClient.invalidateQueries({ queryKey: getAdminGetTransactionsQueryKey() });
+        queryClient.invalidateQueries({ queryKey: getAdminGetUsersQueryKey() });
+        queryClient.invalidateQueries({ queryKey: ["admin-balance-summary"] });
+        queryClient.invalidateQueries({ queryKey: ["admin-wallet"] });
+        queryClient.invalidateQueries({ queryKey: ["admin-marketplace"] });
+      },
       onError: () => toast({ title: "Failed", variant: "destructive" }),
     },
   });
@@ -849,8 +863,7 @@ export default function Admin() {
       if (!response.ok) throw new Error("Unable to load admin wallet");
       return response.json();
     },
-    enabled: tab === "marketplace",
-    refetchInterval: tab === "marketplace" ? 15000 : false,
+    refetchInterval: 15000,
   });
   const [adminWalletAmount, setAdminWalletAmount] = useState("");
   const [adminWalletDescription, setAdminWalletDescription] = useState("");
@@ -1154,6 +1167,13 @@ export default function Admin() {
                   <p className="text-lg font-black text-primary">${parseFloat((balanceSummary as any).totalBalance ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2 })}</p>
                 </div>
               </div>
+              <div className="flex items-center gap-3 bg-primary/10 border border-primary/30 rounded-xl px-4 py-3">
+                <div>
+                  <p className="text-xs text-primary font-semibold">Admin Commission Balance</p>
+                  <p className="text-lg font-black text-primary">${Number(adminWallet?.balance ?? (balanceSummary as any).adminBalance ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2 })}</p>
+                  <p className="text-[10px] text-muted-foreground">10% deposit fee · 30% withdrawal commission</p>
+                </div>
+              </div>
               <div className="flex items-center gap-3 bg-card border border-border rounded-xl px-4 py-3">
                 <div>
                   <p className="text-xs text-muted-foreground">Registered Users</p>
@@ -1292,14 +1312,23 @@ export default function Admin() {
                             {t.type.toUpperCase()}
                           </span>
                         </td>
-                        <td className="py-3 px-3 font-bold text-primary">{fmt(t.amount)}</td>
+                        <td className="py-3 px-3">
+                          <span className="font-bold text-primary block">{fmt(t.amount)}</span>
+                          <span className="text-[11px] text-amber-400 block">
+                            {t.type === "deposit"
+                              ? `10% admin commission: ${fmt(Number(t.amount) * 0.10)} · Net: ${fmt(Number(t.amount) * 0.90)}`
+                              : `30% admin commission: ${fmt(Number(t.amount) * 0.30)} · Payout: ${fmt(Number(t.amount) * 0.70)}`}
+                          </span>
+                        </td>
                         <td className="py-3 px-3"><StatusBadge status={t.status} /></td>
                         <td className="py-3 px-3 text-xs text-muted-foreground">
                           {t.type === "deposit" ? (
                             <span>Ref: {t.transactionId ?? "—"}</span>
-                          
                           ) : (
                             <span>{t.bankName}<br />{t.accountNumber} · {t.accountName}</span>
+                          )}
+                          {t.notes && (
+                            <p className="text-[11px] text-muted-foreground/80 mt-0.5">{String(t.notes).replace(" [COMMISSION_APPLIED]", "")}</p>
                           )}
                         </td>
                         <td className="py-3 px-3 text-muted-foreground text-xs">{new Date(t.createdAt).toLocaleDateString()}</td>
@@ -1951,7 +1980,7 @@ export default function Admin() {
             <section className="grid gap-4 lg:grid-cols-2">
               <div className="rounded-2xl border border-primary/25 bg-primary/5 p-5">
                 <div className="flex items-start justify-between gap-4">
-                  <div><p className="text-xs font-bold uppercase tracking-wider text-primary">Admin wallet</p><p className="mt-2 text-3xl font-black">{fmt(Number(adminWallet.balance ?? 0))}</p><p className="mt-1 text-xs text-muted-foreground">Includes the 20% commission from approved user deposits and withdrawals.</p></div>
+                  <div><p className="text-xs font-bold uppercase tracking-wider text-primary">Admin wallet</p><p className="mt-2 text-3xl font-black">{fmt(Number(adminWallet.balance ?? 0))}</p><p className="mt-1 text-xs text-muted-foreground">Includes the 10% deposit fee and 30% withdrawal administrator commission.</p></div>
                   <DollarSign className="text-primary" />
                 </div>
                 <div className="mt-5 grid gap-2 sm:grid-cols-2">
