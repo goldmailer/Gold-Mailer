@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 import { ALL_COUNTRIES } from "@/lib/countries";
 import { taskTypes, TASK_PRICING_OPTIONS } from "@/lib/marketplace";
 import { useToast } from "@/hooks/use-toast";
-import { Trash2, Plus, Check, X, ArrowLeft, ArrowRight, Settings, Users, List, Pencil, ToggleLeft, ToggleRight, MessageSquare, Send, ShieldCheck, ClipboardList, Eye, Clock, Phone, DollarSign, Tv, Bell, Mail } from "lucide-react";
+import { Trash2, Plus, Check, X, ArrowLeft, ArrowRight, Settings, Users, List, Pencil, ToggleLeft, ToggleRight, MessageSquare, Send, ShieldCheck, ClipboardList, Eye, Clock, Phone, DollarSign, Tv, Bell, Mail, Zap } from "lucide-react";
 import { Link } from "wouter";
 import { resetAdsSettingsCache, resetMasterAdsCache } from "@/components/AdUnit";
 import { getLiveUsdToNgnRate, convertUsdToLocal } from "@/lib/currency";
@@ -486,7 +486,7 @@ export default function Admin() {
         headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       });
       if (!res.ok) return null;
-      return res.json();
+      return res.json().catch(() => null);
     },
     enabled: tab === "email",
   });
@@ -500,7 +500,7 @@ export default function Admin() {
         headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ activeProvider: provider }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         toast({ title: "Provider Switched", description: `Active email provider set to ${provider.toUpperCase()}` });
         refetchEmailSettings();
@@ -523,7 +523,7 @@ export default function Admin() {
         headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ to: emailTestTo.trim(), provider }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.success) {
         toast({ title: "Email Sent Successfully!", description: data.message });
       } else {
