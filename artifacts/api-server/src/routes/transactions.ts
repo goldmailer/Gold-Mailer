@@ -10,7 +10,8 @@ const WITHDRAW_COMMISSION_RATE = 0.30; // 30% commission on every withdrawal to 
 
 // POST /transactions/deposit
 router.post("/transactions/deposit", requireAuth, async (req, res) => {
-  const { amount, transactionId, proofImage } = req.body;
+  const { amount, transactionId: rawTxId, txId, proofImage } = req.body;
+  const transactionId = rawTxId || txId;
   if (!amount || !transactionId) {
     res.status(400).json({ error: "Amount and transaction ID are required" });
     return;

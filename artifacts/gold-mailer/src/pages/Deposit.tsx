@@ -245,8 +245,10 @@ export default function Deposit() {
     mutation.mutate({
       data: {
         amount: usdAmount,
+        transactionId: reference,
         txId: reference,
-      },
+        proofImage: proofImage || undefined,
+      } as any,
     });
   };
 
@@ -525,6 +527,97 @@ export default function Deposit() {
                     onChange={(event) => setTxId(event.target.value)}
                     placeholder="Optional receipt reference or sender name"
                   />
+                </div>
+
+                {/* Proof screenshot feed for Nigeria manual deposit */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-xs font-semibold text-foreground">
+                      Payment Proof Screenshot (Transfer Receipt)
+                    </label>
+                    <span className="text-[11px] text-muted-foreground">Upload screenshot</span>
+                  </div>
+
+                  <input
+                    type="file"
+                    ref={fileInputRef}
+                    accept="image/*"
+                    onChange={handleProofChange}
+                    className="hidden"
+                    id="nigeria-deposit-proof-input"
+                  />
+
+                  {!proofImage ? (
+                    <div
+                      onClick={() => fileInputRef.current?.click()}
+                      className="border-2 border-dashed border-border hover:border-primary/50 bg-background/40 hover:bg-primary/5 rounded-2xl p-4 text-center cursor-pointer transition group"
+                    >
+                      <div className="w-10 h-10 mx-auto mb-2 rounded-xl bg-primary/10 group-hover:bg-primary/20 flex items-center justify-center text-primary transition">
+                        <Upload size={18} />
+                      </div>
+                      <p className="text-xs font-semibold text-foreground">
+                        Click or tap to upload transfer screenshot
+                      </p>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        Upload bank transfer receipt or debit alert (PNG, JPG, Max 10MB)
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="rounded-2xl border border-primary/30 bg-primary/5 p-3 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div
+                          onClick={() => setProofPreviewModal(proofImage)}
+                          className="w-12 h-12 rounded-xl overflow-hidden border border-primary/40 shrink-0 cursor-pointer relative group"
+                        >
+                          <img
+                            src={proofImage}
+                            alt="Payment receipt proof"
+                            className="w-full h-full object-cover group-hover:scale-110 transition"
+                          />
+                          <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition">
+                            <Eye size={14} className="text-white" />
+                          </div>
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-foreground truncate">
+                            {proofFileName || "Transfer_Proof.jpg"}
+                          </p>
+                          <div className="flex items-center gap-1.5 mt-0.5">
+                            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded">
+                              <Check size={10} /> Screenshot Attached
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setProofPreviewModal(proofImage)}
+                              className="text-[11px] text-primary hover:underline font-medium cursor-pointer"
+                            >
+                              Preview
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => fileInputRef.current?.click()}
+                          className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground"
+                        >
+                          Change
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={removeProof}
+                          className="h-8 px-2 text-xs text-rose-400 hover:text-rose-300 hover:bg-rose-500/10"
+                        >
+                          <Trash2 size={14} />
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <Button

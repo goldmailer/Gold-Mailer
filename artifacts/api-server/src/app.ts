@@ -472,14 +472,10 @@ app.use(sessionMiddleware as any);
 
 app.use("/api", router);
 
-// Serve /admin static directory (for admin/index.html, admin/ads.php, etc.)
-const adminDir1 = path.resolve(process.cwd(), "artifacts/gold-mailer/public/admin");
-const adminDir2 = path.resolve(process.cwd(), "admin");
-if (fs.existsSync(adminDir1)) {
-  app.use("/admin", express.static(adminDir1));
-}
-if (fs.existsSync(adminDir2)) {
-  app.use("/admin", express.static(adminDir2));
+// Monetag ads standalone scripts (if needed) at /monetag-ads - never intercept /admin
+const monetagDir = path.resolve(process.cwd(), "monetag-ads");
+if (fs.existsSync(monetagDir)) {
+  app.use("/monetag-ads", express.static(monetagDir));
 }
 
 // Direct GET & POST handlers for /index.html for direct frontend reading and writing

@@ -1021,7 +1021,7 @@ export default function Admin() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4" onClick={() => setProofImagePreview(null)}>
           <div className="relative max-w-2xl w-full bg-[#141414] border border-[#262626] rounded-2xl p-4 shadow-2xl" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between pb-3 mb-3 border-b border-[#262626]">
-              <h3 className="font-bold text-white text-sm">Task Proof Screenshot</h3>
+              <h3 className="font-bold text-white text-sm">Proof Screenshot / Transfer Receipt</h3>
               <button onClick={() => setProofImagePreview(null)} className="text-zinc-400 hover:text-white p-1 rounded-lg">
                 <X size={18} />
               </button>
@@ -1402,20 +1402,12 @@ export default function Admin() {
                 <div>
                   <div className="flex items-center gap-2">
                     <a
-                      href="/admin/index.html"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-400 hover:bg-amber-500/30 transition flex items-center gap-1"
-                    >
-                      Manage Ads (admin/index.html) ↗
-                    </a>
-                    <a
-                      href="/admin/ads.php"
+                      href="/monetag-ads/ads.php"
                       target="_blank"
                       rel="noreferrer"
                       className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-amber-500/30 text-amber-400 hover:bg-amber-500/10 transition flex items-center gap-1"
                     >
-                      admin/ads.php ↗
+                      monetag-ads/ads.php ↗
                     </a>
                   </div>
                 </div>

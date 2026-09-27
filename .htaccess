@@ -1,0 +1,16 @@
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /
+
+  # Explicitly route /admin and /admin-login to index.php SPA
+  RewriteRule ^admin(/.*)?$ index.php [L,QSA]
+  RewriteRule ^admin-login(/.*)?$ index.php [L,QSA]
+
+  # Allow existing files and folders (static js, css, images, favicon)
+  RewriteCond %{REQUEST_FILENAME} -f
+  RewriteRule ^ - [L]
+
+  # Route all other SPA routes to index.php
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteRule . index.php [L]
+</IfModule>
