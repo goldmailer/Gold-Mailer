@@ -13,6 +13,33 @@ export function roundMoney(val: any): number {
 }
 (globalThis as any).roundMoney = roundMoney;
 
+function splitCommission(amount: number): { adminCut: number; userAmount: number } {
+  const adminCut = roundMoney(amount * COMMISSION_RATE);
+  const userAmount = roundMoney(amount - adminCut);
+  return { adminCut, userAmount };
+}
+
+async function recordAdminCut(
+  client: any,
+  type: string,
+  referenceId: number | string,
+  grossAmount: number,
+  adminCut: number,
+  netAmount: number,
+) {
+  try {
+    await client.query(
+      `INSERT INTO admin_earnings (source_type, reference_id, gross_amount, admin_cut, net_amount, created_at)
+       VALUES ($1, $2, $3, $4, $5, now())
+       ON CONFLICT DO NOTHING`,
+      [type, String(referenceId), grossAmount, adminCut, netAmount]
+    );
+  } catch (err) {
+    // Graceful no-op if table does not exist
+  }
+}
+
+
 const COMMISSION_RATE = 0.2;
 const MIN_PAYOUT = 1;
 

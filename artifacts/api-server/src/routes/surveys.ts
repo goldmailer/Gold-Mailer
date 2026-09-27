@@ -54,7 +54,7 @@ const handleFetchLiveSurveys = async (req: any, res: any) => {
       bitlabs = await fetch(`https://api.bitlabs.ai/v1/client/surveys?uid=${userId}`, {
         headers: { "X-Api-Token": bitlabsToken },
       })
-        .then((r) => r.json())
+        .then((r) => r.json() as any)
         .catch(() => null);
     } catch (e: any) {
       console.error("[BitLabs v1 Error]:", e.message);
@@ -69,7 +69,7 @@ const handleFetchLiveSurveys = async (req: any, res: any) => {
             Accept: "application/json",
           },
         })
-          .then((r) => r.json())
+          .then((r) => r.json() as any)
           .catch(() => null);
         if (v2 && (v2.data || v2.status === "success")) {
           bitlabs = v2;
@@ -86,7 +86,7 @@ const handleFetchLiveSurveys = async (req: any, res: any) => {
           headers: { "User-Agent": "TaskNest" },
         }
       )
-        .then((r) => r.json())
+        .then((r) => r.json() as any)
         .catch(() => null);
     } catch (e: any) {
       console.error("[CPX api2 Error]:", e.message);
@@ -107,7 +107,7 @@ const handleFetchLiveSurveys = async (req: any, res: any) => {
         const liveCpx = await fetch(liveUrl, {
           headers: { "User-Agent": "TaskNest" },
         })
-          .then((r) => r.json())
+          .then((r) => r.json() as any)
           .catch(() => null);
 
         if (liveCpx && (liveCpx.surveys || liveCpx.status === "success")) {

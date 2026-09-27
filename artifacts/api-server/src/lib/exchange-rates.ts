@@ -25,7 +25,7 @@ export async function fetchLiveExchangeRates(): Promise<{ base: string; updatedA
       signal: AbortSignal.timeout(5000),
     });
     if (res.ok) {
-      const data = await res.json();
+      const data = (await res.json()) as any;
       if (data && data.rates && typeof data.rates === "object") {
         cachedRates = { ...data.rates, USD: 1 };
         lastFetchTime = now;
@@ -48,7 +48,7 @@ export async function fetchLiveExchangeRates(): Promise<{ base: string; updatedA
       signal: AbortSignal.timeout(5000),
     });
     if (res.ok) {
-      const data = await res.json();
+      const data = (await res.json()) as any;
       if (data && data.rates && typeof data.rates === "object") {
         cachedRates = { ...data.rates, USD: 1 };
         lastFetchTime = now;
