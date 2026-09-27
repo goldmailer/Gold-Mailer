@@ -1,13 +1,13 @@
 import { useState, useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useSubmitDeposit, getGetTransactionsQueryKey } from "@workspace/api-client-react";
+import { useSubmitDeposit, getGetTransactionsQueryKey, getGetMeQueryKey } from "@workspace/api-client-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { Sidebar } from "@/components/Sidebar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { Copy, Check, ArrowDownLeft, ShieldCheck, Wallet, Banknote } from "lucide-react";
-import { getLocalCurrency } from "@/lib/currency";
+import { Copy, Check, ArrowDownLeft, ShieldCheck, Wallet, Banknote, CreditCard } from "lucide-react";
+import { getLocalCurrency, USD_TO_NGN_RATE } from "@/lib/currency";
 import { useLanguage } from "@/i18n/LanguageContext";
 
 const NIGERIA_BANK_DETAILS = {
@@ -26,24 +26,67 @@ export default function Deposit() {
     user?.country?.toUpperCase() === "NG" ||
     Boolean(user?.phone && user.phone.trim().startsWith("+234"));
 
-  const [depositMethod, setDepositMethod] = useState<"bank" | "crypto">(isNigeria ? "bank" : "crypto");
+  const [depositMethod, setDepositMethod] = useState<"bank" | "stripe" | "crypto">(
+    isNigeria ? "bank" : "stripe",
+  );
   const [amount, setAmount] = useState("");
   const [txId, setTxId] = useState("");
   const [copied, setCopied] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
 
+  // Stripe gateway state
+  const [stripeAmount, setStripeAmount] = useState("10");
+  const [stripeLoading, setStripeLoading] = useState(false);
+
+  // Crypto gateway state
   const [cryptoAmount, setCryptoAmount] = useState("");
   const [cryptoCurrency, setCryptoCurrency] = useState("usd");
   const [cryptoLoading, setCryptoLoading] = useState(false);
 
   useEffect(() => {
-    if (!isNigeria) {
-      setDepositMethod("crypto");
+    if (!isNigeria && depositMethod === "bank") {
+      setDepositMethod("stripe");
     }
-  }, [isNigeria]);
+  }, [isNigeria, depositMethod]);
+
+  // Verify Stripe Checkout return (?status=success&gateway=stripe&session_id=...)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const status = params.get("status");
+    const gateway = params.get("gateway");
+    const sessionId = params.get("session_id");
+
+    if (gateway === "stripe" && status === "success" && sessionId) {
+      fetch("/api/payments/stripe/verify-session", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId }),
+      })
+        .then((r) => r.json())
+        .then((data) => {
+          if (data?.ok) {
+            setSuccess(true);
+            queryClient.invalidateQueries({ queryKey: getGetTransactionsQueryKey() });
+            queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
+            toast({
+              title: "Stripe deposit confirmed!",
+              description: "Your wallet balance has been updated.",
+            });
+          }
+        })
+        .catch(() => {});
+    } else if (gateway === "stripe" && status === "cancelled") {
+      toast({
+        title: "Stripe checkout cancelled",
+        description: "No charge was made to your card.",
+        variant: "destructive",
+      });
+    }
+  }, [queryClient, toast]);
 
   const localCurrency = getLocalCurrency("NG");
-  const ngnRate = localCurrency?.rate || 1600;
+  const ngnRate = localCurrency?.rate || USD_TO_NGN_RATE || 1550;
 
   const mutation = useSubmitDeposit({
     mutation: {
@@ -63,23 +106,59 @@ export default function Deposit() {
   const copyValue = (value: string, key: string) => {
     navigator.clipboard.writeText(value);
     setCopied(key);
-    toast({ title: "Copied to clipboard" });
-    window.setTimeout(() => setCopied(null), 2000);
+    toast({ title: t.deposit.copiedToClipboard });
+    setTimeout(() => setCopied(null), 2000);
   };
 
   const CopyButton = ({ value, id }: { value: string; id: string }) => (
     <button
       type="button"
-      data-no-loader
       onClick={() => copyValue(value, id)}
-      className="rounded-lg bg-primary/15 p-2 hover:bg-primary/25 transition-colors"
-      aria-label="Copy"
+      className="inline-flex items-center gap-1.5 rounded-lg border border-primary/25 bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/20 cursor-pointer"
     >
-      {copied === id ? <Check size={16} className="text-emerald-300" /> : <Copy size={16} className="text-primary" />}
+      {copied === id ? <Check size={12} /> : <Copy size={12} />}
+      {copied === id ? t.deposit.copied : t.deposit.copy}
     </button>
   );
 
   const numericAmount = Number(amount) || 0;
+  const numericStripeUsd = Number(stripeAmount) || 0;
+  const stripeNgnEquivalent = Math.round(numericStripeUsd * USD_TO_NGN_RATE).toLocaleString("en-US");
+
+  const createStripeCheckout = async () => {
+    const value = Number(stripeAmount);
+    if (!Number.isFinite(value) || value < 2) {
+      toast({
+        title: "Minimum Stripe deposit is $2",
+        description: "Please enter at least $2.00 USD.",
+        variant: "destructive",
+      });
+      return;
+    }
+    setStripeLoading(true);
+    try {
+      const response = await fetch("/api/payments/stripe/deposit", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ amount: value }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Failed to start Stripe Checkout");
+      if (data.invoiceUrl) {
+        window.location.href = data.invoiceUrl;
+      } else {
+        toast({
+          title: "Stripe session created",
+          description: "Proceed to complete your card payment.",
+        });
+      }
+    } catch (error: any) {
+      toast({ title: "Stripe unavailable", description: error.message, variant: "destructive" });
+    } finally {
+      setStripeLoading(false);
+    }
+  };
 
   const createCryptoInvoice = async () => {
     const value = Number(cryptoAmount);
@@ -100,11 +179,11 @@ export default function Deposit() {
         body: JSON.stringify({ amount: value, currency: cryptoCurrency }),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Could not create invoice");
-      window.open(data.invoiceUrl, "_blank", "noopener,noreferrer");
+      if (!response.ok) throw new Error(data.error || "Failed to create crypto checkout");
+      if (data.invoiceUrl) window.open(data.invoiceUrl, "_blank", "noopener,noreferrer");
       toast({
-        title: "Crypto checkout ready",
-        description: "Complete payment in the new tab. Your balance updates after confirmation.",
+        title: "NowPayments checkout ready",
+        description: "Complete your crypto payment in the new tab. Your balance updates after confirmation.",
       });
     } catch (error: any) {
       toast({ title: "Payment unavailable", description: error.message, variant: "destructive" });
@@ -123,35 +202,38 @@ export default function Deposit() {
       return;
     }
     const usdAmount = Number((numericAmount / ngnRate).toFixed(2)) || numericAmount;
-    const reference = txId.trim() || `STERLING-NGN-${numericAmount}-${Date.now()}`;
+    const reference =
+      txId.trim() ||
+      "BANK-NGN-" + numericAmount + "-" + Date.now().toString().slice(-6);
     mutation.mutate({
       data: {
-        amount: usdAmount > 0 ? usdAmount : numericAmount,
-        transactionId: reference,
+        amount: usdAmount,
+        txId: reference,
       },
     });
+  };
+
+  const reset = () => {
+    setSuccess(false);
+    setAmount("");
+    setTxId("");
   };
 
   if (success) {
     return (
       <div className="min-h-screen bg-background">
         <Sidebar />
-        <main className="mx-auto flex min-h-[70vh] max-w-xl items-center justify-center px-4 py-8 pt-16">
+        <main className="mx-auto flex min-h-[70vh] max-w-xl items-center justify-center px-4 pt-16">
           <div className="rounded-3xl border border-border bg-card p-10 text-center">
             <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500/15">
               <Check size={32} className="text-emerald-300" />
             </div>
-            <h2 className="mb-2 text-2xl font-black">{t("deposit.submittedTitle")}</h2>
-            <p className="mb-6 text-muted-foreground">{t("deposit.submittedDesc")}</p>
-            <Button
-              className="bg-primary text-primary-foreground"
-              onClick={() => {
-                setSuccess(false);
-                setAmount("");
-                setTxId("");
-              }}
-            >
-              {t("deposit.another")}
+            <h2 className="mb-2 text-2xl font-black">{t.deposit.depositSubmitted}</h2>
+            <p className="mb-6 text-muted-foreground">
+              Your deposit request has been received. Your wallet balance updates once confirmed.
+            </p>
+            <Button onClick={reset} className="bg-primary text-primary-foreground">
+              {t.deposit.makeAnotherDeposit}
             </Button>
           </div>
         </main>
@@ -169,8 +251,8 @@ export default function Deposit() {
             <h1 className="mt-2 text-3xl font-black">Deposit funds</h1>
             <p className="mt-2 max-w-xl text-sm text-muted-foreground">
               {isNigeria
-                ? "Choose Bank Transfer (manual verification) or NowPayments Crypto checkout (minimum $5)."
-                : "Fund your wallet securely via NowPayments Crypto checkout (minimum $5)."}
+                ? "Choose Bank Transfer, Stripe (Card / Apple Pay / Google Pay), or NowPayments Crypto."
+                : "Fund your wallet securely via Stripe (Card / Apple Pay) or NowPayments Crypto."}
             </p>
           </div>
           <div className="flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-2 text-xs font-semibold text-emerald-300">
@@ -185,41 +267,96 @@ export default function Deposit() {
                 <ArrowDownLeft size={19} />
               </span>
               <div>
-                <h2 className="font-bold">
-                  {isNigeria ? "Choose a deposit method" : "NowPayments Crypto Checkout"}
-                </h2>
+                <h2 className="font-bold">Choose a deposit gateway</h2>
                 <p className="text-xs text-muted-foreground">Funds are added after confirmation.</p>
               </div>
             </div>
 
-            {isNigeria && (
-              <div className="mb-6 grid grid-cols-2 gap-3">
+            <div className={"mb-6 grid gap-3 " + (isNigeria ? "sm:grid-cols-3" : "grid-cols-2")}>
+              {isNigeria && (
                 <button
                   type="button"
                   onClick={() => setDepositMethod("bank")}
-                  className={`rounded-2xl border p-4 text-left transition-colors cursor-pointer ${
-                    depositMethod === "bank" ? "border-primary bg-primary/10" : "border-border hover:border-primary/40"
-                  }`}
+                  className={
+                    "rounded-2xl border p-4 text-left transition-colors cursor-pointer " +
+                    (depositMethod === "bank"
+                      ? "border-primary bg-primary/10"
+                      : "border-border hover:border-primary/40")
+                  }
                 >
                   <p className="text-sm font-bold flex items-center gap-1.5">
                     <Banknote size={16} className="text-primary" /> Bank Transfer
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">Manual Sterling Bank transfer</p>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setDepositMethod("crypto")}
-                  className={`rounded-2xl border p-4 text-left transition-colors cursor-pointer ${
-                    depositMethod === "crypto" ? "border-primary bg-primary/10" : "border-border hover:border-primary/40"
-                  }`}
-                >
-                  <p className="text-sm font-bold">NowPayments Crypto</p>
-                  <p className="mt-1 text-xs text-muted-foreground">Crypto checkout · minimum $5</p>
-                </button>
-              </div>
-            )}
+              )}
 
-            {!isNigeria || depositMethod === "crypto" ? (
+              <button
+                type="button"
+                onClick={() => setDepositMethod("stripe")}
+                className={
+                  "rounded-2xl border p-4 text-left transition-colors cursor-pointer " +
+                  (depositMethod === "stripe"
+                    ? "border-primary bg-primary/10"
+                    : "border-border hover:border-primary/40")
+                }
+              >
+                <p className="text-sm font-bold flex items-center gap-1.5">
+                  <CreditCard size={16} className="text-primary" /> Stripe
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">Card, Apple Pay & Google Pay</p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setDepositMethod("crypto")}
+                className={
+                  "rounded-2xl border p-4 text-left transition-colors cursor-pointer " +
+                  (depositMethod === "crypto"
+                    ? "border-primary bg-primary/10"
+                    : "border-border hover:border-primary/40")
+                }
+              >
+                <p className="text-sm font-bold">NowPayments Crypto</p>
+                <p className="mt-1 text-xs text-muted-foreground">Crypto checkout · minimum $5</p>
+              </button>
+            </div>
+
+            {depositMethod === "stripe" ? (
+              <div className="space-y-4">
+                <div className="rounded-2xl border border-indigo-400/25 bg-indigo-500/10 p-4">
+                  <p className="font-semibold flex items-center gap-2">
+                    <CreditCard size={16} className="text-primary" /> Stripe Instant Checkout (Minimum $2)
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                    Pay securely with Visa, Mastercard, Apple Pay, or Google Pay via Stripe. Your wallet is credited automatically upon payment completion.
+                  </p>
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-sm font-bold">Amount (USD)</label>
+                  <Input
+                    type="number"
+                    min="2"
+                    step="0.01"
+                    value={stripeAmount}
+                    onChange={(event) => setStripeAmount(event.target.value)}
+                    placeholder="Amount in USD (min $2)"
+                  />
+                  <p className="mt-1.5 text-xs font-semibold text-primary">
+                    ≈ ₦{stripeNgnEquivalent} NGN (1 USD = ₦{USD_TO_NGN_RATE.toLocaleString("en-US")})
+                  </p>
+                </div>
+
+                <Button
+                  onClick={createStripeCheckout}
+                  disabled={stripeLoading}
+                  className="w-full bg-primary font-bold text-primary-foreground"
+                >
+                  {stripeLoading ? "Redirecting to Stripe..." : "Continue with Stripe Checkout"}
+                </Button>
+              </div>
+            ) : depositMethod === "crypto" ? (
               <div className="space-y-4">
                 <div className="rounded-2xl border border-sky-400/20 bg-sky-400/5 p-4">
                   <p className="font-semibold">NowPayments Crypto Checkout (Minimum $5)</p>
@@ -277,7 +414,6 @@ export default function Deposit() {
                     <CopyButton value={NIGERIA_BANK_DETAILS.accountNumber} id="sterling-account" />
                   </div>
                 </div>
-
                 <div>
                   <label className="mb-2 block text-sm font-medium">Amount (₦)</label>
                   <Input
@@ -288,7 +424,6 @@ export default function Deposit() {
                     placeholder="Enter amount in ₦"
                   />
                 </div>
-
                 <div>
                   <label className="mb-2 block text-xs font-medium text-muted-foreground">
                     Payment Reference / Sender Name (Optional)
@@ -299,7 +434,6 @@ export default function Deposit() {
                     placeholder="Optional receipt reference or sender name"
                   />
                 </div>
-
                 <Button
                   type="button"
                   className="w-full bg-primary font-bold text-primary-foreground"
@@ -319,8 +453,8 @@ export default function Deposit() {
                 <h2 className="font-bold">Before you deposit</h2>
               </div>
               <ul className="mt-5 space-y-4 text-sm text-muted-foreground">
-                <li>Use an account or wallet you control.</li>
-                <li>Check the destination details before sending.</li>
+                <li>Use an account, card, or wallet you control.</li>
+                <li>Stripe deposits are credited automatically after checkout.</li>
                 <li>Keep your payment confirmation until approval.</li>
                 <li>Never share your password or verification code.</li>
               </ul>
@@ -328,7 +462,7 @@ export default function Deposit() {
             <div className="rounded-3xl border border-border/80 bg-background/40 p-6">
               <p className="text-sm font-bold">Need help?</p>
               <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                Manual bank transfers are reviewed by the Task Nest team. Check Transactions for the latest status.
+                Stripe and NowPayments deposits are processed automatically. Manual bank transfers are reviewed by the Task Nest team.
               </p>
             </div>
           </aside>

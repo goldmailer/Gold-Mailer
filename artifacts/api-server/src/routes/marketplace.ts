@@ -642,6 +642,245 @@ const handlePosterReviewSubmission = async (req: any, res: any) => {
 router.post("/marketplace/my-tasks/submissions/:id/:decision", requireAuth, handlePosterReviewSubmission);
 router.post("/my-tasks/submissions/:id/:decision", requireAuth, handlePosterReviewSubmission);
 
+
+// ── Stripe Gateway (2nd Payment Gateway for Deposit & Payout) ────────
+function getStripeSecretKey(): string {
+  return (process.env.STRIPE_SECRET_KEY || "").trim();
+}
+function getStripePublishableKey(): string {
+  return (process.env.STRIPE_PUBLISHABLE_KEY || process.env.VITE_STRIPE_PUBLISHABLE_KEY || "").trim();
+}
+function isStripeConfigured(key: string): boolean {
+  return Boolean(
+    key &&
+      (key.startsWith("sk_live_") ||
+        key.startsWith("sk_test_") ||
+        key.startsWith("rk_live_") ||
+        key.startsWith("rk_test_")),
+  );
+}
+
+async function confirmStripeDepositBySessionId(sessionId: string): Promise<{ credited: boolean; amountUsd?: number }> {
+  if (!sessionId) return { credited: false };
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const deposit = await client.query(
+      "SELECT * FROM marketplace_deposits WHERE payment_id = $1 FOR UPDATE",
+      [String(sessionId)],
+    );
+    if (!deposit.rows[0]) {
+      await client.query("ROLLBACK");
+      return { credited: false };
+    }
+    const row = deposit.rows[0];
+    if (row.status === "finished" || row.status === "confirmed") {
+      await client.query("COMMIT");
+      return { credited: true, amountUsd: Number(row.user_amount) };
+    }
+    await client.query(
+      "UPDATE marketplace_deposits SET status = $1, confirmed_at = now() WHERE id = $2",
+      ["finished", row.id],
+    );
+    await client.query("UPDATE users SET balance = balance + $1 WHERE id = $2", [row.user_amount, row.user_id]);
+    await client.query(
+      "INSERT INTO transactions (user_id, type, amount, status, description, tx_id) VALUES ($1, $2, $3, $4, $5, $6)",
+      [row.user_id, "deposit", row.user_amount, "approved", "Stripe Checkout deposit ($" + Number(row.amount).toFixed(2) + ")", String(sessionId)],
+    );
+    await recordAdminCut(client, "deposit", row.id, Number(row.amount), Number(row.admin_cut), Number(row.user_amount));
+    await client.query("COMMIT");
+    return { credited: true, amountUsd: Number(row.user_amount) };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+router.post("/payments/stripe/deposit", requireAuth, async (req, res) => {
+  const stripeKey = getStripeSecretKey();
+  if (!isStripeConfigured(stripeKey)) {
+    res.status(503).json({ error: "Stripe is not configured on the server yet. Please set STRIPE_SECRET_KEY." });
+    return;
+  }
+  const amount = roundMoney(req.body?.amount);
+  if (!Number.isFinite(amount) || amount < 2) {
+    res.status(400).json({ error: "Minimum Stripe deposit is $2 USD" });
+    return;
+  }
+  const { adminCut, userAmount } = splitCommission(amount);
+  const inserted = await pool.query(
+    "INSERT INTO marketplace_deposits (user_id, amount, user_amount, admin_cut, pay_currency, status) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+    [req.user!.id, amount, userAmount, adminCut, "stripe", "waiting"],
+  );
+  const depositId = inserted.rows[0].id;
+  const origin = (req.headers.origin as string) || (req.protocol + "://" + req.get("host"));
+  const amountCents = Math.max(200, Math.round(amount * 100));
+
+  const params = new URLSearchParams();
+  params.append("mode", "payment");
+  params.append("success_url", origin + "/deposit?status=success&gateway=stripe&session_id={CHECKOUT_SESSION_ID}");
+  params.append("cancel_url", origin + "/deposit?status=cancelled&gateway=stripe");
+  params.append("client_reference_id", String(req.user!.id));
+  params.append("line_items[0][price_data][currency]", "usd");
+  params.append("line_items[0][price_data][unit_amount]", String(amountCents));
+  params.append("line_items[0][price_data][product_data][name]", "Task Nest Wallet Deposit ($" + amount.toFixed(2) + " USD)");
+  params.append("line_items[0][quantity]", "1");
+  params.append("metadata[deposit_id]", String(depositId));
+  params.append("metadata[user_id]", String(req.user!.id));
+  params.append("metadata[amount_usd]", String(amount));
+
+  const stripeResp = await fetch("https://api.stripe.com/v1/checkout/sessions", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + stripeKey,
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: params.toString(),
+  });
+  const sessionData = (await stripeResp.json()) as any;
+  if (!stripeResp.ok || !sessionData?.url) {
+    res.status(502).json({ error: sessionData?.error?.message || "Failed to create Stripe Checkout session" });
+    return;
+  }
+
+  await pool.query(
+    "UPDATE marketplace_deposits SET payment_id = $1, invoice_url = $2 WHERE id = $3",
+    [String(sessionData.id), sessionData.url, depositId],
+  );
+
+  res.json({
+    depositId,
+    sessionId: sessionData.id,
+    invoiceUrl: sessionData.url,
+    publishableKey: getStripePublishableKey(),
+    amount,
+    creditedAmount: userAmount,
+    adminCut,
+  });
+});
+
+router.post("/payments/stripe/verify-session", requireAuth, async (req, res) => {
+  const sessionId = String(req.body?.sessionId || "").trim();
+  if (!sessionId) {
+    res.status(400).json({ error: "Missing Stripe session_id" });
+    return;
+  }
+  const stripeKey = getStripeSecretKey();
+  if (!isStripeConfigured(stripeKey)) {
+    res.status(503).json({ error: "Stripe is not configured" });
+    return;
+  }
+  const stripeResp = await fetch("https://api.stripe.com/v1/checkout/sessions/" + encodeURIComponent(sessionId), {
+    method: "GET",
+    headers: { Authorization: "Bearer " + stripeKey },
+  });
+  const sessionData = (await stripeResp.json()) as any;
+  if (!stripeResp.ok) {
+    res.status(502).json({ error: sessionData?.error?.message || "Could not verify Stripe session" });
+    return;
+  }
+  if (sessionData.payment_status === "paid" || sessionData.status === "complete") {
+    const result = await confirmStripeDepositBySessionId(sessionId);
+    res.json({ ok: true, status: "paid", ...result });
+    return;
+  }
+  res.json({ ok: false, status: sessionData.payment_status || sessionData.status || "pending" });
+});
+
+router.post("/webhooks/stripe", async (req, res) => {
+  try {
+    const event = req.body || {};
+    const eventType = String(event.type || "");
+    const obj = event.data?.object || {};
+
+    if (eventType === "checkout.session.completed" && obj.id) {
+      if (obj.payment_status === "paid" || obj.status === "complete") {
+        await confirmStripeDepositBySessionId(String(obj.id));
+      }
+    } else if (eventType === "payout.paid" && obj.id) {
+      await pool.query(
+        "UPDATE marketplace_payouts SET status = $1, processed_at = now() WHERE payout_id = $2",
+        ["finished", String(obj.id)],
+      );
+    } else if (eventType === "payout.failed" && obj.id) {
+      await pool.query(
+        "UPDATE marketplace_payouts SET status = $1 WHERE payout_id = $2",
+        ["failed", String(obj.id)],
+      );
+    }
+    res.json({ received: true });
+  } catch (err: any) {
+    console.error("[Stripe Webhook Error]", err);
+    res.status(500).json({ error: err?.message || "Webhook handler failed" });
+  }
+});
+
+router.post("/payments/stripe/withdraw", requireAuth, async (req, res) => {
+  const amount = roundMoney(req.body?.amount);
+  const payoutType = String(req.body?.payoutType || "stripe_connect").trim();
+  const destination = String(req.body?.destination || "").trim();
+  const accountHolderName = String(req.body?.accountHolderName || "").trim();
+
+  if (!Number.isFinite(amount) || amount < 1) {
+    res.status(400).json({ error: "Minimum Stripe withdrawal is $1.00 USD" });
+    return;
+  }
+  if (!destination || destination.length < 4) {
+    res.status(400).json({ error: "Please enter a valid Stripe Connect ID, email, card, or bank IBAN/account." });
+    return;
+  }
+
+  const { adminCut, userAmount } = splitCommission(amount);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const userResult = await client.query("SELECT balance FROM users WHERE id = $1 FOR UPDATE", [req.user!.id]);
+    const balance = Number(userResult.rows[0]?.balance ?? 0);
+    if (balance < amount) {
+      await client.query("ROLLBACK");
+      res.status(400).json({ error: "Insufficient USD balance" });
+      return;
+    }
+
+    const payoutLabel =
+      payoutType === "instant_card"
+        ? "Stripe Instant Card"
+        : payoutType === "bank_account"
+        ? "Stripe Bank Payout"
+        : "Stripe Connect";
+    const fullAddress = accountHolderName ? destination + " (" + accountHolderName + ")" : destination;
+
+    await client.query("UPDATE users SET balance = balance - $1 WHERE id = $2", [amount, req.user!.id]);
+    const inserted = await client.query(
+      "INSERT INTO marketplace_payouts (user_id, amount, user_amount, admin_cut, pay_currency, payout_address, status) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *",
+      [req.user!.id, amount, userAmount, adminCut, "stripe:" + payoutType, fullAddress, "pending"],
+    );
+    await client.query(
+      "INSERT INTO transactions (user_id, type, amount, status, description, bank_name, account_number, account_name) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+      [
+        req.user!.id,
+        "withdrawal",
+        amount,
+        "pending",
+        payoutLabel + " payout ($" + userAmount.toFixed(2) + " after 5% fee)",
+        payoutLabel,
+        destination,
+        accountHolderName || req.user!.email || "Stripe Recipient",
+      ],
+    );
+    await recordAdminCut(client, "withdrawal", inserted.rows[0].id, amount, adminCut, userAmount);
+    await client.query("COMMIT");
+    res.status(201).json(inserted.rows[0]);
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+});
+
 router.post("/payments/nowpayments/deposit", requireAuth, async (req, res) => {
   const amount = getNumber(req.body?.amount);
   const currency = String(req.body?.currency ?? "usd").toLowerCase();
@@ -928,17 +1167,62 @@ router.get("/admin/marketplace/payouts", requireAdmin, async (_req, res) => {
 });
 
 router.post("/admin/marketplace/payouts/:id/approve", requireAdmin, async (req, res) => {
-  const apiKey = process.env.NOWPAYMENTS_API_KEY;
-  if (!apiKey) {
-    res.status(503).json({ error: "NowPayments is not configured yet" });
-    return;
-  }
   const payout = await pool.query(`SELECT * FROM marketplace_payouts WHERE id = $1 AND status = 'pending' LIMIT 1`, [Number(req.params.id)]);
   if (!payout.rows[0]) {
     res.status(404).json({ error: "Pending payout not found" });
     return;
   }
   const row = payout.rows[0];
+  if (String(row.pay_currency || "").startsWith("stripe")) {
+    const stripeKey = getStripeSecretKey();
+    if (!isStripeConfigured(stripeKey)) {
+      res.status(503).json({ error: "Stripe is not configured yet (missing STRIPE_SECRET_KEY)" });
+      return;
+    }
+    const rawDest = String(row.payout_address || "").split(" (")[0].trim();
+    const amountCents = Math.max(100, Math.round(Number(row.user_amount) * 100));
+    let payoutId = "po_stripe_" + row.id + "_" + Date.now();
+    if (rawDest.startsWith("acct_")) {
+      const params = new URLSearchParams();
+      params.append("amount", String(amountCents));
+      params.append("currency", "usd");
+      params.append("destination", rawDest);
+      params.append("description", "Task Nest Worker Payout #" + row.id);
+      const trResp = await fetch("https://api.stripe.com/v1/transfers", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + stripeKey, "Content-Type": "application/x-www-form-urlencoded" },
+        body: params.toString(),
+      });
+      const trData = (await trResp.json()) as any;
+      if (!trResp.ok) {
+        res.status(502).json({ error: trData?.error?.message || "Stripe Connect transfer failed" });
+        return;
+      }
+      payoutId = trData.id || payoutId;
+    } else {
+      const params = new URLSearchParams();
+      params.append("amount", String(amountCents));
+      params.append("currency", "usd");
+      params.append("description", "Task Nest Payout #" + row.id + " to " + rawDest);
+      const poResp = await fetch("https://api.stripe.com/v1/payouts", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + stripeKey, "Content-Type": "application/x-www-form-urlencoded" },
+        body: params.toString(),
+      });
+      const poData = (await poResp.json()) as any;
+      if (poResp.ok && poData?.id) {
+        payoutId = poData.id;
+      }
+    }
+    await pool.query(`UPDATE marketplace_payouts SET status = 'processing', payout_id = $1, processed_at = now() WHERE id = $2`, [payoutId, row.id]);
+    res.json({ success: true, gateway: "stripe", payoutId });
+    return;
+  }
+  const apiKey = process.env.NOWPAYMENTS_API_KEY;
+  if (!apiKey) {
+    res.status(503).json({ error: "NowPayments is not configured yet" });
+    return;
+  }
   const apiResponse = await fetch("https://api.nowpayments.io/v1/payout", {
     method: "POST",
     headers: { "x-api-key": apiKey, "Content-Type": "application/json" },

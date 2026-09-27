@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowUpRight, Banknote, Check, ShieldCheck, Wallet, WalletCards } from "lucide-react";
+import { ArrowUpRight, Banknote, Check, CreditCard, ShieldCheck, Wallet, WalletCards } from "lucide-react";
 import { USD_TO_NGN_RATE } from "@/lib/currency";
 import { AdUnit } from "@/components/AdUnit";
 
@@ -30,10 +30,18 @@ export default function Withdraw() {
   const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const [method, setMethod] = useState<"bank" | "crypto">("bank");
+  const [method, setMethod] = useState<"bank" | "stripe" | "crypto">("bank");
   const [amount, setAmount] = useState("");
   const [bankForm, setBankForm] = useState({ bankName: "", accountNumber: "", accountName: "" });
   const [customBank, setCustomBank] = useState("");
+
+  // Stripe payout state
+  const [stripePayoutType, setStripePayoutType] = useState("stripe_connect");
+  const [stripeDestination, setStripeDestination] = useState("");
+  const [stripeAccountHolder, setStripeAccountHolder] = useState("");
+  const [stripeLoading, setStripeLoading] = useState(false);
+
+  // Crypto payout state
   const [cryptoCurrency, setCryptoCurrency] = useState("usdttrc20");
   const [cryptoAddress, setCryptoAddress] = useState("");
   const [cryptoLoading, setCryptoLoading] = useState(false);
@@ -46,7 +54,6 @@ export default function Withdraw() {
   const balanceUsd = Number(user?.balance ?? 0);
   const balanceNgnFormatted = Math.round(balanceUsd * USD_TO_NGN_RATE).toLocaleString("en-US");
   const availableText = "Available: $" + balanceUsd.toFixed(2) + " (≈ ₦" + balanceNgnFormatted + ")";
-
   const enteredUsd = parseFloat(amount) || 0;
   const convertedNgnFormatted = Math.round(enteredUsd * USD_TO_NGN_RATE).toLocaleString("en-US");
 
@@ -64,6 +71,32 @@ export default function Withdraw() {
           variant: "destructive",
         }),
     },
+  });
+
+  const stripeMutation = useMutation({
+    mutationFn: async () => {
+      const response = await fetch("/api/payments/stripe/withdraw", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          amount: Number(enteredUsd.toFixed(2)),
+          payoutType: stripePayoutType,
+          destination: stripeDestination.trim(),
+          accountHolderName: stripeAccountHolder.trim(),
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Failed to request Stripe payout");
+      return data;
+    },
+    onSuccess: () => {
+      setSuccess(true);
+      queryClient.invalidateQueries({ queryKey: getGetTransactionsQueryKey() });
+      queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
+    },
+    onError: (error: any) =>
+      toast({ title: "Stripe payout failed", description: error.message, variant: "destructive" }),
   });
 
   const cryptoMutation = useMutation({
@@ -112,7 +145,6 @@ export default function Withdraw() {
     if (!resolvedBank || !bankForm.accountNumber || !bankForm.accountName) {
       toast({ title: "Complete all bank fields", variant: "destructive" });
     } else {
-      // Store USD only in database
       mutation.mutate({
         data: {
           amount: Number(enteredUsd.toFixed(2)),
@@ -129,6 +161,8 @@ export default function Withdraw() {
     setAmount("");
     setBankForm({ bankName: "", accountNumber: "", accountName: "" });
     setCustomBank("");
+    setStripeDestination("");
+    setStripeAccountHolder("");
     setCryptoAddress("");
   };
 
@@ -143,7 +177,7 @@ export default function Withdraw() {
             </div>
             <h2 className="mb-2 text-2xl font-black">Withdrawal submitted</h2>
             <p className="mb-6 text-muted-foreground">
-              Your request is pending admin approval. Approved funds are sent within 24–48 hours.
+              Your request is pending approval. Approved funds are sent via your selected payout gateway.
             </p>
             <Button className="bg-primary text-primary-foreground" onClick={reset}>
               New withdrawal
@@ -163,7 +197,7 @@ export default function Withdraw() {
             <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">Wallet transfers</p>
             <h1 className="mt-2 text-3xl font-black">Withdraw funds</h1>
             <p className="mt-2 text-sm text-muted-foreground">
-              Choose where you want to receive your task earnings.
+              Choose Bank Transfer, Stripe Payout, or Crypto to receive your task earnings.
             </p>
           </div>
           <div className="flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-2 text-xs font-semibold text-emerald-300">
@@ -192,22 +226,24 @@ export default function Withdraw() {
                 <ArrowUpRight size={19} />
               </span>
               <div>
-                <h2 className="font-bold">Select payout route</h2>
+                <h2 className="font-bold">Select payout gateway</h2>
                 <p className="text-xs text-muted-foreground">Use accurate details to avoid delays.</p>
               </div>
             </div>
 
-            <div className="mb-6 grid grid-cols-2 gap-2">
+            <div className="mb-6 grid grid-cols-3 gap-2">
               {([
                 ["bank", "Bank transfer", Banknote],
+                ["stripe", "Stripe", CreditCard],
                 ["crypto", "Crypto", WalletCards],
               ] as const).map(([value, label, Icon]) => (
                 <button
                   key={value}
                   onClick={() => setMethod(value)}
-                  className={"rounded-2xl border p-3 text-left transition-colors " + (
-                    method === value ? "border-primary bg-primary/10" : "border-border hover:border-primary/40"
-                  )}
+                  className={
+                    "rounded-2xl border p-3 text-left transition-colors cursor-pointer " +
+                    (method === value ? "border-primary bg-primary/10" : "border-border hover:border-primary/40")
+                  }
                 >
                   <Icon size={17} className="mb-2 text-primary" />
                   <p className="text-xs font-bold">{label}</p>
@@ -240,7 +276,81 @@ export default function Withdraw() {
               )}
             </div>
 
-            {method === "crypto" ? (
+            {method === "stripe" ? (
+              <div className="space-y-4">
+                <div className="rounded-2xl border border-indigo-400/25 bg-indigo-500/10 p-4">
+                  <p className="font-semibold flex items-center gap-2">
+                    <CreditCard size={16} className="text-primary" /> Stripe Payout (Connect / Instant Card / Bank)
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Withdraw your earnings directly via Stripe Connect, Instant Debit Card, or Global Bank Account (ACH/IBAN). Minimum withdrawal is $1.00 USD.
+                  </p>
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                    Stripe Payout Method
+                  </label>
+                  <select
+                    value={stripePayoutType}
+                    onChange={(event) => setStripePayoutType(event.target.value)}
+                    className="w-full h-10 rounded-lg border border-border bg-background px-3 text-sm outline-none"
+                  >
+                    <option value="stripe_connect">Stripe Connect Account / Email</option>
+                    <option value="instant_card">Instant Debit Card Payout</option>
+                    <option value="bank_account">Global Bank Account (ACH / IBAN / SEPA)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                    {stripePayoutType === "stripe_connect"
+                      ? "Stripe Connect Account ID (acct_...) or Stripe Email"
+                      : stripePayoutType === "instant_card"
+                      ? "Debit Card Number or Stripe Card Token"
+                      : "IBAN / Routing + Account Number"}
+                  </label>
+                  <Input
+                    value={stripeDestination}
+                    onChange={(event) => setStripeDestination(event.target.value)}
+                    placeholder={
+                      stripePayoutType === "stripe_connect"
+                        ? "e.g. acct_1Pxyz... or email@domain.com"
+                        : stripePayoutType === "instant_card"
+                        ? "Enter card token or recipient debit card"
+                        : "Enter IBAN or Routing + Account Number"
+                    }
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                    Recipient Full Name
+                  </label>
+                  <Input
+                    value={stripeAccountHolder}
+                    onChange={(event) => setStripeAccountHolder(event.target.value)}
+                    placeholder="Account or card holder full name"
+                  />
+                </div>
+
+                <Button
+                  className="w-full bg-primary font-bold text-primary-foreground"
+                  disabled={
+                    stripeLoading ||
+                    enteredUsd < MIN_WITHDRAWAL_USD ||
+                    enteredUsd > balanceUsd ||
+                    !stripeDestination.trim()
+                  }
+                  onClick={() => {
+                    setStripeLoading(true);
+                    stripeMutation.mutate(undefined, { onSettled: () => setStripeLoading(false) });
+                  }}
+                >
+                  {stripeLoading ? "Requesting Stripe payout..." : "Request Stripe payout"}
+                </Button>
+              </div>
+            ) : method === "crypto" ? (
               <div className="space-y-4">
                 <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4">
                   <p className="font-semibold">NowPayments crypto payout</p>
@@ -345,7 +455,7 @@ export default function Withdraw() {
               <h2 className="font-bold">Withdrawal checklist</h2>
               <ul className="mt-5 space-y-4 text-sm text-muted-foreground">
                 <li>Make sure the recipient name matches your account.</li>
-                <li>Double-check bank and wallet details before submitting.</li>
+                <li>Stripe, Bank transfer, and Crypto payouts are supported.</li>
                 <li>Minimum withdrawal is $1.00 USD (no deposit required).</li>
                 <li>Follow status updates in Transactions.</li>
               </ul>
