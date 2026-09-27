@@ -443,6 +443,10 @@ export default function Dashboard() {
                   ≈ {convertCurrency(liveBalance).symbol}{convertCurrency(liveBalance).formatted} {convertCurrency(liveBalance).currencyCode}
                 </p>
               )}
+              <div className="mt-2.5 flex items-center justify-between rounded-xl border border-[#262626] bg-[#0a0a0a] px-3 py-1.5 text-xs">
+                <span className="text-[#888888]">Advertising Wallet:</span>
+                <span className="font-black text-[#00ff88]">${Number((user as any)?.advertisingWallet ?? 0).toFixed(2)}</span>
+              </div>
             </div>
             <div className="mt-4 pt-3 border-t border-[#262626] flex items-center justify-between text-xs">
               <Link href="/withdraw" className="text-[#00ff88] hover:underline font-bold inline-flex items-center gap-1">

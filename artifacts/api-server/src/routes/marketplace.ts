@@ -201,17 +201,28 @@ router.get("/marketplace/task-prices", async (_req, res) => {
 });
 
 router.get("/marketplace/tasks", requireAuth, async (req, res) => {
+  const userId = req.session.userId;
   const search = String(req.query.search ?? "").trim();
   const type = String(req.query.type ?? "").trim();
   const values: unknown[] = [];
   const clauses = [`t.status = 'approved'`, `t.workers_completed < t.workers_needed`];
+
+  if (userId) {
+    values.push(userId);
+    const userParamIndex = values.length;
+    // Exclude tasks created by this user
+    clauses.push(`t.creator_id != ${userParamIndex}`);
+    // Exclude tasks already performed/submitted by this user
+    clauses.push(`t.id NOT IN (SELECT task_id FROM marketplace_submissions WHERE worker_id = ${userParamIndex})`);
+  }
+
   if (search) {
     values.push(`%${search}%`);
-    clauses.push(`(t.title ILIKE $${values.length} OR t.description ILIKE $${values.length})`);
+    clauses.push(`(t.title ILIKE ${values.length} OR t.description ILIKE ${values.length})`);
   }
   if (type && taskTypeSet.has(type)) {
     values.push(type);
-    clauses.push(`t.task_type = $${values.length}`);
+    clauses.push(`t.task_type = ${values.length}`);
   }
   const result = await pool.query(
     `SELECT t.*, COALESCE(NULLIF(TRIM(CONCAT(u.first_name, ' ', u.last_name)), ''), 'Verified advertiser') AS creator_name
@@ -711,6 +722,193 @@ const handlePosterReviewSubmission = async (req: any, res: any) => {
 router.post("/marketplace/my-tasks/submissions/:id/:decision", requireAuth, handlePosterReviewSubmission);
 router.post("/my-tasks/submissions/:id/:decision", requireAuth, handlePosterReviewSubmission);
 
+// POST /marketplace/my-tasks/:id/pause — Pause an active task
+const handlePauseTask = async (req: any, res: any) => {
+  const taskId = Number(req.params.id);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const taskQuery = await client.query(
+      `SELECT * FROM marketplace_tasks WHERE id = $1 FOR UPDATE`,
+      [taskId]
+    );
+    if (!taskQuery.rows[0]) {
+      await client.query("ROLLBACK");
+      res.status(404).json({ error: "Task not found" });
+      return;
+    }
+    const task = taskQuery.rows[0];
+    if (task.creator_id !== req.session.userId && !req.session.isAdmin) {
+      await client.query("ROLLBACK");
+      res.status(403).json({ error: "Only the task creator or admin can pause this task" });
+      return;
+    }
+    if (task.status === "paused") {
+      await client.query("ROLLBACK");
+      res.status(400).json({ error: "Task is already paused" });
+      return;
+    }
+    if (task.status === "cancelled") {
+      await client.query("ROLLBACK");
+      res.status(400).json({ error: "Cannot pause a cancelled task" });
+      return;
+    }
+    if (task.status === "completed") {
+      await client.query("ROLLBACK");
+      res.status(400).json({ error: "Cannot pause a completed task" });
+      return;
+    }
+
+    await client.query(`UPDATE marketplace_tasks SET status = 'paused' WHERE id = $1`, [taskId]);
+    await client.query(`UPDATE custom_tasks SET status = 'paused' WHERE id = $1`, [taskId]);
+    await client.query("COMMIT");
+
+    res.json({
+      success: true,
+      message: "Task paused successfully. Workers will not see this task until resumed.",
+      task: publicTask({ ...task, status: "paused" }),
+    });
+  } catch (err: any) {
+    await client.query("ROLLBACK");
+    res.status(500).json({ error: err?.message || "Failed to pause task" });
+  } finally {
+    client.release();
+  }
+};
+
+router.post("/marketplace/my-tasks/:id/pause", requireAuth, handlePauseTask);
+router.post("/my-tasks/:id/pause", requireAuth, handlePauseTask);
+
+// POST /marketplace/my-tasks/:id/resume — Resume a paused task
+const handleResumeTask = async (req: any, res: any) => {
+  const taskId = Number(req.params.id);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const taskQuery = await client.query(
+      `SELECT * FROM marketplace_tasks WHERE id = $1 FOR UPDATE`,
+      [taskId]
+    );
+    if (!taskQuery.rows[0]) {
+      await client.query("ROLLBACK");
+      res.status(404).json({ error: "Task not found" });
+      return;
+    }
+    const task = taskQuery.rows[0];
+    if (task.creator_id !== req.session.userId && !req.session.isAdmin) {
+      await client.query("ROLLBACK");
+      res.status(403).json({ error: "Only the task creator or admin can resume this task" });
+      return;
+    }
+    if (task.status !== "paused") {
+      await client.query("ROLLBACK");
+      res.status(400).json({ error: "Only paused tasks can be resumed" });
+      return;
+    }
+    if (Number(task.workers_completed) >= Number(task.workers_needed)) {
+      await client.query("ROLLBACK");
+      res.status(400).json({ error: "Task has already completed all needed worker spots" });
+      return;
+    }
+    if (Number(task.locked_budget || 0) <= 0) {
+      await client.query("ROLLBACK");
+      res.status(400).json({ error: "Task has no remaining budget left" });
+      return;
+    }
+
+    await client.query(`UPDATE marketplace_tasks SET status = 'approved' WHERE id = $1`, [taskId]);
+    await client.query(`UPDATE custom_tasks SET status = 'approved' WHERE id = $1`, [taskId]);
+    await client.query("COMMIT");
+
+    res.json({
+      success: true,
+      message: "Task resumed! Workers can now view and perform this task again.",
+      task: publicTask({ ...task, status: "approved" }),
+    });
+  } catch (err: any) {
+    await client.query("ROLLBACK");
+    res.status(500).json({ error: err?.message || "Failed to resume task" });
+  } finally {
+    client.release();
+  }
+};
+
+router.post("/marketplace/my-tasks/:id/resume", requireAuth, handleResumeTask);
+router.post("/my-tasks/:id/resume", requireAuth, handleResumeTask);
+
+// POST /marketplace/my-tasks/:id/cancel — Cancel task & refund remaining budget to advertising wallet
+const handleCancelTask = async (req: any, res: any) => {
+  const taskId = Number(req.params.id);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const taskQuery = await client.query(
+      `SELECT * FROM marketplace_tasks WHERE id = $1 FOR UPDATE`,
+      [taskId]
+    );
+    if (!taskQuery.rows[0]) {
+      await client.query("ROLLBACK");
+      res.status(404).json({ error: "Task not found" });
+      return;
+    }
+    const task = taskQuery.rows[0];
+    if (task.creator_id !== req.session.userId && !req.session.isAdmin) {
+      await client.query("ROLLBACK");
+      res.status(403).json({ error: "Only the task creator or admin can cancel this task" });
+      return;
+    }
+    if (task.status === "cancelled") {
+      await client.query("ROLLBACK");
+      res.status(400).json({ error: "Task is already cancelled" });
+      return;
+    }
+
+    const remainingBudget = Number(task.locked_budget || 0);
+
+    // Refund remaining locked budget to advertiser's advertising_wallet
+    if (remainingBudget > 0) {
+      if (req.session.isAdmin && task.creator_id === req.session.userId) {
+        await client.query(`UPDATE admin_balances SET balance = balance + $1, updated_at = now() WHERE id = 1`, [remainingBudget]);
+        await client.query(
+          `INSERT INTO admin_wallet_transactions (type, amount, description) VALUES ('task_refund', $1, $2)`,
+          [remainingBudget, `Refund from cancelled task #${taskId}: ${task.title}`]
+        );
+      } else {
+        await client.query(
+          `UPDATE users SET advertising_wallet = advertising_wallet + $1 WHERE id = $2`,
+          [remainingBudget, task.creator_id]
+        );
+      }
+      await client.query(
+        `INSERT INTO transactions (user_id, type, amount, status, notes) VALUES ($1, 'refund', $2, 'approved', $3)`,
+        [task.creator_id, remainingBudget, `Refund for cancelled task #${taskId} to Advertising Wallet: ${task.title}`]
+      );
+    }
+
+    await client.query(`UPDATE marketplace_tasks SET status = 'cancelled', locked_budget = 0 WHERE id = $1`, [taskId]);
+    await client.query(`UPDATE custom_tasks SET status = 'cancelled', locked_budget = 0 WHERE id = $1`, [taskId]);
+    await client.query("COMMIT");
+
+    res.json({
+      success: true,
+      message: remainingBudget > 0
+        ? `Task cancelled successfully. Unused budget of ${remainingBudget.toFixed(2)} has been refunded to your Advertising Wallet.`
+        : "Task cancelled successfully.",
+      refundedAmount: remainingBudget,
+      task: publicTask({ ...task, status: "cancelled", lockedBudget: 0 }),
+    });
+  } catch (err: any) {
+    await client.query("ROLLBACK");
+    res.status(500).json({ error: err?.message || "Failed to cancel task" });
+  } finally {
+    client.release();
+  }
+};
+
+router.post("/marketplace/my-tasks/:id/cancel", requireAuth, handleCancelTask);
+router.post("/my-tasks/:id/cancel", requireAuth, handleCancelTask);
+
+
 
 // ── Stripe Gateway (2nd Payment Gateway for Deposit & Payout) ────────
 function getStripeSecretKey(): string {
@@ -755,7 +953,7 @@ async function confirmStripeDepositBySessionId(sessionId: string): Promise<{ cre
       "UPDATE marketplace_deposits SET status = $1, confirmed_at = now() WHERE id = $2",
       ["finished", row.id],
     );
-    await client.query("UPDATE users SET balance = balance + $1 WHERE id = $2", [creditedUsd, row.user_id]);
+    await client.query("UPDATE users SET advertising_wallet = advertising_wallet + $1 WHERE id = $2", [creditedUsd, row.user_id]);
     await client.query(
       "INSERT INTO transactions (user_id, type, amount, status, notes, transaction_id) VALUES ($1, $2, $3, $4, $5, $6)",
       [
@@ -763,7 +961,7 @@ async function confirmStripeDepositBySessionId(sessionId: string): Promise<{ cre
         "deposit",
         grossAmount,
         "approved",
-        `Stripe Checkout deposit ($${grossAmount.toFixed(2)} — $${creditedUsd.toFixed(2)} credited after 10% administrator commission of $${adminCut.toFixed(2)})`,
+        `Stripe Checkout deposit (${grossAmount.toFixed(2)} — ${creditedUsd.toFixed(2)} credited to Advertising Wallet after 10% administrator commission of ${adminCut.toFixed(2)})`,
         String(sessionId),
       ],
     );

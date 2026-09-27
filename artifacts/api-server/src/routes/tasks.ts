@@ -32,14 +32,32 @@ export const TASK_WEBSITES = [
   { id: 21, name: "Telegram Community Channel", url: "https://t.me/tasknestcommunity", earn: 0.50, forNG: false, taskType: "Join Telegram Channel" },
 ];
 
-// GET /tasks — list available tasks for user
+// GET /tasks — list available tasks for user (excludes tasks user has already performed)
 router.get("/tasks", requireAuth, async (req, res) => {
   const userId = req.session.userId!;
   const users = await db.select({ country: usersTable.country })
     .from(usersTable).where(eq(usersTable.id, userId)).limit(1);
   const isNG = !users.length || (users[0].country ?? "NG") === "NG";
   const tasks = isNG ? TASK_WEBSITES : TASK_WEBSITES.filter(t => !t.forNG);
-  res.json(tasks);
+
+  try {
+    const userSubs = await pool.query(
+      `SELECT task_id, website_name FROM task_submissions WHERE user_id = $1`,
+      [userId]
+    );
+    const submittedTaskIds = new Set(
+      userSubs.rows.map((r: any) => Number(r.task_id)).filter((id: number) => !isNaN(id) && id > 0)
+    );
+    const submittedNames = new Set(
+      userSubs.rows.map((r: any) => String(r.website_name || "").toLowerCase().trim()).filter(Boolean)
+    );
+    const availableTasks = tasks.filter(
+      (t) => !submittedTaskIds.has(t.id) && !submittedNames.has(t.name.toLowerCase().trim())
+    );
+    res.json(availableTasks);
+  } catch (err) {
+    res.json(tasks);
+  }
 });
 
 // GET /tasks/my — user's task submission history

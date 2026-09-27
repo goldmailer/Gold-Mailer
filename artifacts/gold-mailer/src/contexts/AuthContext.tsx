@@ -15,6 +15,7 @@ interface User {
   profileComplete: boolean;
   cardAdded: boolean;
   balance: number;
+  advertisingWallet?: number;
   coins?: number;
   hasDeposited: boolean;
   referralCode: string | null;

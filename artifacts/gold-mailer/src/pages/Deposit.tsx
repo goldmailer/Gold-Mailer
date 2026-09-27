@@ -303,6 +303,30 @@ export default function Deposit() {
           </div>
         </header>
 
+        {/* Advertising Wallet Destination Banner */}
+        <div className="mb-6 rounded-3xl border border-primary/30 bg-primary/10 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="w-12 h-12 rounded-2xl bg-primary/20 flex items-center justify-center text-primary shrink-0">
+              <Wallet size={22} />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-black uppercase tracking-wider text-primary">Destination: Advertising Wallet</span>
+                <span className="rounded-full bg-emerald-400/20 text-emerald-300 text-[10px] font-bold px-2 py-0.5">Automated Route</span>
+              </div>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Every deposit is credited directly to your <strong className="text-foreground">Advertising Wallet</strong> balance, ready to post tasks, launch promotions, and fund campaigns.
+              </p>
+            </div>
+          </div>
+          <div className="rounded-2xl border border-primary/20 bg-background/60 px-4 py-2.5 sm:text-right shrink-0">
+            <p className="text-[10px] uppercase font-bold text-muted-foreground">Advertising Balance</p>
+            <p className="text-xl font-black text-[#00ff88] tabular-nums">
+              ${Number((user as any)?.advertisingWallet ?? 0).toFixed(2)}
+            </p>
+          </div>
+        </div>
+
         <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
           <section className="space-y-6">
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
@@ -393,7 +417,7 @@ export default function Deposit() {
                         <span className="font-mono font-semibold">-${(numericStripeUsd * 0.10).toFixed(2)} USD</span>
                       </div>
                       <div className="flex justify-between border-t border-border/60 pt-1 font-bold text-primary">
-                        <span>Net credited to your wallet (90%)</span>
+                        <span>Net credited to Advertising Wallet (90%)</span>
                         <span className="font-mono">${(numericStripeUsd * 0.90).toFixed(2)} USD</span>
                       </div>
                     </div>
@@ -450,7 +474,7 @@ export default function Deposit() {
                       <span className="font-mono font-semibold">-${(Number(cryptoAmount) * 0.10).toFixed(2)} USD</span>
                     </div>
                     <div className="flex justify-between border-t border-border/60 pt-1 font-bold text-primary">
-                      <span>Net credited to your wallet (90%)</span>
+                      <span>Net credited to Advertising Wallet (90%)</span>
                       <span className="font-mono">${(Number(cryptoAmount) * 0.90).toFixed(2)} USD</span>
                     </div>
                   </div>
@@ -510,7 +534,7 @@ export default function Deposit() {
                           <span className="font-mono font-semibold">-${((numericAmount / liveNgnRate) * 0.10).toFixed(2)} USD</span>
                         </div>
                         <div className="flex justify-between border-t border-border/60 pt-1 font-bold text-primary">
-                          <span>Net credited to your wallet (90%)</span>
+                          <span>Net credited to Advertising Wallet (90%)</span>
                           <span className="font-mono">${((numericAmount / liveNgnRate) * 0.90).toFixed(2)} USD</span>
                         </div>
                       </div>
@@ -640,7 +664,8 @@ export default function Deposit() {
               </div>
               <ul className="mt-5 space-y-4 text-sm text-muted-foreground">
                 <li>Use an account, card, or wallet you control.</li>
-                <li>Every deposit has a 10% administrator commission fee applied.</li>
+                <li>Every deposit is credited directly to your Advertising Wallet balance.</li>
+                <li>A 10% administrator commission fee applies to all deposits.</li>
                 <li>Stripe deposits are credited automatically after checkout.</li>
                 <li>Keep your payment confirmation until approval.</li>
                 <li>All balances are securely maintained in USD.</li>

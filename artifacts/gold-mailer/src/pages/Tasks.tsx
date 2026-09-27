@@ -303,6 +303,7 @@ export default function Tasks() {
         });
       }
       queryClient.invalidateQueries({ queryKey: ["tasks-my"] });
+      queryClient.invalidateQueries({ queryKey: ["tasks-list"] });
       setSelectedTask(null);
     },
     onError: (e: any) => {
@@ -409,7 +410,7 @@ export default function Tasks() {
                   : "text-[#888888] hover:text-white"
               }`}
             >
-              Available Tasks ({tasks.length})
+              Tasks Options ({generalTasks.length + (isNG ? ngTasks.length : 0)})
             </button>
             <button
               onClick={() => setActiveTab("history")}
@@ -419,7 +420,7 @@ export default function Tasks() {
                   : "text-[#888888] hover:text-white"
               }`}
             >
-              My Submissions ({submissions.length})
+              Tasks History ({submissions.length})
             </button>
           </div>
 

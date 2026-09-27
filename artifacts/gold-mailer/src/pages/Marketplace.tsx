@@ -15,6 +15,11 @@ import {
   UserCheck,
   BriefcaseBusiness,
   RotateCcw,
+  History,
+  Check,
+  XCircle,
+  Eye,
+  ListTodo,
 } from "lucide-react";
 import { Sidebar } from "@/components/Sidebar";
 import { AdUnit } from "@/components/AdUnit";
@@ -23,6 +28,18 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { getGetMeQueryKey } from "@workspace/api-client-react";
 import { taskTypes, type MarketplaceTask } from "@/lib/marketplace";
+
+interface UserSubmission {
+  id: number;
+  taskId: number;
+  title: string;
+  taskType: string;
+  proofText: string;
+  proofUrl: string | null;
+  status: "pending" | "approved" | "rejected" | string;
+  amount: number;
+  createdAt: string;
+}
 
 function ApprovalBadge({ approvalType }: { approvalType?: "auto" | "manual" }) {
   const isManual = approvalType === "manual";
@@ -40,12 +57,36 @@ function ApprovalBadge({ approvalType }: { approvalType?: "auto" | "manual" }) {
   );
 }
 
+function StatusBadge({ status }: { status: string }) {
+  if (status === "approved") {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-[#00ff88]/15 px-2.5 py-0.5 text-[11px] font-bold text-[#00ff88]">
+        <CheckCircle2 size={12} /> Approved
+      </span>
+    );
+  }
+  if (status === "rejected") {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-red-500/15 px-2.5 py-0.5 text-[11px] font-bold text-red-400">
+        <XCircle size={12} /> Rejected
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-300">
+      <Clock3 size={12} /> Pending Review
+    </span>
+  );
+}
+
 function SubmissionModal({
   task,
   onClose,
+  onSubmittedSuccess,
 }: {
   task: MarketplaceTask;
   onClose: () => void;
+  onSubmittedSuccess: () => void;
 }) {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -70,6 +111,7 @@ function SubmissionModal({
 
   // 30 sec timer before submit button
   const [secondsLeft, setSecondsLeft] = useState<number>(30);
+
   // AI rejection state & retry tracking
   const [aiRejection, setAiRejection] = useState<{
     reason: string;
@@ -120,6 +162,7 @@ function SubmissionModal({
           taskType: task.taskType,
         }),
       });
+
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Could not submit proof");
       return data;
@@ -130,7 +173,7 @@ function SubmissionModal({
       client.invalidateQueries({ queryKey: ["marketplace-tasks"] });
       client.invalidateQueries({ queryKey: getGetMeQueryKey() });
 
-      if (data.autoRejected || data.verified === false && data.status === "rejected") {
+      if (data.autoRejected || (data.verified === false && data.status === "rejected")) {
         setAiRejection({
           reason: data.reason || "Screenshot did not verify task completion.",
           canRetry: Boolean(data.canRetry),
@@ -149,14 +192,16 @@ function SubmissionModal({
       if (data.autoApproved || data.verified === true) {
         toast({
           title: "AI Verified & Paid Instantly! 🎉",
-          description: data.message || `+$${task.payPerTask.toFixed(2)} credited to your balance from locked budget.`,
+          description: data.message || `+$${task.payPerTask.toFixed(2)} credited to your balance. Task moved to Tasks History.`,
         });
       } else {
         toast({
-          title: "Proof submitted for Manual Review",
-          description: "Waiting for the task poster to review and click Approve/Reject in /my-tasks.",
+          title: "Proof Submitted!",
+          description: "Your proof was submitted and moved to Tasks History for review.",
         });
       }
+
+      onSubmittedSuccess();
       onClose();
     },
     onError: (error: Error) => {
@@ -198,14 +243,16 @@ function SubmissionModal({
               <AlertCircle size={16} />
               <span>AI Verification Rejected</span>
             </div>
-            <p className="leading-relaxed">
-              <strong>AI Reason:</strong> {aiRejection.reason}
-            </p>
-            <p className="font-bold text-amber-300">
-              {aiRejection.canRetry
-                ? "You have 1 retry allowed! Upload a clear screenshot showing the completed task and click Retry below."
-                : "You have used your 1 retry for this task."}
-            </p>
+            <p>{aiRejection.reason}</p>
+            {aiRejection.canRetry ? (
+              <p className="text-[#00ff88] font-bold">
+                You have {aiRejection.retriesRemaining} retry remaining. Please upload a clear, full screenshot.
+              </p>
+            ) : (
+              <p className="text-zinc-400">
+                You have used all retries for this task.
+              </p>
+            )}
           </div>
         )}
 
@@ -215,6 +262,9 @@ function SubmissionModal({
             <label className="block text-sm font-bold text-white mb-1.5">
               Upload Screenshot <span className="text-red-400">*</span>
             </label>
+            <p className="text-xs text-[#888888] mb-2.5">
+              Upload screenshot proof that you performed the instructions.
+            </p>
             <input
               ref={fileInputRef}
               type="file"
@@ -335,11 +385,14 @@ function SubmissionModal({
 export default function Marketplace() {
   const { user } = useAuth();
   const { toast } = useToast();
+  const [activeTab, setActiveTab] = useState<"options" | "history">("options");
   const [search, setSearch] = useState("");
   const [type, setType] = useState("");
   const [selected, setSelected] = useState<MarketplaceTask | null>(null);
+  const [previewImage, setPreviewImage] = useState<string | null>(null);
 
-  const { data: tasks = [], isLoading, isError } = useQuery<MarketplaceTask[]>({
+  // Fetch available tasks
+  const { data: tasks = [], isLoading: tasksLoading, isError: tasksError } = useQuery<MarketplaceTask[]>({
     queryKey: ["marketplace-tasks", search, type],
     queryFn: async () => {
       const params = new URLSearchParams();
@@ -350,6 +403,26 @@ export default function Marketplace() {
       return response.json();
     },
   });
+
+  // Fetch user's task history / submissions
+  const { data: userSubmissions = [], isLoading: submissionsLoading } = useQuery<UserSubmission[]>({
+    queryKey: ["marketplace-submissions"],
+    queryFn: async () => {
+      const response = await fetch("/api/marketplace/submissions", { credentials: "include" });
+      if (!response.ok) return [];
+      return response.json();
+    },
+  });
+
+  // Build set of task IDs already performed by the user
+  const performedTaskIds = useMemo(() => {
+    return new Set(userSubmissions.map((s) => s.taskId));
+  }, [userSubmissions]);
+
+  // Tasks Options: Filter out tasks the user has already performed so they NEVER display in options!
+  const availableTasks = useMemo(() => {
+    return tasks.filter((t) => !performedTaskIds.has(t.id));
+  }, [tasks, performedTaskIds]);
 
   const handleStartTask = (task: MarketplaceTask) => {
     const t = (task.title + " " + task.taskType).toLowerCase();
@@ -393,18 +466,51 @@ export default function Marketplace() {
 
   const grouped = useMemo(
     () =>
-      tasks.reduce<MarketplaceTask[][]>((groups, task, index) => {
+      availableTasks.reduce<MarketplaceTask[][]>((groups, task, index) => {
         if (index % 4 === 0) groups.push([]);
         groups[groups.length - 1].push(task);
         return groups;
       }, []),
-    [tasks]
+    [availableTasks]
   );
 
   return (
     <div className="min-h-screen bg-[#0a0a0a] text-white selection:bg-[#00ff88] selection:text-black">
       <Sidebar />
-      {selected && <SubmissionModal task={selected} onClose={() => setSelected(null)} />}
+
+      {/* Screenshot Preview Modal for History */}
+      {previewImage && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4"
+          onClick={() => setPreviewImage(null)}
+        >
+          <div className="relative max-w-2xl w-full" onClick={(e) => e.stopPropagation()}>
+            <img
+              src={previewImage}
+              alt="Proof screenshot"
+              className="max-h-[85vh] max-w-full mx-auto rounded-2xl border border-[#262626] object-contain shadow-2xl"
+            />
+            <button
+              onClick={() => setPreviewImage(null)}
+              className="absolute top-3 right-3 p-2 rounded-full bg-black/60 text-white hover:bg-black"
+            >
+              <X size={18} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {selected && (
+        <SubmissionModal
+          task={selected}
+          onClose={() => setSelected(null)}
+          onSubmittedSuccess={() => {
+            // Once performed, switch directly to history so user sees it in Tasks History
+            setActiveTab("history");
+          }}
+        />
+      )}
+
       <main className="px-4 pb-16 pt-20 sm:ml-16 sm:px-8">
         <div className="mx-auto max-w-6xl">
           <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
@@ -414,13 +520,14 @@ export default function Marketplace() {
               </p>
               <h1 className="mt-1 text-3xl sm:text-4xl font-black tracking-tight">Browse Tasks</h1>
               <p className="mt-1.5 text-sm text-[#888888]">
-                Click Start Task to open in a new tab, wait the 30s timer while completing instructions, and submit screenshot proof.
+                Complete instructions, wait the 30s timer, and submit proof. Performed tasks automatically move to your Tasks History.
               </p>
             </div>
+
             <div className="flex flex-wrap gap-2">
               <Link href="/my-tasks">
                 <Button variant="outline" className="border-[#262626] bg-[#141414] text-white hover:border-[#00ff88]/50 gap-2">
-                  <BriefcaseBusiness size={15} className="text-[#00ff88]" /> My Tasks
+                  <BriefcaseBusiness size={15} className="text-[#00ff88]" /> My Posted Tasks
                 </Button>
               </Link>
               <Link href="/profile">
@@ -436,104 +543,219 @@ export default function Marketplace() {
             </div>
           </div>
 
-          <div className="mt-8 flex flex-col gap-3 rounded-2xl border border-[#262626] bg-[#141414] p-3 md:flex-row">
-            <div className="flex flex-1 items-center gap-2 rounded-xl bg-[#0a0a0a] px-3">
-              <Search size={17} className="text-[#888888]" />
-              <input
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search tasks, comments, follows, reviews..."
-                className="w-full bg-transparent py-3 text-sm text-white placeholder:text-zinc-600 outline-none"
-              />
-            </div>
-            <select
-              value={type}
-              onChange={(event) => setType(event.target.value)}
-              className="rounded-xl border border-[#262626] bg-[#0a0a0a] px-3 py-3 text-sm text-white outline-none md:w-72"
+          {/* Primary View Switcher: Tasks Options vs Tasks History */}
+          <div className="mt-6 flex gap-2 bg-[#141414] p-1.5 rounded-2xl border border-[#262626] w-fit">
+            <button
+              onClick={() => setActiveTab("options")}
+              className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-black transition-all cursor-pointer ${
+                activeTab === "options"
+                  ? "bg-[#00ff88] text-black shadow-lg"
+                  : "text-[#888888] hover:text-white"
+              }`}
             >
-              <option value="">All task types & comments</option>
-              {taskTypes.map((taskType) => (
-                <option key={taskType} value={taskType}>
-                  {taskType}
-                </option>
-              ))}
-            </select>
+              <ListTodo size={16} /> Tasks Options ({availableTasks.length})
+            </button>
+            <button
+              onClick={() => setActiveTab("history")}
+              className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-black transition-all cursor-pointer ${
+                activeTab === "history"
+                  ? "bg-[#00ff88] text-black shadow-lg"
+                  : "text-[#888888] hover:text-white"
+              }`}
+            >
+              <History size={16} /> Tasks History ({userSubmissions.length})
+            </button>
           </div>
 
-          <div className="mt-8 space-y-6">
-            {isLoading ? (
-              <div className="grid gap-4 md:grid-cols-2">
-                {[1, 2, 3, 4].map((item) => (
-                  <div key={item} className="h-44 animate-pulse rounded-2xl border border-[#262626] bg-[#141414]" />
-                ))}
+          {/* TAB 1: TASKS OPTIONS (Available, unperformed tasks) */}
+          {activeTab === "options" && (
+            <div className="mt-6 space-y-6">
+              {/* Search & Filter Bar */}
+              <div className="flex flex-col gap-3 rounded-2xl border border-[#262626] bg-[#141414] p-3 md:flex-row">
+                <div className="flex flex-1 items-center gap-2 rounded-xl bg-[#0a0a0a] px-3">
+                  <Search size={17} className="text-[#888888]" />
+                  <input
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    placeholder="Search tasks, comments, follows, reviews..."
+                    className="w-full bg-transparent py-3 text-sm text-white placeholder:text-zinc-600 outline-none"
+                  />
+                </div>
+                <select
+                  value={type}
+                  onChange={(event) => setType(event.target.value)}
+                  className="rounded-xl border border-[#262626] bg-[#0a0a0a] px-3 py-3 text-sm text-white outline-none md:w-72"
+                >
+                  <option value="">All task types & comments</option>
+                  {taskTypes.map((taskType) => (
+                    <option key={taskType} value={taskType}>
+                      {taskType}
+                    </option>
+                  ))}
+                </select>
               </div>
-            ) : isError ? (
-              <div className="rounded-3xl border border-red-500/20 bg-red-500/5 p-10 text-center">
-                <AlertCircle className="mx-auto text-red-400 mb-2" size={28} />
-                <p className="font-bold text-white">Could not load tasks</p>
-                <p className="mt-1 text-xs text-[#888888]">Please refresh the page and try again.</p>
-              </div>
-            ) : tasks.length === 0 ? (
-              <div className="rounded-3xl border border-[#262626] bg-[#141414] p-12 text-center">
-                <CheckCircle2 className="mx-auto text-[#00ff88]" size={32} />
-                <h2 className="mt-4 text-xl font-black">No tasks match that filter</h2>
-                <p className="mt-2 text-sm text-[#888888]">
-                  Try clearing your search or post a new task for workers.
-                </p>
-              </div>
-            ) : (
-              grouped.map((group, groupIndex) => (
-                <div key={groupIndex} className="space-y-6">
-                  <div className="grid gap-4 md:grid-cols-2">
-                    {group.map((task) => (
-                      <article
-                        key={task.id}
-                        className="flex flex-col justify-between rounded-2xl border border-[#262626] bg-[#141414] p-5 transition hover:border-[#00ff88]/50"
-                      >
-                        <div className="flex items-start justify-between gap-4">
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="inline-block rounded-full bg-[#00ff88]/10 px-2.5 py-0.5 text-[11px] font-bold text-[#00ff88]">
-                                {task.taskType}
-                              </span>
-                              <ApprovalBadge approvalType={task.approvalType ?? task.approval_type} />
+
+              {/* Tasks Options List */}
+              {tasksLoading ? (
+                <div className="grid gap-4 md:grid-cols-2">
+                  {[1, 2, 3, 4].map((item) => (
+                    <div key={item} className="h-44 animate-pulse rounded-2xl border border-[#262626] bg-[#141414]" />
+                  ))}
+                </div>
+              ) : tasksError ? (
+                <div className="rounded-3xl border border-red-500/20 bg-red-500/5 p-10 text-center">
+                  <AlertCircle className="mx-auto text-red-400 mb-2" size={28} />
+                  <p className="font-bold text-white">Could not load tasks</p>
+                  <p className="mt-1 text-xs text-[#888888]">Please refresh the page and try again.</p>
+                </div>
+              ) : availableTasks.length === 0 ? (
+                <div className="rounded-3xl border border-[#262626] bg-[#141414] p-12 text-center space-y-3">
+                  <div className="w-14 h-14 rounded-full bg-[#00ff88]/10 text-[#00ff88] flex items-center justify-center mx-auto">
+                    <CheckCircle2 size={32} />
+                  </div>
+                  <h2 className="text-xl font-black text-white">
+                    {userSubmissions.length > 0
+                      ? "All Active Tasks Performed!"
+                      : "No Tasks Available Right Now"}
+                  </h2>
+                  <p className="text-sm text-[#888888] max-w-md mx-auto">
+                    {userSubmissions.length > 0
+                      ? "You have performed all available tasks! They have been moved to your Tasks History."
+                      : "Check back shortly for new advertiser tasks or create your own task."}
+                  </p>
+                  <div className="pt-2 flex justify-center gap-3">
+                    <Button
+                      onClick={() => setActiveTab("history")}
+                      className="bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77]"
+                    >
+                      View Tasks History ({userSubmissions.length})
+                    </Button>
+                    <Link href="/post-task">
+                      <Button variant="outline" className="border-[#262626] bg-transparent text-white hover:bg-white/5">
+                        Post a Task
+                      </Button>
+                    </Link>
+                  </div>
+                </div>
+              ) : (
+                grouped.map((group, groupIndex) => (
+                  <div key={groupIndex} className="space-y-6">
+                    <div className="grid gap-4 md:grid-cols-2">
+                      {group.map((task) => (
+                        <article
+                          key={task.id}
+                          className="flex flex-col justify-between rounded-2xl border border-[#262626] bg-[#141414] p-5 transition hover:border-[#00ff88]/50"
+                        >
+                          <div className="flex items-start justify-between gap-4">
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="inline-block rounded-full bg-[#00ff88]/10 px-2.5 py-0.5 text-[11px] font-bold text-[#00ff88]">
+                                  {task.taskType}
+                                </span>
+                                <ApprovalBadge approvalType={task.approvalType ?? task.approval_type} />
+                              </div>
+                              <h2 className="mt-2 text-lg font-extrabold text-white">{task.title}</h2>
+                              <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-[#888888]">
+                                {task.description}
+                              </p>
                             </div>
-                            <h2 className="mt-2 text-lg font-extrabold text-white">{task.title}</h2>
-                            <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-[#888888]">
-                              {task.description}
+                            <p className="shrink-0 text-xl font-black text-[#00ff88]">
+                              ${task.payPerTask.toFixed(2)}
                             </p>
                           </div>
-                          <p className="shrink-0 text-xl font-black text-[#00ff88]">
-                            ${task.payPerTask.toFixed(2)}
-                          </p>
-                        </div>
-                        <div className="mt-5 flex items-center justify-between border-t border-[#262626] pt-4 text-xs text-[#888888]">
-                          <span>{task.workersNeeded - task.workersCompleted} spots left</span>
-                          <span className="flex items-center gap-1">
-                            <Clock3 size={13} /> 30s timer · Screenshot
-                          </span>
-                          <Button
-                            size="sm"
-                            onClick={() => handleStartTask(task)}
-                            className="bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77] gap-1"
-                          >
-                            Start Task <ExternalLink size={12} />
-                          </Button>
-                        </div>
-                      </article>
-                    ))}
+
+                          <div className="mt-5 flex items-center justify-between border-t border-[#262626] pt-4 text-xs text-[#888888]">
+                            <span>{task.workersNeeded - task.workersCompleted} spots left</span>
+                            <span className="flex items-center gap-1">
+                              <Clock3 size={13} /> 30s timer · Screenshot
+                            </span>
+                            <Button
+                              size="sm"
+                              onClick={() => handleStartTask(task)}
+                              className="bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77] gap-1"
+                            >
+                              Start Task <ExternalLink size={12} />
+                            </Button>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+
+                    {groupIndex < grouped.length - 1 && (
+                      <AdUnit
+                        placement="general"
+                        zoneId={import.meta.env.VITE_MONETAG_ZONE_FEED || "284730"}
+                        label="Sponsored task"
+                      />
+                    )}
                   </div>
-                  {groupIndex < grouped.length - 1 && (
-                    <AdUnit
-                      placement="general"
-                      zoneId={import.meta.env.VITE_MONETAG_ZONE_FEED || "284730"}
-                      label="Sponsored task"
-                    />
-                  )}
+                ))
+              )}
+            </div>
+          )}
+
+          {/* TAB 2: TASKS HISTORY (Tasks the user has performed) */}
+          {activeTab === "history" && (
+            <div className="mt-6 space-y-4">
+              {submissionsLoading ? (
+                [1, 2, 3].map((i) => (
+                  <div key={i} className="h-28 rounded-2xl border border-[#262626] bg-[#141414] animate-pulse" />
+                ))
+              ) : userSubmissions.length === 0 ? (
+                <div className="rounded-3xl border border-[#262626] bg-[#141414] p-12 text-center space-y-3">
+                  <div className="w-14 h-14 rounded-full bg-zinc-800 text-zinc-400 flex items-center justify-center mx-auto">
+                    <History size={28} />
+                  </div>
+                  <h2 className="text-xl font-black text-white">No Tasks History Yet</h2>
+                  <p className="text-sm text-[#888888] max-w-sm mx-auto">
+                    When you perform a task from Tasks Options, it will be saved and displayed here with its review status and reward.
+                  </p>
+                  <Button
+                    onClick={() => setActiveTab("options")}
+                    className="mt-2 bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77]"
+                  >
+                    Browse Tasks Options
+                  </Button>
                 </div>
-              ))
-            )}
-          </div>
+              ) : (
+                userSubmissions.map((sub) => (
+                  <article
+                    key={sub.id}
+                    className="rounded-2xl border border-[#262626] bg-[#141414] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  >
+                    <div className="space-y-1.5 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-full bg-[#00ff88]/10 px-2.5 py-0.5 text-[11px] font-bold text-[#00ff88]">
+                          {sub.taskType || "Custom Task"}
+                        </span>
+                        <StatusBadge status={sub.status} />
+                      </div>
+                      <h3 className="text-base font-bold text-white truncate">{sub.title}</h3>
+                      <p className="text-xs text-zinc-400 line-clamp-2">{sub.proofText}</p>
+                      <p className="text-[11px] text-[#71717a]">
+                        Submitted on {new Date(sub.createdAt).toLocaleString()}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-3 shrink-0 sm:flex-col sm:items-end">
+                      <p className={`text-lg font-black ${sub.status === "approved" ? "text-[#00ff88]" : "text-white"}`}>
+                        {sub.status === "approved" ? "+" : ""}${Number(sub.amount || 0).toFixed(2)}
+                      </p>
+                      {sub.proofUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setPreviewImage(sub.proofUrl)}
+                          className="inline-flex items-center gap-1 text-xs font-bold text-[#00ff88] hover:underline"
+                        >
+                          <Eye size={12} /> View Proof
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                ))
+              )}
+            </div>
+          )}
         </div>
       </main>
     </div>
