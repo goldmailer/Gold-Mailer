@@ -139,8 +139,8 @@ router.all(["/webhooks/surveys/prime", "/api/webhooks/surveys/prime"], async (re
     }
 
     if (!user_id || !reward || !tx_id) {
-      console.log("[Prime Webhook] Missing required params");
-      return res.status(400).send("Missing params");
+      console.log("[Prime Webhook] Test ping or missing params -> returning 200 OK:", { user_id, reward, tx_id, debug });
+      return res.status(200).send("OK");
     }
 
     // Firestore integration for duplicate check, credit, and save
