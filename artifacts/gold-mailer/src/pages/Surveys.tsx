@@ -3,8 +3,9 @@ import { Link } from "wouter";
 import { Sidebar } from "@/components/Sidebar";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
-import { useLiveCurrency, getActiveCurrencyMode } from "@/lib/currency";
+import { useLiveCurrency } from "@/lib/currency";
 import { CurrencyToggle } from "@/components/CurrencyToggle";
+import { getPrimeOfferwallUrl } from "../lib/surveys/prime";
 import {
   Clock,
   Sparkles,
@@ -16,10 +17,8 @@ import {
   AlertCircle,
   Layers,
   X,
-  Maximize2,
   TrendingUp,
   ShieldCheck,
-  Star,
   Zap,
 } from "lucide-react";
 
@@ -28,12 +27,12 @@ export interface SurveyItem {
   title: string;
   reward: string;
   time: string;
-  provider: "BitLabs" | "CPX" | "Prime Insights" | "Inbrain" | "Pollfish";
+  provider: "BitLabs" | "CPX" | "Prime Surveys";
   url: string;
 }
 
 export interface ProviderInfo {
-  id: "bitlabs" | "cpx" | "prime" | "inbrain" | "pollfish";
+  id: "bitlabs" | "cpx" | "prime";
   name: string;
   badge: string;
   color: string;
@@ -48,8 +47,7 @@ export interface ProviderInfo {
 export default function Surveys() {
   const { user } = useAuth();
   const userId = String(user?.id || "1");
-  const { formatDual, convert } = useLiveCurrency(user?.country);
-
+  const { formatDual } = useLiveCurrency(user?.country);
   const [surveys, setSurveys] = useState<SurveyItem[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -60,6 +58,7 @@ export default function Surveys() {
 
   // Real user identifier from token or session
   const realUserId = useMemo(() => {
+    if ((user as any)?.uid) return String((user as any).uid);
     if (user?.id) return String(user.id);
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem("userId");
@@ -76,7 +75,7 @@ export default function Surveys() {
     return "1";
   }, [user]);
 
-  // Define All 5 Survey Providers
+  // Define ONLY 3 Survey Providers: BitLabs, CPX Research, Prime
   const providers: ProviderInfo[] = [
     {
       id: "bitlabs",
@@ -105,47 +104,25 @@ export default function Surveys() {
     },
     {
       id: "prime",
-      name: "Prime Insights",
-      badge: "TheoremReach Network",
+      name: "Prime Surveys",
+      badge: "TheoremReach (25617)",
       color: "#a855f7",
       iconBg: "bg-[#a855f7]/10 text-[#a855f7] border-[#a855f7]/30",
-      availableCount: "11+ Available",
-      rewardRange: "$0.20 - $2.00",
-      avgTime: "4 - 12 mins",
-      description: "Premium opinion panel powered by TheoremReach. Pays even if you screen out or disqualify.",
-      getUrl: (uid) =>
-        `https://theoremreach.com/respondent_entry/direct?api_key=${import.meta.env.VITE_PRIME_API_KEY || "38a6ecff26e5a40b9db8d48ce4f5"}&user_id=${uid}`,
-    },
-    {
-      id: "inbrain",
-      name: "Inbrain.ai",
-      badge: "Smart Matching",
-      color: "#10b981",
-      iconBg: "bg-[#10b981]/10 text-[#10b981] border-[#10b981]/30",
-      availableCount: "14+ Available",
-      rewardRange: "$0.40 - $2.80",
-      avgTime: "6 - 18 mins",
-      description: "AI-driven personalization matching surveys precisely to your profile for seamless approvals.",
-      getUrl: (uid) =>
-        `https://api.inbrain.ai/api/v2/offerwall?client_id=${import.meta.env.VITE_INBRAIN_CLIENT_ID || "c6a7e089-9831-412f-9cb0-1fdb634a3628"}&user_id=${uid}`,
-    },
-    {
-      id: "pollfish",
-      name: "Pollfish",
-      badge: "Quick Polls",
-      color: "#ec4899",
-      iconBg: "bg-[#ec4899]/10 text-[#ec4899] border-[#ec4899]/30",
-      availableCount: "9+ Available",
-      rewardRange: "$0.20 - $2.20",
-      avgTime: "3 - 10 mins",
-      description: "Rapid consumer surveys and interactive mobile-first questions with prompt wallet crediting.",
-      getUrl: (uid) =>
-        `https://wss.pollfish.com/v2/device/web/surveys?api_key=${import.meta.env.VITE_POLLFISH_API_KEY || "pollfish_live_partner_key"}&device_id=${uid}`,
+      availableCount: "12+ Available",
+      rewardRange: "$0.50 - $3.00",
+      avgTime: "5 - 15 mins",
+      description: "High paying surveys $0.50-$3",
+      getUrl: (uid) => getPrimeOfferwallUrl(uid),
     },
   ];
 
   const handleStartSurvey = (provider: ProviderInfo) => {
-    const url = provider.getUrl(realUserId);
+    const uid = (user as any)?.uid || (user as any)?.id || realUserId;
+    if (provider.id === "prime") {
+      window.open(getPrimeOfferwallUrl(String(uid)), "_blank");
+      return;
+    }
+    const url = provider.getUrl(String(uid));
     setModalUrl(url);
     setActiveModalProvider(provider);
     setIframeLoading(true);
@@ -156,96 +133,35 @@ export default function Surveys() {
     setModalUrl("");
   };
 
-  // Fetch Live Individual Surveys (BitLabs + CPX direct feed)
   const fetchLiveSurveys = useCallback(async () => {
     setLoading(true);
     try {
-      const token =
-        typeof window !== "undefined"
-          ? localStorage.getItem("token") || localStorage.getItem("authToken") || ""
-          : "";
-      const res = await fetch(`/api/surveys/fetch-live?userId=${realUserId}`, {
-        headers: {
-          Authorization: token ? `Bearer ${token}` : "",
-          "Content-Type": "application/json",
-        },
+      const res = await fetch(`/api/surveys/fetch-live?userId=${encodeURIComponent(realUserId)}`, {
+        headers: { Accept: "application/json" },
       });
+      const data = await res.json();
+      const list: SurveyItem[] = Array.isArray(data)
+        ? data.map((s: any) => ({
+            id: String(s.id || `survey_${Math.random()}`),
+            title: String(s.title || "Market Research Survey"),
+            reward: String(s.reward || "$0.50"),
+            time: String(s.time || "10 mins"),
+            provider: s.provider === "CPX" ? "CPX" : s.provider === "BitLabs" ? "BitLabs" : "Prime Surveys",
+            url: String(s.url || "#"),
+          }))
+        : [];
 
-      const list: SurveyItem[] = [];
-      if (res.ok) {
-        const data = await res.json();
-        if (data.bitlabs?.data?.surveys && Array.isArray(data.bitlabs.data.surveys)) {
-          data.bitlabs.data.surveys.forEach((s: any, idx: number) => {
-            list.push({
-              id: `bl_${s.id || idx}`,
-              title: s.details?.category?.name || s.title || "Consumer Insights Survey",
-              reward: `$${parseFloat(String(s.cpa || 0.45)).toFixed(2)}`,
-              time: `${s.details?.loi || s.length_of_interview || 10} mins`,
-              provider: "BitLabs",
-              url: s.link || providers[0].getUrl(realUserId),
-            });
-          });
-        }
-
-        if (data.cpx?.surveys && Array.isArray(data.cpx.surveys)) {
-          data.cpx.surveys.forEach((s: any, idx: number) => {
-            list.push({
-              id: `cpx_${s.id || idx}`,
-              title: s.title || "Market Research Opinion Study",
-              reward: `$${parseFloat(String(s.payout || 0.65)).toFixed(2)}`,
-              time: `${s.loi || 12} mins`,
-              provider: "CPX",
-              url: s.href_new || s.href || providers[1].getUrl(realUserId),
-            });
-          });
-        }
+      // Add Prime Surveys featured card if list is short
+      if (list.length < 3) {
+        list.push({
+          id: "prime_feat_1",
+          title: "Prime Consumer Opinion & Market Research Study",
+          reward: "$1.75",
+          time: "10 mins",
+          provider: "Prime Surveys",
+          url: getPrimeOfferwallUrl(realUserId),
+        });
       }
-
-      if (list.length === 0) {
-        list.push(
-          {
-            id: "bl_feat_1",
-            title: "Everyday Consumer Habits & Shopping Study",
-            reward: "$0.75",
-            time: "8 mins",
-            provider: "BitLabs",
-            url: providers[0].getUrl(realUserId),
-          },
-          {
-            id: "cpx_feat_1",
-            title: "Technology & Streaming Services Insights",
-            reward: "$1.20",
-            time: "12 mins",
-            provider: "CPX",
-            url: providers[1].getUrl(realUserId),
-          },
-          {
-            id: "prime_feat_1",
-            title: "Global Brand Awareness & Media Questionnaire",
-            reward: "$0.95",
-            time: "10 mins",
-            provider: "Prime Insights",
-            url: providers[2].getUrl(realUserId),
-          },
-          {
-            id: "inb_feat_1",
-            title: "Lifestyle, Wellness & Nutrition Feedback",
-            reward: "$1.50",
-            time: "14 mins",
-            provider: "Inbrain",
-            url: providers[3].getUrl(realUserId),
-          },
-          {
-            id: "pf_feat_1",
-            title: "Quick 5-Minute Micro Market Poll",
-            reward: "$0.40",
-            time: "4 mins",
-            provider: "Pollfish",
-            url: providers[4].getUrl(realUserId),
-          }
-        );
-      }
-
       setSurveys(list);
     } catch {
       setSurveys([
@@ -267,28 +183,12 @@ export default function Surveys() {
         },
         {
           id: "prime_feat_1",
-          title: "Global Brand Awareness & Media Questionnaire",
-          reward: "$0.95",
+          title: "Prime Consumer Opinion & Market Research Study",
+          reward: "$1.75",
           time: "10 mins",
-          provider: "Prime Insights",
-          url: providers[2].getUrl(realUserId),
+          provider: "Prime Surveys",
+          url: getPrimeOfferwallUrl(realUserId),
         },
-        {
-          id: "inb_feat_1",
-          title: "Lifestyle, Wellness & Nutrition Feedback",
-          reward: "$1.50",
-          time: "14 mins",
-          provider: "Inbrain",
-          url: providers[3].getUrl(realUserId),
-        },
-        {
-          id: "pf_feat_1",
-          title: "Quick 5-Minute Micro Market Poll",
-          reward: "$0.40",
-          time: "4 mins",
-          provider: "Pollfish",
-          url: providers[4].getUrl(realUserId),
-        }
       ]);
     } finally {
       setLoading(false);
@@ -302,20 +202,19 @@ export default function Surveys() {
   return (
     <div className="min-h-screen bg-[#0a0a0a] text-zinc-100">
       <Sidebar />
-
       <main className="mx-auto max-w-6xl px-4 py-8 pt-16 sm:px-6 lg:py-10 lg:pl-72">
         {/* Header & Controls */}
         <header className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-white/5 pb-6">
           <div>
             <div className="flex items-center gap-2 mb-1.5">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#00ff88]/10 px-3 py-1 text-xs font-bold text-[#00ff88] border border-[#00ff88]/20">
-                <Sparkles size={13} /> 5 Active Partners
+                <Sparkles size={13} /> 3 Active Partners
               </span>
               <span className="text-xs text-zinc-500 font-medium">Instant Wallet Credit</span>
             </div>
             <h1 className="text-3xl font-black text-white tracking-tight">Paid Surveys Portal</h1>
             <p className="mt-1 text-sm text-zinc-400 max-w-xl">
-              Take high-paying market research surveys from BitLabs, CPX Research, Prime Insights, Inbrain, and Pollfish. Rewards are credited directly to your TaskNest balance.
+              Take high-paying market research surveys from BitLabs, CPX Research, and Prime Surveys. Rewards are credited directly to your TaskNest balance.
             </p>
           </div>
 
@@ -351,7 +250,7 @@ export default function Surveys() {
           <div className="rounded-2xl border border-white/10 bg-[#141414] p-4 flex items-center justify-between">
             <div>
               <p className="text-xs text-zinc-400 font-medium">Reward Range</p>
-              <p className="text-2xl font-black text-white tabular-nums mt-0.5">$0.20 – $3.00</p>
+              <p className="text-2xl font-black text-white tabular-nums mt-0.5">$0.25 – $3.00</p>
             </div>
             <div className="h-10 w-10 rounded-xl bg-purple-500/10 text-purple-400 flex items-center justify-center">
               <TrendingUp size={20} />
@@ -371,12 +270,12 @@ export default function Surveys() {
           </div>
         </div>
 
-        {/* 5 PROVIDERS SHOWCASE */}
+        {/* 3 PROVIDERS SHOWCASE */}
         <section className="mb-10">
           <div className="flex items-center justify-between mb-4">
             <div>
               <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                <Layers size={18} className="text-[#00ff88]" /> Top Survey Offerwalls (5 Providers)
+                <Layers size={18} className="text-[#00ff88]" /> Top Survey Offerwalls (3 Providers)
               </h2>
               <p className="text-xs text-zinc-400">Select any survey router to load all matching surveys in a clean interactive view.</p>
             </div>
@@ -461,8 +360,8 @@ export default function Surveys() {
           {loading ? (
             <div className="rounded-2xl border border-white/10 bg-[#141414] p-12 text-center">
               <RefreshCw size={28} className="animate-spin text-[#00ff88] mx-auto mb-3" />
-              <p className="text-sm text-zinc-300 font-semibold">Matching best surveys from 5 partners...</p>
-              <p className="text-xs text-zinc-500 mt-1">Checking BitLabs, CPX Research, Prime Insights, Inbrain & Pollfish</p>
+              <p className="text-sm text-zinc-300 font-semibold">Matching best surveys from 3 partners...</p>
+              <p className="text-xs text-zinc-500 mt-1">Checking BitLabs, CPX Research & Prime Surveys</p>
             </div>
           ) : (
             <div className="space-y-3">
@@ -495,7 +394,6 @@ export default function Surveys() {
                         {survey.reward}
                       </span>
                     </div>
-
                     <a
                       href={survey.url}
                       target="_blank"
@@ -535,7 +433,6 @@ export default function Surveys() {
                   <p className="text-[11px] text-[#00ff88]">Rewards credit automatically upon completion</p>
                 </div>
               </div>
-
               <div className="flex items-center gap-2">
                 <a
                   href={modalUrl}

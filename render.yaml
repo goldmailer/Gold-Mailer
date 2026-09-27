@@ -21,7 +21,12 @@ services:
         value: '81fdaa8f-fd8c-41e7-9010-459713b88e45'
       - key: VITE_BITLABS_TOKEN
         value: '81fdaa8f-fd8c-41e7-9010-459713b88e45'
-
+      - key: PRIME_APP_ID
+        value: 25617
+      - key: PRIME_API_KEY
+        value: 7538106903cd8f07c19ee71196d0
+      - key: PRIME_SECRET_KEY
+        value: 8679996ef2bdb9e999db504d0274dee2c150a1f4
 databases:
   - name: goldmailer-db
     databaseName: goldmailer

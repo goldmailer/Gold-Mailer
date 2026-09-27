@@ -16,6 +16,7 @@ import {
   sendWhatsAppOTP,
 } from "../lib/whisper360";
 import { requireAuth } from "../lib/auth-middleware";
+import { formatE164, sendWhatsAppOtpMeta } from "../lib/whatsapp";
 
 function buildUserResponse(user: any, hasDeposited: boolean) {
   return {
@@ -237,6 +238,41 @@ router.post("/auth/verify-email", async (req, res) => {
     email: rawEmail,
     requiresPhoneVerification: true,
   });
+});
+
+// POST /auth/send-otp
+// Dispatches WhatsApp OTP via WhatsApp Cloud API template
+router.post("/auth/send-otp", async (req, res) => {
+  try {
+    const rawPhone =
+      typeof req.body.phone === "string"
+        ? req.body.phone.trim()
+        : typeof req.body.phoneNumber === "string"
+        ? req.body.phoneNumber.trim()
+        : "";
+    if (!rawPhone) {
+      res.status(400).json({ error: "Phone number is required." });
+      return;
+    }
+
+    const formatted_phone = formatE164(rawPhone);
+    const code = req.body.code ? String(req.body.code) : generateOtp();
+
+    const result = await sendWhatsAppOtpMeta(formatted_phone, code);
+
+    console.log(`WhatsApp OTP sent to ${formatted_phone}, code: ${code} - Check phone now`);
+
+    res.json({
+      success: true,
+      formatted_phone,
+      message_id: result.message_id || `msg_${Date.now()}`,
+      code,
+      message: `WhatsApp OTP sent to ${formatted_phone}, code: ${code} - Check phone now`,
+    });
+  } catch (err: any) {
+    console.error("[POST /auth/send-otp Error]:", err);
+    res.status(500).json({ error: err?.message || "Internal server error" });
+  }
 });
 
 // POST /auth/send-phone-otp

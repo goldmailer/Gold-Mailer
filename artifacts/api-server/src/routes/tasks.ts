@@ -17,7 +17,7 @@ export const TASK_WEBSITES = [
   { id: 6, name: "Microsoft Forms", url: "https://forms.microsoft.com", earn: 0.70, forNG: false, taskType: "Survey/Questionnaire" },
   { id: 7, name: "SurveySparrow", url: "https://surveysparrow.com", earn: 0.70, forNG: false, taskType: "Survey/Questionnaire" },
   { id: 8, name: "LimeSurvey", url: "https://www.limesurvey.org", earn: 0.70, forNG: false, taskType: "Survey/Questionnaire" },
-  { id: 9, name: "Pollfish", url: "https://www.pollfish.com", earn: 0.70, forNG: false, taskType: "Survey/Questionnaire" },
+  { id: 9, name: "Prime Surveys", url: "https://theoremreach.com", earn: 0.70, forNG: false, taskType: "Survey/Questionnaire" },
   { id: 10, name: "Prolific", url: "https://www.prolific.com", earn: 0.70, forNG: false, taskType: "Survey/Questionnaire" },
   { id: 11, name: "Freecash", url: "https://freecash.com", earn: 0.70, forNG: false, taskType: "App & Web tasks" },
   { id: 12, name: "Socialearning", url: "https://socialearning.com", earn: 0.70, forNG: true, taskType: "Engagement & Reviews" },
