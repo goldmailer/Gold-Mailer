@@ -302,14 +302,23 @@ pool.query(`
    CREATE TABLE IF NOT EXISTS "marketplace_deposits" (
      "id" serial PRIMARY KEY,
      "user_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
-     "invoice_id" text NOT NULL UNIQUE,
+     "invoice_id" text UNIQUE,
      "payment_id" text,
      "amount" numeric(15,2) NOT NULL,
+     "user_amount" numeric(15,2),
+     "admin_cut" numeric(15,2),
      "currency" text NOT NULL DEFAULT 'usd',
+     "pay_currency" text DEFAULT 'usd',
+     "invoice_url" text,
      "status" text NOT NULL DEFAULT 'pending',
      "created_at" timestamp NOT NULL DEFAULT now(),
      "confirmed_at" timestamp
    );
+   ALTER TABLE "marketplace_deposits" ADD COLUMN IF NOT EXISTS "user_amount" numeric(15,2);
+   ALTER TABLE "marketplace_deposits" ADD COLUMN IF NOT EXISTS "admin_cut" numeric(15,2);
+   ALTER TABLE "marketplace_deposits" ADD COLUMN IF NOT EXISTS "pay_currency" text DEFAULT 'usd';
+   ALTER TABLE "marketplace_deposits" ADD COLUMN IF NOT EXISTS "invoice_url" text;
+   ALTER TABLE "marketplace_deposits" ALTER COLUMN "invoice_id" DROP NOT NULL;
 
    CREATE TABLE IF NOT EXISTS "marketplace_payouts" (
      "id" serial PRIMARY KEY,

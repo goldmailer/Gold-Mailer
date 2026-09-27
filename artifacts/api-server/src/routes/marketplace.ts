@@ -710,20 +710,20 @@ async function confirmStripeDepositBySessionId(sessionId: string): Promise<{ cre
     const row = deposit.rows[0];
     if (row.status === "finished" || row.status === "confirmed") {
       await client.query("COMMIT");
-      return { credited: true, amountUsd: Number(row.user_amount) };
+      const creditedUsd = Number(row.user_amount || (Number(row.amount) * (1 - COMMISSION_RATE))); return { credited: true, amountUsd: creditedUsd };
     }
     await client.query(
       "UPDATE marketplace_deposits SET status = $1, confirmed_at = now() WHERE id = $2",
       ["finished", row.id],
     );
-    await client.query("UPDATE users SET balance = balance + $1 WHERE id = $2", [row.user_amount, row.user_id]);
+    await client.query("UPDATE users SET balance = balance + $1 WHERE id = $2", [Number(row.user_amount || (Number(row.amount) * (1 - COMMISSION_RATE))), row.user_id]);
     await client.query(
       "INSERT INTO transactions (user_id, type, amount, status, description, tx_id) VALUES ($1, $2, $3, $4, $5, $6)",
       [row.user_id, "deposit", row.user_amount, "approved", "Stripe Checkout deposit ($" + Number(row.amount).toFixed(2) + ")", String(sessionId)],
     );
     await recordAdminCut(client, "deposit", row.id, Number(row.amount), Number(row.admin_cut), Number(row.user_amount));
     await client.query("COMMIT");
-    return { credited: true, amountUsd: Number(row.user_amount) };
+    const creditedUsd = Number(row.user_amount || (Number(row.amount) * (1 - COMMISSION_RATE))); return { credited: true, amountUsd: creditedUsd };
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;
@@ -748,10 +748,32 @@ router.post("/payments/stripe/deposit", requireAuth, async (req, res) => {
       return;
     }
   const { adminCut, userAmount } = splitCommission(amount);
-  const inserted = await pool.query(
-    "INSERT INTO marketplace_deposits (user_id, amount, user_amount, admin_cut, pay_currency, status) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
-    [req.user!.id, amount, userAmount, adminCut, "stripe", "waiting"],
-  );
+  const invoiceId = "inv_stripe_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
+  
+  // Ensure table columns exist
+  try {
+    await pool.query(`
+      ALTER TABLE "marketplace_deposits" ADD COLUMN IF NOT EXISTS "user_amount" numeric(15,2);
+      ALTER TABLE "marketplace_deposits" ADD COLUMN IF NOT EXISTS "admin_cut" numeric(15,2);
+      ALTER TABLE "marketplace_deposits" ADD COLUMN IF NOT EXISTS "pay_currency" text DEFAULT 'usd';
+      ALTER TABLE "marketplace_deposits" ADD COLUMN IF NOT EXISTS "invoice_url" text;
+      ALTER TABLE "marketplace_deposits" ALTER COLUMN "invoice_id" DROP NOT NULL;
+    `);
+  } catch {}
+
+  let inserted: any;
+  try {
+    inserted = await pool.query(
+      "INSERT INTO marketplace_deposits (user_id, invoice_id, amount, user_amount, admin_cut, currency, pay_currency, status) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id",
+      [req.user!.id, invoiceId, amount, userAmount, adminCut, "usd", "stripe", "waiting"],
+    );
+  } catch (err: any) {
+    console.warn("Marketplace deposits full insert failed, using fallback:", err.message);
+    inserted = await pool.query(
+      "INSERT INTO marketplace_deposits (user_id, invoice_id, amount, currency, status) VALUES ($1, $2, $3, $4, $5) RETURNING id",
+      [req.user!.id, invoiceId, amount, "stripe", "waiting"],
+    );
+  }
   const depositId = inserted.rows[0].id;
   const origin = (req.headers.origin as string) || (req.protocol + "://" + req.get("host"));
   const amountCents = Math.max(200, Math.round(amount * 100));

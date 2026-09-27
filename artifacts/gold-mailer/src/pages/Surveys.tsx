@@ -49,7 +49,7 @@ export default function Surveys({ defaultProvider }: { defaultProvider?: "all" |
     return "1";
   })();
 
-  const cpxDirectUrl = `https://offers.cpx-research.com/index.php?app_id=${cpxAppId}&ext_user_id=${encodeURIComponent(realUserId)}&user_id=${encodeURIComponent(realUserId)}`;
+  const cpxDirectUrl = `/api/surveys/cpx-direct${realUserId ? "?userId=" + realUserId : ""}`;
 
   const fetchLiveSurveys = useCallback(async () => {
     setLoading(true);
