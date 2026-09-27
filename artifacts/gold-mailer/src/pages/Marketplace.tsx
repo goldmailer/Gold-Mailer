@@ -1,3 +1,15 @@
+
+function getAuthHeaders(): Record<string, string> {
+  if (typeof window === "undefined") return {};
+  const token =
+    localStorage.getItem("token") ||
+    localStorage.getItem("adminToken") ||
+    localStorage.getItem("authToken") ||
+    localStorage.getItem("access_token") ||
+    sessionStorage.getItem("token") ||
+    "";
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
 import { useMemo, useState, useRef, useEffect } from "react";
 import { Link } from "wouter";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -150,7 +162,7 @@ function SubmissionModal({
       const response = await fetch(`/api/marketplace/tasks/${task.id}/submit`, {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
         body: JSON.stringify({
           taskId: task.id,
           websiteName: task.title,
@@ -392,25 +404,49 @@ export default function Marketplace() {
   const [previewImage, setPreviewImage] = useState<string | null>(null);
 
   // Fetch available tasks
-  const { data: tasks = [], isLoading: tasksLoading, isError: tasksError } = useQuery<MarketplaceTask[]>({
+  const { data: tasks = [], isLoading: tasksLoading, isError: tasksError, refetch: refetchTasks } = useQuery<MarketplaceTask[]>({
     queryKey: ["marketplace-tasks", search, type],
     queryFn: async () => {
       const params = new URLSearchParams();
       if (search) params.set("search", search);
       if (type) params.set("type", type);
-      const response = await fetch(`/api/marketplace/tasks?${params}`, { credentials: "include" });
-      if (!response.ok) throw new Error("Unable to load tasks");
-      return response.json();
+      const headers = getAuthHeaders();
+      const response = await fetch(`/api/marketplace/tasks?${params}`, { credentials: "include", headers });
+      if (!response.ok) {
+        try {
+          const res2 = await fetch("/api/tasks", { credentials: "include", headers });
+          if (res2.ok) {
+            const data2 = await res2.json();
+            return data2.map((t: any) => ({
+              id: t.id,
+              title: t.name,
+              taskType: t.taskType || "App & Web tasks",
+              description: `Visit ${t.name}, complete the instructions, and upload proof.`,
+              payPerTask: t.earn || 0.70,
+              workersNeeded: 500,
+              workersCompleted: 0,
+              approvalType: "auto",
+              taskUrl: t.url,
+              status: "approved",
+            }));
+          }
+        } catch {}
+        throw new Error("Unable to load tasks");
+      }
+      const data = await response.json();
+      return Array.isArray(data) ? data : [];
     },
   });
 
   // Fetch user's task history / submissions
-  const { data: userSubmissions = [], isLoading: submissionsLoading } = useQuery<UserSubmission[]>({
+  const { data: userSubmissions = [], isLoading: submissionsLoading, refetch: refetchSubmissions } = useQuery<UserSubmission[]>({
     queryKey: ["marketplace-submissions"],
     queryFn: async () => {
-      const response = await fetch("/api/marketplace/submissions", { credentials: "include" });
+      const headers = getAuthHeaders();
+      const response = await fetch("/api/marketplace/submissions", { credentials: "include", headers });
       if (!response.ok) return [];
-      return response.json();
+      const data = await response.json();
+      return Array.isArray(data) ? data : [];
     },
   });
 
@@ -607,6 +643,16 @@ export default function Marketplace() {
                   <AlertCircle className="mx-auto text-red-400 mb-2" size={28} />
                   <p className="font-bold text-white">Could not load tasks</p>
                   <p className="mt-1 text-xs text-[#888888]">Please refresh the page and try again.</p>
+                  <Button
+                    onClick={() => {
+                      refetchTasks();
+                      refetchSubmissions();
+                    }}
+                    className="mt-4 bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77]"
+                    size="sm"
+                  >
+                    Retry Loading Tasks
+                  </Button>
                 </div>
               ) : availableTasks.length === 0 ? (
                 <div className="rounded-3xl border border-[#262626] bg-[#141414] p-12 text-center space-y-3">
@@ -653,6 +699,11 @@ export default function Marketplace() {
                                   {task.taskType}
                                 </span>
                                 <ApprovalBadge approvalType={task.approvalType ?? task.approval_type} />
+                                {user?.id && task.creatorId === user.id && (
+                                  <span className="inline-flex items-center gap-1 rounded-md border border-cyan-400/30 bg-cyan-400/15 px-2 py-0.5 text-[11px] font-extrabold text-cyan-300">
+                                    Your Task
+                                  </span>
+                                )}
                               </div>
                               <h2 className="mt-2 text-lg font-extrabold text-white">{task.title}</h2>
                               <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-[#888888]">

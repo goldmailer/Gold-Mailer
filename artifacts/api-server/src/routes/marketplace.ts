@@ -200,54 +200,64 @@ router.get("/marketplace/task-prices", async (_req, res) => {
   res.json({ defaultPrice, prices: priceByType });
 });
 
-router.get("/marketplace/tasks", requireAuth, async (req, res) => {
-  const userId = req.session.userId;
-  const search = String(req.query.search ?? "").trim();
-  const type = String(req.query.type ?? "").trim();
-  const values: unknown[] = [];
-  const clauses = [`t.status = 'approved'`, `t.workers_completed < t.workers_needed`];
+router.get("/marketplace/tasks", async (req, res) => {
+  try {
+    const search = String(req.query.search ?? "").trim();
+    const type = String(req.query.type ?? "").trim();
 
-  if (userId) {
-    values.push(userId);
-    const userParamIndex = values.length;
-    // Exclude tasks created by this user
-    clauses.push(`t.creator_id != ${userParamIndex}`);
-    // Exclude tasks already performed/submitted by this user
-    clauses.push(`t.id NOT IN (SELECT task_id FROM marketplace_submissions WHERE worker_id = ${userParamIndex})`);
-  }
+    const values: unknown[] = [];
+    const clauses: string[] = [
+      `t.status IN ('approved', 'active')`,
+      `t.workers_completed < t.workers_needed`
+    ];
 
-  if (search) {
-    values.push(`%${search}%`);
-    clauses.push(`(t.title ILIKE ${values.length} OR t.description ILIKE ${values.length})`);
+    if (search) {
+      values.push(`%${search}%`);
+      const searchParam = values.length;
+      clauses.push(`(t.title ILIKE $${searchParam} OR t.description ILIKE $${searchParam})`);
+    }
+
+    if (type && taskTypeSet.has(type)) {
+      values.push(type);
+      clauses.push(`t.task_type = $${values.length}`);
+    }
+
+    const query = `
+      SELECT t.*, COALESCE(NULLIF(TRIM(CONCAT(u.first_name, ' ', u.last_name)), ''), 'Verified advertiser') AS creator_name
+      FROM marketplace_tasks t
+      LEFT JOIN users u ON u.id = t.creator_id
+      WHERE ${clauses.join(" AND ")}
+      ORDER BY t.created_at DESC
+    `;
+
+    const result = await pool.query(query, values);
+    res.json(result.rows.map(publicTask));
+  } catch (err: any) {
+    console.error("Error loading marketplace tasks:", err);
+    res.status(500).json({ error: "Failed to load tasks", message: err?.message });
   }
-  if (type && taskTypeSet.has(type)) {
-    values.push(type);
-    clauses.push(`t.task_type = ${values.length}`);
-  }
-  const result = await pool.query(
-    `SELECT t.*, COALESCE(NULLIF(TRIM(CONCAT(u.first_name, ' ', u.last_name)), ''), 'Verified advertiser') AS creator_name
-     FROM marketplace_tasks t
-     JOIN users u ON u.id = t.creator_id
-     WHERE ${clauses.join(" AND ")}
-     ORDER BY t.created_at DESC`,
-    values,
-  );
-  res.json(result.rows.map(publicTask));
 });
 
-router.get("/marketplace/tasks/:id", requireAuth, async (req, res) => {
-  const result = await pool.query(
-    `SELECT t.*, COALESCE(NULLIF(TRIM(CONCAT(u.first_name, ' ', u.last_name)), ''), 'Verified advertiser') AS creator_name
-     FROM marketplace_tasks t JOIN users u ON u.id = t.creator_id
-     WHERE t.id = $1 LIMIT 1`,
-    [Number(req.params.id)],
-  );
-  if (!result.rows[0]) {
-    res.status(404).json({ error: "Task not found" });
-    return;
+router.get("/marketplace/tasks/:id", async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT t.*, COALESCE(NULLIF(TRIM(CONCAT(u.first_name, ' ', u.last_name)), ''), 'Verified advertiser') AS creator_name
+       FROM marketplace_tasks t
+       LEFT JOIN users u ON u.id = t.creator_id
+       WHERE t.id = $1 LIMIT 1`,
+      [Number(req.params.id)],
+    );
+    if (!result.rows[0]) {
+      res.status(404).json({ error: "Task not found" });
+      return;
+    }
+    res.json(publicTask(result.rows[0]));
+  } catch (err: any) {
+    console.error("Error loading task details:", err);
+    res.status(500).json({ error: "Failed to load task", message: err?.message });
   }
-  res.json(publicTask(result.rows[0]));
 });
+
 
 const handleCreateTask = async (req: any, res: any) => {
   const { title, taskType, description, proofType, workersNeeded, approvalType, approval_type, taskUrl, url } = req.body ?? {};

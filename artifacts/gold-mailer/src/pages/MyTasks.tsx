@@ -1,3 +1,15 @@
+
+function getAuthHeaders(): Record<string, string> {
+  if (typeof window === "undefined") return {};
+  const token =
+    localStorage.getItem("token") ||
+    localStorage.getItem("adminToken") ||
+    localStorage.getItem("authToken") ||
+    localStorage.getItem("access_token") ||
+    sessionStorage.getItem("token") ||
+    "";
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
 import { useState } from "react";
 import { Link } from "wouter";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -66,7 +78,7 @@ export default function MyTasks() {
   const { data: myTasks = [], isLoading } = useQuery<PostedTaskItem[]>({
     queryKey: ["marketplace-my-tasks"],
     queryFn: async () => {
-      const res = await fetch("/api/marketplace/my-tasks", { credentials: "include" });
+      const res = await fetch("/api/marketplace/my-tasks", { credentials: "include", headers: getAuthHeaders() });
       if (!res.ok) throw new Error("Unable to load your tasks");
       return res.json();
     },

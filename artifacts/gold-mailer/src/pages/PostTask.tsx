@@ -1,3 +1,15 @@
+
+function getAuthHeaders(): Record<string, string> {
+  if (typeof window === "undefined") return {};
+  const token =
+    localStorage.getItem("token") ||
+    localStorage.getItem("adminToken") ||
+    localStorage.getItem("authToken") ||
+    localStorage.getItem("access_token") ||
+    sessionStorage.getItem("token") ||
+    "";
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
 import { useState, useMemo } from "react";
 import { Link, useLocation } from "wouter";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -41,7 +53,7 @@ export default function PostTask() {
   const { data: wallets, isLoading: walletLoading } = useQuery<Wallets>({
     queryKey: ["marketplace-wallets"],
     queryFn: async () => {
-      const response = await fetch("/api/marketplace/wallets", { credentials: "include" });
+      const response = await fetch("/api/marketplace/wallets", { credentials: "include", headers: getAuthHeaders() });
       if (!response.ok) throw new Error("Unable to load wallet");
       return response.json();
     },
@@ -52,7 +64,7 @@ export default function PostTask() {
     queryKey: ["task-prices"],
     queryFn: async () => {
       try {
-        const response = await fetch("/api/marketplace/task-prices", { credentials: "include" });
+        const response = await fetch("/api/marketplace/task-prices", { credentials: "include", headers: getAuthHeaders() });
         if (!response.ok) return { defaultPrice: 0.70, prices: {} };
         return response.json();
       } catch {
@@ -95,7 +107,7 @@ export default function PostTask() {
       const response = await fetch("/api/marketplace/tasks", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
         body: JSON.stringify({
           ...form,
           approval_type: form.approvalType,

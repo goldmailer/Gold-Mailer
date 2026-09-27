@@ -19,7 +19,7 @@ const schema = z.object({
   firstName: z.string().min(1, "First name is required"),
   middleName: z.string().optional(),
   lastName: z.string().min(1, "Last name is required"),
-  age: z.coerce.number().min(18, "Must be at least 18").max(100, "Invalid age").optional(),
+  age: z.coerce.number().min(6, "Must be at least 6").max(100, "Invalid age").optional(),
   gender: z.string().optional(),
   avatarUrl: z.string().optional(),
   country: z.string().min(1, "Country is required"),
@@ -228,7 +228,7 @@ export default function SetupProfile() {
                   <FormField control={form.control} name="age" render={({ field }) => (
                     <FormItem>
                       <FormLabel>Age</FormLabel>
-                      <FormControl><Input {...field} type="number" placeholder="25" /></FormControl>
+                      <FormControl><Input {...field} type="number" placeholder="18" min={6} max={100} /></FormControl>
                       <FormMessage />
                     </FormItem>
                   )} />
