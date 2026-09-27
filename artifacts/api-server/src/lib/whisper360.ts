@@ -330,3 +330,34 @@ export async function sendWithdrawalNotificationWhatsApp(
 
   return sendWhatsAppMessage(phone, message, countryHint);
 }
+
+
+/**
+ * Sends a 6-digit WhatsApp OTP for Human Verification during Account Registration on tasknest.name.ng.
+ * Specifically designed to reduce spam and ensure real human users.
+ */
+export async function sendRegistrationOtpWhatsApp(
+  phone: string,
+  otpCode: string,
+  name?: string,
+  countryHint: string = "NG"
+): Promise<WhatsAppSendResult> {
+  const greeting = name ? `Hello ${name},` : "Hello,";
+  const message = [
+    `🛡️ *TaskNest Anti-Spam Human Verification*`,
+    ``,
+    `${greeting}`,
+    `Welcome to TaskNest (${TASKNEST_DOMAIN})!`,
+    `Your WhatsApp human verification code is:`,
+    ``,
+    `👉 *${otpCode}*`,
+    ``,
+    `⏱️ Valid for 10 minutes.`,
+    `Enter this code to verify your WhatsApp phone number, prove you are a real human, and activate your account.`,
+    ``,
+    `⚠️ Never share this code with anyone. TaskNest staff will never ask for your code.`,
+    ``,
+    `— Team TaskNest & GoldMailer (Anti-Spam Security)`,
+  ].join("\n");
+  return sendWhatsAppMessage(phone, message, countryHint);
+}

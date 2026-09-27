@@ -10,4 +10,7 @@ export interface RegisterInput {
   email: string;
   /** @minLength 6 */
   password: string;
+  phone?: string;
+  country?: string;
+  referralCode?: string;
 }

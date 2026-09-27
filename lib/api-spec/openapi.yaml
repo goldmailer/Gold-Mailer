@@ -600,7 +600,7 @@ components:
 
     RegisterInput:
       type: object
-      required: [email, password]
+      required: [email, password, phone]
       properties:
         email:
           type: string
@@ -608,6 +608,14 @@ components:
         password:
           type: string
           minLength: 6
+        phone:
+          type: string
+          description: WhatsApp phone number for human verification
+        country:
+          type: string
+          default: NG
+        referralCode:
+          type: string
 
     LoginInput:
       type: object

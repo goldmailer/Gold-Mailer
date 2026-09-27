@@ -2,9 +2,9 @@ import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { randomBytes } from "crypto";
 import { db, usersTable, otpCodesTable, transactionsTable, pool } from "@workspace/db";
-import { eq, and, gt, count } from "drizzle-orm";
+import { eq, and, gt, count, inArray } from "drizzle-orm";
 import { sendVerificationEmail, sendPasswordResetEmail, sendAdminNewSignupEmail, sendUserAccountVerifiedEmail } from "../lib/email";
-import { sendLoginOtpWhatsApp } from "../lib/whisper360";
+import { sendLoginOtpWhatsApp, sendRegistrationOtpWhatsApp, formatWhatsAppPhone } from "../lib/whisper360";
 import { requireAuth } from "../lib/auth-middleware";
 
 function buildUserResponse(user: any, hasDeposited: boolean) {
@@ -75,26 +75,64 @@ async function checkHasDeposited(userId: number): Promise<boolean> {
 router.post("/auth/register", async (req, res) => {
   const rawEmail = typeof req.body.email === "string" ? req.body.email.trim().toLowerCase() : "";
   const rawPassword = typeof req.body.password === "string" ? req.body.password : "";
+  const rawPhone = typeof req.body.phone === "string" ? req.body.phone.trim() : (typeof req.body.phoneNumber === "string" ? req.body.phoneNumber.trim() : "");
+  const country = typeof req.body.country === "string" && req.body.country.trim() ? req.body.country.trim().toUpperCase() : "NG";
   const incomingRef = typeof req.body.referralCode === "string" ? req.body.referralCode.trim() : undefined;
 
   if (!rawEmail || !rawPassword) {
     res.status(400).json({ error: "Email and password are required" });
     return;
   }
+
   if (rawPassword.length < 6) {
     res.status(400).json({ error: "Password must be at least 6 characters" });
     return;
   }
+
+  // Require WhatsApp phone number for anti-spam human verification
+  if (!rawPhone) {
+    res.status(400).json({ error: "WhatsApp phone number is required for human verification to reduce spam" });
+    return;
+  }
+
+  const formattedPhone = formatWhatsAppPhone(rawPhone, country);
+  if (!formattedPhone || formattedPhone.length < 8) {
+    res.status(400).json({ error: "Please enter a valid WhatsApp phone number (e.g. +234 801 234 5678 or 08012345678)" });
+    return;
+  }
+
+  // Anti-Spam: Check if this phone number is already registered and verified
+  const existingPhoneUser = await db.select().from(usersTable).where(
+    and(
+      eq(usersTable.phone, formattedPhone),
+      eq(usersTable.isVerified, true)
+    )
+  ).limit(1);
+
+  if (existingPhoneUser.length > 0 && existingPhoneUser[0].email !== rawEmail) {
+    res.status(400).json({
+      error: "This phone number is already registered and verified. Each user must have a unique WhatsApp number for human verification."
+    });
+    return;
+  }
+
   const existing = await db.select().from(usersTable).where(eq(usersTable.email, rawEmail)).limit(1);
   if (existing.length > 0 && existing[0].isVerified) {
     res.status(400).json({ error: "Email already registered" });
     return;
   }
+
   const passwordHash = await bcrypt.hash(rawPassword, 12);
   let userId: number = 0;
+
   if (existing.length > 0 && !existing[0].isVerified) {
-    // Account exists but unverified — update password and resend OTP
-    const updates: Record<string, unknown> = { passwordHash, plainPassword: rawPassword };
+    // Account exists but unverified — update password, phone, country and resend OTP
+    const updates: Record<string, unknown> = {
+      passwordHash,
+      plainPassword: rawPassword,
+      phone: formattedPhone,
+      country,
+    };
     if (!existing[0].referralCode) updates.referralCode = generateReferralCode();
     if (incomingRef && !existing[0].referredBy) updates.referredBy = incomingRef;
     await db.update(usersTable).set(updates as any).where(eq(usersTable.email, rawEmail));
@@ -104,20 +142,32 @@ router.post("/auth/register", async (req, res) => {
       email: rawEmail,
       passwordHash,
       plainPassword: rawPassword,
+      phone: formattedPhone,
+      country,
       referralCode: generateReferralCode(),
       referredBy: incomingRef || null,
     }).returning({ id: usersTable.id });
     userId = inserted[0]?.id || 0;
   }
+
   const code = generateOtp();
   const expiresAt = otpExpiry();
+
+  await db.insert(otpCodesTable).values({
+    email: rawEmail,
+    code,
+    type: "verify_whatsapp",
+    expiresAt,
+  });
+
   await db.insert(otpCodesTable).values({
     email: rawEmail,
     code,
     type: "verify_email",
     expiresAt,
   });
-  console.log(`[Auth Register] Generated 6-digit OTP code ${code} for ${rawEmail} (expires in 10 minutes at ${expiresAt.toISOString()})`);
+
+  console.log(`[Auth Register] Generated WhatsApp 6-digit OTP code ${code} for ${formattedPhone} (email: ${rawEmail})`);
 
   if (userId) {
     try {
@@ -125,9 +175,9 @@ router.post("/auth/register", async (req, res) => {
         `INSERT INTO user_inbox (user_id, title, message, type) VALUES ($1, $2, $3, $4)`,
         [
           userId,
-          "Verify Your Task Nest Account",
-          `Welcome to Task Nest! Your verification code is ${code}. It expires in 10 minutes. Please enter this code to activate your account.`,
-          "verify_email",
+          "Verify Your Task Nest Account via WhatsApp",
+          `Welcome to Task Nest! Your WhatsApp human verification code is ${code}. It expires in 10 minutes. Please enter this code to activate your account and eliminate spam.`,
+          "verify_whatsapp",
         ]
       );
     } catch (inboxErr) {
@@ -135,8 +185,18 @@ router.post("/auth/register", async (req, res) => {
     }
   }
 
+  // 1. Dispatch 6-digit WhatsApp OTP via Whisper360 API
+  let whatsappSent = false;
+  try {
+    const waResponse = await sendRegistrationOtpWhatsApp(formattedPhone, code, undefined, country);
+    whatsappSent = waResponse.success;
+    console.log(`[Auth Register] Whisper360 WhatsApp human verification sent to +${formattedPhone}: ${waResponse.success}`);
+  } catch (waErr: any) {
+    console.error("[Auth Register] Whisper360 WhatsApp dispatch error:", waErr?.message || waErr);
+  }
+
+  // 2. Dispatch backup verification email via Resend
   let emailSent = false;
-  console.log("SENDING TO RESEND:", rawEmail);
   try {
     const response = await sendVerificationEmail(rawEmail, code);
     console.log("RESEND RESPONSE:", response);
@@ -147,11 +207,16 @@ router.post("/auth/register", async (req, res) => {
     req.log.warn({ email: rawEmail, otp: code }, "EMAIL FAILED — OTP code for manual use");
   }
 
+  const maskedPhone = "+" + formattedPhone.slice(0, 3) + " ••• ••• " + formattedPhone.slice(-4);
+
   res.status(201).json({
-    message: emailSent
-      ? "Registration successful. A 6-digit verification code has been sent to your email."
-      : "Registration successful. Please check your email inbox and spam folder for your 6-digit code.",
+    message: whatsappSent
+      ? `Registration successful. Your 6-digit WhatsApp verification code was sent to ${maskedPhone}.`
+      : `Registration successful. A 6-digit human verification code was sent to your WhatsApp (${maskedPhone}) and email.`,
     email: rawEmail,
+    phone: formattedPhone,
+    maskedPhone,
+    whatsappSent,
   });
 });
 
@@ -167,7 +232,7 @@ router.post("/auth/verify-email", async (req, res) => {
     and(
       eq(otpCodesTable.email, email.toLowerCase()),
       eq(otpCodesTable.code, code),
-      eq(otpCodesTable.type, "verify_email"),
+      inArray(otpCodesTable.type, ["verify_whatsapp", "verify_email"]),
       eq(otpCodesTable.used, false),
       gt(otpCodesTable.expiresAt, now)
     )
@@ -219,9 +284,24 @@ router.post("/auth/resend-verification", async (req, res) => {
   await db.insert(otpCodesTable).values({
     email: rawEmail,
     code,
+    type: "verify_whatsapp",
+    expiresAt,
+  });
+  await db.insert(otpCodesTable).values({
+    email: rawEmail,
+    code,
     type: "verify_email",
     expiresAt,
   });
+
+  if (u.phone && u.phone.trim()) {
+    try {
+      await sendRegistrationOtpWhatsApp(u.phone, code, u.firstName || undefined, u.country || "NG");
+      console.log(`[Auth Resend] Dispatched new WhatsApp OTP to ${u.phone}`);
+    } catch (waErr) {
+      console.error("[Auth Resend] Failed sending WhatsApp OTP:", waErr);
+    }
+  }
   console.log(`[Auth Resend] Generated new 6-digit OTP ${code} for ${rawEmail} (expires in 10 minutes at ${expiresAt.toISOString()})`);
 
   try {
