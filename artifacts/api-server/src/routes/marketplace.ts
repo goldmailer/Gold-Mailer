@@ -811,13 +811,13 @@ router.post("/payments/stripe/deposit", requireAuth, async (req, res) => {
   try {
     inserted = await pool.query(
       "INSERT INTO marketplace_deposits (user_id, invoice_id, amount, user_amount, admin_cut, currency, pay_currency, status) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id",
-      [req.user!.id, invoiceId, amount, userAmount, adminCut, "usd", "stripe", "waiting"],
+      [(req as any).user!.id, invoiceId, amount, userAmount, adminCut, "usd", "stripe", "waiting"],
     );
   } catch (err: any) {
     console.warn("Marketplace deposits full insert failed, using fallback:", err.message);
     inserted = await pool.query(
       "INSERT INTO marketplace_deposits (user_id, invoice_id, amount, currency, status) VALUES ($1, $2, $3, $4, $5) RETURNING id",
-      [req.user!.id, invoiceId, amount, "stripe", "waiting"],
+      [(req as any).user!.id, invoiceId, amount, "stripe", "waiting"],
     );
   }
   const depositId = inserted.rows[0].id;
@@ -829,13 +829,13 @@ router.post("/payments/stripe/deposit", requireAuth, async (req, res) => {
   params.append("payment_method_types[0]", "card");
   params.append("success_url", origin + "/deposit?status=success&gateway=stripe&session_id={CHECKOUT_SESSION_ID}");
   params.append("cancel_url", origin + "/deposit?status=cancelled&gateway=stripe");
-  params.append("client_reference_id", String(req.user!.id));
+  params.append("client_reference_id", String((req as any).user!.id));
   params.append("line_items[0][price_data][currency]", "usd");
   params.append("line_items[0][price_data][unit_amount]", String(amountCents));
   params.append("line_items[0][price_data][product_data][name]", "Task Nest Wallet Deposit ($" + amount.toFixed(2) + " USD)");
   params.append("line_items[0][quantity]", "1");
   params.append("metadata[deposit_id]", String(depositId));
-  params.append("metadata[user_id]", String(req.user!.id));
+  params.append("metadata[user_id]", String((req as any).user!.id));
   params.append("metadata[amount_usd]", String(amount));
 
   const stripeResp = await fetch("https://api.stripe.com/v1/checkout/sessions", {
@@ -950,7 +950,7 @@ router.post("/payments/stripe/withdraw", requireAuth, async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const userResult = await client.query("SELECT balance FROM users WHERE id = $1 FOR UPDATE", [req.user!.id]);
+    const userResult = await client.query("SELECT balance FROM users WHERE id = $1 FOR UPDATE", [(req as any).user!.id]);
     const balance = Number(userResult.rows[0]?.balance ?? 0);
     if (balance < amount) {
       await client.query("ROLLBACK");
@@ -966,25 +966,25 @@ router.post("/payments/stripe/withdraw", requireAuth, async (req, res) => {
         : "Stripe Connect";
     const fullAddress = accountHolderName ? destination + " (" + accountHolderName + ")" : destination;
 
-    await client.query("UPDATE users SET balance = balance - $1 WHERE id = $2", [amount, req.user!.id]);
+    await client.query("UPDATE users SET balance = balance - $1 WHERE id = $2", [amount, (req as any).user!.id]);
     const inserted = await client.query(
       "INSERT INTO marketplace_payouts (user_id, amount, user_amount, admin_cut, pay_currency, payout_address, status) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *",
-      [req.user!.id, amount, userAmount, adminCut, "stripe:" + payoutType, fullAddress, "pending"],
+      [(req as any).user!.id, amount, userAmount, adminCut, "stripe:" + payoutType, fullAddress, "pending"],
     );
     await client.query(
       "INSERT INTO transactions (user_id, type, amount, status, notes, bank_name, account_number, account_name) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
       [
-        req.user!.id,
+        (req as any).user!.id,
         "withdrawal",
         amount,
         "pending",
         payoutLabel + " payout ($" + userAmount.toFixed(2) + " after 30% administrator commission of $" + adminCut.toFixed(2) + ") [COMMISSION_APPLIED]",
         payoutLabel,
         destination,
-        accountHolderName || req.user!.email || "Stripe Recipient",
+        accountHolderName || (req as any).user!.email || "Stripe Recipient",
       ],
     );
-    await recordAdminCut(client, "withdrawal", inserted.rows[0].id, amount, adminCut, userAmount, req.user!.id);
+    await recordAdminCut(client, "withdrawal", inserted.rows[0].id, amount, adminCut, userAmount, (req as any).user!.id);
     await client.query("COMMIT");
     res.status(201).json(inserted.rows[0]);
   } catch (error) {

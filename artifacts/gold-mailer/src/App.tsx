@@ -164,10 +164,10 @@ function Router() {
         <ProtectedRoute><Dashboard /></ProtectedRoute>
       </Route>
       <Route path="/dashboard/surveys">
-        <ProtectedRoute><Dashboard /></ProtectedRoute>
+        <ProtectedRoute><Surveys /></ProtectedRoute>
       </Route>
       <Route path="/surveys">
-        <ProtectedRoute><Dashboard /></ProtectedRoute>
+        <ProtectedRoute><Surveys /></ProtectedRoute>
       </Route>
       <Route path="/dashboard/bitlabs">
         <ProtectedRoute><Dashboard /></ProtectedRoute>

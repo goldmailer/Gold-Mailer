@@ -13,6 +13,7 @@ import {
   sendLoginOtpWhatsApp,
   sendRegistrationOtpWhatsApp,
   formatWhatsAppPhone,
+  sendWhatsAppOTP,
 } from "../lib/whisper360";
 import { requireAuth } from "../lib/auth-middleware";
 
@@ -327,7 +328,7 @@ router.post("/auth/send-phone-otp", async (req, res) => {
   // Dispatch via Whisper360 WhatsApp API
   let whatsappSent = false;
   try {
-    const waResponse = await sendRegistrationOtpWhatsApp(formattedPhone, code, user?.firstName || undefined, country);
+    const waResponse = await sendWhatsAppOTP(formattedPhone, code);
     whatsappSent = waResponse.success;
     console.log(`[Whisper360 OTP] Whisper360 dispatch to +${formattedPhone} result: ${whatsappSent}`);
   } catch (waErr: any) {
@@ -444,7 +445,7 @@ router.post("/auth/resend-verification", async (req, res) => {
     });
 
     console.log(`[Auth Resend] WhatsApp OTP ${code} resent to +${user.phone}`);
-    await sendRegistrationOtpWhatsApp(user.phone, code, user.firstName || undefined, user.country || "NG").catch((err) =>
+    await sendWhatsAppOTP(user.phone, code).catch((err) =>
       console.error("[Auth Resend] Failed sending WhatsApp OTP:", err)
     );
 
@@ -625,6 +626,7 @@ router.post("/auth/forgot-password", async (req, res) => {
   const users = await db.select().from(usersTable).where(eq(usersTable.email, rawEmail)).limit(1);
   if (users.length > 0) {
     const code = generateOtp();
+    const expiresAt = otpExpiry();
     await db.insert(otpCodesTable).values({
       email: rawEmail,
       code,

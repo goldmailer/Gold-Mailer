@@ -310,6 +310,8 @@ router.post("/admin/transactions/:id/approve", requireAdmin, async (req, res) =>
   }
 
   const t = updated.rows[0];
+  const txAmount = Number(t?.amount || tx.amount || 0);
+  const txNet = Number(t?.net_amount || t?.amount || tx.amount || 0);
 
   // Dispatch WhatsApp notification to user
   try {
@@ -319,23 +321,23 @@ router.post("/admin/transactions/:id/approve", requireAdmin, async (req, res) =>
       if (tx.type === "deposit") {
         sendDepositNotificationWhatsApp(u.phone, {
           firstName: u.first_name || undefined,
-          amount,
+          amount: txAmount,
           txId: tx.transaction_id || String(tx.id),
           status: "approved",
-          netAmount: userAmount,
+          netAmount: txNet,
           currencySymbol: "$",
-          countryHint: u.country || "NG",
+          countryHint: u.country || "US",
         }).catch(e => console.error("[Whisper360] Approve deposit error:", e));
       } else if (tx.type === "withdrawal") {
         sendWithdrawalNotificationWhatsApp(u.phone, {
           firstName: u.first_name || undefined,
-          amount,
+          amount: txAmount,
           bankName: tx.bank_name,
           accountNumber: tx.account_number,
           status: "approved",
-          netAmount: userAmount,
+          netAmount: txNet,
           currencySymbol: "$",
-          countryHint: u.country || "NG",
+          countryHint: u.country || "US",
         }).catch(e => console.error("[Whisper360] Approve withdrawal error:", e));
       }
     }

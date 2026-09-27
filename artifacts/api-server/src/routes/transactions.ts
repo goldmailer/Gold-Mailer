@@ -55,24 +55,7 @@ router.post("/transactions/deposit", requireAuth, async (req, res) => {
   } catch (err) {
     console.error("[Whisper360] Could not trigger deposit notification:", err);
   }
-  // Dispatch WhatsApp notification to user via Whisper360
-  try {
-    const userRow = await db.select({ phone: usersTable.phone, firstName: usersTable.firstName, country: usersTable.country }).from(usersTable).where(eq(usersTable.id, userId)).limit(1);
-    if (userRow[0]?.phone) {
-      sendWithdrawalNotificationWhatsApp(userRow[0].phone, {
-        firstName: userRow[0].firstName || undefined,
-        amount: withdrawAmountUsd,
-        bankName,
-        accountNumber,
-        status: "requested",
-        netAmount: netPayout,
-        currencySymbol: "$",
-        countryHint: userRow[0].country || "NG",
-      }).catch(err => console.error("[Whisper360] Withdrawal WhatsApp error:", err));
-    }
-  } catch (err) {
-    console.error("[Whisper360] Could not trigger withdrawal notification:", err);
-  }
+
 
   res.status(201).json({
     id: t.id,
@@ -150,12 +133,31 @@ router.post("/transactions/withdraw", requireAuth, async (req, res) => {
       [commission, `Administrator commission (30% withdrawal fee) from withdrawal #${t.id}`],
     );
 
-    await client.query("COMMIT");
+        await client.query("COMMIT");
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;
   } finally {
     client.release();
+  }
+
+  // Dispatch WhatsApp notification for withdrawal
+  try {
+    const userRow = await db.select({ phone: usersTable.phone, firstName: usersTable.firstName, country: usersTable.country }).from(usersTable).where(eq(usersTable.id, req.session.userId!)).limit(1);
+    if (userRow[0]?.phone) {
+      sendWithdrawalNotificationWhatsApp(userRow[0].phone, {
+        firstName: userRow[0].firstName || undefined,
+        amount: withdrawAmountUsd,
+        bankName,
+        accountNumber,
+        status: "requested",
+        netAmount: netPayout,
+        currencySymbol: "$",
+        countryHint: userRow[0].country || "US",
+      }).catch(err => console.error("[Whisper360] Withdrawal WhatsApp error:", err));
+    }
+  } catch (err) {
+    console.error("[Whisper360] Could not trigger withdrawal notification:", err);
   }
 
   res.status(201).json({

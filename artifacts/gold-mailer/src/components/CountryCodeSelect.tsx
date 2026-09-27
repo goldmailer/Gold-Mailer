@@ -17,7 +17,7 @@ export function CountryCodeSelect({ value, onChange, disabled }: CountryCodeSele
   const selectedCountry = useMemo(() => {
     return (
       ALL_COUNTRY_DIAL_CODES.find((c) => c.code === value) ||
-      ALL_COUNTRY_DIAL_CODES[0]
+      ALL_COUNTRY_DIAL_CODES.find((c) => c.code === "US") || ALL_COUNTRY_DIAL_CODES[0]
     );
   }, [value]);
 

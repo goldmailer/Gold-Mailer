@@ -1,3 +1,10 @@
+export function roundMoney(val: any): number {
+  const num = typeof val === "number" ? val : parseFloat(String(val || 0));
+  if (isNaN(num)) return 0;
+  return Math.round(num * 100) / 100;
+}
+(globalThis as any).roundMoney = roundMoney;
+
 import webhooksRouter from "./routes/webhooks";
 import express, { type Express, type Request, type Response, type NextFunction } from "express";
 import cors from "cors";
@@ -467,7 +474,7 @@ app.use(cors({
   origin: true,
   credentials: true,
 }));
-app.use(express.json({ limit: "25mb", verify: (req, _res, buf) => { req.rawBody = buf.toString("utf-8"); } }));
+app.use(express.json({ limit: "25mb", verify: (req, _res, buf) => { (req as any).rawBody = buf.toString("utf-8"); } }));
 app.use(express.urlencoded({ extended: true, limit: "25mb" }));
 app.use(sessionMiddleware as any);
 

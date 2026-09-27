@@ -11,7 +11,7 @@ import { useRef } from "react";
 import { useLiveCurrency, getLiveUsdToNgnRate } from "@/lib/currency";
 import { useLanguage } from "@/i18n/LanguageContext";
 
-const NIGERIA_BANK_DETAILS = {
+const WORLDWIDE_BANK_DETAILS = {
   bankName: "Sterling",
   accountName: "MFY/korapay-SPO-CHECKOUT",
   accountNumber: "5294935765",
@@ -23,7 +23,7 @@ export default function Deposit() {
   const { t } = useLanguage();
   const queryClient = useQueryClient();
 
-  const userCountry = user?.country || "NG";
+  const userCountry = user?.country || "US";
   const { rate, currencyCode, currencySymbol, convert } = useLiveCurrency(userCountry);
 
   const isNigeria =
@@ -31,7 +31,7 @@ export default function Deposit() {
     Boolean(user?.phone && user.phone.trim().startsWith("+234"));
 
   const [depositMethod, setDepositMethod] = useState<"bank" | "stripe" | "crypto">(
-    isNigeria ? "bank" : "stripe"
+    "stripe"
   );
 
   const [amount, setAmount] = useState("");
@@ -469,20 +469,20 @@ export default function Deposit() {
                 <div className="rounded-2xl border border-border bg-background/50 p-4 space-y-2.5">
                   <div className="flex justify-between text-sm">
                     <span className="text-muted-foreground">Bank</span>
-                    <b className="text-foreground">{NIGERIA_BANK_DETAILS.bankName}</b>
+                    <b className="text-foreground">{WORLDWIDE_BANK_DETAILS.bankName}</b>
                   </div>
                   <div className="flex justify-between text-sm">
                     <span className="text-muted-foreground">Account name</span>
-                    <b className="text-foreground text-right">{NIGERIA_BANK_DETAILS.accountName}</b>
+                    <b className="text-foreground text-right">{WORLDWIDE_BANK_DETAILS.accountName}</b>
                   </div>
                   <div className="mt-3 flex items-center justify-between rounded-xl border border-primary/25 bg-primary/10 p-3">
                     <div>
                       <p className="text-xs text-muted-foreground">Account number</p>
                       <p className="font-mono text-lg font-black text-primary">
-                        {NIGERIA_BANK_DETAILS.accountNumber}
+                        {WORLDWIDE_BANK_DETAILS.accountNumber}
                       </p>
                     </div>
-                    <CopyButton value={NIGERIA_BANK_DETAILS.accountNumber} id="sterling-account" />
+                    <CopyButton value={WORLDWIDE_BANK_DETAILS.accountNumber} id="sterling-account" />
                   </div>
                 </div>
 
@@ -529,7 +529,7 @@ export default function Deposit() {
                   />
                 </div>
 
-                {/* Proof screenshot feed for Nigeria manual deposit */}
+                {/* Proof screenshot feed for Worldwide manual deposit */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <label className="block text-xs font-semibold text-foreground">
@@ -544,7 +544,7 @@ export default function Deposit() {
                     accept="image/*"
                     onChange={handleProofChange}
                     className="hidden"
-                    id="nigeria-deposit-proof-input"
+                    id="worldwide-deposit-proof-input"
                   />
 
                   {!proofImage ? (

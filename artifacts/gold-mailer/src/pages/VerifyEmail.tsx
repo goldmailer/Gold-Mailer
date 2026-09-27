@@ -44,7 +44,7 @@ export default function VerifyEmail() {
 
   // Phone state
   const [selectedCountry, setSelectedCountry] = useState<CountryDialInfo>(
-    ALL_COUNTRY_DIAL_CODES.find((c) => c.code === "NG") || ALL_COUNTRY_DIAL_CODES[0]
+    ALL_COUNTRY_DIAL_CODES.find((c) => c.code === "US") || ALL_COUNTRY_DIAL_CODES[0]
   );
   const [phoneNumber, setPhoneNumber] = useState("");
   const [fullPhoneFormatted, setFullPhoneFormatted] = useState("");

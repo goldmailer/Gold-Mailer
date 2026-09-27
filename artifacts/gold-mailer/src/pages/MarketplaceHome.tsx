@@ -265,7 +265,7 @@ export default function MarketplaceHome() {
       {/* Black Footer */}
       <footer className="border-t border-[#1a1a1a] bg-[#0a0a0a] px-5 py-8 lg:px-8">
         <div className="mx-auto flex max-w-7xl flex-col gap-4 text-sm text-[#888888] sm:flex-row sm:items-center sm:justify-between">
-          <span>© 2026 Task Nest</span>
+          <span>© 2026 TaskNest Inc. All rights reserved.</span>
           <div className="flex flex-wrap gap-5">
             <Link href="/about" className="hover:text-white transition-colors">
               About us

@@ -10,7 +10,7 @@ const WHISPER360_API_URL =
 
 const WHISPER360_API_KEY =
   process.env.WHISPER360_API_KEY ||
-  "w360_live_tasknest_secret_key";
+  "OGextx1knU1ZRW_iHG2YODRhcf4YSk_hATDogyn1XDw";
 
 export const TASKNEST_DOMAIN = "tasknest.name.ng";
 export const TASKNEST_WEBHOOK_URL = `https://${TASKNEST_DOMAIN}/api/webhooks/whisper360`;
@@ -23,55 +23,37 @@ export interface WhatsAppSendResult {
 }
 
 /**
- * Normalizes any phone number into international WhatsApp E.164 digits without "+"
- * e.g., 08012345678 (NG) -> 2348012345678
- *       +234 801 234 5678 -> 2348012345678
- *       (555) 123-4567 (US) -> 15551234567
+ * Normalizes phone number into international WhatsApp digits without "+"
  */
-export function formatWhatsAppPhone(rawPhone: string, dialCodeOrCountry: string = "NG"): string {
+export function formatWhatsAppPhone(rawPhone: string, dialCodeOrCountry: string = "US"): string {
   if (!rawPhone) return "";
   let cleaned = rawPhone.trim().replace(/[^\d+]/g, "");
 
-  // If already starts with '+', strip '+'
   if (cleaned.startsWith("+")) {
     return cleaned.substring(1);
   }
 
-  // Extract dial code if passed as e.g. "+234" or "234"
-  let dialDigits = "";
+  let dialDigits = "1";
   if (dialCodeOrCountry.startsWith("+")) {
     dialDigits = dialCodeOrCountry.replace(/[^\d]/g, "");
-  } else if (dialCodeOrCountry === "NG") {
-    dialDigits = "234";
   } else if (dialCodeOrCountry === "US" || dialCodeOrCountry === "CA") {
     dialDigits = "1";
   } else if (dialCodeOrCountry === "GB" || dialCodeOrCountry === "UK") {
     dialDigits = "44";
-  } else if (dialCodeOrCountry === "GH") {
-    dialDigits = "233";
-  } else if (dialCodeOrCountry === "KE") {
-    dialDigits = "254";
-  } else if (dialCodeOrCountry === "ZA") {
-    dialDigits = "27";
-  } else if (dialCodeOrCountry === "IN") {
-    dialDigits = "91";
+  } else if (dialCodeOrCountry === "NG") {
+    dialDigits = "234";
   } else if (/^\d{1,4}$/.test(dialCodeOrCountry)) {
     dialDigits = dialCodeOrCountry;
-  } else {
-    dialDigits = "234";
   }
 
-  // If phone already starts with dial code digits
   if (dialDigits && cleaned.startsWith(dialDigits) && cleaned.length >= 10) {
     return cleaned;
   }
 
-  // Handle local 0 prefix (e.g. 0801..., 071...)
   if (cleaned.startsWith("0")) {
     return dialDigits + cleaned.substring(1);
   }
 
-  // If it's a 10 digit number and dialDigits given
   if (cleaned.length === 10 && dialDigits) {
     return dialDigits + cleaned;
   }
@@ -80,52 +62,56 @@ export function formatWhatsAppPhone(rawPhone: string, dialCodeOrCountry: string 
 }
 
 /**
- * Sends an outbound WhatsApp message via the Whisper360 API.
+ * Clean phone to digits without +, ensuring 234 prefix for local Nigerian numbers
  */
-export async function sendWhatsAppMessage(
-  phone: string,
-  message: string,
-  countryHint: string = "NG"
-): Promise<WhatsAppSendResult> {
-  const formattedPhone = formatWhatsAppPhone(phone, countryHint);
-  if (!formattedPhone || formattedPhone.length < 8) {
-    return { success: false, error: "Invalid WhatsApp phone number format" };
+export function cleanWhatsAppDigits(phone: string): string {
+  if (!phone) return "";
+  let digits = phone.trim().replace(/[^\d]/g, "");
+  if (digits.startsWith("0") && (digits.length === 11 || digits.length === 10)) {
+    digits = "234" + digits.slice(1);
   }
+  return digits;
+}
 
-  console.log(`[Whisper360] Dispatching WhatsApp message to +${formattedPhone} (Length: ${message.length} chars)`);
+/**
+ * Sends WhatsApp OTP using Whisper360 API.
+ * Uses WHISPER360_API_URL + "/messages"
+ * Headers: x-api-key and Authorization Bearer with WHISPER360_API_KEY
+ * Body: { to: phone cleaned to 234... without +, type: "text", text: code }
+ * Logs: URL, key exists, phone, full Whisper360 response
+ */
+export async function sendWhatsAppOTP(phone: string, code: string): Promise<WhatsAppSendResult> {
+  const url = `${WHISPER360_API_URL.replace(/\/$/, "")}/messages`;
+  const apiKey = WHISPER360_API_KEY;
+  const cleanedPhone = cleanWhatsAppDigits(phone);
 
-  const apiKey = process.env.WHISPER360_API_KEY || WHISPER360_API_KEY;
-  const baseUrl = (process.env.WHISPER360_API_URL || WHISPER360_API_URL).replace(/\/$/, "");
-
-  // Whisper360 API Endpoint (support both /v1/messages and root)
-  const endpoint = baseUrl.includes("/v1")
-    ? `${baseUrl}/messages`
-    : `${baseUrl}/v1/messages`;
+  console.log("[Whisper360 OTP] Target URL:", url);
+  console.log("[Whisper360 OTP] Key exists:", !!apiKey, "(length:", apiKey?.length || 0, ")");
+  console.log("[Whisper360 OTP] Target Phone:", cleanedPhone, "(raw:", phone, ")");
+  console.log("[Whisper360 OTP] OTP Code:", code);
 
   const payload = {
-    to: `+${formattedPhone}`,
-    phone: formattedPhone,
-    recipient: `+${formattedPhone}`,
-    message: message,
-    text: message,
-    content: message,
-    source: TASKNEST_DOMAIN,
-    webhook_url: TASKNEST_WEBHOOK_URL,
+    to: cleanedPhone,
+    type: "text",
+    text: code,
   };
 
   try {
-    const res = await fetch(endpoint, {
+    const res = await fetch(url, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-        "X-Api-Key": apiKey,
+        "x-api-key": apiKey,
+        "Authorization": `Bearer ${apiKey}`,
         "User-Agent": "TaskNest-Whisper360-Client/2.0",
       },
       body: JSON.stringify(payload),
     });
 
     const responseText = await res.text().catch(() => "");
+    console.log(`[Whisper360 OTP] Status: ${res.status}`);
+    console.log("[Whisper360 OTP] Full Whisper360 response:", responseText);
+
     let responseData: any = {};
     try {
       responseData = responseText ? JSON.parse(responseText) : {};
@@ -134,83 +120,123 @@ export async function sendWhatsAppMessage(
     }
 
     if (res.ok) {
-      console.log(`[Whisper360] Successfully sent WhatsApp message to +${formattedPhone}`);
+      console.log(`[Whisper360 OTP] Successfully delivered WhatsApp OTP to ${cleanedPhone}`);
       return {
         success: true,
         messageId: responseData.id || responseData.messageId || responseData.message_id || `wmid_${Date.now()}`,
         data: responseData,
       };
     } else {
-      const errMsg =
-        responseData?.message ||
-        responseData?.error ||
-        `HTTP ${res.status}: ${responseText.slice(0, 150)}`;
-      console.error(`[Whisper360] API error response (${res.status}):`, errMsg);
-      return { success: false, error: errMsg, data: responseData };
+      console.error(`[Whisper360 OTP] API returned error status ${res.status}:`, responseText);
+      // Attempt fallback with formatted text message if single code string is rejected
+      try {
+        const fallbackRes = await fetch(url, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-api-key": apiKey,
+            "Authorization": `Bearer ${apiKey}`,
+          },
+          body: JSON.stringify({
+            to: cleanedPhone,
+            type: "text",
+            text: `Your TaskNest verification code is: ${code}. Valid for 10 minutes.`,
+          }),
+        });
+        const fbText = await fallbackRes.text().catch(() => "");
+        console.log("[Whisper360 OTP Fallback] Response:", fbText);
+        if (fallbackRes.ok) {
+          return { success: true, data: fbText };
+        }
+      } catch {}
+
+      return {
+        success: false,
+        error: responseData?.message || responseData?.error || `HTTP ${res.status}`,
+        data: responseData,
+      };
     }
   } catch (error: any) {
-    console.error("[Whisper360] Network error while sending WhatsApp message:", error?.message || error);
-    return { success: false, error: error?.message || "Network error" };
+    console.error("[Whisper360 OTP] Network/Fetch exception:", error?.message || error);
+    return {
+      success: false,
+      error: error?.message || "Network request failed",
+    };
   }
 }
 
 /**
- * Sends a 6-digit WhatsApp OTP for Login authentication on tasknest.name.ng.
+ * Generic WhatsApp Message Dispatcher
  */
-export async function sendLoginOtpWhatsApp(
+export async function sendWhatsAppMessage(
   phone: string,
-  otpCode: string,
-  name?: string,
-  countryHint: string = "NG"
+  message: string,
+  dialCodeOrCountry: string = "US"
 ): Promise<WhatsAppSendResult> {
-  const greeting = name ? `Hello ${name},` : "Hello,";
-  const message = [
-    `🔐 *TaskNest Login Verification*`,
-    ``,
-    `${greeting}`,
-    `Your WhatsApp security verification code for signing in to TaskNest (${TASKNEST_DOMAIN}) is:`,
-    ``,
-    `👉 *${otpCode}*`,
-    ``,
-    `⏱️ This code expires in 10 minutes.`,
-    `⚠️ Never share this code with anyone. TaskNest staff will never ask for your code.`,
-    ``,
-    `🌐 Login: https://${TASKNEST_DOMAIN}/login`,
-    `— Team TaskNest & GoldMailer`,
-  ].join("\n");
+  const url = `${WHISPER360_API_URL.replace(/\/$/, "")}/messages`;
+  const apiKey = WHISPER360_API_KEY;
+  const formattedPhone = formatWhatsAppPhone(phone, dialCodeOrCountry);
 
-  return sendWhatsAppMessage(phone, message, countryHint);
+  console.log("[Whisper360 Message] URL:", url, "Key exists:", !!apiKey, "Phone:", formattedPhone);
+
+  const payload = {
+    to: formattedPhone,
+    type: "text",
+    text: message,
+  };
+
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": apiKey,
+        "Authorization": `Bearer ${apiKey}`,
+        "User-Agent": "TaskNest-Whisper360-Client/2.0",
+      },
+      body: JSON.stringify(payload),
+    });
+
+    const responseText = await res.text().catch(() => "");
+    console.log("[Whisper360 Message] Response:", responseText);
+
+    let responseData: any = {};
+    try {
+      responseData = responseText ? JSON.parse(responseText) : {};
+    } catch {
+      responseData = { raw: responseText };
+    }
+
+    if (res.ok) {
+      return {
+        success: true,
+        messageId: responseData.id || responseData.messageId || `wmid_${Date.now()}`,
+        data: responseData,
+      };
+    } else {
+      return { success: false, error: responseData?.message || `HTTP ${res.status}`, data: responseData };
+    }
+  } catch (error: any) {
+    return { success: false, error: error?.message || "Network error" };
+  }
 }
 
-/**
- * Sends a 6-digit WhatsApp OTP for Human Verification during Account Registration on tasknest.name.ng.
- * Specifically designed to reduce spam and ensure real human users.
- */
 export async function sendRegistrationOtpWhatsApp(
   phone: string,
   otpCode: string,
-  name?: string,
-  countryHint: string = "NG"
+  _name?: string,
+  _countryHint: string = "US"
 ): Promise<WhatsAppSendResult> {
-  const greeting = name ? `Hello ${name},` : "Hello,";
-  const message = [
-    `🛡️ *TaskNest Anti-Spam Human Verification*`,
-    ``,
-    `${greeting}`,
-    `Welcome to TaskNest (${TASKNEST_DOMAIN})!`,
-    `Your WhatsApp human verification code is:`,
-    ``,
-    `👉 *${otpCode}*`,
-    ``,
-    `⏱️ Valid for 10 minutes.`,
-    `Enter this code to verify your WhatsApp phone number, prove you are a real human, and activate your account.`,
-    ``,
-    `⚠️ Never share this code with anyone. TaskNest staff will never ask for your code.`,
-    ``,
-    `— Team TaskNest & GoldMailer (Anti-Spam Security)`,
-  ].join("\n");
+  return sendWhatsAppOTP(phone, otpCode);
+}
 
-  return sendWhatsAppMessage(phone, message, countryHint);
+export async function sendLoginOtpWhatsApp(
+  phone: string,
+  otpCode: string,
+  _name?: string,
+  _countryHint: string = "US"
+): Promise<WhatsAppSendResult> {
+  return sendWhatsAppOTP(phone, otpCode);
 }
 
 /**
@@ -237,9 +263,8 @@ export async function sendDepositNotificationWhatsApp(
     currencySymbol = "$",
     netAmount,
     notes,
-    countryHint = "NG",
+    countryHint = "US",
   } = params;
-
   const greeting = firstName ? `Hello ${firstName},` : "Hello,";
   const formattedAmount = `${currencySymbol}${amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -252,7 +277,7 @@ export async function sendDepositNotificationWhatsApp(
       `We have received your deposit request of *${formattedAmount}* (Ref: #${txId}).`,
       `Your payment proof is currently under review by our verification team.`,
       ``,
-      `Once approved, these funds will be credited directly to your *Advertising Wallet* so you can post tasks and promote your campaigns on ${TASKNEST_DOMAIN}!`,
+      `Once approved, these funds will be credited directly to your *Advertising Wallet* so you can post tasks on ${TASKNEST_DOMAIN}!`,
       ``,
       `— TaskNest Financial Desk`,
     ].join("\n");
@@ -269,8 +294,7 @@ export async function sendDepositNotificationWhatsApp(
       `📢 *Credited to:* Advertising Wallet`,
       `💵 *Net Credited:* *${creditedAmount}*`,
       ``,
-      `You can now post micro-tasks and promote campaigns immediately:`,
-      `👉 https://${TASKNEST_DOMAIN}/post-task`,
+      `You can now post micro-tasks and promote campaigns immediately: https://${TASKNEST_DOMAIN}/post-task`,
       ``,
       `— Team TaskNest`,
     ].join("\n");
@@ -279,11 +303,10 @@ export async function sendDepositNotificationWhatsApp(
       `❌ *Deposit Update — TaskNest*`,
       ``,
       `${greeting}`,
-      `Your deposit request of *${formattedAmount}* (Ref: #${txId}) could not be verified and was declined.`,
+      `Your deposit request of *${formattedAmount}* (Ref: #${txId}) could not be verified.`,
       notes ? `Reason: ${notes}` : `Please ensure your transaction proof and reference ID match.`,
       ``,
-      `If you have questions, please reach out to our in-app support team at https://${TASKNEST_DOMAIN}/support`,
-      ``,
+      `Contact support: https://${TASKNEST_DOMAIN}/support`,
       `— Team TaskNest`,
     ].join("\n");
   }
@@ -315,9 +338,8 @@ export async function sendWithdrawalNotificationWhatsApp(
     status,
     currencySymbol = "$",
     netAmount,
-    countryHint = "NG",
+    countryHint = "US",
   } = params;
-
   const greeting = firstName ? `Hello ${firstName},` : "Hello,";
   const formattedAmount = `${currencySymbol}${amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const destination = accountNumber ? `${bankName} (•••• ${accountNumber.slice(-4)})` : bankName;
@@ -331,11 +353,9 @@ export async function sendWithdrawalNotificationWhatsApp(
       `🏦 *Withdrawal Request Submitted — TaskNest*`,
       ``,
       `${greeting}`,
-      `Your withdrawal request of *${formattedAmount}* has been submitted successfully.`,
+      `Your withdrawal request of *${formattedAmount}* has been submitted.`,
       `Payout Destination: *${destination}*`,
       `Estimated Net Payout: *${payout}*`,
-      ``,
-      `Our finance department is processing your payout. You will be notified once transfer is completed.`,
       ``,
       `— TaskNest Financial Desk (https://${TASKNEST_DOMAIN})`,
     ].join("\n");
@@ -347,10 +367,7 @@ export async function sendWithdrawalNotificationWhatsApp(
       `🎉 *Withdrawal Approved & Sent — TaskNest*`,
       ``,
       `${greeting}`,
-      `Your payout of *${payout}* has been approved and processed to your destination:`,
-      `*${destination}*`,
-      ``,
-      `Please allow standard banking clearing time for funds to reflect in your account.`,
+      `Your payout of *${payout}* has been approved and processed to *${destination}*.`,
       ``,
       `Thank you for earning with TaskNest!`,
       `— Team TaskNest (https://${TASKNEST_DOMAIN})`,
@@ -360,11 +377,9 @@ export async function sendWithdrawalNotificationWhatsApp(
       `❌ *Withdrawal Declined — TaskNest*`,
       ``,
       `${greeting}`,
-      `Your withdrawal request of *${formattedAmount}* could not be processed.`,
-      `The full amount has been refunded back to your TaskNest available balance.`,
+      `Your withdrawal request of *${formattedAmount}* could not be processed and has been refunded back to your available balance.`,
       ``,
-      `Please verify your bank details or contact support: https://${TASKNEST_DOMAIN}/support`,
-      ``,
+      `Please check your payout details or contact support: https://${TASKNEST_DOMAIN}/support`,
       `— Team TaskNest`,
     ].join("\n");
   }

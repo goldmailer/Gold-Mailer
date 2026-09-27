@@ -67,7 +67,7 @@ export default function About() {
         </section>
       </main>
 
-      <footer className="border-t border-white/5 px-5 py-8 lg:px-8"><div className="mx-auto flex max-w-7xl flex-col gap-3 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between"><span>© 2026 Task NestTasks</span><div className="flex gap-4"><Link href="/" className="hover:text-foreground">Home</Link><Link href="/privacy" className="hover:text-foreground">Privacy</Link><Link href="/terms" className="hover:text-foreground">Terms</Link></div></div></footer>
+      <footer className="border-t border-white/5 px-5 py-8 lg:px-8"><div className="mx-auto flex max-w-7xl flex-col gap-3 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between"><span>© 2026 TaskNest Inc. All rights reserved.Tasks</span><div className="flex gap-4"><Link href="/" className="hover:text-foreground">Home</Link><Link href="/privacy" className="hover:text-foreground">Privacy</Link><Link href="/terms" className="hover:text-foreground">Terms</Link></div></div></footer>
     </div>
   );
 }

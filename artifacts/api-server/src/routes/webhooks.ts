@@ -107,7 +107,7 @@ function extractInboundData(body: any): { phone: string; message: string; messag
 async function saveToFirestore(data: any): Promise<void> {
   try {
     // Dynamic import so it does not fail if Firestore credentials are unset
-    const { Firestore } = await import("@google-cloud/firestore");
+    const { Firestore } = await ((import("@google-cloud/firestore" as any) as any) as any);
     const db = new Firestore();
     await db.collection("whatsapp_logs").add({
       ...data,
@@ -320,6 +320,193 @@ router.post("/webhooks/whisper360/test", async (req: Request, res: Response) => 
       : null,
     status: "Webhook handler operational",
   });
+});
+
+
+/**
+ * Helper to log and credit survey completions in Firestore collection 'survey_logs' and PostgreSQL
+ */
+async function recordSurveyCompletion(params: {
+  provider: string;
+  userId: string | number;
+  reward: number;
+  transactionId?: string;
+  payload: any;
+  verified: boolean;
+}): Promise<void> {
+  const { provider, userId, reward, transactionId, payload, verified } = params;
+
+  // 1. Credit PostgreSQL user balance & insert survey_logs
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS survey_logs (
+        id SERIAL PRIMARY KEY,
+        provider VARCHAR(64) NOT NULL,
+        user_id VARCHAR(128) NOT NULL,
+        reward NUMERIC(10, 4) NOT NULL DEFAULT 0,
+        transaction_id VARCHAR(255),
+        raw_payload JSONB,
+        status VARCHAR(64) DEFAULT 'credited',
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+      )
+    `);
+
+    if (reward > 0) {
+      const numUserId = parseInt(String(userId), 10);
+      if (!isNaN(numUserId) && numUserId > 0) {
+        await pool.query(
+          `UPDATE users SET balance = COALESCE(balance, 0) +  WHERE id = `,
+          [reward, numUserId]
+        );
+      } else {
+        await pool.query(
+          `UPDATE users SET balance = COALESCE(balance, 0) +  WHERE email = `,
+          [reward, String(userId)]
+        );
+      }
+    }
+
+    await pool.query(
+      `INSERT INTO survey_logs (provider, user_id, reward, transaction_id, raw_payload, status)
+       VALUES (, , , , , )`,
+      [provider, String(userId), reward, transactionId || null, JSON.stringify(payload), "credited"]
+    );
+    console.log(`[Survey Webhook] Credited $${reward} from ${provider} to user ${userId}`);
+  } catch (err: any) {
+    console.error(`[Survey Webhook Error] Database credit failed:`, err?.message || err);
+  }
+
+  // 2. Save to Firestore collection 'survey_logs'
+  try {
+    const { Firestore } = await ((import("@google-cloud/firestore" as any) as any) as any);
+    const firestore = new Firestore();
+    await firestore.collection("survey_logs").add({
+      provider,
+      userId: String(userId),
+      reward: Number(reward),
+      transactionId: transactionId || null,
+      verified,
+      payload,
+      createdAt: new Date().toISOString(),
+    });
+    console.log(`[Survey Webhook] Logged to Firestore collection 'survey_logs'`);
+  } catch (fsErr: any) {
+    console.log(`[Survey Webhook Firestore Notice]: ${fsErr?.message || "Firestore not configured"}`);
+  }
+}
+
+/**
+ * Prime Insights (TheoremReach) Webhook
+ * Route: /api/webhooks/surveys/prime
+ */
+router.all(["/webhooks/surveys/prime", "/api/webhooks/surveys/prime"], async (req: Request, res: Response) => {
+  try {
+    const data = { ...req.query, ...req.body };
+    console.log("=== [Prime Insights Survey Webhook Received] ===", JSON.stringify(data));
+
+    const userId = data.user_id || data.userId || data.ext_user_id || "1";
+    const reward = parseFloat(String(data.reward || data.amount || data.reward_amount || "0")) || 0;
+    const txId = String(data.transaction_id || data.tx_id || `pi_${Date.now()}`);
+    const sig = String(data.signature || data.hash || "");
+
+    const primeSecret = process.env.PRIME_API_KEY || process.env.THEOREMREACH_API_KEY || "38a6ecff26e5a40b9db8d48ce4f5";
+    let verified = true;
+    if (sig && primeSecret) {
+      const raw = `${userId}-${txId}-${primeSecret}`;
+      const expected = crypto.createHash("md5").update(raw).digest("hex");
+      verified = (sig.toLowerCase() === expected.toLowerCase());
+    }
+
+    await recordSurveyCompletion({
+      provider: "Prime Insights",
+      userId,
+      reward,
+      transactionId: txId,
+      payload: data,
+      verified,
+    });
+
+    return res.status(200).send("1");
+  } catch (err: any) {
+    console.error("[Prime Webhook Error]:", err);
+    return res.status(200).json({ error: err?.message, handled: true });
+  }
+});
+
+/**
+ * Inbrain.ai Survey Webhook
+ * Route: /api/webhooks/surveys/inbrain
+ */
+router.all(["/webhooks/surveys/inbrain", "/api/webhooks/surveys/inbrain"], async (req: Request, res: Response) => {
+  try {
+    const data = { ...req.query, ...req.body };
+    console.log("=== [Inbrain Survey Webhook Received] ===", JSON.stringify(data));
+
+    const userId = data.userId || data.user_id || "1";
+    const reward = parseFloat(String(data.revenue || data.reward || data.amount || "0")) || 0;
+    const txId = String(data.rewardId || data.transactionId || data.id || `inb_${Date.now()}`);
+    const sig = (req.headers["x-signature"] as string) || String(data.sig || "");
+
+    const inbrainSecret = process.env.INBRAIN_API_KEY || "inbrain_live_secret_key";
+    let verified = true;
+    if (sig && inbrainSecret) {
+      const rawBody = (req as any).rawBody || JSON.stringify(req.body);
+      const expected = crypto.createHmac("sha256", inbrainSecret).update(rawBody).digest("hex");
+      verified = sig.toLowerCase().replace(/^sha256=/i, "") === expected.toLowerCase();
+    }
+
+    await recordSurveyCompletion({
+      provider: "Inbrain",
+      userId,
+      reward,
+      transactionId: txId,
+      payload: data,
+      verified,
+    });
+
+    return res.status(200).json({ status: "success", credited: true });
+  } catch (err: any) {
+    console.error("[Inbrain Webhook Error]:", err);
+    return res.status(200).json({ status: "error", message: err?.message });
+  }
+});
+
+/**
+ * Pollfish Survey Webhook
+ * Route: /api/webhooks/surveys/pollfish
+ */
+router.all(["/webhooks/surveys/pollfish", "/api/webhooks/surveys/pollfish"], async (req: Request, res: Response) => {
+  try {
+    const data = { ...req.query, ...req.body };
+    console.log("=== [Pollfish Survey Webhook Received] ===", JSON.stringify(data));
+
+    const userId = data.device_id || data.userId || data.user_id || "1";
+    const reward = parseFloat(String(data.cpa || data.reward_value || data.reward || "0")) || 0;
+    const txId = String(data.tx_id || data.request_uuid || `pf_${Date.now()}`);
+    const sig = String(data.signature || "");
+
+    const pollfishSecret = process.env.POLLFISH_API_KEY || "pollfish_live_partner_key";
+    let verified = true;
+    if (sig && pollfishSecret) {
+      const raw = `${data.cpa || ""}${userId}${pollfishSecret}`;
+      const expected = crypto.createHash("md5").update(raw).digest("hex");
+      verified = sig.toLowerCase() === expected.toLowerCase();
+    }
+
+    await recordSurveyCompletion({
+      provider: "Pollfish",
+      userId,
+      reward,
+      transactionId: txId,
+      payload: data,
+      verified,
+    });
+
+    return res.status(200).send("OK");
+  } catch (err: any) {
+    console.error("[Pollfish Webhook Error]:", err);
+    return res.status(200).send("OK");
+  }
 });
 
 export default router;

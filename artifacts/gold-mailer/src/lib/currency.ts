@@ -6,6 +6,34 @@ export type CountryCode = string;
 // Live cached rates in memory & localStorage
 let liveRatesMemory: Record<string, number> = {};
 let ratesFetchedAt = 0;
+
+// Global Active Currency Preference: default is USD, with toggle to NGN
+let activeCurrencyMode: "USD" | "NGN" = "USD";
+if (typeof window !== "undefined") {
+  const savedCur = localStorage.getItem("tn_preferred_currency");
+  if (savedCur === "NGN" || savedCur === "USD") {
+    activeCurrencyMode = savedCur;
+  }
+}
+
+export function getActiveCurrencyMode(): "USD" | "NGN" {
+  return activeCurrencyMode;
+}
+
+export function setActiveCurrencyMode(mode: "USD" | "NGN") {
+  activeCurrencyMode = mode;
+  if (typeof window !== "undefined") {
+    localStorage.setItem("tn_preferred_currency", mode);
+  }
+  notifyRateListeners();
+}
+
+export function toggleActiveCurrency(): "USD" | "NGN" {
+  const next = activeCurrencyMode === "USD" ? "NGN" : "USD";
+  setActiveCurrencyMode(next);
+  return next;
+}
+
 const LISTENERS = new Set<() => void>();
 
 function notifyRateListeners() {
@@ -82,7 +110,7 @@ if (typeof window !== "undefined") {
 }
 
 // Automatic Country Detection (IP Geo + Browser Locale)
-let detectedCountryCache: string = "NG";
+let detectedCountryCache: string = "US";
 if (typeof window !== "undefined") {
   const savedCountry = localStorage.getItem("tn_user_country");
   if (savedCountry) {
@@ -114,7 +142,7 @@ export function detectUserCountry(userCountry?: string | null): string {
   if (userCountry && userCountry.trim()) {
     return userCountry.trim().toUpperCase();
   }
-  return detectedCountryCache || "NG";
+  return detectedCountryCache || "US";
 }
 
 export function getCurrencyInfoForCountry(countryCode?: string | null): {

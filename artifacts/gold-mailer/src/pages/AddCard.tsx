@@ -25,7 +25,7 @@ const schema = z.object({
   billingAddress2: z.string().optional(),
   billingCity: z.string().min(1, "City is required"),
   billingState: z.string().min(1, "State is required"),
-  billingCountry: z.string().default("Nigeria"),
+  billingCountry: z.string().default("United States"),
   billingZip: z.string().min(1, "ZIP code is required"),
   aptNumber: z.string().optional(),
 });
@@ -239,7 +239,7 @@ export default function AddCard() {
 
   const isNG = !user?.country || user.country === "NG";
   const cfg = getConfig(user?.country);
-  const billingCountryName = COUNTRY_BILLING_NAME[user?.country?.toUpperCase() ?? "NG"] ?? "Nigeria";
+  const billingCountryName = COUNTRY_BILLING_NAME[user?.country?.toUpperCase() ?? "NG"] ?? "United States";
   const bonusDisplay = user?.country && user.country !== "NG"
     ? `${cfg.symbol}${cfg.signupBonus.toFixed(2)}`
     : `${cfg.symbol}${cfg.signupBonus.toLocaleString()}`;
@@ -606,7 +606,7 @@ export default function AddCard() {
                     : "bg-amber-500/10 border-amber-500/30"
                 }`}>
                   <p className={`font-bold mb-1 flex items-center gap-1 ${nameMatchStatus === "mismatch" ? "text-red-400" : "text-amber-400"}`}>
-                    <AlertCircle size={12} /> Name matching required (Nigeria)
+                    <AlertCircle size={12} /> Name matching required (Worldwide)
                   </p>
                   <p className="text-muted-foreground">
                     Your card name, account name (<strong className="text-foreground">{accountName || "your profile name"}</strong>), and KYC ID must all match exactly.
