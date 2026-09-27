@@ -1,3 +1,4 @@
+import { getWhisperMessagesUrl } from "./whisper360";
 /**
  * WhatsApp Messaging & OTP Delivery Service
  * Uses Whisper360 WhatsApp API and Meta WhatsApp Cloud API (Graph v20.0).
@@ -48,9 +49,7 @@ export async function sendWhatsAppOtpMeta(
     process.env.WHISPER360_API_KEY ||
     "w360_live_9829a2f2d0fdf646_dVeBjf2Tmp0QAHvOUzFYx2ZUPnHmQtAx";
 
-  const WHISPER360_URL =
-    process.env.WHISPER360_API_URL ||
-    "https://api.whisper360.io/v1/messages";
+  const WHISPER360_URL = getWhisperMessagesUrl();
 
   // Recipient digits without leading + for Meta API
   const recipient = formatted_phone.replace(/^\+/, "");
