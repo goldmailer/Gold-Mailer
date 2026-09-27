@@ -1,8 +1,8 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useGetTransactions, getGetTransactionsQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Sidebar } from "@/components/Sidebar";
-import { ArrowDownCircle, ArrowUpCircle, Clock, Sparkles, Wallet } from "lucide-react";
+import { ArrowDownCircle, ArrowUpCircle, Clock, Sparkles, Wallet, Eye, X } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { fmt as currencyFmt } from "@/lib/currency";
 import { useLanguage } from "@/i18n/LanguageContext";
@@ -32,6 +32,7 @@ export default function Transactions() {
   const { t } = useLanguage();
   const queryClient = useQueryClient();
   const { data: transactions, isLoading } = useGetTransactions();
+  const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
   const fmt = (n: number) => currencyFmt(n, user?.country);
 
   // Auto-refresh wallet history every 10 seconds
@@ -150,6 +151,20 @@ export default function Transactions() {
                           <p className="text-[11px] text-amber-400/90 mt-0.5">
                             10% admin fee (-{fmt(Number(tx.amount) * 0.10)}) · Net credited: {fmt(Number(tx.amount) * 0.90)}
                           </p>
+                          {(() => {
+                            const proofMatch = tx.notes && String(tx.notes).match(/\[PROOF_IMAGE:(.*?)\]/);
+                            const proofUrl = proofMatch ? proofMatch[1] : null;
+                            if (!proofUrl) return null;
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => setReceiptPreview(proofUrl)}
+                                className="mt-1 text-[11px] text-primary hover:underline flex items-center gap-1 font-semibold"
+                              >
+                                <Eye size={12} /> View Transfer Receipt
+                              </button>
+                            );
+                          })()}
                         </div>
                       </div>
                       <div className="text-right">
@@ -209,6 +224,21 @@ export default function Transactions() {
           </div>
         )}
       </main>
+
+      {/* Receipt Preview Modal */}
+      {receiptPreview && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4" onClick={() => setReceiptPreview(null)}>
+          <div className="relative max-w-lg w-full bg-[#121620] border border-slate-800 rounded-2xl p-4 shadow-2xl" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-800">
+              <h3 className="font-bold text-white text-sm">Transfer Receipt Proof</h3>
+              <button onClick={() => setReceiptPreview(null)} className="text-slate-400 hover:text-white p-1 rounded-lg">
+                <X size={18} />
+              </button>
+            </div>
+            <img src={receiptPreview} alt="Receipt proof" className="w-full max-h-[75vh] object-contain rounded-xl" />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

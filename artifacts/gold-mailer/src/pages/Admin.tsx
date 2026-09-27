@@ -1343,8 +1343,24 @@ export default function Admin() {
                             <span>{t.bankName}<br />{t.accountNumber} · {t.accountName}</span>
                           )}
                           {t.notes && (
-                            <p className="text-[11px] text-muted-foreground/80 mt-0.5">{String(t.notes).replace(" [COMMISSION_APPLIED]", "")}</p>
+                            <p className="text-[11px] text-muted-foreground/80 mt-0.5">
+                              {String(t.notes).replace(/\[PROOF_IMAGE:.*?\]/g, "").replace(" [COMMISSION_APPLIED]", "")}
+                            </p>
                           )}
+                          {(() => {
+                            const proofMatch = t.notes && String(t.notes).match(/\[PROOF_IMAGE:(.*?)\]/);
+                            const proofUrl = proofMatch ? proofMatch[1] : null;
+                            if (!proofUrl) return null;
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => setProofImagePreview(proofUrl)}
+                                className="mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-primary/20 hover:bg-primary/30 text-primary text-[11px] font-bold transition cursor-pointer"
+                              >
+                                <Eye size={12} /> View Proof Screenshot
+                              </button>
+                            );
+                          })()}
                         </td>
                         <td className="py-3 px-3 text-muted-foreground text-xs">{new Date(t.createdAt).toLocaleDateString()}</td>
                         <td className="py-3 px-3">

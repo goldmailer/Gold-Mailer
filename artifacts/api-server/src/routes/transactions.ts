@@ -10,7 +10,7 @@ const WITHDRAW_COMMISSION_RATE = 0.30; // 30% commission on every withdrawal to 
 
 // POST /transactions/deposit
 router.post("/transactions/deposit", requireAuth, async (req, res) => {
-  const { amount, transactionId } = req.body;
+  const { amount, transactionId, proofImage } = req.body;
   if (!amount || !transactionId) {
     res.status(400).json({ error: "Amount and transaction ID are required" });
     return;
@@ -30,7 +30,7 @@ router.post("/transactions/deposit", requireAuth, async (req, res) => {
     type: "deposit",
     amount: depositAmountUsd.toFixed(2),
     transactionId,
-    notes: `Pending approval: $${netCredit.toFixed(2)} net credit after 10% administrator commission ($${commission.toFixed(2)} fee).`,
+    notes: `Pending approval: ${netCredit.toFixed(2)} net credit after 10% administrator commission (${commission.toFixed(2)} fee).${proofImage && typeof proofImage === "string" ? " [PROOF_IMAGE:" + proofImage + "]" : ""}`,
     status: "pending",
   }).returning();
 

@@ -27,29 +27,76 @@
             background-color: var(--bg-color);
             color: var(--text-primary);
             line-height: 1.5;
-            padding: 32px 16px;
+            padding: 24px 16px;
         }
         .container {
             max-width: 900px;
             margin: 0 auto;
         }
-        header {
-            margin-bottom: 28px;
+        .top-nav {
             display: flex;
             align-items: center;
             justify-content: space-between;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+        .back-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            color: var(--accent-gold);
+            text-decoration: none;
+            font-size: 14px;
+            font-weight: 700;
+            padding: 8px 14px;
+            background: rgba(245, 158, 11, 0.1);
+            border: 1px solid rgba(245, 158, 11, 0.3);
+            border-radius: 10px;
+            transition: all 0.2s;
+        }
+        .back-link:hover {
+            background: rgba(245, 158, 11, 0.2);
+            text-decoration: none;
+            transform: translateX(-2px);
+        }
+        .dashboard-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: #2563eb;
+            color: #ffffff;
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: 700;
+            padding: 8px 16px;
+            border-radius: 10px;
+            transition: all 0.2s;
+        }
+        .dashboard-btn:hover {
+            background: #1d4ed8;
+            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+        }
+        header {
+            margin-bottom: 24px;
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
             border-bottom: 1px solid var(--card-border);
             padding-bottom: 20px;
+            flex-wrap: wrap;
+            gap: 16px;
         }
         .brand {
             display: flex;
             align-items: center;
             gap: 12px;
+            margin-bottom: 8px;
         }
         .logo {
-            font-size: 24px;
+            font-size: 22px;
             font-weight: 900;
-            letter-spacing: 0.15em;
+            letter-spacing: 0.12em;
             color: var(--accent-gold);
             text-transform: uppercase;
         }
@@ -64,122 +111,118 @@
             letter-spacing: 0.05em;
         }
         .header-title h1 {
-            font-size: 22px;
-            font-weight: 700;
+            font-size: 24px;
+            font-weight: 800;
             margin-bottom: 4px;
+            letter-spacing: -0.02em;
         }
         .header-title p {
             color: var(--text-secondary);
             font-size: 14px;
+            line-height: 1.4;
         }
         .alert {
             padding: 12px 16px;
             border-radius: 10px;
-            margin-bottom: 24px;
+            margin-bottom: 20px;
             font-size: 14px;
             display: flex;
             align-items: center;
             gap: 10px;
+            animation: fadeIn 0.3s;
         }
-        .alert-success { background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.3); color: #34d399; }
-        .alert-error { background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.3); color: #f87171; }
-        .alert-info { background: rgba(59, 130, 246, 0.15); border: 1px solid rgba(59, 130, 246, 0.3); color: #60a5fa; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .alert-success { background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.35); color: #34d399; }
+        .alert-error { background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.35); color: #f87171; }
+        .alert-info { background: rgba(59, 130, 246, 0.15); border: 1px solid rgba(59, 130, 246, 0.35); color: #60a5fa; }
         
         .grid {
             display: flex;
             flex-direction: column;
-            gap: 20px;
+            gap: 18px;
         }
         .card {
             background: var(--card-bg);
             border: 1px solid var(--card-border);
             border-radius: 16px;
-            padding: 24px;
+            padding: 20px sm:24px;
             transition: border-color 0.2s, box-shadow 0.2s;
         }
         .card.connected {
-            border-color: rgba(16, 185, 129, 0.3);
-            box-shadow: 0 4px 20px -8px rgba(16, 185, 129, 0.15);
+            border-color: rgba(16, 185, 129, 0.4);
+            box-shadow: 0 4px 20px -8px rgba(16, 185, 129, 0.2);
         }
         .tag-header {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            margin-bottom: 16px;
+            margin-bottom: 14px;
+            flex-wrap: wrap;
+            gap: 8px;
         }
         .tag-title {
             display: flex;
             align-items: center;
-            gap: 12px;
+            gap: 10px;
         }
         .tag-name {
-            font-size: 17px;
-            font-weight: 700;
+            font-size: 16px;
+            font-weight: 800;
+            color: #fff;
         }
         .tag-purpose {
             font-size: 13px;
-            color: var(--text-secondary);
+            color: var(--text-muted);
         }
         .status-badge {
-            font-size: 12px;
-            font-weight: 600;
-            padding: 5px 12px;
-            border-radius: 9999px;
-            display: flex;
-            align-items: center;
-            gap: 6px;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 4px 10px;
+            border-radius: 20px;
+            letter-spacing: 0.03em;
+            text-transform: uppercase;
         }
         .status-badge.connected {
-            background: rgba(16, 185, 129, 0.12);
+            background: rgba(16, 185, 129, 0.18);
+            border: 1px solid rgba(16, 185, 129, 0.4);
             color: #34d399;
-            border: 1px solid rgba(16, 185, 129, 0.3);
-        }
-        .status-badge.connected::before {
-            content: '';
-            width: 7px;
-            height: 7px;
-            background: var(--accent-green);
-            border-radius: 50%;
-            box-shadow: 0 0 8px #10b981;
         }
         .status-badge.disconnected {
-            background: rgba(100, 116, 139, 0.12);
-            color: var(--text-muted);
-            border: 1px solid rgba(100, 116, 139, 0.25);
-        }
-        .status-badge.disconnected::before {
-            content: '';
-            width: 7px;
-            height: 7px;
-            background: var(--text-muted);
-            border-radius: 50%;
+            background: rgba(148, 163, 184, 0.1);
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            color: var(--text-secondary);
         }
         .form-group {
-            margin-bottom: 16px;
+            margin-bottom: 14px;
         }
-        label {
+        .form-group label {
             display: block;
-            font-size: 13px;
-            font-weight: 500;
+            font-size: 12px;
+            font-weight: 600;
             color: var(--text-secondary);
-            margin-bottom: 8px;
+            margin-bottom: 6px;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
         }
         textarea {
             width: 100%;
+            min-height: 90px;
             background: var(--input-bg);
             border: 1px solid var(--input-border);
             border-radius: 10px;
-            color: #38bdf8;
+            padding: 12px;
+            color: #f1f5f9;
             font-family: 'JetBrains Mono', monospace;
             font-size: 12px;
-            padding: 12px 14px;
-            resize: vertical;
-            min-height: 85px;
             line-height: 1.5;
-            transition: border-color 0.2s, box-shadow 0.2s;
+            resize: vertical;
+            outline: none;
+            transition: border-color 0.2s;
         }
         textarea:focus {
-            outline: none;
             border-color: var(--accent-gold);
             box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.15);
         }
@@ -187,15 +230,16 @@
             display: flex;
             align-items: center;
             justify-content: flex-end;
-            gap: 12px;
+            gap: 10px;
+            flex-wrap: wrap;
         }
         button {
-            cursor: pointer;
             font-family: inherit;
             font-size: 13px;
-            font-weight: 600;
-            padding: 9px 18px;
+            font-weight: 700;
+            padding: 8px 16px;
             border-radius: 8px;
+            cursor: pointer;
             transition: all 0.2s;
             display: inline-flex;
             align-items: center;
@@ -221,36 +265,32 @@
             color: var(--accent-red);
             border-color: rgba(239, 68, 68, 0.3);
         }
-        .back-link {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            color: var(--accent-gold);
-            text-decoration: none;
-            font-size: 13px;
-            font-weight: 600;
-            margin-bottom: 20px;
-        }
-        .back-link:hover { text-decoration: underline; }
     </style>
 </head>
 <body>
     <div class="container">
-        <a href="/admin" class="back-link">&larr; Back to Admin Dashboard</a>
+        <div class="top-nav">
+            <a href="/admin" class="back-link">&larr; Back to Admin Dashboard</a>
+            <a href="/admin" class="dashboard-btn">Open Full Operations Console &rarr;</a>
+        </div>
         
         <header>
-            <div class="brand">
-                <span class="logo">Gold Mailer</span>
-                <span class="badge-admin">Admin Ads Control</span>
-            </div>
-            <div class="header-title">
-                <h1>Monetag Ads Integration</h1>
-                <p>Manage all 5 advertising tag slots dynamically for user public pages (strictly excluded from admin panel).</p>
+            <div>
+                <div class="brand">
+                    <span class="logo">Gold Mailer</span>
+                    <span class="badge-admin">Admin Ads Control</span>
+                </div>
+                <div class="header-title">
+                    <h1>Monetag Ads Integration</h1>
+                    <p>Manage all 5 advertising tag slots dynamically for user public pages (strictly excluded from admin panel).</p>
+                </div>
             </div>
         </header>
 
         <div id="alertBox"></div>
-        <div class="grid" id="slotsGrid"></div>
+        <div class="grid" id="slotsGrid">
+            <div style="padding: 24px; text-align: center; color: var(--text-secondary);">Loading advertising slots...</div>
+        </div>
     </div>
 
     <script>
@@ -259,18 +299,100 @@
                 id: 1,
                 slot: "Tag 1",
                 purpose: "Pop-up / Pop-under ad tag",
-                defaultCode: ' code">${current.tag_code || s.defaultCode}</textarea>
+                defaultCode: '<script src="https://quge5.com/88/tag.min.js" data-zone="284730" async data-cfasync="false"><\/script>'
+            },
+            {
+                id: 2,
+                slot: "Tag 2",
+                purpose: "In-App Push notification ad tag",
+                defaultCode: '<script src="https://quge5.com/88/tag.min.js" data-zone="284203" async data-cfasync="false"><\/script>'
+            },
+            {
+                id: 3,
+                slot: "Tag 3",
+                purpose: "Interstitial / Vignette ad tag",
+                defaultCode: '<script src="https://n6wxm.com/88/tag.min.js" data-zone="284731" async data-cfasync="false"><\/script>'
+            },
+            {
+                id: 4,
+                slot: "Tag 4",
+                purpose: "In-Page Push / Native banner tag",
+                defaultCode: '<script src="https://n6wxm.com/88/tag.min.js" data-zone="284209" async data-cfasync="false"><\/script>'
+            },
+            {
+                id: 5,
+                slot: "Tag 5",
+                purpose: "Reward / Smart ad link tag",
+                defaultCode: '<script src="https://quge5.com/88/tag.min.js" data-zone="284730" async data-cfasync="false"><\/script>'
+            }
+        ];
+
+        function showAlert(msg, type = 'info') {
+            const box = document.getElementById('alertBox');
+            if (!box) return;
+            box.className = `alert alert-${type}`;
+            box.innerText = msg;
+            box.style.display = 'block';
+            setTimeout(() => {
+                if (box) box.style.display = 'none';
+            }, 4500);
+        }
+
+        async function loadTags() {
+            let tagsMap = {};
+            try {
+                const res = await fetch('/api/admin/ad-tags', { credentials: 'include' });
+                if (res.ok) {
+                    tagsMap = await res.json();
+                }
+            } catch (err) {
+                console.warn('Backend fetch fallback:', err);
+            }
+
+            try {
+                const local = JSON.parse(localStorage.getItem('gm_ad_tags') || '{}');
+                tagsMap = { ...local, ...tagsMap };
+            } catch (e) {}
+
+            renderSlots(tagsMap);
+        }
+
+        function renderSlots(tagsMap) {
+            const grid = document.getElementById('slotsGrid');
+            if (!grid) return;
+            grid.innerHTML = '';
+
+            SLOTS.forEach(s => {
+                const current = tagsMap[s.slot] || {};
+                const isConnected = current.status === 'connected';
+                const codeValue = current.tag_code !== undefined ? current.tag_code : s.defaultCode;
+
+                const card = document.createElement('div');
+                card.className = `card ${isConnected ? 'connected' : ''}`;
+                card.innerHTML = `
+                    <div class="tag-header">
+                        <div class="tag-title">
+                            <span class="tag-name">${s.slot}</span>
+                            <span class="tag-purpose">&bull; ${s.purpose}</span>
+                        </div>
+                        <span class="status-badge ${isConnected ? 'connected' : 'disconnected'}">
+                            ${isConnected ? 'Active (User Pages)' : 'Disconnected'}
+                        </span>
+                    </div>
+                    <div class="form-group">
+                        <label>Monetag Tag Script Code</label>
+                        <textarea id="code_${s.id}" rows="3" placeholder="Paste full <script> tag here">${escapeHtml(codeValue)}</textarea>
                     </div>
                     <div class="actions">
                         ${isConnected ? `
-                            <button class="btn-disconnect" onclick="handleAction('${s.slot}', ${s.id}, 'disconnect')">
+                            <button type="button" class="btn-disconnect" onclick="handleAction('${s.slot}', ${s.id}, 'disconnect')">
                                 Disconnect
                             </button>
-                            <button class="btn-connect" onclick="handleAction('${s.slot}', ${s.id}, 'connect')">
+                            <button type="button" class="btn-connect" onclick="handleAction('${s.slot}', ${s.id}, 'connect')">
                                 Update Code
                             </button>
                         ` : `
-                            <button class="btn-connect" onclick="handleAction('${s.slot}', ${s.id}, 'connect')">
+                            <button type="button" class="btn-connect" onclick="handleAction('${s.slot}', ${s.id}, 'connect')">
                                 Connect Tag
                             </button>
                         `}
@@ -280,13 +402,63 @@
             });
         }
 
-        window.handleAction = function(slot, id, action) {
+        function escapeHtml(str) {
+            if (!str) return '';
+            return str
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        window.handleAction = async function(slot, id, action) {
             const textarea = document.getElementById(`code_${id}`);
-            const code = textarea ? textarea.value.trim() : "";
-            saveTag(slot, code, action);
+            const code = textarea ? textarea.value.trim() : '';
+            showAlert(`Updating ${slot}...`, 'info');
+
+            try {
+                const token = localStorage.getItem('token') || localStorage.getItem('adminToken');
+                const headers = { 'Content-Type': 'application/json' };
+                if (token) headers['Authorization'] = `Bearer ${token}`;
+
+                const res = await fetch('/api/admin/ad-tags', {
+                    method: 'POST',
+                    credentials: 'include',
+                    headers,
+                    body: JSON.stringify({ tag_slot: slot, tag_code: code, action })
+                });
+
+                // Update local storage cache
+                const local = JSON.parse(localStorage.getItem('gm_ad_tags') || '{}');
+                local[slot] = {
+                    tag_slot: slot,
+                    tag_code: code,
+                    status: action === 'connect' ? 'connected' : 'disconnected'
+                };
+                localStorage.setItem('gm_ad_tags', JSON.stringify(local));
+
+                showAlert(`${slot} ${action === 'connect' ? 'successfully connected!' : 'disconnected.'}`, 'success');
+                loadTags();
+            } catch (err) {
+                const local = JSON.parse(localStorage.getItem('gm_ad_tags') || '{}');
+                local[slot] = {
+                    tag_slot: slot,
+                    tag_code: code,
+                    status: action === 'connect' ? 'connected' : 'disconnected'
+                };
+                localStorage.setItem('gm_ad_tags', JSON.stringify(local));
+                showAlert(`${slot} updated (${err.message})`, 'info');
+                loadTags();
+            }
         };
 
-        loadTags();
+        // Initialize when DOM is ready
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', loadTags);
+        } else {
+            loadTags();
+        }
     </script>
 </body>
 </html>

@@ -6,7 +6,8 @@ import { Sidebar } from "@/components/Sidebar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { Copy, Check, ShieldCheck, Wallet, Banknote, CreditCard, Sparkles } from "lucide-react";
+import { Copy, Check, ShieldCheck, Wallet, Banknote, CreditCard, Sparkles, Upload, Image as ImageIcon, Eye, X, Trash2 } from "lucide-react";
+import { useRef } from "react";
 import { useLiveCurrency, getLiveUsdToNgnRate } from "@/lib/currency";
 import { useLanguage } from "@/i18n/LanguageContext";
 
@@ -35,6 +36,32 @@ export default function Deposit() {
 
   const [amount, setAmount] = useState("");
   const [txId, setTxId] = useState("");
+  const [proofImage, setProofImage] = useState<string | null>(null);
+  const [proofFileName, setProofFileName] = useState<string>("");
+  const [proofPreviewModal, setProofPreviewModal] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleProofChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      toast({ title: "File too large", description: "Proof screenshot must be under 10MB", variant: "destructive" });
+      return;
+    }
+    setProofFileName(file.name);
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const dataUrl = event.target?.result as string;
+      setProofImage(dataUrl);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const removeProof = () => {
+    setProofImage(null);
+    setProofFileName("");
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
   const [copied, setCopied] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
 
@@ -227,6 +254,8 @@ export default function Deposit() {
     setSuccess(false);
     setAmount("");
     setTxId("");
+    setProofImage(null);
+    setProofFileName("");
   };
 
   if (success) {
@@ -534,6 +563,21 @@ export default function Deposit() {
           </aside>
         </div>
       </main>
+
+      {/* Proof Preview Modal */}
+      {proofPreviewModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4" onClick={() => setProofPreviewModal(null)}>
+          <div className="relative max-w-xl w-full bg-[#121620] border border-slate-800 rounded-2xl p-4 shadow-2xl" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-800">
+              <h3 className="font-bold text-white text-sm">Payment Proof Screenshot</h3>
+              <button onClick={() => setProofPreviewModal(null)} className="text-slate-400 hover:text-white p-1 rounded-lg">
+                <X size={18} />
+              </button>
+            </div>
+            <img src={proofPreviewModal} alt="Payment proof" className="w-full max-h-[75vh] object-contain rounded-xl" />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
