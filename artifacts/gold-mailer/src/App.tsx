@@ -4,6 +4,19 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { ProtectedRoute, AdminRoute } from "@/components/ProtectedRoute";
+import { setAuthTokenGetter } from "@workspace/api-client-react";
+
+setAuthTokenGetter(() => {
+  if (typeof window === "undefined") return null;
+  return (
+    localStorage.getItem("token") ||
+    localStorage.getItem("adminToken") ||
+    localStorage.getItem("authToken") ||
+    localStorage.getItem("access_token") ||
+    sessionStorage.getItem("token") ||
+    null
+  );
+});
 import { useNotificationPoller } from "@/hooks/useNotifications";
 import { PopunderAd } from "@/components/PopunderAd";
 import { AdTagLoader } from "@/components/AdTagLoader";

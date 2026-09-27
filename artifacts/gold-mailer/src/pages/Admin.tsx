@@ -15,6 +15,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Trash2, Plus, Check, X, ArrowLeft, ArrowRight, Settings, Users, List, Pencil, ToggleLeft, ToggleRight, MessageSquare, Send, ShieldCheck, ClipboardList, Eye, Clock, Phone, DollarSign, Tv, Bell, Mail } from "lucide-react";
 import { Link } from "wouter";
 import { resetAdsSettingsCache, resetMasterAdsCache } from "@/components/AdUnit";
+import { getLiveUsdToNgnRate } from "@/lib/currency";
 
 function fmt(n: number) {
   return `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -734,8 +735,14 @@ export default function Admin() {
   const { data: balanceSummary } = useQuery({
     queryKey: ["admin-balance-summary"],
     queryFn: async () => {
-      const res = await fetch("/api/admin/users/balance-summary", { credentials: "include" });
-      return res.ok ? res.json() : { totalBalance: 0, userCount: 0 };
+      try {
+        const headers: Record<string, string> = {};
+        if (token) headers["Authorization"] = `Bearer ${token}`;
+        const res = await fetch("/api/admin/users/balance-summary", { credentials: "include", headers });
+        return res.ok ? await res.json() : { totalBalance: 0, userCount: 0, adminBalance: 0, totalCommission: 0 };
+      } catch {
+        return { totalBalance: 0, userCount: 0, adminBalance: 0, totalCommission: 0 };
+      }
     },
     enabled: tab === "users",
     refetchInterval: tab === "users" ? 30000 : false,
@@ -845,11 +852,13 @@ export default function Admin() {
   const { data: marketplaceAdminData = { summary: {}, tasks: [], submissions: [], payouts: [] }, refetch: refetchMarketplace } = useQuery({
     queryKey: ["admin-marketplace"],
     queryFn: async () => {
+      const headers: Record<string, string> = {};
+      if (token) headers["Authorization"] = `Bearer ${token}`;
       const [summary, tasks, submissions, payouts] = await Promise.all([
-        fetch("/api/admin/marketplace/summary", { credentials: "include" }).then(r => r.ok ? r.json() : {}),
-        fetch("/api/admin/marketplace/tasks", { credentials: "include" }).then(r => r.ok ? r.json() : []),
-        fetch("/api/admin/marketplace/submissions", { credentials: "include" }).then(r => r.ok ? r.json() : []),
-        fetch("/api/admin/marketplace/payouts", { credentials: "include" }).then(r => r.ok ? r.json() : []),
+        fetch("/api/admin/marketplace/summary", { credentials: "include", headers }).then(r => r.ok ? r.json() : {}).catch(() => ({})),
+        fetch("/api/admin/marketplace/tasks", { credentials: "include", headers }).then(r => r.ok ? r.json() : []).catch(() => []),
+        fetch("/api/admin/marketplace/submissions", { credentials: "include", headers }).then(r => r.ok ? r.json() : []).catch(() => []),
+        fetch("/api/admin/marketplace/payouts", { credentials: "include", headers }).then(r => r.ok ? r.json() : []).catch(() => []),
       ]);
       return { summary, tasks, submissions, payouts };
     },
@@ -859,9 +868,15 @@ export default function Admin() {
   const { data: adminWallet = { balance: 0, history: [] }, refetch: refetchAdminWallet } = useQuery({
     queryKey: ["admin-wallet"],
     queryFn: async () => {
-      const response = await fetch("/api/admin/wallet", { credentials: "include" });
-      if (!response.ok) throw new Error("Unable to load admin wallet");
-      return response.json();
+      try {
+        const headers: Record<string, string> = {};
+        if (token) headers["Authorization"] = `Bearer ${token}`;
+        const response = await fetch("/api/admin/wallet", { credentials: "include", headers });
+        if (!response.ok) return { balance: 0, history: [] };
+        return await response.json();
+      } catch {
+        return { balance: 0, history: [] };
+      }
     },
     refetchInterval: 15000,
   });

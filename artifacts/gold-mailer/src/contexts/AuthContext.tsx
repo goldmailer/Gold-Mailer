@@ -43,6 +43,18 @@ const AuthContext = createContext<AuthContextType>({
   refreshUser: async () => {},
 });
 
+function getStoredAuthToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return (
+    localStorage.getItem("token") ||
+    localStorage.getItem("adminToken") ||
+    localStorage.getItem("authToken") ||
+    localStorage.getItem("access_token") ||
+    sessionStorage.getItem("token") ||
+    null
+  );
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -50,7 +62,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const refreshUser = useCallback(async () => {
     try {
-      const r = await fetch("/api/auth/me", { credentials: "include" });
+      const token = getStoredAuthToken();
+      const headers: Record<string, string> = {};
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+
+      const r = await fetch("/api/auth/me", { credentials: "include", headers });
       if (r.ok) {
         const data = await r.json();
         if (data && data.id) setUser(data);
@@ -59,7 +75,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    fetch("/api/auth/me", { credentials: "include" })
+    const token = getStoredAuthToken();
+    const headers: Record<string, string> = {};
+    if (token) headers["Authorization"] = `Bearer ${token}`;
+
+    fetch("/api/auth/me", { credentials: "include", headers })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (data && data.id) setUser(data);
@@ -82,6 +102,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = (u: User) => setUser(u);
   const logout = () => {
+    if (typeof window !== "undefined") {
+      localStorage.removeItem("token");
+      localStorage.removeItem("adminToken");
+      localStorage.removeItem("authToken");
+      localStorage.removeItem("access_token");
+      sessionStorage.removeItem("token");
+    }
     setUser(null);
     queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
   };

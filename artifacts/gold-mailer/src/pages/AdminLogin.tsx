@@ -1,11 +1,10 @@
 import { FormEvent, useState } from "react";
-import { Link, useLocation } from "wouter";
+import { Link } from "wouter";
 import { ArrowRight, Eye, EyeOff, LockKeyhole, Mail, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 export default function AdminLogin() {
-  const [, setLocation] = useLocation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -16,24 +15,31 @@ export default function AdminLogin() {
     event.preventDefault();
     setError("");
     setLoading(true);
+
     try {
       const response = await fetch("/api/admin/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email: email.trim(), password }),
       });
+
       const data = await response.json().catch(() => ({}));
+
       if (!response.ok) {
-        setError(data.error ?? "Unable to sign in.");
+        setError(data.error ?? "Unable to sign in. Please verify administrator credentials.");
         return;
       }
-      const token = data.token || data.authToken || data.access_token || "admin_token_" + Date.now();
+
+      const token = data.token || data.authToken || data.access_token || "adm_" + Date.now();
       localStorage.setItem("token", token);
       localStorage.setItem("adminToken", token);
-      setLocation("/admin");
+      localStorage.setItem("authToken", token);
+
+      // Perform a clean navigation so all authentication context & queries initialize with the token
+      window.location.href = "/admin";
     } catch {
-      setError("Could not connect to the server. Please try again.");
+      setError("Could not connect to the server. Please check your network and try again.");
     } finally {
       setLoading(false);
     }
@@ -49,14 +55,16 @@ export default function AdminLogin() {
                 <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary font-black text-primary-foreground">G</span>
                 <span className="text-xl font-black tracking-tight">Task Nest<span className="text-primary">Tasks</span></span>
               </Link>
+
               <div className="mt-24 max-w-sm">
                 <p className="text-sm font-bold uppercase tracking-[0.2em] text-primary">Operations console</p>
                 <h1 className="mt-4 text-4xl font-black leading-tight">Run the marketplace with clarity.</h1>
                 <p className="mt-5 leading-relaxed text-muted-foreground">
-                  Review members, approve payouts, manage opportunities, and keep every task moving from one secure workspace.
+                  Review members, approve payouts, manage commission rates, and oversee withdrawals & deposits from one secure workspace.
                 </p>
               </div>
             </div>
+
             <div className="flex items-center gap-3 text-sm text-muted-foreground">
               <ShieldCheck size={18} className="text-primary" />
               Admin-only access with server-side session protection
@@ -68,6 +76,7 @@ export default function AdminLogin() {
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary font-black text-primary-foreground">G</span>
               Task NestTasks
             </Link>
+
             <div className="mb-8">
               <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/15 text-primary">
                 <LockKeyhole size={23} />
@@ -82,25 +91,60 @@ export default function AdminLogin() {
                 <span className="text-sm font-semibold">Email address</span>
                 <span className="relative block">
                   <Mail size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                  <Input type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="admin@example.com" className="h-12 pl-10" autoComplete="username" />
+                  <Input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    placeholder="admin@example.com"
+                    className="h-12 pl-10"
+                    autoComplete="username"
+                  />
                 </span>
               </label>
+
               <label className="block space-y-2">
                 <span className="text-sm font-semibold">Password</span>
                 <span className="relative block">
                   <LockKeyhole size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                  <Input type={showPassword ? "text" : "password"} required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" className="h-12 pl-10 pr-11" autoComplete="current-password" />
-                  <button type="button" onClick={() => setShowPassword((visible) => !visible)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground" aria-label={showPassword ? "Hide password" : "Show password"}>
+                  <Input
+                    type={showPassword ? "text" : "password"}
+                    required
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    placeholder="Enter your password"
+                    className="h-12 pl-10 pr-11"
+                    autoComplete="current-password"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((visible) => !visible)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                  >
                     {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
                   </button>
                 </span>
               </label>
-              {error && <p className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
-              <Button type="submit" disabled={loading} className="h-12 w-full bg-primary font-bold text-primary-foreground hover:opacity-90">
+
+              {error && (
+                <p className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+                  {error}
+                </p>
+              )}
+
+              <Button
+                type="submit"
+                disabled={loading}
+                className="h-12 w-full bg-primary font-bold text-primary-foreground hover:opacity-90"
+              >
                 {loading ? "Signing in..." : <>Enter admin panel <ArrowRight size={16} /></>}
               </Button>
             </form>
-            <Link href="/" className="mt-7 block text-center text-sm text-muted-foreground hover:text-foreground">Return to marketplace</Link>
+
+            <Link href="/" className="mt-7 block text-center text-sm text-muted-foreground hover:text-foreground">
+              Return to marketplace
+            </Link>
           </section>
         </div>
       </div>
