@@ -1,3 +1,4 @@
+import emailSettingsRouter from "./email-settings";
 import webhooksRouter from "./webhooks";
 import postbacksRouter from "./postbacks";
 import { Router, type IRouter } from "express";
@@ -32,6 +33,7 @@ router.use(referralRouter);
 router.use(inboxRouter);
 router.use(smsRouter);
 router.use(settingsRouter);
+router.use(emailSettingsRouter);
 router.use(marketplaceRouter);
 router.use(publicRouter);
 router.use(postbacksRouter);

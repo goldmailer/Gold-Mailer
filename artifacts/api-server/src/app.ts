@@ -400,6 +400,20 @@ pool.query(`
      "new_task_alert" boolean NOT NULL DEFAULT true,
      "updated_at" timestamp NOT NULL DEFAULT now()
    );
+
+   CREATE TABLE IF NOT EXISTS "email_settings" (
+     "id" serial PRIMARY KEY,
+     "active_provider" text NOT NULL DEFAULT 'brevo',
+     "sender_email" text NOT NULL DEFAULT 'noreply@tasknest.name.ng',
+     "sender_name" text NOT NULL DEFAULT 'TaskNest',
+     "domain" text NOT NULL DEFAULT 'tasknest.name.ng',
+     "fallback_enabled" boolean NOT NULL DEFAULT true,
+     "brevo_daily_limit" integer NOT NULL DEFAULT 300,
+     "updated_at" timestamp NOT NULL DEFAULT now()
+   );
+   INSERT INTO "email_settings" (id, active_provider, sender_email, sender_name, fallback_enabled)
+   VALUES (1, 'brevo', 'noreply@tasknest.name.ng', 'TaskNest', true)
+   ON CONFLICT (id) DO NOTHING;
 `)
   .then(() => pool.query(`
     DO $$

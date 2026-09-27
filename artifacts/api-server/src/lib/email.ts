@@ -1,3 +1,5 @@
+import { sendEmail, sendWithBrevo, sendWithResend, getActiveEmailProvider } from "./email-provider";
+export { sendEmail, sendWithBrevo, sendWithResend, getActiveEmailProvider };
 import { Resend } from "resend";
 
 function escapeHtml(str: string): string {
@@ -41,6 +43,19 @@ export async function sendEmailViaResend(options: {
   text?: string;
   headers?: Record<string, string>;
 }): Promise<{ data: any; error: any }> {
+  try {
+    const res = await sendEmail({
+      to: options.to,
+      subject: options.subject,
+      html: options.html,
+      text: options.text,
+      headers: options.headers,
+    });
+    return { data: res.data || { id: res.messageId }, error: null };
+  } catch (err: any) {
+    console.error("[Email Dispatch Error]:", err?.message);
+    // Proceed with direct fallback attempt
+  }
   const toList = Array.isArray(options.to) ? options.to : [options.to];
   const targetEmailStr = toList.join(", ");
   const fromAddr = options.from || getFromAddress();
