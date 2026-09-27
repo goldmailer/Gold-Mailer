@@ -114,7 +114,7 @@ router.post(["/webhooks/whisper360", "/api/webhooks/whisper360"], async (req: Re
  * Route: /api/webhooks/surveys/prime and /webhooks/surveys/prime
  * GET only
  */
-router.get(["/webhooks/surveys/prime", "/api/webhooks/surveys/prime"], async (req: Request, res: Response) => {
+router.all(["/webhooks/surveys/prime", "/api/webhooks/surveys/prime"], async (req: Request, res: Response) => {
   try {
     const data = { ...req.query, ...req.body };
     console.log("=== [Prime Survey Webhook Received] ===", JSON.stringify(data));
@@ -131,10 +131,16 @@ router.get(["/webhooks/surveys/prime", "/api/webhooks/surveys/prime"], async (re
     const screenout = String(data.screenout || "");
     const profiler = String(data.profiler || "");
 
-    // if debug === 'true' return 200 'OK - debug'
+    console.log("Prime webhook hit:", { user_id, reward, tx_id, debug });
+
     if (debug === "true") {
-      console.log("[Prime Webhook] Debug ping received -> returning 'OK - debug'");
-      return res.status(200).send("OK - debug");
+      console.log("[Prime Webhook] Debug ping received -> returning 'OK'");
+      return res.status(200).send("OK");
+    }
+
+    if (!user_id || !reward || !tx_id) {
+      console.log("[Prime Webhook] Missing required params");
+      return res.status(400).send("Missing params");
     }
 
     // Firestore integration for duplicate check, credit, and save
