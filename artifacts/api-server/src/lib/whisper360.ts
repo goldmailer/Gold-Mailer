@@ -1,8 +1,12 @@
 /**
  * Whisper360 WhatsApp Integration Service
- * Uses WHISPER360_API_KEY to send WhatsApp OTPs and transactional notifications
- * for user login, deposits, and withdrawals.
+ * Configured for domain: tasknest.name.ng
+ * Webhook: https://tasknest.name.ng/api/webhooks/whisper360
+ * Uses WHISPER360_API_KEY and WHISPER360_API_URL to send WhatsApp OTP and notifications.
  */
+
+export const TASKNEST_DOMAIN = "tasknest.name.ng";
+export const TASKNEST_WEBHOOK_URL = `https://${TASKNEST_DOMAIN}/api/webhooks/whisper360`;
 
 export interface WhatsAppSendResult {
   success: boolean;
@@ -12,19 +16,19 @@ export interface WhatsAppSendResult {
 }
 
 /**
- * Formats a phone number for international WhatsApp delivery (E.164 without leading +)
+ * Formats a phone number for international WhatsApp delivery (E.164 format without leading +)
  */
 export function formatWhatsAppPhone(rawPhone: string, defaultCountry: string = "NG"): string {
   if (!rawPhone) return "";
   let cleaned = rawPhone.trim().replace(/[^\d+]/g, "");
 
-  // If already starts with '+', remove '+'
+  // If starts with '+', strip '+'
   if (cleaned.startsWith("+")) {
     cleaned = cleaned.substring(1);
     return cleaned;
   }
 
-  // Handle standard Nigerian local format (080..., 070..., 090..., 081...)
+  // Handle standard Nigerian local format (080..., 070..., 090..., 081..., 071...)
   if (cleaned.startsWith("0") && cleaned.length === 11) {
     return "234" + cleaned.substring(1);
   }
@@ -53,6 +57,7 @@ export function formatWhatsAppPhone(rawPhone: string, defaultCountry: string = "
 
 /**
  * Sends a WhatsApp message via the Whisper360 API.
+ * Uses WHISPER360_API_KEY and WHISPER360_API_URL.
  */
 export async function sendWhatsAppMessage(
   toPhone: string,
@@ -66,20 +71,21 @@ export async function sendWhatsAppMessage(
     return { success: false, error: "Invalid phone number provided" };
   }
 
-  if (!apiKey || apiKey.trim() === "") {
-    console.warn(
-      `[Whisper360] WHISPER360_API_KEY not configured. Simulated WhatsApp to +${formattedPhone}:\n${message}`
-    );
-    return {
-      success: false,
-      error: "WHISPER360_API_KEY environment variable is not configured",
-    };
-  }
-
   const endpoint =
     process.env.WHISPER360_API_URL ||
     process.env.WHISPER360_BASE_URL ||
     "https://api.whisper360.io/v1/messages";
+
+  if (!apiKey || apiKey.trim() === "") {
+    console.warn(
+      `[Whisper360] WHISPER360_API_KEY not configured. Simulated WhatsApp to +${formattedPhone} (endpoint: ${endpoint}):\n${message}`
+    );
+    return {
+      success: false,
+      error: "WHISPER360_API_KEY environment variable is not configured",
+      data: { simulated: true, to: formattedPhone, endpoint },
+    };
+  }
 
   const payload = {
     to: formattedPhone,
@@ -91,10 +97,12 @@ export async function sendWhatsAppMessage(
     text: message,
     channel: "whatsapp",
     type: "text",
+    webhookUrl: TASKNEST_WEBHOOK_URL,
+    domain: TASKNEST_DOMAIN,
   };
 
   try {
-    console.log(`[Whisper360] Dispatching WhatsApp message to +${formattedPhone}...`);
+    console.log(`[Whisper360] Dispatching WhatsApp message to +${formattedPhone} via ${endpoint}...`);
     const res = await fetch(endpoint, {
       method: "POST",
       headers: {
@@ -118,7 +126,7 @@ export async function sendWhatsAppMessage(
       console.log(`[Whisper360] Successfully sent WhatsApp message to +${formattedPhone}`);
       return {
         success: true,
-        messageId: responseData.id || responseData.messageId || responseData.message_id,
+        messageId: responseData.id || responseData.messageId || responseData.message_id || `wmid_${Date.now()}`,
         data: responseData,
       };
     } else {
@@ -136,7 +144,7 @@ export async function sendWhatsAppMessage(
 }
 
 /**
- * Sends a 6-digit WhatsApp OTP for Login authentication.
+ * Sends a 6-digit WhatsApp OTP for Login authentication on tasknest.name.ng.
  */
 export async function sendLoginOtpWhatsApp(
   phone: string,
@@ -146,17 +154,18 @@ export async function sendLoginOtpWhatsApp(
 ): Promise<WhatsAppSendResult> {
   const greeting = name ? `Hello ${name},` : "Hello,";
   const message = [
-    `🔐 *GoldMailer Login Verification*`,
+    `🔐 *TaskNest Login Verification*`,
     ``,
     `${greeting}`,
-    `Your WhatsApp verification code for signing in to GoldMailer is:`,
+    `Your WhatsApp security verification code for signing in to TaskNest (${TASKNEST_DOMAIN}) is:`,
     ``,
     `👉 *${otpCode}*`,
     ``,
-    `⏱️ This security code is valid for 10 minutes.`,
-    `⚠️ Never share this code with anyone. GoldMailer staff will never ask for your code.`,
+    `⏱️ This code expires in 10 minutes.`,
+    `⚠️ Never share this code with anyone. TaskNest staff will never ask for your code.`,
     ``,
-    `— Team GoldMailer`,
+    `🌐 Login: https://${TASKNEST_DOMAIN}/login`,
+    `— Team TaskNest & GoldMailer`,
   ].join("\n");
 
   return sendWhatsAppMessage(phone, message, countryHint);
@@ -164,6 +173,7 @@ export async function sendLoginOtpWhatsApp(
 
 /**
  * Sends WhatsApp notification for deposit events (Submitted, Approved, Declined).
+ * Clarifies that approved deposits fund the Advertising Wallet!
  */
 export async function sendDepositNotificationWhatsApp(
   phone: string,
@@ -195,42 +205,45 @@ export async function sendDepositNotificationWhatsApp(
 
   if (status === "submitted") {
     message = [
-      `💰 *Deposit Received — GoldMailer*`,
+      `💰 *Deposit Received — TaskNest*`,
       ``,
       `${greeting}`,
       `We have received your deposit request of *${formattedAmount}* (Ref: #${txId}).`,
-      `Your payment proof is currently being reviewed by our verification team.`,
+      `Your payment proof is currently under review by our verification team.`,
       ``,
-      `You will receive another confirmation message as soon as your funds are credited!`,
+      `Once approved, these funds will be credited directly to your *Advertising Wallet* so you can post tasks and promote your campaigns on ${TASKNEST_DOMAIN}!`,
       ``,
-      `— GoldMailer Financial Desk`,
+      `— TaskNest Financial Desk`,
     ].join("\n");
   } else if (status === "approved") {
     const creditedAmount = netAmount
       ? `${currencySymbol}${netAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
       : formattedAmount;
     message = [
-      `✅ *Deposit Approved — GoldMailer*`,
+      `✅ *Deposit Approved — TaskNest*`,
       ``,
       `${greeting}`,
-      `Great news! Your deposit of *${formattedAmount}* has been *APPROVED* and credited to your account.`,
-      `Net Credited: *${creditedAmount}*`,
+      `Great news! Your deposit of *${formattedAmount}* has been *APPROVED*.`,
       ``,
-      `You can now start staking, creating tasks, or earning rewards immediately on your dashboard.`,
+      `📢 *Credited to:* Advertising Wallet`,
+      `💵 *Net Credited:* *${creditedAmount}*`,
       ``,
-      `— Team GoldMailer`,
+      `You can now post micro-tasks and promote campaigns immediately:`,
+      `👉 https://${TASKNEST_DOMAIN}/post-task`,
+      ``,
+      `— Team TaskNest`,
     ].join("\n");
   } else {
     message = [
-      `❌ *Deposit Update — GoldMailer*`,
+      `❌ *Deposit Update — TaskNest*`,
       ``,
       `${greeting}`,
       `Your deposit request of *${formattedAmount}* (Ref: #${txId}) could not be verified and was declined.`,
       notes ? `Reason: ${notes}` : `Please ensure your transaction proof and reference ID match.`,
       ``,
-      `If you have questions, please reach out to our 24/7 in-app support team.`,
+      `If you have questions, please reach out to our in-app support team at https://${TASKNEST_DOMAIN}/support`,
       ``,
-      `— Team GoldMailer`,
+      `— Team TaskNest`,
     ].join("\n");
   }
 
@@ -274,7 +287,7 @@ export async function sendWithdrawalNotificationWhatsApp(
       ? `${currencySymbol}${netAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
       : formattedAmount;
     message = [
-      `🏦 *Withdrawal Request Submitted — GoldMailer*`,
+      `🏦 *Withdrawal Request Submitted — TaskNest*`,
       ``,
       `${greeting}`,
       `Your withdrawal request of *${formattedAmount}* has been submitted successfully.`,
@@ -283,14 +296,14 @@ export async function sendWithdrawalNotificationWhatsApp(
       ``,
       `Our finance department is processing your payout. You will be notified once transfer is completed.`,
       ``,
-      `— GoldMailer Financial Desk`,
+      `— TaskNest Financial Desk (https://${TASKNEST_DOMAIN})`,
     ].join("\n");
   } else if (status === "approved") {
     const payout = netAmount
       ? `${currencySymbol}${netAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
       : formattedAmount;
     message = [
-      `🎉 *Withdrawal Approved & Sent — GoldMailer*`,
+      `🎉 *Withdrawal Approved & Sent — TaskNest*`,
       ``,
       `${greeting}`,
       `Your payout of *${payout}* has been approved and processed to your destination:`,
@@ -298,20 +311,20 @@ export async function sendWithdrawalNotificationWhatsApp(
       ``,
       `Please allow standard banking clearing time for funds to reflect in your account.`,
       ``,
-      `Thank you for earning and staking with GoldMailer!`,
-      `— Team GoldMailer`,
+      `Thank you for earning with TaskNest!`,
+      `— Team TaskNest (https://${TASKNEST_DOMAIN})`,
     ].join("\n");
   } else {
     message = [
-      `❌ *Withdrawal Declined — GoldMailer*`,
+      `❌ *Withdrawal Declined — TaskNest*`,
       ``,
       `${greeting}`,
       `Your withdrawal request of *${formattedAmount}* could not be processed.`,
-      `The full amount has been refunded back to your GoldMailer available balance.`,
+      `The full amount has been refunded back to your TaskNest available balance.`,
       ``,
-      `Please verify your bank details or contact support for further assistance.`,
+      `Please verify your bank details or contact support: https://${TASKNEST_DOMAIN}/support`,
       ``,
-      `— Team GoldMailer`,
+      `— Team TaskNest`,
     ].join("\n");
   }
 

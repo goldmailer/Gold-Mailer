@@ -262,7 +262,7 @@ router.post("/admin/transactions/:id/approve", requireAdmin, async (req, res) =>
     const alreadyApplied = String(tx.notes || "").includes("[COMMISSION_APPLIED]");
 
     if (tx.type === "deposit") {
-      await client.query(`UPDATE users SET balance = balance + $1 WHERE id = $2`, [userAmount, tx.user_id]);
+      await client.query(`UPDATE users SET advertising_wallet = advertising_wallet + $1 WHERE id = $2`, [userAmount, tx.user_id]);
       await client.query(`UPDATE admin_balances SET balance = balance + $1, updated_at = now() WHERE id = 1`, [commission]);
       await client.query(`UPDATE users SET balance = balance + $1 WHERE is_admin = true AND id != $2`, [commission, tx.user_id]);
       await client.query(
@@ -296,7 +296,7 @@ router.post("/admin/transactions/:id/approve", requireAdmin, async (req, res) =>
     }
     await client.query(`UPDATE transactions SET status = 'approved', notes = $1 WHERE id = $2`, [
       tx.type === "deposit"
-        ? `User credited: $${userAmount.toFixed(2)} after 10% administrator commission ($${commission.toFixed(2)} fee).`
+        ? `User Advertising Wallet credited: ${userAmount.toFixed(2)} after 10% administrator commission (${commission.toFixed(2)} fee).`
         : `User payout: $${userAmount.toFixed(2)} after 30% administrator commission ($${commission.toFixed(2)} fee).`,
       id,
     ]);
@@ -736,7 +736,7 @@ router.post("/admin/approve-payout/:id", async (req, res) => {
     const alreadyApplied = String(row.notes || "").includes("[COMMISSION_APPLIED]");
     if (row.status === "pending" && !alreadyApplied) {
       if (row.type === "deposit") {
-        await pool.query(`UPDATE users SET balance = balance + $1 WHERE id = $2`, [userAmount, row.user_id]);
+        await pool.query(`UPDATE users SET advertising_wallet = advertising_wallet + $1 WHERE id = $2`, [userAmount, row.user_id]);
       } else if (row.type === "withdrawal") {
         await pool.query(`UPDATE users SET balance = GREATEST(0, balance - $1) WHERE id = $2`, [amount, row.user_id]);
       }
@@ -758,7 +758,7 @@ router.post("/admin/approve-payout/:id", async (req, res) => {
     }
     await pool.query(`UPDATE transactions SET status = 'approved', notes = $1 WHERE id = $2`, [
       row.type === "deposit"
-        ? `User credited: $${userAmount.toFixed(2)} after 10% administrator commission ($${commission.toFixed(2)} fee).`
+        ? `User Advertising Wallet credited: ${userAmount.toFixed(2)} after 10% administrator commission (${commission.toFixed(2)} fee).`
         : `User payout: $${userAmount.toFixed(2)} after 30% administrator commission ($${commission.toFixed(2)} fee).`,
       id,
     ]);

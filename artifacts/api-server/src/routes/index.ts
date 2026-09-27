@@ -1,3 +1,4 @@
+import webhooksRouter from "./webhooks";
 import postbacksRouter from "./postbacks";
 import { Router, type IRouter } from "express";
 import healthRouter from "./health";
@@ -36,5 +37,7 @@ router.use(publicRouter);
 router.use(postbacksRouter);
 router.use(surveysRouter);
 router.use(currencyRouter);
+
+router.use(webhooksRouter);
 
 export default router;

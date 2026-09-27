@@ -191,6 +191,15 @@ router.get("/marketplace/wallets", requireAuth, async (req, res) => {
   });
 });
 
+router.get("/marketplace/task-prices", async (_req, res) => {
+  const pricing = await pool.query(`SELECT key, value FROM settings WHERE key IN ('task_price', 'task_prices')`);
+  const pricingMap = Object.fromEntries(pricing.rows.map((row: any) => [row.key, row.value]));
+  let priceByType: Record<string, number> = {};
+  try { priceByType = JSON.parse(pricingMap.task_prices ?? "{}"); } catch { priceByType = {}; }
+  const defaultPrice = getNumber(pricingMap.task_price ?? "0.70");
+  res.json({ defaultPrice, prices: priceByType });
+});
+
 router.get("/marketplace/tasks", requireAuth, async (req, res) => {
   const search = String(req.query.search ?? "").trim();
   const type = String(req.query.type ?? "").trim();
@@ -1073,7 +1082,7 @@ router.post("/webhooks/nowpayments", async (req, res) => {
       `UPDATE marketplace_deposits SET status = 'confirmed', payment_id = $1, user_amount = $2, admin_cut = $3, confirmed_at = now() WHERE id = $4`,
       [req.body?.payment_id ? String(req.body.payment_id) : null, userGets, adminCut, deposit.rows[0].id],
     );
-    await client.query(`UPDATE users SET advertising_wallet = advertising_wallet + $1, balance = balance + $1 WHERE id = $2`, [userGets, deposit.rows[0].user_id]);
+    await client.query(`UPDATE users SET advertising_wallet = advertising_wallet + $1 WHERE id = $2`, [userGets, deposit.rows[0].user_id]);
     await recordAdminCut(client, "deposit", deposit.rows[0].id, total, adminCut, userGets, deposit.rows[0].user_id);
     await client.query("COMMIT");
     res.json({ received: true });

@@ -32,7 +32,7 @@ router.post("/transactions/deposit", requireAuth, async (req, res) => {
     type: "deposit",
     amount: depositAmountUsd.toFixed(2),
     transactionId,
-    notes: `Pending approval: ${netCredit.toFixed(2)} net credit after 10% administrator commission (${commission.toFixed(2)} fee).${proofImage && typeof proofImage === "string" ? " [PROOF_IMAGE:" + proofImage + "]" : ""}`,
+    notes: `Pending approval: ${netCredit.toFixed(2)} net credit to Advertising Wallet after 10% administrator commission (${commission.toFixed(2)} fee).${proofImage && typeof proofImage === "string" ? " [PROOF_IMAGE:" + proofImage + "]" : ""}`,
     status: "pending",
   }).returning();
 
