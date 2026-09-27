@@ -266,3 +266,15 @@ export function getLocalCurrency(country?: string | null) {
   const rate = getLiveRate(info.currencyCode);
   return { symbol: info.currencySymbol, rate, name: info.currencyCode };
 }
+
+export function roundMoney(val: any): number {
+  const num = typeof val === "number" ? val : parseFloat(String(val || 0));
+  if (isNaN(num)) return 0;
+  return Math.round(num * 100) / 100;
+}
+if (typeof window !== "undefined") {
+  (window as any).roundMoney = roundMoney;
+}
+if (typeof globalThis !== "undefined") {
+  (globalThis as any).roundMoney = roundMoney;
+}

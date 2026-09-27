@@ -6,6 +6,13 @@ import { sendNewTaskBroadcastEmail } from "../lib/email";
 import { verifyTaskScreenshotWithExistingAI } from "../lib/ai-verify";
 
 const router = Router();
+export function roundMoney(val: any): number {
+  const num = typeof val === "number" ? val : parseFloat(String(val || 0));
+  if (isNaN(num)) return 0;
+  return Math.round(num * 100) / 100;
+}
+(globalThis as any).roundMoney = roundMoney;
+
 const COMMISSION_RATE = 0.2;
 const MIN_PAYOUT = 1;
 
@@ -699,16 +706,20 @@ async function confirmStripeDepositBySessionId(sessionId: string): Promise<{ cre
 }
 
 router.post("/payments/stripe/deposit", requireAuth, async (req, res) => {
-  const stripeKey = getStripeSecretKey();
-  if (!isStripeConfigured(stripeKey)) {
-    res.status(503).json({ error: "Stripe is not configured on the server yet. Please set STRIPE_SECRET_KEY." });
-    return;
-  }
-  const amount = roundMoney(req.body?.amount);
-  if (!Number.isFinite(amount) || amount < 2) {
-    res.status(400).json({ error: "Minimum Stripe deposit is $2 USD" });
-    return;
-  }
+  try {
+    const stripeKey = getStripeSecretKey();
+    if (!isStripeConfigured(stripeKey)) {
+      res.status(503).json({
+        error: "Stripe payment gateway is currently not configured. Please use Bank Transfer or NowPayments Crypto.",
+        stripeAvailable: false,
+      });
+      return;
+    }
+    const amount = roundMoney(req.body?.amount);
+    if (!Number.isFinite(amount) || amount < 2) {
+      res.status(400).json({ error: "Minimum Stripe deposit is $2 USD" });
+      return;
+    }
   const { adminCut, userAmount } = splitCommission(amount);
   const inserted = await pool.query(
     "INSERT INTO marketplace_deposits (user_id, amount, user_amount, admin_cut, pay_currency, status) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
@@ -759,6 +770,13 @@ router.post("/payments/stripe/deposit", requireAuth, async (req, res) => {
     creditedAmount: userAmount,
     adminCut,
   });
+  } catch (err: any) {
+    console.error("Stripe deposit error:", err);
+    res.status(500).json({
+      error: "Stripe service is temporarily unavailable: " + (err.message || "Please use Bank Transfer or Crypto"),
+      stripeAvailable: false,
+    });
+  }
 });
 
 router.post("/payments/stripe/verify-session", requireAuth, async (req, res) => {

@@ -36,7 +36,20 @@ export default function Surveys({ defaultProvider }: { defaultProvider?: "all" |
   const [fetchError, setFetchError] = useState<string | null>(null);
 
   const cpxAppId = "36554";
-  const cpxDirectUrl = `https://offers.cpx-research.com/?app_id=${cpxAppId}&user_id=${userId}`;
+  const realUserId = user?.id || (typeof window !== "undefined" ? localStorage.getItem("userId") : null) || (() => {
+    if (typeof window === "undefined") return "1";
+    const token = localStorage.getItem("token") || localStorage.getItem("authToken");
+    if (token && token.startsWith("usr_")) {
+      try {
+        const decoded = atob(token.slice(4));
+        const uid = decoded.split(":")[0];
+        if (uid) return uid;
+      } catch {}
+    }
+    return "1";
+  })();
+
+  const cpxDirectUrl = `https://offers.cpx-research.com/index.php?app_id=${cpxAppId}&ext_user_id=${encodeURIComponent(realUserId)}&user_id=${encodeURIComponent(realUserId)}`;
 
   const fetchLiveSurveys = useCallback(async () => {
     setLoading(true);
@@ -59,7 +72,7 @@ export default function Surveys({ defaultProvider }: { defaultProvider?: "all" |
       }
 
       console.log("[Surveys] Fetching live from /api/surveys/fetch-live...");
-      const res = await fetch(`/api/surveys/fetch-live?userId=${userId}`, {
+      const res = await fetch(`/api/surveys/fetch-live?userId=${realUserId}`, {
         method: "GET",
         headers,
         credentials: "include",

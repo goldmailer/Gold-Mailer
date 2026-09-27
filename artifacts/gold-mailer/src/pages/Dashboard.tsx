@@ -160,7 +160,7 @@ export default function Dashboard() {
   const initializedTxRef = useRef(false);
 
   const userId = user?.id ?? 0;
-  const cpxDirectUrl = `https://offers.cpx-research.com/?app_id=36554&user_id=${user?.id || 1}`;
+  const cpxDirectUrl = `https://offers.cpx-research.com/index.php?app_id=36554&ext_user_id=${encodeURIComponent(String(user?.id || 1))}&user_id=${encodeURIComponent(String(user?.id || 1))}`;
   const bitlabsOfferwallUrl = `https://web.bitlabs.ai?token=${encodeURIComponent(bitlabsToken)}&uid=${encodeURIComponent(String(userId))}`;
 
   const fetchDashboardData = useCallback(async () => {

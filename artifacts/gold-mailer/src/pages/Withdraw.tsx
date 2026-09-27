@@ -217,9 +217,11 @@ export default function Withdraw() {
           <p className="mt-2 text-2xl sm:text-3xl font-black text-primary" data-testid="withdraw-available-balance">
             {availableText}
           </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Exchange rate: 1 USD = ₦{USD_TO_NGN_RATE.toLocaleString("en-US")} NGN
-          </p>
+          {balanceConv.currencyCode !== "USD" && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              Exchange rate: 1 USD = {balanceConv.symbol}{balanceConv.rate.toLocaleString()} {balanceConv.currencyCode}
+            </p>
+          )}
         </div>
 
         <div className="grid gap-5 lg:grid-cols-[1.1fr_.9fr]">
