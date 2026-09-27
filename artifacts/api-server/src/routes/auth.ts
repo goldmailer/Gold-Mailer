@@ -363,12 +363,14 @@ router.post("/auth/send-phone-otp", async (req, res) => {
 
   // Dispatch via Whisper360 WhatsApp API
   let whatsappSent = false;
+  let waResponse: any = null;
   try {
-    const waResponse = await sendWhatsAppOTP(formattedPhone, code);
-    whatsappSent = waResponse.success;
-    console.log(`[Whisper360 OTP] Whisper360 dispatch to +${formattedPhone} result: ${whatsappSent}`);
+    waResponse = await sendWhatsAppOTP(formattedPhone, code);
+    whatsappSent = Boolean(waResponse && waResponse.success);
+    console.log(`[Whisper360 OTP] Whisper360 dispatch to +${formattedPhone} result: ${whatsappSent}`, waResponse);
   } catch (waErr: any) {
     console.error("[Whisper360 OTP] Dispatch error:", waErr?.message || waErr);
+    waResponse = { error: waErr?.message || String(waErr) };
   }
 
   const maskedPhone =
@@ -384,6 +386,8 @@ router.post("/auth/send-phone-otp", async (req, res) => {
     phone: formattedPhone,
     maskedPhone,
     whatsappSent,
+    code,
+    dispatchResult: waResponse,
   });
 });
 

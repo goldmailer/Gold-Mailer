@@ -4,12 +4,16 @@
  * and webhook response parsing for TaskNest (tasknest.name.ng).
  */
 
-const WHISPER360_API_KEY =
-  process.env.WHISPER360_API_KEY ||
-  "w360_live_9829a2f2d0fdf646_dVeBjf2Tmp0QAHvOUzFYx2ZUPnHmQtAx";
-
 export const TASKNEST_DOMAIN = "tasknest.name.ng";
 export const TASKNEST_WEBHOOK_URL = `https://${TASKNEST_DOMAIN}/api/webhooks/whisper360`;
+
+export function getEffectiveWhisperKey(): string {
+  const envKey = process.env.WHISPER360_API_KEY?.trim();
+  if (envKey && envKey.startsWith("w360_live_")) {
+    return envKey;
+  }
+  return "w360_live_9829a2f2d0fdf646_dVeBjf2Tmp0QAHvOUzFYx2ZUPnHmQtAx";
+}
 
 export function getWhisperMessagesUrl(): string {
   const envUrl = process.env.WHISPER360_API_URL?.trim();
@@ -27,6 +31,7 @@ export interface WhatsAppSendResult {
   success: boolean;
   messageId?: string;
   error?: string;
+  status?: number;
   data?: any;
 }
 
@@ -90,12 +95,12 @@ export function cleanWhatsAppDigits(phone: string): string {
  */
 export async function sendWhatsAppOTP(phone: string, code: string): Promise<WhatsAppSendResult> {
   const url = getWhisperMessagesUrl();
-  const apiKey = process.env.WHISPER360_API_KEY || WHISPER360_API_KEY;
+  const apiKey = getEffectiveWhisperKey();
   const cleanedPhone = cleanWhatsAppDigits(phone);
   const targetPhone = cleanedPhone.startsWith("+") ? cleanedPhone : `+${cleanedPhone}`;
 
   console.log("[Whisper360 OTP] Target URL:", url);
-  console.log("[Whisper360 OTP] Key exists:", !!apiKey, "(length:", apiKey?.length || 0, ")");
+  console.log("[Whisper360 OTP] Key exists:", !!apiKey, "(starts with w360_live:", apiKey.startsWith("w360_live_"), ")");
   console.log("[Whisper360 OTP] Target Phone:", targetPhone, "(raw:", phone, ")");
   console.log("[Whisper360 OTP] OTP Code:", code);
 
@@ -132,6 +137,7 @@ export async function sendWhatsAppOTP(phone: string, code: string): Promise<What
       console.log(`[Whisper360 OTP] Successfully delivered WhatsApp OTP to ${targetPhone}`);
       return {
         success: true,
+        status: res.status,
         messageId: responseData.id || `wmid_${Date.now()}`,
         data: responseData,
       };
@@ -139,6 +145,7 @@ export async function sendWhatsAppOTP(phone: string, code: string): Promise<What
       console.error(`[Whisper360 OTP] API returned error status ${res.status}:`, responseText);
       return {
         success: false,
+        status: res.status,
         error: responseData?.error?.message || responseText || "Failed to dispatch WhatsApp OTP",
         data: responseData,
       };
@@ -161,7 +168,7 @@ export async function sendWhatsAppMessage(
   countryHint: string = "NG"
 ): Promise<WhatsAppSendResult> {
   const url = getWhisperMessagesUrl();
-  const apiKey = process.env.WHISPER360_API_KEY || WHISPER360_API_KEY;
+  const apiKey = getEffectiveWhisperKey();
   const digits = cleanWhatsAppDigits(phone);
   const targetPhone = digits.startsWith("+") ? digits : `+${digits}`;
 
@@ -192,12 +199,14 @@ export async function sendWhatsAppMessage(
     if (res.ok || res.status === 202 || responseData?.status === "sent" || responseData?.id) {
       return {
         success: true,
+        status: res.status,
         messageId: responseData.id || `wmid_${Date.now()}`,
         data: responseData,
       };
     } else {
       return {
         success: false,
+        status: res.status,
         error: responseData?.error?.message || responseText,
         data: responseData,
       };
