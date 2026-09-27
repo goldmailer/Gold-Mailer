@@ -10,7 +10,7 @@ const WHISPER360_API_URL =
 
 const WHISPER360_API_KEY =
   process.env.WHISPER360_API_KEY ||
-  "OGextx1knU1ZRW_iHG2YODRhcf4YSk_hATDogyn1XDw";
+  "w360_live_9829a2f2d0fdf646_dVeBjf2Tmp0QAHvOUzFYx2ZUPnHmQtAx";
 
 export const TASKNEST_DOMAIN = "tasknest.name.ng";
 export const TASKNEST_WEBHOOK_URL = `https://${TASKNEST_DOMAIN}/api/webhooks/whisper360`;

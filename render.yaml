@@ -27,6 +27,10 @@ services:
         value: 7538106903cd8f07c19ee71196d0
       - key: PRIME_SECRET_KEY
         value: 8679996ef2bdb9e999db504d0274dee2c150a1f4
+      - key: WHISPER360_API_KEY
+        value: 'w360_live_9829a2f2d0fdf646_dVeBjf2Tmp0QAHvOUzFYx2ZUPnHmQtAx'
+      - key: WHISPER360_API_URL
+        value: 'https://api.whisper360.io/v1/messages'
 databases:
   - name: goldmailer-db
     databaseName: goldmailer
