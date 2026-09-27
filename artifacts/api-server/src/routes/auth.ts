@@ -4,6 +4,7 @@ import { randomBytes } from "crypto";
 import { db, usersTable, otpCodesTable, transactionsTable, pool } from "@workspace/db";
 import { eq, and, gt, count } from "drizzle-orm";
 import { sendVerificationEmail, sendPasswordResetEmail, sendAdminNewSignupEmail, sendUserAccountVerifiedEmail } from "../lib/email";
+import { sendLoginOtpWhatsApp } from "../lib/whisper360";
 import { requireAuth } from "../lib/auth-middleware";
 
 function buildUserResponse(user: any, hasDeposited: boolean) {
@@ -250,7 +251,7 @@ router.post("/auth/resend-verification", async (req, res) => {
 
 // POST /auth/login
 router.post("/auth/login", async (req, res) => {
-  const { email, password } = req.body;
+  const { email, password, otp } = req.body;
   if (!email || !password) {
     res.status(401).json({ error: "Email and password are required" });
     return;
@@ -266,15 +267,138 @@ router.post("/auth/login", async (req, res) => {
     res.status(401).json({ error: "Invalid email or password" });
     return;
   }
+
+  // WhatsApp OTP check: If user has a registered phone number
+  if (user.phone && user.phone.trim()) {
+    if (otp && typeof otp === "string" && otp.trim()) {
+      const now = new Date();
+      const otps = await db.select().from(otpCodesTable).where(
+        and(
+          eq(otpCodesTable.email, user.email.toLowerCase()),
+          eq(otpCodesTable.code, otp.trim()),
+          eq(otpCodesTable.type, "whatsapp_login_otp"),
+          eq(otpCodesTable.used, false),
+          gt(otpCodesTable.expiresAt, now)
+        )
+      ).limit(1);
+
+      if (otps.length === 0) {
+        res.status(400).json({ error: "Invalid or expired WhatsApp OTP code" });
+        return;
+      }
+
+      await db.update(otpCodesTable).set({ used: true }).where(eq(otpCodesTable.id, otps[0].id));
+    } else {
+      const code = generateOtp();
+      const expiresAt = otpExpiry();
+      await db.insert(otpCodesTable).values({
+        email: user.email.toLowerCase(),
+        code,
+        type: "whatsapp_login_otp",
+        expiresAt,
+      });
+
+      console.log(`[Whisper360] WhatsApp OTP generated: ${code} for ${user.email} (${user.phone})`);
+      sendLoginOtpWhatsApp(user.phone, code, user.firstName || undefined, user.country || "NG").catch((err) => {
+        console.error("[Whisper360] Failed sending WhatsApp login OTP:", err);
+      });
+
+      try {
+        await pool.query(
+          `INSERT INTO user_inbox (user_id, title, message, type) VALUES ($1, $2, $3, $4)`,
+          [
+            user.id,
+            "WhatsApp Login Code",
+            `Your WhatsApp login verification code is ${code}. It expires in 10 minutes.`,
+            "login_otp",
+          ]
+        );
+      } catch (inboxErr) {
+        console.error("[Auth] Failed to write OTP to inbox:", inboxErr);
+      }
+
+      const rawP = user.phone.trim();
+      const maskedPhone =
+        rawP.length > 5 ? rawP.slice(0, 4) + " ••• ••• " + rawP.slice(-3) : rawP;
+
+      res.json({
+        requiresWhatsAppOtp: true,
+        maskedPhone,
+        email: user.email,
+        message: `A 6-digit verification code has been sent to your WhatsApp (${maskedPhone}).`,
+      });
+      return;
+    }
+  }
+
   req.session.userId = user.id;
   req.session.isAdmin = user.isAdmin;
-
   const hasDeposited = await checkHasDeposited(user.id);
   const token = "usr_" + Buffer.from(`${user.id}:${Date.now()}`).toString("base64");
   res.json({
     message: "Login successful",
     token,
     user: buildUserResponse(user, hasDeposited),
+  });
+});
+
+// POST /auth/login/resend-whatsapp-otp
+router.post("/auth/login/resend-whatsapp-otp", async (req, res) => {
+  const { email, password } = req.body;
+  if (!email || !password) {
+    res.status(400).json({ error: "Email and password are required" });
+    return;
+  }
+  const users = await db.select().from(usersTable).where(eq(usersTable.email, email.toLowerCase())).limit(1);
+  if (users.length === 0) {
+    res.status(401).json({ error: "Invalid email or password" });
+    return;
+  }
+  const user = users[0];
+  const valid = await bcrypt.compare(password, user.passwordHash);
+  if (!valid) {
+    res.status(401).json({ error: "Invalid email or password" });
+    return;
+  }
+  if (!user.phone || !user.phone.trim()) {
+    res.status(400).json({ error: "No phone number registered for this account" });
+    return;
+  }
+
+  const code = generateOtp();
+  const expiresAt = otpExpiry();
+  await db.insert(otpCodesTable).values({
+    email: user.email.toLowerCase(),
+    code,
+    type: "whatsapp_login_otp",
+    expiresAt,
+  });
+
+  console.log(`[Whisper360] WhatsApp OTP resent: ${code} for ${user.email} (${user.phone})`);
+  await sendLoginOtpWhatsApp(user.phone, code, user.firstName || undefined, user.country || "NG").catch((err) => {
+    console.error("[Whisper360] Failed resending WhatsApp login OTP:", err);
+  });
+
+  try {
+    await pool.query(
+      `INSERT INTO user_inbox (user_id, title, message, type) VALUES ($1, $2, $3, $4)`,
+      [
+        user.id,
+        "New WhatsApp Login Code",
+        `Your new WhatsApp login verification code is ${code}. It expires in 10 minutes.`,
+        "login_otp",
+      ]
+    );
+  } catch {}
+
+  const rawP = user.phone.trim();
+  const maskedPhone =
+    rawP.length > 5 ? rawP.slice(0, 4) + " ••• ••• " + rawP.slice(-3) : rawP;
+
+  res.json({
+    success: true,
+    maskedPhone,
+    message: `A new WhatsApp verification code has been sent to ${maskedPhone}.`,
   });
 });
 

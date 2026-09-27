@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from "react";
+import React, { Component, ErrorInfo, ReactNode, useState, useEffect, useRef, useMemo } from "react";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import {
   useAdminGetUsers, useAdminDeleteUser, useAdminTopUpBalance, useAdminUpdateUser,
@@ -15,7 +15,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Trash2, Plus, Check, X, ArrowLeft, ArrowRight, Settings, Users, List, Pencil, ToggleLeft, ToggleRight, MessageSquare, Send, ShieldCheck, ClipboardList, Eye, Clock, Phone, DollarSign, Tv, Bell, Mail } from "lucide-react";
 import { Link } from "wouter";
 import { resetAdsSettingsCache, resetMasterAdsCache } from "@/components/AdUnit";
-import { getLiveUsdToNgnRate } from "@/lib/currency";
+import { getLiveUsdToNgnRate, convertUsdToLocal } from "@/lib/currency";
 
 function fmt(n: number) {
   return `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -152,6 +152,54 @@ function EditUserModal({ user, onClose }: { user: any; onClose: () => void }) {
   );
 }
 
+
+class AdminErrorBoundary extends Component<
+  { children: ReactNode },
+  { hasError: boolean; error: Error | null }
+> {
+  constructor(props: { children: ReactNode }) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, error };
+  }
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error("Admin view error caught by boundary:", error, info);
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="bg-card border border-destructive/30 rounded-2xl p-8 my-6 text-center shadow-lg">
+          <div className="w-12 h-12 rounded-full bg-destructive/15 text-destructive flex items-center justify-center mx-auto mb-3">
+            <span className="font-bold text-lg">!</span>
+          </div>
+          <h3 className="font-bold text-lg text-foreground mb-1">Section Display Issue</h3>
+          <p className="text-sm text-muted-foreground mb-4">
+            {this.state.error?.message || "An unexpected error occurred while rendering this tab."}
+          </p>
+          <Button
+            onClick={() => this.setState({ hasError: false, error: null })}
+            size="sm"
+            variant="outline"
+            className="mr-2"
+          >
+            Try Again
+          </Button>
+          <Button
+            onClick={() => window.location.reload()}
+            size="sm"
+            className="bg-primary text-primary-foreground"
+          >
+            Reload Page
+          </Button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function Admin() {
   const token = typeof window !== 'undefined' ? (localStorage.getItem('token') || localStorage.getItem('authToken') || localStorage.getItem('access_token') || localStorage.getItem('adminToken') || sessionStorage.getItem('token')) : null;
   console.log('Using token:', token ? 'found' : 'NOT FOUND');
@@ -172,6 +220,32 @@ export default function Admin() {
 
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [whisperTestPhone, setWhisperTestPhone] = useState("");
+  const [whisperTestMsg, setWhisperTestMsg] = useState("Hello from GoldMailer Whisper360 WhatsApp test!");
+  const [whisperSending, setWhisperSending] = useState(false);
+  const handleWhisperTest = async () => {
+    if (!whisperTestPhone.trim() || whisperSending) return;
+    setWhisperSending(true);
+    try {
+      const res = await fetch("/api/admin/whisper360/test", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: whisperTestPhone.trim(), message: whisperTestMsg.trim() }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        toast({ title: "WhatsApp Sent!", description: "Message dispatched via Whisper360 successfully." });
+      } else {
+        toast({ title: "Whisper360 Test Result", description: data.error || "Simulated (check WHISPER360_API_KEY).", variant: data.error?.includes("not configured") ? "default" : "destructive" });
+      }
+    } catch {
+      toast({ title: "Network Error", description: "Failed to connect to server.", variant: "destructive" });
+    } finally {
+      setWhisperSending(false);
+    }
+  };
+  
   const [tab, setTab] = useState<"users" | "transactions" | "settings" | "support" | "kyc" | "tasks" | "marketplace" | "sms" | "ads">(getInitialTab);
     const [isPushingReminders, setIsPushingReminders] = useState(false);
   const [pushingUserId, setPushingUserId] = useState<number | null>(null);
@@ -1103,6 +1177,7 @@ export default function Admin() {
       </div>
 
       <main className="max-w-6xl mx-auto px-4 py-8">
+        <AdminErrorBoundary>
 
         {/* ── USERS TAB ── */}
         {tab === "users" && (
@@ -1235,7 +1310,18 @@ export default function Admin() {
                         </td>
                         <td className="py-3 px-3">
                           <span className="font-bold text-primary block">{fmt(Number(u.balance) || 0)}</span>
-                          <span className="text-[11px] text-muted-foreground">≈ {convertUsdToLocal(Number(u.balance) || 0, u.country).symbol}{convertUsdToLocal(Number(u.balance) || 0, u.country).formatted} {convertUsdToLocal(Number(u.balance) || 0, u.country).currencyCode}</span>
+                          {(() => {
+                            try {
+                              const conv = typeof convertUsdToLocal === "function" ? convertUsdToLocal(Number(u.balance) || 0, u.country) : null;
+                              return conv ? (
+                                <span className="text-[11px] text-muted-foreground">
+                                  ≈ {conv.symbol}{conv.formatted} {conv.currencyCode}
+                                </span>
+                              ) : null;
+                            } catch {
+                              return null;
+                            }
+                          })()}
                         </td>
                         <td className="py-3 px-3">
                           <span className={`text-xs px-2 py-0.5 rounded-full font-mono font-bold ${u.country === "US" ? "bg-blue-500/15 text-blue-400" : "bg-muted text-muted-foreground"}`}>
@@ -2222,6 +2308,60 @@ export default function Admin() {
 
         {/* ── SMS TAB ── */}
         {tab === "sms" && (
+          <div className="space-y-4">
+            {/* Whisper360 WhatsApp Service Control */}
+            <div className="bg-card border border-border rounded-2xl p-5 shadow-sm">
+              <div className="flex items-center justify-between flex-wrap gap-3 mb-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+                    <MessageSquare size={20} />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
+                      <span>Whisper360 WhatsApp Gateway</span>
+                      <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                        ENV: WHISPER360_API_KEY
+                      </span>
+                    </h3>
+                    <p className="text-xs text-muted-foreground">
+                      Automatic WhatsApp OTP verification on user sign-in and real-time alerts on deposit and withdrawal transactions.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-background/60 border border-border/80 rounded-xl p-3 flex flex-wrap items-center gap-3">
+                <div className="flex-1 min-w-[200px]">
+                  <label className="text-[11px] font-semibold text-muted-foreground block mb-1">Test Phone Number (e.g. 08012345678 or +234...)</label>
+                  <Input
+                    placeholder="Enter recipient phone"
+                    value={whisperTestPhone}
+                    onChange={e => setWhisperTestPhone(e.target.value)}
+                    className="h-8 text-xs"
+                  />
+                </div>
+                <div className="flex-1 min-w-[240px]">
+                  <label className="text-[11px] font-semibold text-muted-foreground block mb-1">Test Message</label>
+                  <Input
+                    placeholder="Test message text"
+                    value={whisperTestMsg}
+                    onChange={e => setWhisperTestMsg(e.target.value)}
+                    className="h-8 text-xs"
+                  />
+                </div>
+                <div className="self-end">
+                  <Button
+                    size="sm"
+                    className="h-8 text-xs bg-emerald-600 hover:bg-emerald-500 text-white font-bold"
+                    onClick={handleWhisperTest}
+                    disabled={!whisperTestPhone.trim() || whisperSending}
+                  >
+                    {whisperSending ? "Sending..." : "Send Test WhatsApp"}
+                  </Button>
+                </div>
+              </div>
+            </div>
+
           <div className="flex flex-col lg:flex-row gap-4" style={{ minHeight: 520 }}>
             {/* Conversation list */}
             <div className="lg:w-72 shrink-0 bg-card border border-border rounded-2xl overflow-hidden flex flex-col">
@@ -2328,8 +2468,9 @@ export default function Admin() {
               </div>
             )}
           </div>
+          </div>
         )}
-
+        </AdminErrorBoundary>
       </main>
     </div>
   );
