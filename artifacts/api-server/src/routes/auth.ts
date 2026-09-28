@@ -2,7 +2,7 @@ import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { randomBytes } from "crypto";
 import { db, usersTable, otpCodesTable, transactionsTable, pool } from "@workspace/db";
-import { eq, and, gt, count, inArray } from "drizzle-orm";
+import { eq, and, gt, count, inArray, sql } from "drizzle-orm";
 import {
   sendVerificationEmail,
   sendPasswordResetEmail,

@@ -1122,3 +1122,5 @@ const translations: Record<Language, T> = {
 };
 
 export default translations;
+
+export { SUPPORTED_LANGUAGES, LANGUAGE_NAMES } from "./LanguageContext";

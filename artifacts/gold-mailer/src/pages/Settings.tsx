@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { useLanguage } from "@/i18n/LanguageContext";
-import { SUPPORTED_LANGUAGES, LANGUAGE_NAMES } from "@/i18n/translations";
+import { SUPPORTED_LANGUAGES, LANGUAGE_NAMES } from "@/i18n/LanguageContext";
 import { ALL_COUNTRIES } from "@/lib/countries";
 import { User, Mail, Lock, Globe, Eye, EyeOff, ShieldCheck, CheckCircle2, Clock, AlertTriangle, MessageSquare, LogOut } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";

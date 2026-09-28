@@ -43,7 +43,6 @@ const BANKS_BY_COUNTRY: Record<string, string[]> = {
 export default function Withdraw() {
   const { user } = useAuth();
   const profileName = [user?.firstName, user?.lastName].filter(Boolean).join(" ");
-  const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [method, setMethod] = useState<"bank" | "stripe" | "crypto">("bank");
