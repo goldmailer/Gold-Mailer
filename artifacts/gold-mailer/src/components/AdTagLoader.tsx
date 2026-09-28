@@ -4,7 +4,8 @@ import { useLocation } from "wouter";
 export const MONETAG_POPUP_INTERVAL_MS = 6_000;  // 6s cycle
 export const MONETAG_POPUP_VISIBLE_MS = 4_500;   // Visible for 4.5s
 export const MONETAG_POPUP_GAP_MS = 2_500;       // 2.5s gap between notifications
-export const INTERSTITIAL_COOLDOWN_MS = 3 * 60 * 1000; // Max 1 interstitial per 3 minutes (180,000ms)
+export const INTERSTITIAL_COOLDOWN_MS = 3 * 60 * 1000; // 3 minutes cooldown (180,000ms)
+export const ONCLICK_CHANCE = 0.30; // 30% chance only
 
 // Primary Monetag tag configured to display in-app push notifications on public website pages
 const DEFAULT_PUBLIC_TAGS = [
@@ -37,8 +38,83 @@ declare global {
 }
 
 /**
+ * Checks if an element or its ancestor represents an excluded action button:
+ * Withdraw, Deposit, Post Task, Survey, Link Social Account buttons.
+ * User requirement: Do not trigger Monetag on Withdraw, Deposit, Post Task, survey, link social account buttons.
+ */
+export function isExcludedActionButton(el: Element | null): boolean {
+  if (!el || typeof el.closest !== "function") return false;
+
+  let curr: Element | null = el;
+  while (curr && curr !== document.body && curr !== document.documentElement) {
+    // 1. Check href or route link
+    const href = (curr.getAttribute("href") || curr.getAttribute("to") || "").toLowerCase();
+    if (
+      href.includes("withdraw") ||
+      href.includes("deposit") ||
+      href.includes("post-task") ||
+      href.includes("posttask") ||
+      href.includes("survey") ||
+      href.includes("social")
+    ) {
+      return true;
+    }
+
+    // 2. Check inner text
+    const text = (curr.textContent || "").trim().toLowerCase();
+    if (
+      text.includes("withdraw") ||
+      text.includes("deposit") ||
+      text.includes("post task") ||
+      text.includes("survey") ||
+      text.includes("link social") ||
+      text.includes("save social") ||
+      text.includes("connect social") ||
+      text.includes("social account")
+    ) {
+      return true;
+    }
+
+    // 3. Check aria-label, title, or name
+    const aria = (
+      curr.getAttribute("aria-label") ||
+      curr.getAttribute("title") ||
+      curr.getAttribute("name") ||
+      ""
+    ).toLowerCase();
+    if (
+      aria.includes("withdraw") ||
+      aria.includes("deposit") ||
+      aria.includes("post task") ||
+      aria.includes("survey") ||
+      aria.includes("social")
+    ) {
+      return true;
+    }
+
+    // 4. Check class and id
+    const cls = (typeof curr.className === "string" ? curr.className : "").toLowerCase();
+    const id = (curr.id || "").toLowerCase();
+    if (
+      cls.includes("withdraw") || cls.includes("deposit") || cls.includes("post-task") || cls.includes("survey") || cls.includes("social") ||
+      id.includes("withdraw") || id.includes("deposit") || id.includes("post-task") || id.includes("survey") || id.includes("social")
+    ) {
+      return true;
+    }
+
+    // 5. Explicit ad prevention flags
+    if (curr.hasAttribute("data-prevent-ad") || curr.hasAttribute("data-exclude-ad")) {
+      return true;
+    }
+
+    curr = curr.parentElement;
+  }
+
+  return false;
+}
+
+/**
  * Checks if an element is inside a designated ad slot or visible in-app push card.
- * User requirement: Only show ads in designated ad slots, not on every click on the page.
  */
 function isDesignatedAdSlot(el: Element | null): boolean {
   if (!el || typeof el.closest !== "function") return false;
@@ -63,8 +139,6 @@ function isDesignatedAdSlot(el: Element | null): boolean {
 
 /**
  * Actively purge invisible click-jacking overlays that attempt to capture anywhere-taps.
- * User requirement: REMOVE invisible ads that trigger when user taps anywhere.
- * No click-jacking, no anywhere-tap redirect.
  */
 export function purgeClickjackingOverlays(): void {
   if (typeof document === "undefined") return;
@@ -95,7 +169,6 @@ export function purgeClickjackingOverlays(): void {
         el.offsetWidth > window.innerWidth * 0.3 && el.offsetHeight > window.innerHeight * 0.3;
       const hasNoVisibleText = !el.innerText?.trim();
 
-      // If it's an invisible/transparent overlay covering the screen, neutralize and remove
       if (isFixedOrAbs && isHighZ && (isTransparent || style.cursor === "pointer") && isCovering && hasNoVisibleText) {
         el.style.pointerEvents = "none";
         el.style.display = "none";
@@ -135,30 +208,19 @@ export function installMonetagPopupController(): void {
     );
   } catch {}
 
-  // Track tapped element to verify if click was inside a designated ad slot
-  window.addEventListener(
-    "pointerdown",
-    (e) => {
-      if (e.target instanceof Element) {
-        window.__lastTappedElement = e.target;
-      }
-    },
-    { capture: true, passive: true }
-  );
-
-  window.addEventListener(
-    "click",
-    (e) => {
-      if (e.target instanceof Element) {
-        window.__lastTappedElement = e.target;
-      }
-    },
-    { capture: true, passive: true }
-  );
+  // Track tapped element
+  const recordTap = (e: Event) => {
+    if (e.target instanceof Element) {
+      window.__lastTappedElement = e.target;
+    }
+  };
+  window.addEventListener("pointerdown", recordTap, { capture: true, passive: true });
+  window.addEventListener("click", recordTap, { capture: true, passive: true });
 
   // Hook window.open:
-  // - Enforce designated ad slots only (no anywhere-tap redirect, no click-jacking)
-  // - Enforce Max 1 interstitial per 3 minutes (180,000ms cooldown)
+  // 1. Exclude Withdraw, Deposit, Post Task, Survey, Link Social Account buttons
+  // 2. Reduce Monetag OnClick/Popunder to 30% chance only
+  // 3. Enforce 3 minutes cooldown between ads
   try {
     const origOpen = window.open;
     window.open = function (url?: string | URL, target?: string, features?: string) {
@@ -181,20 +243,29 @@ export function installMonetagPopupController(): void {
       if (isAdCall) {
         const now = Date.now();
         const tapped = window.__lastTappedElement || null;
-        const inDesignatedSlot = isDesignatedAdSlot(tapped);
 
-        // Requirement 2: NO invisible ads that trigger when user taps anywhere.
-        // If the tap was NOT on a designated ad slot, BLOCK completely!
+        // Exclude Withdraw, Deposit, Post Task, Survey, Link Social Account buttons
+        if (isExcludedActionButton(tapped)) {
+          return null;
+        }
+
+        // Must be in a designated ad slot (prevent anywhere-click hijacking)
+        const inDesignatedSlot = isDesignatedAdSlot(tapped);
         if (!inDesignatedSlot) {
           return null;
         }
 
-        // Requirement 3: Max 1 interstitial per 3 minutes
+        // 3 minutes cooldown between ads
         if (now - lastInterstitialTime < INTERSTITIAL_COOLDOWN_MS) {
-          return null; // Enforce 3-minute cooldown
+          return null;
         }
 
-        // Permitted: designated ad slot + 3-minute cooldown satisfied
+        // 30% chance only
+        if (Math.random() >= ONCLICK_CHANCE) {
+          return null;
+        }
+
+        // Permitted: within 30% chance, 3 minutes cooldown, designated ad slot
         lastInterstitialTime = now;
         try {
           localStorage.setItem("monetag_last_interstitial", String(now));
@@ -228,21 +299,8 @@ export function installMonetagPopupController(): void {
       obj.fakepushMaxMobile = 0;
       return obj;
     }
-    // Set Monetag display frequency to 65%
-    if (Math.random() >= 0.65) {
-      obj.fakepushEmptyFeedStubResponse = true;
-      obj.fakepushMax = 0;
-      obj.fakepushMaxMobile = 0;
-      return obj;
-    }
-    // Set push notification prompts to 80% display rate
-    if (Math.random() >= 0.80) {
-      obj.fakepushMax = 0;
-      obj.fakepushMaxMobile = 0;
-      return obj;
-    }
 
-    // Configure visible in-app push ads
+    // Keep other ad formats (in-page push) at normal rate
     obj.fakepushMax = 1;
     obj.fakepushMaxMobile = 1;
     obj.fakepushTTL = MONETAG_POPUP_VISIBLE_MS / 60_000;

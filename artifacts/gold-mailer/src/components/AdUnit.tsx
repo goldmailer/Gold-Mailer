@@ -80,19 +80,13 @@ export function resetAdsSettingsCache() {
 }
 
 /**
- * AdUnit: Designated in-page ad unit.
- * Kept visible in designated slots (banner/native).
- * Only renders in designated slots, not on arbitrary clicks.
+ * AdUnit: Designated in-page banner/native ad unit.
+ * Keep banner ad formats at normal rate.
+ * Only renders in designated slots, never on arbitrary clicks.
  */
 export function AdUnit({ placement, zoneId, label = "Sponsored", size = "fluid" }: Props) {
   // STRICT RULE: If on ANY admin page, NEVER render ads.
   if (isAdminPath()) {
-    return null;
-  }
-
-  // 2. Set Monetag display frequency to 65%
-  const [shouldDisplay] = useState(() => Math.random() < 0.65);
-  if (!shouldDisplay) {
     return null;
   }
 

@@ -3,9 +3,9 @@
   <head>
     <script>
       // Configure Monetag Ads Setup:
-      // 1. KEEP visible in-app push ads (banner/native) and push notification ads
-      // 2. REMOVE invisible ads that trigger when user taps anywhere (no click-jacking, no anywhere-tap redirect)
-      // 3. Only show ads in designated ad slots, not on every click on the page. Max 1 interstitial per 3 minutes.
+      // 1. Reduce Monetag OnClick/Popunder/Interstitial to 30% chance only, with 3 minutes cooldown.
+      // 2. EXCLUDE important action buttons: Withdraw, Deposit, Post Task, Survey, Link Social Account buttons.
+      // 3. Keep other ad formats (in-page push, banners) at normal rate.
       (function () {
         if (
           window.location.pathname.toLowerCase().includes("/admin") ||
@@ -17,6 +17,7 @@
         var VISIBLE_MS = 4500;
         var GAP_MS = 2500;
         var INTERSTITIAL_COOLDOWN_MS = 3 * 60 * 1000; // 3 minutes = 180,000ms
+        var ONCLICK_CHANCE = 0.30; // 30% chance only
         var primaryZone = null;
 
         function patchMonetagConfig(obj) {
@@ -29,20 +30,7 @@
             obj.fakepushMaxMobile = 0;
             return obj;
           }
-          // 2. Set Monetag display frequency to 65%
-          if (Math.random() >= 0.65) {
-            obj.fakepushEmptyFeedStubResponse = true;
-            obj.fakepushMax = 0;
-            obj.fakepushMaxMobile = 0;
-            return obj;
-          }
-          // 3. Set push notification prompts to 80% display rate
-          if (Math.random() >= 0.80) {
-            obj.fakepushMax = 0;
-            obj.fakepushMaxMobile = 0;
-            return obj;
-          }
-          // Configure visible in-app push ads
+          // Normal rate for in-page push and push notifications
           obj.fakepushMax = 1;
           obj.fakepushMaxMobile = 1;
           obj.fakepushTTL = VISIBLE_MS / 60000;
@@ -66,14 +54,82 @@
           };
         } catch (e) {}
 
-        // Track last tapped element to ensure ads only open on designated ad slots
+        // Track last tapped element
         var lastTappedElement = null;
-        window.addEventListener("pointerdown", function (e) {
+        var lastTappedTime = 0;
+        function recordTap(e) {
           lastTappedElement = e.target;
-        }, { capture: true, passive: true });
-        window.addEventListener("click", function (e) {
-          lastTappedElement = e.target;
-        }, { capture: true, passive: true });
+          lastTappedTime = Date.now();
+        }
+        window.addEventListener("pointerdown", recordTap, { capture: true, passive: true });
+        window.addEventListener("click", recordTap, { capture: true, passive: true });
+
+        // Checks if an element is an excluded critical action button:
+        // Withdraw, Deposit, Post Task, Survey, Link Social Account buttons
+        function isExcludedActionButton(el) {
+          if (!el) return false;
+          var curr = el;
+          while (curr && curr !== document.body && curr !== document.documentElement) {
+            // Check href / action
+            var href = (curr.getAttribute && (curr.getAttribute("href") || curr.getAttribute("to"))) || "";
+            var lowerHref = href.toLowerCase();
+            if (
+              lowerHref.includes("withdraw") ||
+              lowerHref.includes("deposit") ||
+              lowerHref.includes("post-task") ||
+              lowerHref.includes("posttask") ||
+              lowerHref.includes("survey") ||
+              lowerHref.includes("social")
+            ) {
+              return true;
+            }
+
+            // Check element text content
+            var text = (curr.innerText || curr.textContent || "").trim().toLowerCase();
+            if (
+              text.includes("withdraw") ||
+              text.includes("deposit") ||
+              text.includes("post task") ||
+              text.includes("survey") ||
+              text.includes("link social") ||
+              text.includes("save social") ||
+              text.includes("connect social") ||
+              text.includes("social account")
+            ) {
+              return true;
+            }
+
+            // Check aria-label, title, name, class or id
+            var aria = (curr.getAttribute && (curr.getAttribute("aria-label") || curr.getAttribute("title") || curr.getAttribute("name"))) || "";
+            var lowerAria = aria.toLowerCase();
+            if (
+              lowerAria.includes("withdraw") ||
+              lowerAria.includes("deposit") ||
+              lowerAria.includes("post task") ||
+              lowerAria.includes("survey") ||
+              lowerAria.includes("social")
+            ) {
+              return true;
+            }
+
+            var cls = (curr.className && typeof curr.className === "string" ? curr.className : "").toLowerCase();
+            var id = (curr.id || "").toLowerCase();
+            if (
+              cls.includes("withdraw") || cls.includes("deposit") || cls.includes("post-task") || cls.includes("survey") || cls.includes("social") ||
+              id.includes("withdraw") || id.includes("deposit") || id.includes("post-task") || id.includes("survey") || id.includes("social")
+            ) {
+              return true;
+            }
+
+            // Check data-prevent-ad or data-exclude-ad
+            if (curr.getAttribute && (curr.getAttribute("data-prevent-ad") || curr.getAttribute("data-exclude-ad"))) {
+              return true;
+            }
+
+            curr = curr.parentElement;
+          }
+          return false;
+        }
 
         function isDesignatedAdSlot(el) {
           if (!el || !el.closest) return false;
@@ -96,8 +152,9 @@
         }
 
         // Intercept window.open:
-        // - Prevent click-jacking and anywhere-tap redirects (block if not on a designated ad slot)
-        // - Enforce Max 1 interstitial per 3 minutes (180,000ms cooldown)
+        // - Exclude Withdraw, Deposit, Post Task, Survey, Link Social Account buttons
+        // - Set Monetag OnClick/Popunder to 30% chance only
+        // - Enforce 3 minutes cooldown between ads
         var lastInterstitialTime = 0;
         try {
           lastInterstitialTime = Number(
@@ -125,19 +182,29 @@
 
             if (isAd) {
               var now = Date.now();
-              var inSlot = isDesignatedAdSlot(lastTappedElement);
 
-              // Requirement 2: NO invisible ads on anywhere tap. If user tapped outside designated ad slots, BLOCK completely!
+              // Rule 1: Exclude important action buttons (Withdraw, Deposit, Post Task, Survey, Social)
+              if (isExcludedActionButton(lastTappedElement)) {
+                return null;
+              }
+
+              // Rule 2: Must be a designated ad slot or legitimate ad click (no anywhere-tap hijacking)
+              var inSlot = isDesignatedAdSlot(lastTappedElement);
               if (!inSlot) {
                 return null;
               }
 
-              // Requirement 3: Max 1 interstitial per 3 minutes
+              // Rule 3: 3 minutes cooldown between ads (180,000ms)
               if (now - lastInterstitialTime < INTERSTITIAL_COOLDOWN_MS) {
                 return null;
               }
 
-              // Permitted: designated ad slot + 3-minute cooldown satisfied
+              // Rule 4: 30% chance only (reduce frequency)
+              if (Math.random() >= ONCLICK_CHANCE) {
+                return null;
+              }
+
+              // Permitted: within 30% chance, 3 minutes cooldown, designated slot, non-excluded button
               lastInterstitialTime = now;
               try {
                 localStorage.setItem("monetag_last_interstitial", String(now));
