@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import { requireAuth } from "../lib/auth-middleware";
 
 const router = Router();
-const MIN_WITHDRAWAL_USD = 1;
+const MIN_WITHDRAWAL_USD = 5;
 const DEPOSIT_COMMISSION_RATE = 0.10; // 10% fee on every deposit to admin balance
 const WITHDRAW_COMMISSION_RATE = 0.30; // 30% commission on every withdrawal to admin balance
 

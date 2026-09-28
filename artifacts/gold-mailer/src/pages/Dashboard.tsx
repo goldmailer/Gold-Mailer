@@ -83,7 +83,9 @@ interface SurveyCardItem {
   category: string;
   durationMinutes: number;
   payoutUsd: number;
+  coins: number;
   rating?: number;
+  provider: "Prime Surveys" | "CPX" | "BitLabs";
   href: string;
 }
 
@@ -213,8 +215,21 @@ export default function Dashboard() {
   const [transactions, setTransactions] = useState<TransactionItem[]>([]);
   const [myPromotedPosts, setMyPromotedPosts] = useState<any[]>([]);
   const [submissions, setSubmissions] = useState<SubmissionItem[]>([]);
+  const [primeSurveys, setPrimeSurveys] = useState<SurveyCardItem[]>([]);
   const [cpxSurveys, setCpxSurveys] = useState<SurveyCardItem[]>([]);
   const [bitlabsOffers, setBitlabsOffers] = useState<SurveyCardItem[]>([]);
+  const [activeInlineSurvey, setActiveInlineSurvey] = useState<{
+    url: string;
+    title: string;
+    provider: string;
+    coins: number;
+  } | null>(null);
+  const [inlineLoading, setInlineLoading] = useState(false);
+  const [iframeKey, setIframeKey] = useState(0);
+  const [surveyConfig, setSurveyConfig] = useState<{
+    offerwalls?: { prime?: string; cpx?: string; bitlabs?: string };
+    cpxHash?: string;
+  }>({});
   const [bitlabsToken, setBitlabsToken] = useState<string>(BITLABS_TOKEN);
   const [surveysLoading, setSurveysLoading] = useState(true);
   const [loading, setLoading] = useState(true);
@@ -300,35 +315,75 @@ export default function Dashboard() {
       const headers: Record<string, string> = {};
       if (token) headers["Authorization"] = `Bearer ${token}`;
 
-      const res = await fetch(`/api/surveys/fetch-live?userId=${user?.id || 1}`, {
-        headers,
-        credentials: "include",
-      });
-      if (res.ok) {
-        const data = await res.json();
+      const uEmail = encodeURIComponent(user?.email || "");
+      const uid = encodeURIComponent(String(user?.id || 1));
+
+      // Fetch survey config & live surveys in parallel
+      const [liveRes, configRes] = await Promise.all([
+        fetch(`/api/surveys/fetch-live?userId=${uid}&email=${uEmail}`, {
+          headers,
+          credentials: "include",
+        }),
+        fetch(`/api/surveys/config?userId=${uid}&email=${uEmail}`, {
+          headers,
+          credentials: "include",
+        }).catch(() => null),
+      ]);
+
+      if (configRes && configRes.ok) {
+        const cData = await configRes.json().catch(() => ({}));
+        if (cData?.offerwalls) {
+          setSurveyConfig(cData);
+        }
+      }
+
+      if (liveRes.ok) {
+        const data = await liveRes.json();
         const list = Array.isArray(data) ? data : [];
+
+        const primeItems: SurveyCardItem[] = list
+          .filter((s: any) => s.provider === "Prime Surveys" || s.provider === "Prime")
+          .map((s: any) => ({
+            id: s.id,
+            title: s.title,
+            category: s.category || "Prime Market Study",
+            durationMinutes: parseInt(s.time) || s.durationMinutes || 12,
+            payoutUsd: parseFloat(String(s.reward).replace(/[^0-9.]/g, "")) || 0.86,
+            coins: s.coins || Math.round((parseFloat(String(s.reward).replace(/[^0-9.]/g, "")) || 0.86) * 1000),
+            rating: s.rating || 4.9,
+            provider: "Prime Surveys" as const,
+            href: s.url,
+          }));
+
         const cpxItems: SurveyCardItem[] = list
           .filter((s: any) => s.provider === "CPX")
           .map((s: any) => ({
             id: s.id,
             title: s.title,
-            category: "CPX Research",
-            durationMinutes: parseInt(s.time) || 15,
-            payoutUsd: parseFloat(String(s.reward).replace(/[^0-9.]/g, "")) || 0.75,
-            rating: 4.9,
+            category: s.category || "CPX Research",
+            durationMinutes: parseInt(s.time) || s.durationMinutes || 10,
+            payoutUsd: parseFloat(String(s.reward).replace(/[^0-9.]/g, "")) || 0.86,
+            coins: s.coins || Math.round((parseFloat(String(s.reward).replace(/[^0-9.]/g, "")) || 0.86) * 1000),
+            rating: s.rating || 4.9,
+            provider: "CPX" as const,
             href: s.url,
           }));
+
         const blItems: SurveyCardItem[] = list
           .filter((s: any) => s.provider === "BitLabs")
           .map((s: any) => ({
             id: s.id,
             title: s.title,
-            category: "BitLabs Survey",
-            durationMinutes: parseInt(s.time) || 10,
-            payoutUsd: parseFloat(String(s.reward).replace(/[^0-9.]/g, "")) || 0.5,
-            rating: 4.8,
+            category: s.category || "BitLabs Survey",
+            durationMinutes: parseInt(s.time) || s.durationMinutes || 10,
+            payoutUsd: parseFloat(String(s.reward).replace(/[^0-9.]/g, "")) || 0.75,
+            coins: s.coins || Math.round((parseFloat(String(s.reward).replace(/[^0-9.]/g, "")) || 0.75) * 1000),
+            rating: s.rating || 4.8,
+            provider: "BitLabs" as const,
             href: s.url,
           }));
+
+        setPrimeSurveys(primeItems);
         setCpxSurveys(cpxItems);
         setBitlabsOffers(blItems);
       }
@@ -337,7 +392,7 @@ export default function Dashboard() {
     } finally {
       setSurveysLoading(false);
     }
-  }, [user?.id]);
+  }, [user?.id, user?.email]);
 
   useEffect(() => {
     let isMounted = true;
@@ -421,8 +476,8 @@ export default function Dashboard() {
       rewardRange: "$0.25 - $2.50",
       avgTime: "5 - 15m",
       description: "Instant qualifications & auto balance credit",
-      getUrl: (uid: string) =>
-        `https://web.bitlabs.ai?token=${encodeURIComponent(bitlabsToken)}&uid=${encodeURIComponent(uid)}`,
+      getUrl: (uid: string) => surveyConfig?.offerwalls?.bitlabs ||
+        `https://web.bitlabs.ai?token=${encodeURIComponent(bitlabsToken)}&uid=${encodeURIComponent(uid)}&email=${encodeURIComponent(user?.email || '')}`,
     },
     {
       id: "cpx",
@@ -434,7 +489,7 @@ export default function Dashboard() {
       rewardRange: "$0.30 - $3.00",
       avgTime: "8 - 20m",
       description: "Global router with partial compensation",
-      getUrl: (uid: string) => `/api/surveys/cpx-direct?userId=${uid}`,
+      getUrl: (uid: string) => surveyConfig?.offerwalls?.cpx || `/api/surveys/cpx-direct?userId=${uid}&email=${encodeURIComponent(user?.email || '')}`,
     },
     {
       id: "prime",
@@ -446,7 +501,7 @@ export default function Dashboard() {
       rewardRange: "$0.50 - $3.00",
       avgTime: "5 - 15m",
       description: "TheoremReach profiler & high paying studies",
-      getUrl: (uid: string) => getPrimeOfferwallUrl(uid),
+      getUrl: (uid: string) => surveyConfig?.offerwalls?.prime || getPrimeOfferwallUrl(uid) + (user?.email ? '&email=' + encodeURIComponent(user.email) : ''),
     },
   ];
 
@@ -1642,79 +1697,7 @@ export default function Dashboard() {
         )}
       </main>
 
-      {/* OFFERWALL MODAL / IFRAME */}
-      {activeModalProvider && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-2 sm:p-4 animate-in fade-in duration-150">
-          <div className="relative flex h-[92vh] w-full max-w-5xl flex-col rounded-2xl border border-white/15 bg-[#121212] shadow-2xl overflow-hidden">
-            {/* Modal Header */}
-            <div className="flex items-center justify-between border-b border-white/10 bg-[#181818] px-4 py-3 shrink-0">
-              <div className="flex items-center gap-3">
-                <div
-                  className={`h-8 w-8 rounded-lg flex items-center justify-center font-bold text-xs ${activeModalProvider.iconBg}`}
-                >
-                  {activeModalProvider.name.slice(0, 2).toUpperCase()}
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                    {activeModalProvider.name} Offerwall
-                    <span className="text-[10px] text-zinc-400 font-normal">
-                      (User ID: {user?.id || 1})
-                    </span>
-                  </h3>
-                  <p className="text-[11px] text-[#00ff88]">
-                    Rewards credit automatically upon completion
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <a
-                  href={modalUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-zinc-200 hover:bg-white/10 transition"
-                  title="Open in full browser window"
-                >
-                  <ExternalLink size={13} /> New Tab
-                </a>
-                <button
-                  type="button"
-                  onClick={closeModal}
-                  className="rounded-lg border border-white/10 bg-white/5 p-1.5 text-zinc-400 hover:bg-white/10 hover:text-white transition cursor-pointer"
-                  aria-label="Close offerwall"
-                >
-                  <X size={16} />
-                </button>
-              </div>
-            </div>
-
-            {/* Iframe Viewport */}
-            <div className="relative flex-1 w-full bg-[#0a0a0a]">
-              {iframeLoading && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#0a0a0a] z-10">
-                  <RefreshCw size={32} className="animate-spin text-[#00ff88] mb-3" />
-                  <p className="text-sm font-bold text-white">
-                    Connecting to {activeModalProvider.name}...
-                  </p>
-                  <p className="text-xs text-zinc-400 mt-1">
-                    Loading verified offerwall for User ID #{user?.id || 1}
-                  </p>
-                </div>
-              )}
-              <iframe
-                src={modalUrl}
-                title={`${activeModalProvider.name} Offerwall`}
-                className="h-full w-full border-0"
-                onLoad={() => setIframeLoading(false)}
-                allow="camera; microphone; geolocation"
-                sandbox="allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-scripts allow-top-navigation"
-              />
-            </div>
-          </div>
-        </div>
-      )}
-
-
+      
     </div>
   );
 }

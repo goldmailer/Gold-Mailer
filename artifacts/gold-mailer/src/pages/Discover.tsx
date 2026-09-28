@@ -112,7 +112,7 @@ export default function Discover() {
   const timerRef = useRef<NodeJS.Timeout | null>(null);
 
   // Unlock Paywall State
-  const [unlocking, setUnlocking] = useState(false);
+  // Upgrade discover removed
 
   // Fetch Discover Status
   const fetchStatus = async () => {
@@ -343,36 +343,6 @@ export default function Discover() {
     }
   };
 
-  // Pay $1 Unlock
-  const handleUnlockPremium = async () => {
-    setUnlocking(true);
-    try {
-      const res = await fetch("/api/discover/unlock", {
-        method: "POST",
-        credentials: "include",
-      });
-      const data = await res.json();
-      if (res.ok) {
-        toast({
-          title: "Discover Premium Unlocked! 👑",
-          description: "You now have lifetime access to discover and promote links.",
-        });
-        await fetchStatus();
-        fetchPosts();
-      } else {
-        toast({
-          title: "Upgrade Failed",
-          description: data.message || data.error,
-          variant: "destructive",
-        });
-      }
-    } catch (e: any) {
-      toast({ title: "Error", description: e.message, variant: "destructive" });
-    } finally {
-      setUnlocking(false);
-    }
-  };
-
   return (
     <div className="flex min-h-screen bg-[#0a0a0a] text-white">
       <Sidebar />
@@ -388,19 +358,6 @@ export default function Discover() {
               <div>
                 <h1 className="text-xl sm:text-2xl font-black text-white flex items-center gap-2">
                   Discover & Traffic Exchange
-                  {status?.isPremium ? (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30 px-2.5 py-0.5 rounded-full">
-                      <Crown size={12} /> Premium
-                    </span>
-                  ) : status?.inTrial ? (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 px-2.5 py-0.5 rounded-full">
-                      <Sparkles size={12} /> 3-Day Free Trial
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-red-500/15 text-red-400 border border-red-500/30 px-2.5 py-0.5 rounded-full">
-                      <Lock size={12} /> Expired
-                    </span>
-                  )}
                 </h1>
                 <p className="text-xs text-[#888888] mt-0.5">
                   Promote your links to real users. Earn coins viewing other posts (10-second timer).
@@ -430,102 +387,6 @@ export default function Discover() {
             </Button>
           </div>
         </div>
-
-        {/* 3-DAY FREE TRIAL BANNER / STATUS */}
-        {status?.inTrial && !status.isPremium && (
-          <div className="bg-gradient-to-r from-emerald-950/40 via-teal-950/30 to-[#141414] border border-emerald-500/30 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-xl bg-emerald-500/20 text-emerald-400 shrink-0">
-                <Sparkles size={18} />
-              </div>
-              <div>
-                <h4 className="text-xs sm:text-sm font-bold text-white flex items-center gap-1.5">
-                  Free Trial Active &bull;{" "}
-                  <span className="text-emerald-400">
-                    {status.daysLeft > 0 ? `${status.daysLeft} days left` : `${status.hoursLeft} hours left`}
-                  </span>
-                </h4>
-                <p className="text-[11px] text-[#888888]">
-                  Enjoy full access to promote links and earn coins. After 3 days, unlock lifetime access for only $1.00.
-                </p>
-              </div>
-            </div>
-
-            <Button
-              size="sm"
-              onClick={handleUnlockPremium}
-              disabled={unlocking}
-              className="bg-amber-500 hover:bg-amber-400 text-black font-extrabold text-xs px-3.5 h-8 rounded-lg shrink-0 cursor-pointer shadow"
-            >
-              {unlocking ? "Processing..." : "Upgrade Lifetime ($1.00)"}
-            </Button>
-          </div>
-        )}
-
-        {/* PAYWALL SCREEN IF TRIAL EXPIRED & NOT PREMIUM */}
-        {status && !status.canAccess && (
-          <div className="bg-[#141414] border border-amber-500/40 rounded-3xl p-6 sm:p-8 text-center max-w-xl mx-auto space-y-5 shadow-2xl">
-            <div className="w-16 h-16 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center mx-auto">
-              <Crown size={32} />
-            </div>
-
-            <div>
-              <h2 className="text-xl sm:text-2xl font-black text-white">
-                Unlock Discover Premium
-              </h2>
-              <p className="text-xs sm:text-sm text-[#888888] mt-1.5 leading-relaxed">
-                Your 3-day free trial has completed. To continue discovering links, earning coins with 10-second views, and promoting your own offers, upgrade for just $1.00 lifetime access.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-left py-2">
-              <div className="bg-[#1a1a1a] border border-[#262626] rounded-xl p-3">
-                <TrendingUp size={16} className="text-[#00ff88] mb-1" />
-                <p className="text-xs font-bold text-white">Drive Real Traffic</p>
-                <p className="text-[10px] text-[#888888]">Promote links to active verified members</p>
-              </div>
-              <div className="bg-[#1a1a1a] border border-[#262626] rounded-xl p-3">
-                <Coins size={16} className="text-amber-400 mb-1" />
-                <p className="text-xs font-bold text-white">Earn Daily Coins</p>
-                <p className="text-[10px] text-[#888888]">View other members' posts with 10s timer</p>
-              </div>
-              <div className="bg-[#1a1a1a] border border-[#262626] rounded-xl p-3">
-                <Zap size={16} className="text-blue-400 mb-1" />
-                <p className="text-xs font-bold text-white">Lifetime Access</p>
-                <p className="text-[10px] text-[#888888]">One-time $1 fee, no recurring subscriptions</p>
-              </div>
-            </div>
-
-            <div className="bg-[#1a1a1a] border border-[#262626] rounded-xl p-3 text-xs text-[#888888] flex items-center justify-between">
-              <span>Your Account Balance:</span>
-              <span className="font-mono text-white font-bold text-sm">
-                ${status.balance.toFixed(2)} USD
-              </span>
-            </div>
-
-            {status.balance >= 1.00 ? (
-              <Button
-                onClick={handleUnlockPremium}
-                disabled={unlocking}
-                className="w-full bg-[#00ff88] text-black hover:bg-[#00dd77] font-black text-sm h-11 rounded-xl shadow-lg shadow-[#00ff88]/25 cursor-pointer"
-              >
-                {unlocking ? "Unlocking Access..." : "Unlock Lifetime Access for $1.00"}
-              </Button>
-            ) : (
-              <div className="space-y-2">
-                <Link
-                  href="/deposit"
-                  className="block w-full text-center bg-[#00ff88] text-black hover:bg-[#00dd77] font-black text-sm py-3 rounded-xl shadow-lg shadow-[#00ff88]/25 transition"
-                >
-                  Deposit $1.00 to Unlock
-                </Link>
-                <p className="text-[11px] text-zinc-500">
-                  Minimum $1 balance required to activate Discover Premium.
-                </p>
-              </div>
-            )}
-          </div>
-        )}
 
         {/* MAIN FEED CONTENT (Rendered when canAccess is true) */}
         {(!status || status.canAccess) && (
@@ -571,7 +432,7 @@ export default function Discover() {
 
             {/* BROWSE TAB */}
             {activeTab === "browse" && (
-              <div className="space-y-4">
+              <div id="discover-feed" className="space-y-4">
                 {/* Search & Categories Bar */}
                 <div className="flex flex-col sm:flex-row items-center gap-3">
                   <div className="relative flex-1 w-full">
@@ -1087,11 +948,43 @@ export default function Discover() {
                 </div>
               </div>
 
+              {/* Insufficient Coins Warning & Action Options */}
+              {(status?.coins ?? user?.coins ?? 0) < promoBudget && (
+                <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-3">
+                  <div className="flex items-center gap-2 text-amber-400 font-bold text-xs">
+                    <AlertCircle size={16} />
+                    <span>Insufficient Coins to Promote Link</span>
+                  </div>
+                  <p className="text-xs text-zinc-300 leading-relaxed">
+                    You have <strong className="text-amber-300">{(status?.coins ?? user?.coins ?? 0)} Coins</strong>, but this promotion requires <strong className="text-amber-300">{promoBudget} Coins</strong>. You must deposit funds or view other discover links (10s timer) to earn coins!
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsPromoteOpen(false);
+                        const el = document.getElementById("discover-feed");
+                        if (el) el.scrollIntoView({ behavior: "smooth" });
+                      }}
+                      className="px-3.5 py-2 rounded-xl bg-[#00ff88] hover:bg-[#00dd77] text-black font-extrabold text-xs transition cursor-pointer shadow-md shadow-[#00ff88]/20"
+                    >
+                      View Posts to Earn Coins &rarr;
+                    </button>
+                    <Link
+                      href="/deposit"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white font-bold text-xs border border-zinc-700 transition"
+                    >
+                      Deposit Funds &rarr;
+                    </Link>
+                  </div>
+                </div>
+              )}
+
               {/* 9. Action Button: Yellow POST Button */}
               <div className="pt-3">
                 <button
                   type="submit"
-                  disabled={submittingPromo}
+                  disabled={submittingPromo || (status?.coins ?? user?.coins ?? 0) < promoBudget}
                   className="px-8 py-3 rounded-full bg-[#facc15] hover:bg-[#eab308] text-black font-black text-xs uppercase tracking-wider shadow-lg shadow-yellow-500/20 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
                 >
                   {submittingPromo ? "Posting..." : "Post"}

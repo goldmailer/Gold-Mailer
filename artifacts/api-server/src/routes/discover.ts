@@ -8,34 +8,23 @@ const router = Router();
 async function getUserAccessStatus(userId: number) {
   const result = await pool.query(
     `SELECT id, balance, COALESCE(coins, 0) AS coins, created_at, 
-            COALESCE(is_discover_premium, false) AS is_discover_premium
+            COALESCE(is_discover_premium, false) AS is_discover_premium 
      FROM users WHERE id = $1 LIMIT 1`,
     [userId]
   );
   if (!result.rows.length) return null;
   const user = result.rows[0];
 
-  const createdAt = new Date(user.created_at);
-  const trialEndsAt = new Date(createdAt.getTime() + 3 * 24 * 60 * 60 * 1000); // 3 days free trial
-  const now = new Date();
-  const inTrial = now < trialEndsAt;
-  const isPremium = Boolean(user.is_discover_premium);
-  const canAccess = isPremium || inTrial;
-
-  const msLeft = Math.max(0, trialEndsAt.getTime() - now.getTime());
-  const hoursLeft = Math.floor(msLeft / (1000 * 60 * 60));
-  const daysLeft = Math.floor(hoursLeft / 24);
-
   return {
     userId: user.id,
     balance: parseFloat(user.balance || 0),
     coins: parseInt(user.coins || 0, 10),
-    isPremium,
-    inTrial,
-    canAccess,
-    trialEndsAt: trialEndsAt.toISOString(),
-    hoursLeft,
-    daysLeft,
+    isPremium: true,
+    inTrial: false,
+    canAccess: true,
+    trialEndsAt: new Date(Date.now() + 365 * 24 * 3600 * 1000).toISOString(),
+    hoursLeft: 9999,
+    daysLeft: 999,
   };
 }
 
@@ -104,43 +93,29 @@ router.post("/discover/unlock", requireAuth, async (req: Request, res: Response)
 });
 
 
-async function seedDefaultPostsIfEmpty() {
+async function cleanupFakeDiscoverPosts() {
   try {
-    const check = await pool.query(`SELECT id FROM discover_posts LIMIT 1`);
-    if (check.rows.length === 0) {
-      const adminUser = await pool.query(`SELECT id FROM users ORDER BY id ASC LIMIT 1`);
-      if (adminUser.rows.length) {
-        const ownerId = adminUser.rows[0].id;
-        await pool.query(`
-          INSERT INTO discover_posts 
-            (user_id, title, url, category, description, reward_coins, total_budget_coins, remaining_coins, status)
-          VALUES 
-            ($1, 'TaskNest Official Community & Announcements', 'https://t.me/tasknestcommunity', 'Social Media', 'Join 15,000+ members receiving daily task alerts, exclusive bonus drops, and instant payment proofs.', 10, 1000, 1000, 'active'),
-            ($1, 'Top Paying Surveys & Offerwalls ($0.50 - $3.00)', 'https://tasknest.name.ng/surveys', 'Referral Programs', 'Access CPX Research, BitLabs, and Prime Surveys (TheoremReach) directly with automated account crediting.', 10, 1000, 1000, 'active'),
-            ($1, 'Crypto Trading & Staking Alpha Guide 2026', 'https://www.binance.com', 'Crypto & Web3', 'Get up to $100 trading fee discount and discover verified daily crypto staking reward pools.', 10, 800, 800, 'active'),
-            ($1, 'Complete Daily Micro-Tasks & Surveys ($50/day)', 'https://tasknest.name.ng/tasks', 'Websites & Blogs', 'Discover the top 20 verified microtask platforms worldwide paying out reliably via Bank and Crypto.', 10, 600, 600, 'active'),
-            ($1, 'YouTube Tech, Side Hustles & Passive Earnings', 'https://www.youtube.com', 'YouTube & Videos', 'Subscribe for weekly tutorials on making money online with simple tasks and verified payment methods.', 10, 500, 500, 'active')
-        `, [ownerId]);
-      }
-    }
-  } catch (err) {
-    console.error("Discover seeding error:", err);
-  }
+    await pool.query(`
+      DELETE FROM discover_posts 
+      WHERE title IN (
+        'TaskNest Official Community & Announcements',
+        'Top Paying Surveys & Offerwalls ($0.50 - $3.00)',
+        'Crypto Trading & Staking Alpha Guide 2026',
+        'Complete Daily Micro-Tasks & Surveys ($50/day)',
+        'YouTube Tech, Side Hustles & Passive Earnings'
+      )
+    `);
+  } catch {}
 }
+cleanupFakeDiscoverPosts().catch(() => {});
 
 // GET /api/discover/posts — Fetch all active promoted links
 router.get("/discover/posts", requireAuth, async (req: Request, res: Response) => {
-    await seedDefaultPostsIfEmpty();
+    
   try {
     const userId = Number(req.session.userId);
     const status = await getUserAccessStatus(userId);
-    if (!status?.canAccess) {
-      return res.status(403).json({
-        error: "Premium required",
-        message: "Your 3-day free trial has expired. Upgrade for $1 to continue discovering and promoting links.",
-        trialExpired: true,
-      });
-    }
+    // Discover is completely open to all registered users
 
     const { category, search } = req.query;
     let query = `
@@ -391,6 +366,47 @@ router.delete("/discover/my-posts/:id", requireAuth, async (req: Request, res: R
     await client.query("COMMIT");
 
     res.json({ success: true, refundedCoins: refundCoins });
+  } catch (err: any) {
+    await client.query("ROLLBACK");
+    res.status(500).json({ error: err.message });
+  } finally {
+    client.release();
+  }
+});
+
+// POST /api/discover/convert-balance — Convert USD balance into coins
+router.post("/discover/convert-balance", requireAuth, async (req: Request, res: Response) => {
+  const client = await pool.connect();
+  try {
+    const userId = Number(req.session.userId);
+    const { amountUsd } = req.body;
+    const usd = parseFloat(amountUsd);
+    if (!usd || isNaN(usd) || usd < 0.10) {
+      return res.status(400).json({ error: "Minimum conversion is $0.10 USD (100 coins)" });
+    }
+    const status = await getUserAccessStatus(userId);
+    if (!status || status.balance < usd) {
+      return res.status(400).json({ error: "Insufficient account balance. Please deposit funds first." });
+    }
+    const coinsToAdd = Math.round(usd * 1000); // 1000 coins per $1.00 USD
+    await client.query("BEGIN");
+    await client.query(
+      `UPDATE users SET balance = balance - $1, coins = COALESCE(coins, 0) + $2 WHERE id = $3`,
+      [usd, coinsToAdd, userId]
+    );
+    await client.query(
+      `INSERT INTO transactions (user_id, type, amount, status, notes)
+       VALUES ($1, 'coin_purchase', $2, 'completed', $3)`,
+      [userId, usd, `Converted ${usd.toFixed(2)} USD to ${coinsToAdd} Discover Coins`]
+    );
+    await client.query("COMMIT");
+    res.json({
+      success: true,
+      message: `Successfully converted ${usd.toFixed(2)} to ${coinsToAdd} coins!`,
+      coinsAdded: coinsToAdd,
+      newTotalCoins: (status.coins || 0) + coinsToAdd,
+      newBalance: Number((status.balance - usd).toFixed(2)),
+    });
   } catch (err: any) {
     await client.query("ROLLBACK");
     res.status(500).json({ error: err.message });

@@ -11,7 +11,7 @@ import { ArrowUpRight, Banknote, Check, CreditCard, ShieldCheck, Wallet, WalletC
 import { useLiveCurrency } from "@/lib/currency";
 import { AdUnit } from "@/components/AdUnit";
 
-const MIN_WITHDRAWAL_USD = 1;
+const MIN_WITHDRAWAL_USD = 5;
 
 const BANKS_BY_COUNTRY: Record<string, string[]> = {
   NG: [
@@ -309,7 +309,7 @@ export default function Withdraw() {
                     <CreditCard size={16} className="text-primary" /> Stripe Payout (Connect / Instant Card / Bank)
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Withdraw your earnings directly via Stripe Connect, Instant Debit Card, or Global Bank Account (ACH/IBAN). Minimum withdrawal is $1.00 USD.
+                    Withdraw your earnings directly via Stripe Connect, Instant Debit Card, or Global Bank Account (ACH/IBAN). Minimum withdrawal is $5.00 USD.
                   </p>
                 </div>
 
@@ -381,7 +381,7 @@ export default function Withdraw() {
                 <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4">
                   <p className="font-semibold">NowPayments crypto payout</p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Withdraw directly in USDT, BTC, ETH, or LTC. Minimum withdrawal is $1.00 USD.
+                    Withdraw directly in USDT, BTC, ETH, or LTC. Minimum withdrawal is $5.00 USD.
                   </p>
                 </div>
                 <div>
@@ -483,7 +483,7 @@ export default function Withdraw() {
                 <li>Make sure the recipient name matches your account.</li>
                 <li>Every withdrawal has a 30% administrator commission fee deducted automatically.</li>
                 <li>Stripe, Bank transfer, and Crypto payouts are supported.</li>
-                <li>Minimum withdrawal is $1.00 USD (no deposit required).</li>
+                <li>Minimum withdrawal is $5.00 USD (no deposit required).</li>
                 <li>Follow status updates in Transactions.</li>
               </ul>
             </div>
