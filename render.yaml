@@ -25,6 +25,8 @@ services:
         value: 25617
       - key: PRIME_API_KEY
         value: 7538106903cd8f07c19ee71196d0
+      - key: VITE_PRIME_API_KEY
+        value: 7538106903cd8f07c19ee71196d0
       - key: PRIME_SECRET_KEY
         value: 8679996ef2bdb9e999db504d0274dee2c150a1f4
       - key: WHISPER360_API_KEY

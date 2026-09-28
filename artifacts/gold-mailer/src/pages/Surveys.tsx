@@ -105,7 +105,7 @@ export default function Surveys() {
     {
       id: "prime",
       name: "Prime Surveys",
-      badge: "TheoremReach (25617)",
+      badge: "TheoremReach",
       color: "#a855f7",
       iconBg: "bg-[#a855f7]/10 text-[#a855f7] border-[#a855f7]/30",
       availableCount: "12+ Available",

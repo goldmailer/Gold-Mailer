@@ -1,8 +1,10 @@
 export function getPrimeOfferwallUrl(userId: string) {
-  const appId =
-    (typeof process !== 'undefined' && process.env?.PRIME_APP_ID) ||
-    (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_PRIME_APP_ID) ||
-    '25617';
-  const tx = `${userId}_${Date.now()}`;
-  return `https://theoremreach.com/offerwall?api_key=${appId}&user_id=${encodeURIComponent(userId)}&transaction_id=${encodeURIComponent(tx)}`;
+  const apiKey =
+    (typeof process !== 'undefined' &&
+      (process.env?.PRIME_API_KEY || process.env?.THEOREMREACH_API_KEY)) ||
+    (typeof import.meta !== 'undefined' &&
+      ((import.meta as any).env?.VITE_PRIME_API_KEY ||
+        (import.meta as any).env?.VITE_THEOREMREACH_API_KEY)) ||
+    '7538106903cd8f07c19ee71196d0';
+  return `https://theoremreach.com/offerwall?apiKey=${apiKey}&userId=${encodeURIComponent(userId)}`;
 }

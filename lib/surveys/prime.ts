@@ -1,9 +1,11 @@
 import crypto from 'crypto';
 
 export function getPrimeOfferwallUrl(userId: string) {
-  const appId = process.env.PRIME_APP_ID || '25617';
-  const tx = `${userId}_${Date.now()}`;
-  return `https://theoremreach.com/offerwall?api_key=${appId}&user_id=${encodeURIComponent(userId)}&transaction_id=${encodeURIComponent(tx)}`;
+  const apiKey =
+    process.env.PRIME_API_KEY ||
+    process.env.THEOREMREACH_API_KEY ||
+    '7538106903cd8f07c19ee71196d0';
+  return `https://theoremreach.com/offerwall?apiKey=${apiKey}&userId=${encodeURIComponent(userId)}`;
 }
 
 export function verifyPrimeHash(urlWithoutHash: string, secret: string) {
