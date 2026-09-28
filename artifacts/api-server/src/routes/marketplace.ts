@@ -485,16 +485,16 @@ router.post("/marketplace/tasks/:id/submit", requireAuth, async (req, res) => {
               if (isRetry && existingId) {
                 await bgClient.query(
                   `UPDATE marketplace_submissions
-                   SET status = 'approved', ai_verified = true, ai_reason = $1, retry_count = 1, reviewed_at = now()
-                   WHERE id = $2`,
-                  [aiCheck.reason, existingId]
+                   SET status = 'approved', ai_verified = true, ai_reason = $1, screenshot_hash = $2, retry_count = 1, reviewed_at = now()
+                   WHERE id = $3`,
+                  [aiCheck.reason, aiCheck.imageHash ?? null, existingId]
                 );
               } else {
                 await bgClient.query(
                   `UPDATE marketplace_submissions
-                   SET status = 'approved', ai_verified = true, ai_reason = $1, reviewed_at = now()
-                   WHERE id = $2`,
-                  [aiCheck.reason, subId]
+                   SET status = 'approved', ai_verified = true, ai_reason = $1, screenshot_hash = $2, reviewed_at = now()
+                   WHERE id = $3`,
+                  [aiCheck.reason, aiCheck.imageHash ?? null, subId]
                 );
               }
               await bgClient.query(

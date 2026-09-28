@@ -3,11 +3,13 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
 const apiKey = process.env.GEMINI_API_KEY || "";
 const genAI = new GoogleGenerativeAI(apiKey);
 
+// Model list ordered by availability & capability in @google/generative-ai SDK:
+// Standard modern models in @google/generative-ai are gemini-1.5-flash and gemini-2.0-flash.
 const MODEL_CANDIDATES = [
-  "gemini-3.8-flash",
-  "gemini-2.5-flash",
-  "gemini-2.0-flash",
   "gemini-1.5-flash",
+  "gemini-2.0-flash",
+  "gemini-2.5-flash",
+  "gemini-3.8-flash",
 ];
 
 async function executeWithModelFallback(runner: (model: any) => Promise<any>) {
@@ -20,14 +22,6 @@ async function executeWithModelFallback(runner: (model: any) => Promise<any>) {
       lastError = err;
       const msg = String(err?.message || err);
       console.warn(`[Gemini model ${modelName} warning]:`, msg);
-      if (
-        msg.includes("not found") ||
-        msg.includes("404") ||
-        msg.includes("unsupported") ||
-        msg.includes("is not supported")
-      ) {
-        continue;
-      }
       continue;
     }
   }

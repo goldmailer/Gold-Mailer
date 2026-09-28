@@ -202,9 +202,9 @@ router.post("/tasks/submit", requireAuth, async (req, res) => {
                 } else {
                   await client.query(
                     `UPDATE marketplace_submissions
-                     SET status = 'approved', ai_verified = true, ai_reason = $1, reviewed_at = now()
-                     WHERE id = $2`,
-                    [aiCheck.reason, subId]
+                     SET status = 'approved', ai_verified = true, ai_reason = $1, screenshot_hash = $2, reviewed_at = now()
+                     WHERE id = $3`,
+                    [aiCheck.reason, aiCheck.imageHash ?? null, subId]
                   );
                 }
                 await client.query(
