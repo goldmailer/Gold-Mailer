@@ -277,52 +277,53 @@ export default function Surveys() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {providers.map((provider) => (
               <div
                 key={provider.id}
-                className="group relative rounded-2xl border border-white/10 bg-[#141414] p-5 hover:border-[#00ff88]/40 transition-all duration-200 flex flex-col justify-between"
+                className="group relative rounded-xl border border-white/10 bg-[#141414] p-3.5 hover:border-[#00ff88]/40 transition-all duration-200 flex flex-col justify-between shadow-sm"
               >
                 <div>
-                  <div className="flex items-start justify-between mb-3">
-                    <div className="flex items-center gap-3">
-                      <div className={`h-11 w-11 rounded-xl border flex items-center justify-center font-black text-base shadow-inner ${provider.iconBg}`}>
+                  <div className="flex items-start justify-between gap-2 mb-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className={`h-7 w-7 rounded-lg border flex items-center justify-center font-black text-[11px] shrink-0 shadow-inner ${provider.iconBg}`}>
                         {provider.name.slice(0, 2).toUpperCase()}
                       </div>
-                      <div>
-                        <h3 className="font-black text-white text-base group-hover:text-[#00ff88] transition-colors">
+                      <div className="min-w-0">
+                        <h3 className="font-bold text-white text-xs sm:text-sm truncate group-hover:text-[#00ff88] transition-colors">
                           {provider.name}
                         </h3>
-                        <span className="inline-block text-[11px] font-semibold text-zinc-400">
+                        <span className="text-[10px] text-zinc-400 font-medium block">
                           {provider.availableCount}
                         </span>
                       </div>
                     </div>
-                    <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] font-bold text-zinc-300">
+                    <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[9px] font-bold text-zinc-300 shrink-0">
                       {provider.badge}
                     </span>
                   </div>
 
-                  <p className="text-xs text-zinc-400 mb-4 line-clamp-2 leading-relaxed">
+                  <p className="text-[11px] text-zinc-400 mb-2.5 line-clamp-1 leading-snug">
                     {provider.description}
                   </p>
 
-                  <div className="flex items-center justify-between text-xs border-t border-white/5 pt-3 mb-4">
+                  <div className="flex items-center justify-between text-[11px] border-t border-white/5 pt-2 mb-2.5">
                     <div>
-                      <span className="text-zinc-500 block text-[10px] uppercase font-bold tracking-wider">Reward</span>
-                      <span className="font-black text-[#00ff88] text-sm tabular-nums">{provider.rewardRange}</span>
+                      <span className="text-[9px] uppercase font-bold text-zinc-500 block">Payout</span>
+                      <span className="font-extrabold text-[#00ff88] text-xs tabular-nums">{provider.rewardRange}</span>
                     </div>
                     <div className="text-right">
-                      <span className="text-zinc-500 block text-[10px] uppercase font-bold tracking-wider">Avg. Duration</span>
-                      <span className="text-zinc-300 font-semibold">{provider.avgTime}</span>
+                      <span className="text-[9px] uppercase font-bold text-zinc-500 block">Time</span>
+                      <span className="text-zinc-300 font-semibold text-xs">{provider.avgTime}</span>
                     </div>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-4 gap-2">
+                <div className="grid grid-cols-4 gap-1.5 pt-1">
                   <Button
+                    size="sm"
                     onClick={() => handleStartSurvey(provider)}
-                    className="col-span-3 bg-[#00ff88] text-black hover:bg-[#00ff88]/90 font-bold rounded-xl cursor-pointer text-xs h-10 shadow-sm"
+                    className="col-span-3 bg-[#00ff88] text-black hover:bg-[#00dd77] font-bold rounded-lg text-xs h-8 cursor-pointer shadow-sm"
                   >
                     Start Survey
                   </Button>
@@ -330,10 +331,10 @@ export default function Surveys() {
                     href={provider.getUrl(realUserId)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="col-span-1 border border-white/10 bg-white/5 hover:bg-white/10 rounded-xl flex items-center justify-center text-zinc-300 hover:text-white transition-colors"
-                    title="Open Offerwall in new tab"
+                    className="col-span-1 border border-white/10 bg-white/5 hover:bg-white/10 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white transition-colors h-8"
+                    title={`Open ${provider.name} in new tab`}
                   >
-                    <ExternalLink size={16} />
+                    <ExternalLink size={13} />
                   </a>
                 </div>
               </div>
