@@ -30,7 +30,6 @@ const settingForPlacement: Record<AdPlacement, keyof AdsSettings> = {
 
 let settingsPromise: Promise<AdsSettings> | null = null;
 let settingsCachedAt = 0;
-
 let masterPromise: Promise<{ main: boolean; popup: boolean }> | null = null;
 let masterCachedAt = 0;
 
@@ -80,6 +79,11 @@ export function resetAdsSettingsCache() {
   settingsCachedAt = 0;
 }
 
+/**
+ * AdUnit: Designated in-page ad unit.
+ * Kept visible in designated slots (banner/native).
+ * Only renders in designated slots, not on arbitrary clicks.
+ */
 export function AdUnit({ placement, zoneId, label = "Sponsored", size = "fluid" }: Props) {
   // STRICT RULE: If on ANY admin page, NEVER render ads.
   if (isAdminPath()) {
@@ -104,7 +108,6 @@ export function AdUnit({ placement, zoneId, label = "Sponsored", size = "fluid" 
     }
 
     let active = true;
-
     Promise.all([loadMasterAdsSettings(), loadAdsSettings()])
       .then(([master, settings]) => {
         if (active) {
@@ -131,6 +134,7 @@ export function AdUnit({ placement, zoneId, label = "Sponsored", size = "fluid" 
     if (!checked || !enabled || !effectiveZone || !ref.current) return;
 
     installMonetagPopupController();
+
     // Avoid duplicate global tag.min.js popup streams firing simultaneously
     if (document.querySelector('script[src*="quge5.com/88/tag.min.js"], script[src*="n6wxm.com/88/tag.min.js"]')) return;
     if (ref.current.querySelector(`script[data-zone="${effectiveZone}"]`)) return;
@@ -160,7 +164,10 @@ export function AdUnit({ placement, zoneId, label = "Sponsored", size = "fluid" 
   return (
     <div
       ref={ref}
-      className={`min-w-0 w-full max-w-full ${sizeClass} rounded-2xl border border-white/5 bg-white/[0.02] flex items-center justify-center overflow-hidden`}
+      data-ad-slot="true"
+      data-designated-ad="true"
+      data-placement={placement}
+      className={`monetag-ad-unit min-w-0 w-full max-w-full ${sizeClass} rounded-2xl border border-white/5 bg-white/[0.02] flex items-center justify-center overflow-hidden`}
       aria-label={label}
     >
       <span className="text-[10px] uppercase tracking-[0.24em] text-muted-foreground/50">

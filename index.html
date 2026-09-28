@@ -2,18 +2,23 @@
 <html lang="en" class="dark">
   <head>
     <script>
-      // Configure Monetag In-Page Push popups:
-      // - Faster push notifications & in-screen display
-      // - Visible for 4.5s, 2.5s gap between notifications
-      // - Option click protection: reduce one-tap ads on options/buttons
-      // - Pause on hover (if user hovers on popup, do not hide it)
+      // Configure Monetag Ads Setup:
+      // 1. KEEP visible in-app push ads (banner/native) and push notification ads
+      // 2. REMOVE invisible ads that trigger when user taps anywhere (no click-jacking, no anywhere-tap redirect)
+      // 3. Only show ads in designated ad slots, not on every click on the page. Max 1 interstitial per 3 minutes.
       (function () {
-        if (window.location.pathname.toLowerCase().includes("/admin") || window.location.href.toLowerCase().includes("/admin")) {
+        if (
+          window.location.pathname.toLowerCase().includes("/admin") ||
+          window.location.href.toLowerCase().includes("/admin")
+        ) {
           return;
         }
+
         var VISIBLE_MS = 4500;
         var GAP_MS = 2500;
+        var INTERSTITIAL_COOLDOWN_MS = 3 * 60 * 1000; // 3 minutes = 180,000ms
         var primaryZone = null;
+
         function patchMonetagConfig(obj) {
           if (!obj || typeof obj !== "object" || !("fakepushZoneId" in obj)) return obj;
           var zid = Number(obj.fakepushZoneId) || 0;
@@ -37,10 +42,11 @@
             obj.fakepushMaxMobile = 0;
             return obj;
           }
+          // Configure visible in-app push ads
           obj.fakepushMax = 1;
           obj.fakepushMaxMobile = 1;
-          obj.fakepushTTL = VISIBLE_MS / 60000; // 6 seconds visible
-          obj.fakepushInterval = GAP_MS / 1000; // 4 seconds gap before next popup (6s + 4s = 10s interval)
+          obj.fakepushTTL = VISIBLE_MS / 60000;
+          obj.fakepushInterval = GAP_MS / 1000;
           obj.fakepushIntervalMobile = GAP_MS / 1000;
           obj.fakepushIndependentTimeoutStart = true;
           obj.fakepushTimeout = 2.0;
@@ -48,6 +54,7 @@
           obj.fakepushAutoclose = 0;
           return obj;
         }
+
         try {
           var origParse = JSON.parse;
           JSON.parse = function (text, reviver) {
@@ -59,44 +66,135 @@
           };
         } catch (e) {}
 
-                // Option tap protector and one-tap ad reducer:
-        var lastOneTapTime = 0;
-        try { lastOneTapTime = Number(sessionStorage.getItem('monetag_last_onetap') || 0); } catch(e) {}
-        function isInteractive(t) {
-          if (!t || !t.closest) return false;
-          return !!t.closest('select, option, input, textarea, button, [role="button"], [role="option"], [role="tab"], [role="combobox"], [data-prevent-ad], form, nav, a');
+        // Track last tapped element to ensure ads only open on designated ad slots
+        var lastTappedElement = null;
+        window.addEventListener("pointerdown", function (e) {
+          lastTappedElement = e.target;
+        }, { capture: true, passive: true });
+        window.addEventListener("click", function (e) {
+          lastTappedElement = e.target;
+        }, { capture: true, passive: true });
+
+        function isDesignatedAdSlot(el) {
+          if (!el || !el.closest) return false;
+          // Designated ad slots (banners / native cards / ad unit wrappers)
+          if (
+            el.closest(
+              '[data-ad-slot], [data-designated-ad], [data-monetag-tag], [aria-label="Sponsored"], .monetag-ad-unit, [id*="monetag-zone"]'
+            )
+          ) {
+            return true;
+          }
+          // Inside visible in-app push notification card
+          if (el.closest('.fakepush, [class*="fakepush"], [id*="fakepush"], [data-in-app-push]')) {
+            return true;
+          }
+          try {
+            if (el.ownerDocument !== document) return true;
+          } catch (e) {}
+          return false;
         }
-        window.addEventListener('pointerdown', function(e) {
-          if (isInteractive(e.target)) window.__lastOptionTap = Date.now();
-        }, { capture: true, passive: true });
-        window.addEventListener('click', function(e) {
-          if (isInteractive(e.target)) window.__lastOptionTap = Date.now();
-        }, { capture: true, passive: true });
+
+        // Intercept window.open:
+        // - Prevent click-jacking and anywhere-tap redirects (block if not on a designated ad slot)
+        // - Enforce Max 1 interstitial per 3 minutes (180,000ms cooldown)
+        var lastInterstitialTime = 0;
+        try {
+          lastInterstitialTime = Number(
+            localStorage.getItem("monetag_last_interstitial") ||
+            sessionStorage.getItem("monetag_last_interstitial") ||
+            0
+          );
+        } catch (e) {}
 
         try {
           var origOpen = window.open;
-          window.open = function(url, target, features) {
-            var u = String(url || '');
-            var stack = (new Error().stack || '');
-            var isAd = u.indexOf('quge5') !== -1 || u.indexOf('5gvci') !== -1 || u.indexOf('n6wxm') !== -1 || u.indexOf('omg10') !== -1 || u.indexOf('/4/') !== -1 || stack.indexOf('quge5') !== -1 || stack.indexOf('tag.min.js') !== -1;
+          window.open = function (url, target, features) {
+            var u = String(url || "");
+            var stack = new Error().stack || "";
+            var isAd =
+              u.indexOf("quge5") !== -1 ||
+              u.indexOf("5gvci") !== -1 ||
+              u.indexOf("n6wxm") !== -1 ||
+              u.indexOf("omg10") !== -1 ||
+              u.indexOf("alwingulla") !== -1 ||
+              u.indexOf("/4/") !== -1 ||
+              stack.indexOf("quge5") !== -1 ||
+              stack.indexOf("tag.min.js") !== -1 ||
+              stack.indexOf("5gvci") !== -1;
+
             if (isAd) {
               var now = Date.now();
-              var recentTap = now - (window.__lastOptionTap || 0) < 2500;
-              var inCooldown = now - lastOneTapTime < 60000;
-              // 1. Reduce interstitial ads on option clicks to 50% chance:
-              // User opens option directly half the time without needing to tap again
-              if (recentTap) {
-                var directPass = Math.random() < 0.50; // 50% chance
-                if (directPass || inCooldown) return null;
-              } else if (inCooldown) {
+              var inSlot = isDesignatedAdSlot(lastTappedElement);
+
+              // Requirement 2: NO invisible ads on anywhere tap. If user tapped outside designated ad slots, BLOCK completely!
+              if (!inSlot) {
                 return null;
               }
-              lastOneTapTime = now;
-              try { sessionStorage.setItem('monetag_last_onetap', String(now)); } catch(e) {}
+
+              // Requirement 3: Max 1 interstitial per 3 minutes
+              if (now - lastInterstitialTime < INTERSTITIAL_COOLDOWN_MS) {
+                return null;
+              }
+
+              // Permitted: designated ad slot + 3-minute cooldown satisfied
+              lastInterstitialTime = now;
+              try {
+                localStorage.setItem("monetag_last_interstitial", String(now));
+                sessionStorage.setItem("monetag_last_interstitial", String(now));
+              } catch (e) {}
             }
             return origOpen.call(this, url, target, features);
           };
-        } catch(e) {}
+        } catch (e) {}
+
+        // Active purge for invisible click-jacking overlays
+        function purgeOverlays() {
+          try {
+            var els = document.querySelectorAll("body > div, body > iframe, html > div, body > a");
+            for (var i = 0; i < els.length; i++) {
+              var el = els[i];
+              if (
+                el.id === "root" ||
+                (el.closest && el.closest("#root")) ||
+                el.getAttribute("role") === "dialog"
+              ) {
+                continue;
+              }
+              var comp = window.getComputedStyle(el);
+              var isFixed =
+                comp.position === "fixed" || comp.position === "absolute" || el.style.position === "fixed";
+              var zIdx = Number(comp.zIndex || el.style.zIndex) || 0;
+              var isHighZ = zIdx >= 10000;
+              var isTransparent =
+                comp.opacity === "0" ||
+                el.style.opacity === "0" ||
+                comp.visibility === "hidden" ||
+                comp.backgroundColor === "transparent" ||
+                comp.backgroundColor === "rgba(0, 0, 0, 0)";
+              var isLarge =
+                el.offsetWidth > window.innerWidth * 0.3 && el.offsetHeight > window.innerHeight * 0.3;
+              var hasNoText = !el.innerText || !el.innerText.trim();
+              if (isFixed && isHighZ && (isTransparent || el.style.cursor === "pointer") && isLarge && hasNoText) {
+                el.style.pointerEvents = "none";
+                el.style.display = "none";
+                try {
+                  el.remove();
+                } catch (err) {}
+              }
+            }
+          } catch (e) {}
+        }
+
+        setInterval(purgeOverlays, 200);
+        try {
+          var mo = new MutationObserver(purgeOverlays);
+          if (document.documentElement) {
+            mo.observe(document.documentElement, { childList: true, subtree: true });
+          }
+        } catch (e) {}
+
+        // Load visible in-app push ads tag (zone 286976)
         var s = document.createElement("script");
         s.src = "https://quge5.com/88/tag.min.js";
         s.setAttribute("data-zone", "286976");
@@ -122,7 +220,6 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <!-- Monetag loaded dynamically on public routes only -->
   </head>
   <body class="bg-[#0a0a0a] text-white selection:bg-[#00ff88] selection:text-black">
     <div id="root"></div>

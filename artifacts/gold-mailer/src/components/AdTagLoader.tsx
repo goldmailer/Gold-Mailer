@@ -1,16 +1,16 @@
 import { useEffect } from "react";
 import { useLocation } from "wouter";
 
-// Timing configuration for Monetag top-right popup notifications & in-screen display (faster display & notifications)
-export const MONETAG_POPUP_INTERVAL_MS = 6_000;  // 6s cycle (faster than 10s)
+export const MONETAG_POPUP_INTERVAL_MS = 6_000;  // 6s cycle
 export const MONETAG_POPUP_VISIBLE_MS = 4_500;   // Visible for 4.5s
 export const MONETAG_POPUP_GAP_MS = 2_500;       // 2.5s gap between notifications
+export const INTERSTITIAL_COOLDOWN_MS = 3 * 60 * 1000; // Max 1 interstitial per 3 minutes (180,000ms)
 
-// Primary Monetag tag configured to display on public website pages
+// Primary Monetag tag configured to display in-app push notifications on public website pages
 const DEFAULT_PUBLIC_TAGS = [
   {
     tag_slot: "Tag 1",
-    tag_code: "<script src=\"https://quge5.com/88/tag.min.js\" data-zone=\"286976\" async data-cfasync=\"false\"></script>",
+    tag_code: '<script src="https://quge5.com/88/tag.min.js" data-zone="286976" async data-cfasync="false"></script>',
   },
 ];
 
@@ -31,7 +31,80 @@ declare global {
   interface Window {
     __monetagPopupController?: PopupControllerState;
     nsto?: boolean;
+    __lastOptionInteractionAt?: number;
+    __lastTappedElement?: Element | null;
   }
+}
+
+/**
+ * Checks if an element is inside a designated ad slot or visible in-app push card.
+ * User requirement: Only show ads in designated ad slots, not on every click on the page.
+ */
+function isDesignatedAdSlot(el: Element | null): boolean {
+  if (!el || typeof el.closest !== "function") return false;
+  // Designated ad containers (banner/native ad slots)
+  if (
+    el.closest(
+      '[data-ad-slot], [data-designated-ad], [data-monetag-tag], [aria-label="Sponsored"], .monetag-ad-unit, [id*="monetag-zone"]'
+    )
+  ) {
+    return true;
+  }
+  // Inside visible in-app push notification card
+  if (el.closest('.fakepush, [class*="fakepush"], [id*="fakepush"], [data-in-app-push]')) {
+    return true;
+  }
+  // If inside an ad iframe
+  try {
+    if (el.ownerDocument !== document) return true;
+  } catch {}
+  return false;
+}
+
+/**
+ * Actively purge invisible click-jacking overlays that attempt to capture anywhere-taps.
+ * User requirement: REMOVE invisible ads that trigger when user taps anywhere.
+ * No click-jacking, no anywhere-tap redirect.
+ */
+export function purgeClickjackingOverlays(): void {
+  if (typeof document === "undefined") return;
+  try {
+    const candidates = document.querySelectorAll(
+      "body > div, body > iframe, html > div, body > a"
+    );
+    for (const el of Array.from(candidates)) {
+      if (!(el instanceof HTMLElement)) continue;
+      if ((el as any).$IG$ === 1) continue;
+      // Do not touch root or legitimate dialogs
+      if (el.id === "root" || el.closest("#root") || el.getAttribute("role") === "dialog") {
+        continue;
+      }
+      const style = el.style;
+      const comp = window.getComputedStyle(el);
+      const isFixedOrAbs =
+        comp.position === "fixed" || comp.position === "absolute" || style.position === "fixed";
+      const zIdx = Number(comp.zIndex || style.zIndex) || 0;
+      const isHighZ = zIdx >= 10000;
+      const isTransparent =
+        comp.opacity === "0" ||
+        style.opacity === "0" ||
+        comp.visibility === "hidden" ||
+        comp.backgroundColor === "transparent" ||
+        comp.backgroundColor === "rgba(0, 0, 0, 0)";
+      const isCovering =
+        el.offsetWidth > window.innerWidth * 0.3 && el.offsetHeight > window.innerHeight * 0.3;
+      const hasNoVisibleText = !el.innerText?.trim();
+
+      // If it's an invisible/transparent overlay covering the screen, neutralize and remove
+      if (isFixedOrAbs && isHighZ && (isTransparent || style.cursor === "pointer") && isCovering && hasNoVisibleText) {
+        el.style.pointerEvents = "none";
+        el.style.display = "none";
+        try {
+          el.remove();
+        } catch {}
+      }
+    }
+  } catch {}
 }
 
 export function installMonetagPopupController(): void {
@@ -51,27 +124,23 @@ export function installMonetagPopupController(): void {
     activeMessagesRef: null,
   };
   window.__monetagPopupController = state;
-  // One-tap ad throttling: prevent every option click from triggering ads
-  const ONE_TAP_COOLDOWN_MS = 4 * 60 * 1000; // 4 minutes cooldown between one-tap ads
-  let lastOneTapAdTime = 0;
+
+  // Interstitial tracking: Max 1 interstitial per 3 minutes
+  let lastInterstitialTime = 0;
   try {
-    lastOneTapAdTime = Number(sessionStorage.getItem("monetag_last_onetap") || 0);
+    lastInterstitialTime = Number(
+      localStorage.getItem("monetag_last_interstitial") ||
+      sessionStorage.getItem("monetag_last_interstitial") ||
+      0
+    );
   } catch {}
 
-  const isInteractiveOptionOrInput = (target: EventTarget | null): boolean => {
-    if (!target || !(target instanceof Element)) return false;
-    const el = target.closest(
-      'select, option, input, textarea, button, [role="button"], [role="option"], [role="tab"], [role="combobox"], [role="menuitem"], [data-prevent-ad], .no-ad, form, nav, a[href^="/"], a[href^="#"]'
-    );
-    return Boolean(el);
-  };
-
-  // Track option clicks in capture phase
+  // Track tapped element to verify if click was inside a designated ad slot
   window.addEventListener(
     "pointerdown",
     (e) => {
-      if (isInteractiveOptionOrInput(e.target)) {
-        (window as any).__lastOptionInteractionAt = Date.now();
+      if (e.target instanceof Element) {
+        window.__lastTappedElement = e.target;
       }
     },
     { capture: true, passive: true }
@@ -80,14 +149,16 @@ export function installMonetagPopupController(): void {
   window.addEventListener(
     "click",
     (e) => {
-      if (isInteractiveOptionOrInput(e.target)) {
-        (window as any).__lastOptionInteractionAt = Date.now();
+      if (e.target instanceof Element) {
+        window.__lastTappedElement = e.target;
       }
     },
     { capture: true, passive: true }
   );
 
-  // Hook window.open to intercept and reduce Monetag one-tap ad popups
+  // Hook window.open:
+  // - Enforce designated ad slots only (no anywhere-tap redirect, no click-jacking)
+  // - Enforce Max 1 interstitial per 3 minutes (180,000ms cooldown)
   try {
     const origOpen = window.open;
     window.open = function (url?: string | URL, target?: string, features?: string) {
@@ -109,29 +180,40 @@ export function installMonetagPopupController(): void {
 
       if (isAdCall) {
         const now = Date.now();
-        const optionInteractionRecent = now - ((window as any).__lastOptionInteractionAt || 0) < 2500;
-        const inCooldown = now - lastOneTapAdTime < 60_000; // 1 min cooldown
+        const tapped = window.__lastTappedElement || null;
+        const inDesignatedSlot = isDesignatedAdSlot(tapped);
 
-        // 1. Reduce interstitial ads on option clicks to 50% chance:
-        // Half the time (50%), pass through directly with 0 ads so user opens option without having to go back.
-        if (optionInteractionRecent) {
-          const directOpenNoAd = Math.random() < 0.50; // 50% chance
-          if (directOpenNoAd || inCooldown) {
-            return null; // Suppress ad and open option directly!
-          }
-        } else if (inCooldown) {
+        // Requirement 2: NO invisible ads that trigger when user taps anywhere.
+        // If the tap was NOT on a designated ad slot, BLOCK completely!
+        if (!inDesignatedSlot) {
           return null;
         }
 
-        lastOneTapAdTime = now;
+        // Requirement 3: Max 1 interstitial per 3 minutes
+        if (now - lastInterstitialTime < INTERSTITIAL_COOLDOWN_MS) {
+          return null; // Enforce 3-minute cooldown
+        }
+
+        // Permitted: designated ad slot + 3-minute cooldown satisfied
+        lastInterstitialTime = now;
         try {
-          sessionStorage.setItem("monetag_last_onetap", String(now));
+          localStorage.setItem("monetag_last_interstitial", String(now));
+          sessionStorage.setItem("monetag_last_interstitial", String(now));
         } catch {}
       }
       return origOpen.call(this, url, target, features);
     };
   } catch {}
 
+  // MutationObserver to immediately purge click-jacking overlays on DOM changes
+  try {
+    const observer = new MutationObserver(() => {
+      purgeClickjackingOverlays();
+    });
+    if (document.documentElement) {
+      observer.observe(document.documentElement, { childList: true, subtree: true });
+    }
+  } catch {}
 
   const applyZoneOptionsOverride = (obj: Record<string, any>) => {
     if (!obj || typeof obj !== "object" || !("fakepushZoneId" in obj)) return obj;
@@ -139,38 +221,35 @@ export function installMonetagPopupController(): void {
     if (state.primaryZoneId === null && zoneId > 0) {
       state.primaryZoneId = zoneId;
     }
-
-    // Prevent multiple Monetag zones from stacking popups every 2-3 seconds
+    // Prevent multiple Monetag zones from stacking popups
     if (state.primaryZoneId !== null && zoneId !== state.primaryZoneId) {
       obj.fakepushEmptyFeedStubResponse = true;
       obj.fakepushMax = 0;
       obj.fakepushMaxMobile = 0;
       return obj;
     }
-
-    // 2. Set Monetag display frequency to 65%
+    // Set Monetag display frequency to 65%
     if (Math.random() >= 0.65) {
       obj.fakepushEmptyFeedStubResponse = true;
       obj.fakepushMax = 0;
       obj.fakepushMaxMobile = 0;
       return obj;
     }
-
-    // 3. Set push notification prompts to 80% display rate
+    // Set push notification prompts to 80% display rate
     if (Math.random() >= 0.80) {
       obj.fakepushMax = 0;
       obj.fakepushMaxMobile = 0;
       return obj;
     }
 
-    // Configure 1 popup per cycle with faster timing
+    // Configure visible in-app push ads
     obj.fakepushMax = 1;
     obj.fakepushMaxMobile = 1;
-    obj.fakepushTTL = MONETAG_POPUP_VISIBLE_MS / 60_000; // 0.1 min = 6 seconds visible
-    obj.fakepushInterval = MONETAG_POPUP_GAP_MS / 1_000; // 4 seconds gap after hide
+    obj.fakepushTTL = MONETAG_POPUP_VISIBLE_MS / 60_000;
+    obj.fakepushInterval = MONETAG_POPUP_GAP_MS / 1_000;
     obj.fakepushIntervalMobile = MONETAG_POPUP_GAP_MS / 1_000;
     obj.fakepushIndependentTimeoutStart = true;
-    obj.fakepushTimeout = 2.0; // 2 seconds initial timeout for faster in-screen display
+    obj.fakepushTimeout = 2.0;
     obj.fakepushTimeoutMobile = 2.0;
     obj.fakepushAutoclose = 0;
     return obj;
@@ -186,11 +265,9 @@ export function installMonetagPopupController(): void {
       }
       return parsed;
     };
-  } catch {
-    // ignore
-  }
+  } catch {}
 
-  // Hook Object.assign to wrap Monetag Vf.getSettings() for pause-on-hover and 6s/4s cycle
+  // Hook Object.assign to wrap Monetag settings
   try {
     const origAssign = Object.assign;
     Object.assign = function (target: any, ...sources: any[]) {
@@ -205,9 +282,8 @@ export function installMonetagPopupController(): void {
                 const settings = origGetSettings();
                 if (settings && typeof settings === "object") {
                   settings.max = 1;
-                  settings.interval = MONETAG_POPUP_GAP_MS; // 2500ms gap
-                  settings.timeout = 2000;                  // 2000ms initial delay for faster display
-                  // Pause on hover: while user hovers on popup, set ttl = 0 so Monetag never auto-hides it
+                  settings.interval = MONETAG_POPUP_GAP_MS;
+                  settings.timeout = 2000;
                   settings.ttl = state.isHovered ? 0 : MONETAG_POPUP_VISIBLE_MS;
                   settings.autoclose = 0;
                 }
@@ -217,14 +293,10 @@ export function installMonetagPopupController(): void {
             }
           }
         }
-      } catch {
-        // ignore
-      }
+      } catch {}
       return result;
     };
-  } catch {
-    // ignore
-  }
+  } catch {}
 
   const getMonetagPopupIframes = (): HTMLIFrameElement[] => {
     if (typeof document === "undefined") return [];
@@ -241,22 +313,6 @@ export function installMonetagPopupController(): void {
     });
   };
 
-  const getMonetagOverlays = (): HTMLElement[] => {
-    if (typeof document === "undefined") return [];
-    const els = Array.from(document.querySelectorAll("body > div, body > iframe, html > div"));
-    return els.filter((el) => {
-      if (!(el instanceof HTMLElement)) return false;
-      if ((el as any).$IG$ === 1) return false;
-      const style = el.style;
-      return (
-        style.position === "fixed" &&
-        (style.zIndex === "2147483647" || style.zIndex === "2147483646") &&
-        style.opacity === "0" &&
-        style.cursor === "pointer"
-      );
-    }) as HTMLElement[];
-  };
-
   const bindHoverListeners = (el: Node | null) => {
     if (!el || state.boundElements.has(el)) return;
     state.boundElements.add(el);
@@ -271,7 +327,7 @@ export function installMonetagPopupController(): void {
     });
   };
 
-  // Global mousemove check against visible popup bounding rect so hover works even through overlays
+  // Global mousemove check against visible in-app push notification bounding rect
   window.addEventListener(
     "mousemove",
     (e: MouseEvent) => {
@@ -313,9 +369,7 @@ export function installMonetagPopupController(): void {
           ) {
             hoveringAny = true;
           }
-        } catch {
-          // ignore cross-origin if any
-        }
+        } catch {}
       }
       state.isHovered = hoveringAny;
     },
@@ -324,8 +378,6 @@ export function installMonetagPopupController(): void {
 
   const hideCurrentPopupAndStartGap = () => {
     const iframes = getMonetagPopupIframes();
-    const overlays = getMonetagOverlays();
-
     for (const iframe of iframes) {
       try {
         const doc = iframe.contentDocument;
@@ -333,7 +385,6 @@ export function installMonetagPopupController(): void {
         if (wrapper) {
           const cards = Array.from(wrapper.children) as HTMLElement[];
           for (const card of cards) {
-            // Try clicking Monetag close button inside card if present, or remove card
             const closeSpans = Array.from(card.querySelectorAll("span, div")).filter(
               (node) => node.textContent?.trim() === "×" || node.innerHTML?.includes("&times;")
             );
@@ -352,17 +403,12 @@ export function installMonetagPopupController(): void {
         }
         iframe.style.opacity = "0";
         iframe.style.pointerEvents = "none";
-      } catch {
-        // ignore
-      }
+      } catch {}
     }
 
-    for (const ov of overlays) {
-      ov.style.pointerEvents = "none";
-      ov.style.display = "none";
-    }
+    purgeClickjackingOverlays();
 
-    // Also mark any active Monetag sessionStorage/localStorage banner entries as deleted so Monetag waits
+    // Mark active Monetag storage banner entries as closed so gap is respected
     try {
       const now = Date.now();
       for (const storage of [window.sessionStorage, window.localStorage]) {
@@ -384,9 +430,7 @@ export function installMonetagPopupController(): void {
           }
         }
       }
-    } catch {
-      // ignore
-    }
+    } catch {}
 
     state.phase = "gap";
     state.remainingGapMs = MONETAG_POPUP_GAP_MS;
@@ -395,19 +439,18 @@ export function installMonetagPopupController(): void {
     window.nsto = true;
   };
 
-  // Main 100ms lifecycle loop:
-  // - 1 popup visible for 6 seconds (6000ms)
-  // - Pauses countdown whenever user hovers on popup
-  // - Auto-hides after 6 seconds and waits 4 seconds (4000ms) gap before next popup (total 10s interval)
+  // Main 100ms lifecycle loop for in-app push pacing and anti-clickjack maintenance
   window.setInterval(() => {
     const now = Date.now();
     const dt = Math.min(500, Math.max(0, now - state.lastTickAt));
     state.lastTickAt = now;
 
-    const iframes = getMonetagPopupIframes();
-    const overlays = getMonetagOverlays();
+    // Purge any invisible click-jacking overlays on every tick
+    purgeClickjackingOverlays();
 
-    // If multiple Monetag popup iframes exist, remove duplicates so only 1 can ever show
+    const iframes = getMonetagPopupIframes();
+
+    // If multiple Monetag popup iframes exist, remove duplicates so only 1 can show
     if (iframes.length > 1) {
       for (let i = 1; i < iframes.length; i++) {
         try {
@@ -420,11 +463,8 @@ export function installMonetagPopupController(): void {
     if (primaryIframe) {
       bindHoverListeners(primaryIframe);
     }
-    for (const ov of overlays) {
-      bindHoverListeners(ov);
-    }
 
-    // Handle 4-second gap phase between popups
+    // Handle gap phase between in-app push popups
     if (state.phase === "gap") {
       window.nsto = true;
       if (primaryIframe) {
@@ -447,15 +487,11 @@ export function installMonetagPopupController(): void {
           primaryIframe.style.opacity = "1";
           primaryIframe.style.pointerEvents = "";
         }
-        for (const ov of overlays) {
-          ov.style.pointerEvents = "";
-          ov.style.display = "";
-        }
       }
       return;
     }
 
-    // Check if a popup card is currently rendered inside the Monetag iframe
+    // Check if in-app push card is currently rendered inside Monetag iframe
     if (!primaryIframe) {
       state.phase = "idle";
       return;
@@ -468,10 +504,8 @@ export function installMonetagPopupController(): void {
       }
       const wrapper = doc?.querySelector("body > div");
       const cards = wrapper ? (Array.from(wrapper.children) as HTMLElement[]) : [];
-
       if (cards.length === 0) {
         if (state.phase === "visible") {
-          // Popup was closed manually or finished; enforce 4-second gap before next popup
           state.phase = "gap";
           state.remainingGapMs = MONETAG_POPUP_GAP_MS;
           state.activeBannerKey = null;
@@ -480,7 +514,6 @@ export function installMonetagPopupController(): void {
         return;
       }
 
-      // Only allow 1 popup at a time: remove any extra stacked popup cards
       if (cards.length > 1) {
         for (let i = 1; i < cards.length; i++) {
           cards[i].remove();
@@ -489,8 +522,8 @@ export function installMonetagPopupController(): void {
 
       const activeCard = cards[0];
       bindHoverListeners(activeCard);
-
       const bannerKey = (activeCard.textContent || "").trim().slice(0, 80) || "popup-active";
+
       if (state.phase !== "visible" || state.activeBannerKey !== bannerKey) {
         state.phase = "visible";
         state.activeBannerKey = bannerKey;
@@ -501,7 +534,6 @@ export function installMonetagPopupController(): void {
 
       // Pause on hover: if user hovers on popup, do NOT decrement timer and do NOT hide it
       if (state.isHovered) {
-        // Keep Monetag storage createdAt fresh while hovered so Monetag internal TTL also pauses
         try {
           for (const storage of [window.sessionStorage, window.localStorage]) {
             for (let i = 0; i < storage.length; i++) {
@@ -526,14 +558,12 @@ export function installMonetagPopupController(): void {
         return;
       }
 
-      // Not hovered: count down the 6-second visible duration
+      // Not hovered: count down visible duration
       state.remainingVisibleMs -= dt;
       if (state.remainingVisibleMs <= 0) {
         hideCurrentPopupAndStartGap();
       }
-    } catch {
-      // ignore
-    }
+    } catch {}
   }, 100);
 }
 
@@ -543,13 +573,12 @@ if (typeof window !== "undefined") {
 }
 
 /**
- * AdTagLoader: Injects Monetag ad tag on public website pages ONLY,
- * with popup pacing (1 popup every 10s: 6s visible + 4s gap, pause on hover).
+ * AdTagLoader: Injects Monetag in-app push ad tag on public website pages ONLY,
+ * with popup pacing (visible in-app push ads preserved, hover-pause enabled).
  * Ads are STRICTLY BLOCKED and purged on all /admin paths.
  */
 export function AdTagLoader() {
   const [location] = useLocation();
-
   const isAdmin =
     location.toLowerCase().includes("/admin") ||
     (typeof window !== "undefined" &&
@@ -569,7 +598,6 @@ export function AdTagLoader() {
     }
 
     installMonetagPopupController();
-
     let isMounted = true;
 
     function injectTags(tags: Array<{ tag_slot: string; tag_code: string }>) {
@@ -581,13 +609,12 @@ export function AdTagLoader() {
         return;
       }
 
-      // Avoid duplicate Monetag tag injections if a tag.min.js script is already present
+      // Avoid duplicate Monetag tag injections
       const existing = document.querySelectorAll(
         '[data-monetag-tag], script[src*="quge5.com/88/tag.min.js"], script[src*="n6wxm.com/88/tag.min.js"]'
       );
       if (existing.length > 0) return;
 
-      // Only inject 1 tag so multiple popup streams do not fire every 2-3 seconds
       const primaryTag = tags.find((t) => t.tag_code && t.tag_code.trim());
       if (!primaryTag) return;
 
@@ -625,16 +652,14 @@ export function AdTagLoader() {
             return;
           }
         }
-      } catch {
-        // Fallback to default tag below
-      }
+      } catch {}
+
       if (isMounted) {
         injectTags(DEFAULT_PUBLIC_TAGS);
       }
     }
 
     loadActiveTags();
-
     return () => {
       isMounted = false;
     };
