@@ -2331,6 +2331,18 @@ export default function Admin() {
                           : "bg-muted text-foreground rounded-bl-sm border border-border"
                       }`}>
                         <p className="text-xs font-bold mb-0.5 opacity-60">{m.sender === "admin" ? "You (Admin)" : "User"}</p>
+                        {m.imageUrl && (
+                          <div className="mb-2">
+                            <a href={m.imageUrl} target="_blank" rel="noreferrer" className="block">
+                              <img
+                                src={m.imageUrl}
+                                alt="User attachment"
+                                className="max-h-48 rounded-lg object-cover border border-white/10 hover:opacity-90 transition-opacity"
+                              />
+                            </a>
+                            <span className="text-[10px] opacity-60 mt-0.5 block">Click to view full photo</span>
+                          </div>
+                        )}
                         <p className="break-words">{m.message}</p>
                         <p className="text-xs opacity-40 mt-1 text-right">
                           {new Date(m.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}

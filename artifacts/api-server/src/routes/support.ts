@@ -297,3 +297,119 @@ router.post("/support/messages", requireAuth, async (req, res) => {
 });
 
 export default router;
+
+// ── ADMIN SUPPORT CHAT ENDPOINTS ──
+
+// GET /api/admin/support/chats - List all support conversations with latest message & unread count
+router.get("/admin/support/chats", requireAuth, requireAdmin, async (_req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT 
+        u.id AS "userId",
+        u.first_name AS "firstName",
+        u.last_name AS "lastName",
+        u.email AS "email",
+        latest.message AS "lastMessage",
+        latest.sender AS "lastSender",
+        latest.created_at AS "lastMessageAt",
+        COALESCE(unread.count, 0)::int AS "unreadCount"
+      FROM users u
+      INNER JOIN LATERAL (
+        SELECT message, sender, created_at
+        FROM support_messages
+        WHERE user_id = u.id
+        ORDER BY created_at DESC
+        LIMIT 1
+      ) latest ON true
+      LEFT JOIN LATERAL (
+        SELECT COUNT(*) AS count
+        FROM support_messages
+        WHERE user_id = u.id AND sender = 'user' AND is_read = false
+      ) unread ON true
+      ORDER BY latest.created_at DESC
+    `);
+
+    res.json(result.rows);
+  } catch (err: any) {
+    console.error("[Admin Support Chats Error]:", err?.message || err);
+    res.status(500).json({ error: "Failed to load support chats" });
+  }
+});
+
+// GET /api/admin/support/chats/:userId - Get conversation messages for a specific user & mark as read
+router.get("/admin/support/chats/:userId", requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const targetUserId = Number(req.params.userId);
+    if (!targetUserId || isNaN(targetUserId)) {
+      res.status(400).json({ error: "Invalid user ID" });
+      return;
+    }
+
+    // Mark messages from this user as read
+    await pool.query(
+      `UPDATE support_messages SET is_read = true WHERE user_id = $1 AND sender = 'user'`,
+      [targetUserId]
+    );
+
+    const result = await pool.query(
+      `SELECT id, user_id AS "userId", message, sender, image_url AS "imageUrl", is_read AS "isRead", created_at AS "createdAt"
+       FROM support_messages
+       WHERE user_id = $1
+       ORDER BY created_at ASC`,
+      [targetUserId]
+    );
+
+    res.json(result.rows);
+  } catch (err: any) {
+    console.error("[Admin Support Chat Messages Error]:", err?.message || err);
+    res.status(500).json({ error: "Failed to load support conversation" });
+  }
+});
+
+// POST /api/admin/support/chats/:userId/reply - Admin replies to user
+router.post("/admin/support/chats/:userId/reply", requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const targetUserId = Number(req.params.userId);
+    if (!targetUserId || isNaN(targetUserId)) {
+      res.status(400).json({ error: "Invalid user ID" });
+      return;
+    }
+
+    const { message, imageUrl } = req.body;
+    const cleanMessage = String(message || "").trim();
+    const cleanImageUrl = String(imageUrl || "").trim() || null;
+
+    if (!cleanMessage && !cleanImageUrl) {
+      res.status(400).json({ error: "Message or image is required" });
+      return;
+    }
+
+    // Insert admin reply
+    const result = await pool.query(
+      `INSERT INTO support_messages (user_id, message, sender, image_url, is_read)
+       VALUES ($1, $2, 'admin', $3, true)
+       RETURNING id, user_id AS "userId", message, sender, image_url AS "imageUrl", is_read AS "isRead", created_at AS "createdAt"`,
+      [targetUserId, cleanMessage || "Admin sent a photo", cleanImageUrl]
+    );
+
+    // Also send an in-app inbox notification to user alerting them of admin support response
+    try {
+      await pool.query(
+        `INSERT INTO user_inbox (user_id, title, message, type)
+         VALUES ($1, 'Support Team Replied', $2, 'system')`,
+        [
+          targetUserId,
+          cleanMessage.length > 90 ? cleanMessage.slice(0, 87) + "..." : cleanMessage || "Support sent a reply to your chat."
+        ]
+      );
+    } catch {}
+
+    res.json({
+      success: true,
+      message: result.rows[0],
+    });
+  } catch (err: any) {
+    console.error("[Admin Support Reply Error]:", err?.message || err);
+    res.status(500).json({ error: "Failed to send support reply" });
+  }
+});
