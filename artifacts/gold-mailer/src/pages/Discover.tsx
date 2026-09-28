@@ -1,4 +1,8 @@
-import { useState, useEffect, useRef } from "react";
+import {
+  Info,
+  Smile,
+  Wand2,
+  Image as ImageIcon, useState, useEffect, useRef } from "react";
 import { Link } from "wouter";
 import {
   Compass,
@@ -80,8 +84,19 @@ export default function Discover() {
   const [myPosts, setMyPosts] = useState<DiscoverPost[]>([]);
   const [myPostsLoading, setMyPostsLoading] = useState(false);
 
-  // Promote Modal
+  // Promote Modal & ScaleUp Post Creator State
   const [isPromoteOpen, setIsPromoteOpen] = useState(false);
+  const [businessOffer, setBusinessOffer] = useState("");
+  const [postImageName, setPostImageName] = useState("No file chosen");
+  const [imageDestUrl, setImageDestUrl] = useState("");
+  const [targetCountry, setTargetCountry] = useState("All countries");
+  const [showCountrySelector, setShowCountrySelector] = useState(false);
+  const [cpiCoins, setCpiCoins] = useState(10);
+  const [dailyLimit, setDailyLimit] = useState("No limit set");
+  const [showLimitModal, setShowLimitModal] = useState(false);
+  const [postReferenceName, setPostReferenceName] = useState("");
+  const [runAfterValidation, setRunAfterValidation] = useState(true);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [promoTitle, setPromoTitle] = useState("");
   const [promoUrl, setPromoUrl] = useState("");
   const [promoCategory, setPromoCategory] = useState("Referral Programs");
@@ -248,11 +263,18 @@ export default function Discover() {
   // Submit Promoted Link
   const handlePromoteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!promoTitle.trim() || !promoUrl.trim()) {
-      toast({ title: "Validation Error", description: "Title and URL are required.", variant: "destructive" });
+    const finalTitle = postReferenceName.trim() || businessOffer.trim().slice(0, 50) || promoTitle.trim() || "Promoted Post";
+    const finalUrl = imageDestUrl.trim() || promoUrl.trim() || "https://goldmailer.com";
+    const finalDesc = businessOffer.trim() || promoDescription.trim();
+
+    if (!finalTitle && !businessOffer.trim()) {
+      toast({ title: "Validation Error", description: "Please enter your business offer or post name.", variant: "destructive" });
       return;
     }
-
+    if (!finalUrl.startsWith("http")) {
+      toast({ title: "Validation Error", description: "Please enter a valid image destination URL (https://...).", variant: "destructive" });
+      return;
+    }
     setSubmittingPromo(true);
     try {
       const res = await fetch("/api/discover/posts", {
@@ -260,22 +282,25 @@ export default function Discover() {
         headers: { "Content-Type": "application/json" },
         credentials: "include",
         body: JSON.stringify({
-          title: promoTitle,
-          url: promoUrl,
-          category: promoCategory,
-          description: promoDescription,
-          totalBudgetCoins: promoBudget,
-          rewardCoins: 10,
+          title: finalTitle,
+          url: finalUrl,
+          category: promoCategory || "General",
+          description: finalDesc,
+          totalBudgetCoins: promoBudget || 100,
+          rewardCoins: cpiCoins || 10,
         }),
       });
-
       const data = await res.json();
       if (res.ok) {
         toast({
-          title: "Link Promoted! 🚀",
-          description: `Spent ${promoBudget} coins. Your link is now live to all members!`,
+          title: "Post Created Successfully! 🚀",
+          description: runAfterValidation ? "Your post is approved and launched!" : "Your post has been saved.",
         });
         setIsPromoteOpen(false);
+        setBusinessOffer("");
+        setPostReferenceName("");
+        setImageDestUrl("");
+        setPostImageName("No file chosen");
         setPromoTitle("");
         setPromoUrl("");
         setPromoDescription("");
@@ -857,130 +882,221 @@ export default function Discover() {
         </div>
       )}
 
-      {/* PROMOTE LINK MODAL */}
+      {/* PROMOTE / MODIFY POST MODAL (ScaleUp exact style) */}
       {isPromoteOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-150">
-          <div className="relative w-full max-w-lg rounded-2xl border border-[#262626] bg-[#141414] p-6 shadow-2xl space-y-5">
-            <div className="flex items-center justify-between border-b border-[#262626] pb-3">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-150">
+          <div className="relative w-full max-w-lg my-auto rounded-3xl border border-[#1e293b] bg-[#0c1524] p-5 sm:p-6 shadow-2xl space-y-4 text-white">
+            {/* Header */}
+            <div className="flex items-center justify-between border-b border-[#1e293b] pb-3">
               <div className="flex items-center gap-2">
-                <div className="h-8 w-8 rounded-lg bg-[#00ff88]/15 border border-[#00ff88]/30 flex items-center justify-center text-[#00ff88]">
-                  <Share2 size={16} />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-white">Promote Your Link</h3>
-                  <p className="text-xs text-[#888888]">Spend coins to drive real 10-second visits</p>
-                </div>
+                <span className="text-xs font-bold text-[#facc15] uppercase tracking-wider">
+                  Create / Modify Post
+                </span>
               </div>
               <button
                 type="button"
                 onClick={() => setIsPromoteOpen(false)}
-                className="text-zinc-400 hover:text-white transition"
+                className="text-slate-400 hover:text-white transition p-1 rounded-lg hover:bg-slate-800"
               >
                 <X size={18} />
               </button>
             </div>
 
             <form onSubmit={handlePromoteSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-zinc-300 mb-1">
-                  Link Title / Headline *
-                </label>
-                <input
-                  type="text"
+              {/* 1. Share business offer textarea card */}
+              <div className="rounded-2xl bg-[#111f35] border border-[#1e2e48] p-3.5 focus-within:border-yellow-400/70 transition-colors">
+                <textarea
+                  rows={4}
                   required
-                  placeholder="e.g. Join my crypto airdrop group / Check out my blog"
-                  value={promoTitle}
-                  onChange={(e) => setPromoTitle(e.target.value)}
-                  className="w-full bg-[#1a1a1a] border border-[#262626] rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-[#00ff88]"
+                  placeholder="Share your business offer or anything you want..."
+                  value={businessOffer}
+                  onChange={(e) => setBusinessOffer(e.target.value)}
+                  className="w-full bg-transparent text-sm text-white placeholder-slate-400 focus:outline-none resize-none leading-relaxed"
                 />
+                <div className="flex items-center justify-between pt-2 border-t border-slate-700/40 text-slate-400">
+                  <div className="w-4 h-4 rounded-full border-2 border-slate-600 border-t-transparent animate-spin opacity-40" />
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setBusinessOffer((prev) => prev + " 🚀")}
+                      className="hover:text-yellow-400 transition"
+                      title="Add Emoji"
+                    >
+                      <Smile size={18} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!businessOffer) {
+                          setBusinessOffer("Exclusive offer: Check out this high-converting promotion today!");
+                        } else {
+                          setBusinessOffer((prev) => prev + " (Verified Offer)");
+                        }
+                      }}
+                      className="hover:text-yellow-400 transition"
+                      title="AI Assist"
+                    >
+                      <Wand2 size={18} />
+                    </button>
+                  </div>
+                </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-zinc-300 mb-1">
-                  Destination URL *
+              {/* 2. Add Image (optional) */}
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-slate-200">
+                  Add Image (optional)
                 </label>
+                <div className="flex items-center gap-3 rounded-xl bg-[#111f35] border border-[#1e2e48] px-2 py-1.5">
+                  <input
+                    type="file"
+                    ref={fileInputRef}
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) {
+                        setPostImageName(file.name);
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="px-3.5 py-1.5 rounded-lg bg-[#facc15] hover:bg-[#eab308] text-black font-extrabold text-xs transition active:scale-95 shadow-sm"
+                  >
+                    Choose File
+                  </button>
+                  <span className="text-xs text-slate-400 truncate max-w-[220px]">
+                    {postImageName}
+                  </span>
+                </div>
+              </div>
+
+              {/* 3. Image Destination Link (optional) */}
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-1 text-xs font-semibold text-slate-200">
+                  <span>Image Destination Link (optional)</span>
+                  <Info size={13} className="text-slate-400" />
+                </div>
                 <input
                   type="url"
-                  required
-                  placeholder="https://example.com/ref/your-code"
-                  value={promoUrl}
-                  onChange={(e) => setPromoUrl(e.target.value)}
-                  className="w-full bg-[#1a1a1a] border border-[#262626] rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-[#00ff88] font-mono"
+                  placeholder="https://..."
+                  value={imageDestUrl}
+                  onChange={(e) => setImageDestUrl(e.target.value)}
+                  className="w-full rounded-xl bg-[#111f35] border border-[#1e2e48] px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-yellow-400 font-mono"
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-300 mb-1">Category</label>
-                  <select
-                    value={promoCategory}
-                    onChange={(e) => setPromoCategory(e.target.value)}
-                    className="w-full bg-[#1a1a1a] border border-[#262626] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#00ff88]"
-                  >
-                    {CATEGORIES.filter((c) => c !== "All").map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
+              {/* 4. Country Targeting */}
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-1 text-xs font-semibold text-slate-200">
+                  <span>Country Targeting</span>
+                  <Info size={13} className="text-slate-400" />
                 </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-300 mb-1">
-                    Coins Budget (10 coins = 1 view)
-                  </label>
-                  <select
-                    value={promoBudget}
-                    onChange={(e) => setPromoBudget(Number(e.target.value))}
-                    className="w-full bg-[#1a1a1a] border border-[#262626] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#00ff88]"
+                <div className="flex items-center justify-between rounded-xl bg-[#111f35] border border-[#1e2e48] px-3.5 py-2">
+                  <span className="text-xs text-slate-200 font-medium">
+                    {targetCountry}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const options = ["All countries", "United States", "United Kingdom", "Nigeria", "Canada", "Germany"];
+                      const next = options[(options.indexOf(targetCountry) + 1) % options.length];
+                      setTargetCountry(next);
+                    }}
+                    className="px-3.5 py-1 rounded-full bg-[#facc15] hover:bg-[#eab308] text-black font-extrabold text-xs transition active:scale-95 shadow-sm"
                   >
-                    <option value={50}>50 Coins (5 Views)</option>
-                    <option value={100}>100 Coins (10 Views)</option>
-                    <option value={250}>250 Coins (25 Views)</option>
-                    <option value={500}>500 Coins (50 Views)</option>
-                    <option value={1000}>1,000 Coins (100 Views)</option>
-                  </select>
+                    Change
+                  </button>
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-zinc-300 mb-1">
-                  Short Description (Optional)
-                </label>
-                <textarea
-                  rows={2}
-                  maxLength={150}
-                  placeholder="Explain what users will find or gain when they visit..."
-                  value={promoDescription}
-                  onChange={(e) => setPromoDescription(e.target.value)}
-                  className="w-full bg-[#1a1a1a] border border-[#262626] rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-[#00ff88]"
+              {/* 5. CPI (Cost per Impression) */}
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-1 text-xs font-semibold text-slate-200">
+                  <span>CPI (Cost per Impression)</span>
+                  <Info size={13} className="text-slate-400" />
+                </div>
+                <div className="rounded-xl bg-[#14243d] border border-[#1e3456] p-3 w-full sm:w-64 space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="text-base">🪙</span>
+                    <span className="text-sm font-black text-white">3 - 30 Coins</span>
+                  </div>
+                  <p className="text-[10px] text-slate-400">* CPI can change over time</p>
+                </div>
+              </div>
+
+              {/* 6. Daily Spend Limit (optional) */}
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-1 text-xs font-semibold text-slate-200">
+                  <span>Daily Spend Limit (optional)</span>
+                  <Info size={13} className="text-slate-400" />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const limits = ["No limit set", "100 Coins/day", "250 Coins/day", "500 Coins/day", "1,000 Coins/day"];
+                    const next = limits[(limits.indexOf(dailyLimit) + 1) % limits.length];
+                    setDailyLimit(next);
+                  }}
+                  className="rounded-xl bg-[#111f35] border border-[#1e2e48] px-4 py-2 text-xs text-slate-300 font-medium hover:border-slate-600 transition block text-left"
+                >
+                  {dailyLimit}
+                </button>
+              </div>
+
+              {/* 7. Post Name (optional) */}
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-1 text-xs font-semibold text-slate-200">
+                  <span>Post Name (optional)</span>
+                  <Info size={13} className="text-slate-400" />
+                </div>
+                <input
+                  type="text"
+                  placeholder="Enter the post name for your reference."
+                  value={postReferenceName}
+                  onChange={(e) => setPostReferenceName(e.target.value)}
+                  className="w-full rounded-xl bg-[#111f35] border border-[#1e2e48] px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-yellow-400"
                 />
               </div>
 
-              {/* Coins Balance Indicator */}
-              <div className="bg-[#1a1a1a] border border-[#262626] rounded-xl p-3 flex items-center justify-between text-xs">
-                <div className="flex items-center gap-1.5 text-zinc-400">
-                  <Coins size={14} className="text-amber-400" />
-                  <span>Cost: <strong className="text-amber-300">{promoBudget} Coins</strong></span>
+              {/* 8. Run Post After Validation */}
+              <div className="space-y-1.5 pt-1">
+                <div className="flex items-center gap-1 text-xs font-semibold text-slate-200">
+                  <span>Run Post After Validation</span>
+                  <Info size={13} className="text-slate-400" />
                 </div>
-                <div className="text-zinc-400">
-                  Your Balance: <strong className="text-white">{status?.coins ?? user?.coins ?? 0} Coins</strong>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setRunAfterValidation(!runAfterValidation)}
+                    className={`w-10 h-5 rounded-full transition-colors relative p-0.5 ${
+                      runAfterValidation ? "bg-[#10b981]" : "bg-slate-700"
+                    }`}
+                  >
+                    <div
+                      className={`w-4 h-4 rounded-full bg-white transition-transform ${
+                        runAfterValidation ? "translate-x-5" : "translate-x-0"
+                      }`}
+                    />
+                  </button>
+                  <span className="text-xs text-slate-300 leading-snug">
+                    The post will be automatically launched once approved.
+                  </span>
                 </div>
               </div>
 
-              {(status?.coins ?? user?.coins ?? 0) < promoBudget && (
-                <p className="text-[11px] text-amber-400">
-                  ⚠️ You need {promoBudget - (status?.coins ?? user?.coins ?? 0)} more coins. View other links to earn coins instantly!
-                </p>
-              )}
-
-              <Button
-                type="submit"
-                disabled={submittingPromo || (status?.coins ?? user?.coins ?? 0) < promoBudget}
-                className="w-full bg-[#00ff88] text-black hover:bg-[#00dd77] font-black text-xs h-10 rounded-xl cursor-pointer"
-              >
-                {submittingPromo ? "Promoting..." : `Spend ${promoBudget} Coins & Launch Promotion`}
-              </Button>
+              {/* 9. Action Button: Yellow POST Button */}
+              <div className="pt-3">
+                <button
+                  type="submit"
+                  disabled={submittingPromo}
+                  className="px-8 py-3 rounded-full bg-[#facc15] hover:bg-[#eab308] text-black font-black text-xs uppercase tracking-wider shadow-lg shadow-yellow-500/20 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+                >
+                  {submittingPromo ? "Posting..." : "Post"}
+                </button>
+              </div>
             </form>
           </div>
         </div>
