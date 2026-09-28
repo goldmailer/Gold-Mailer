@@ -10,6 +10,7 @@ class OfferwallPageController extends Controller
     private const CPX_APP_ID    = '36554';
     private const CPX_SECRET    = '7pSyJPPfNZYNV2zLirffBdjnTt39SY67';
     private const BITLABS_TOKEN = '81fdaa8f-fd8c-41e7-9010-459713b88e45';
+    private const PRIME_API_KEY = '7538106903cd8f07c19ee71196d0';
 
     /**
      * GET https://tasknest.name.ng/dashboard/surveys
@@ -44,6 +45,7 @@ class OfferwallPageController extends Controller
     {
         $user = Auth::user();
         $token = config('services.bitlabs.token', self::BITLABS_TOKEN);
+
         $iframeUrl = sprintf(
             'https://web.bitlabs.ai?token=%s&uid=%s',
             urlencode($token),
@@ -51,6 +53,26 @@ class OfferwallPageController extends Controller
         );
 
         return view('dashboard.bitlabs', [
+            'user'      => $user,
+            'iframeUrl' => $iframeUrl,
+        ]);
+    }
+
+    /**
+     * GET https://tasknest.name.ng/dashboard/theoremreach
+     */
+    public function theoremreach()
+    {
+        $user = Auth::user();
+        $apiKey = config('services.theoremreach.api_key', self::PRIME_API_KEY);
+
+        $iframeUrl = sprintf(
+            'https://theoremreach.com/offerwall?apiKey=%s&userId=%s',
+            urlencode($apiKey),
+            urlencode((string) $user->id)
+        );
+
+        return view('dashboard.theoremreach', [
             'user'      => $user,
             'iframeUrl' => $iframeUrl,
         ]);

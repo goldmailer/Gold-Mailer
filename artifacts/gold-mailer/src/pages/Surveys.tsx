@@ -118,10 +118,6 @@ export default function Surveys() {
 
   const handleStartSurvey = (provider: ProviderInfo) => {
     const uid = (user as any)?.uid || (user as any)?.id || realUserId;
-    if (provider.id === "prime") {
-      window.open(getPrimeOfferwallUrl(String(uid)), "_blank");
-      return;
-    }
     const url = provider.getUrl(String(uid));
     setModalUrl(url);
     setActiveModalProvider(provider);
