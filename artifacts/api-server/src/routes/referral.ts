@@ -35,7 +35,7 @@ router.get("/referral/stats", requireAuth, async (req, res) => {
     .where(and(eq(usersTable.referredBy, referralCode), eq(usersTable.kycStatus, "approved")));
 
   const isNG = (country ?? "NG") === "NG";
-  const bonusPerReferral = 0.5;
+  const bonusPerReferral = 0.0015;
   const bonusSymbol = "$";
 
   res.json({

@@ -296,7 +296,7 @@ router.post("/admin/transactions/:id/approve", requireAdmin, async (req, res) =>
     }
     await client.query(`UPDATE transactions SET status = 'approved', notes = $1 WHERE id = $2`, [
       tx.type === "deposit"
-        ? `User Advertising Wallet credited: ${userAmount.toFixed(2)} after 10% administrator commission (${commission.toFixed(2)} fee).`
+        ? `User Advertising Wallet credited: ${userAmount.toFixed(2)} with ${commission.toFixed(2)} deposit fee.`
         : `User payout: $${userAmount.toFixed(2)} after 30% administrator commission ($${commission.toFixed(2)} fee).`,
       id,
     ]);
@@ -760,7 +760,7 @@ router.post("/admin/approve-payout/:id", async (req, res) => {
     }
     await pool.query(`UPDATE transactions SET status = 'approved', notes = $1 WHERE id = $2`, [
       row.type === "deposit"
-        ? `User Advertising Wallet credited: ${userAmount.toFixed(2)} after 10% administrator commission (${commission.toFixed(2)} fee).`
+        ? `User Advertising Wallet credited: ${userAmount.toFixed(2)} with ${commission.toFixed(2)} deposit fee.`
         : `User payout: $${userAmount.toFixed(2)} after 30% administrator commission ($${commission.toFixed(2)} fee).`,
       id,
     ]);

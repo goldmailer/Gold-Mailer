@@ -179,6 +179,8 @@ pool.query(`
    ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "youtube_link" text;
    ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "twitter_handle" text;
    ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "telegram_handle" text;
+  ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "whatsapp" text;
+  ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "name_age_updated_at" timestamp;
 
    ALTER TABLE "ads_settings" ADD COLUMN IF NOT EXISTS "main_ads_enabled" boolean NOT NULL DEFAULT true;
    ALTER TABLE "ads_settings" ADD COLUMN IF NOT EXISTS "popup_ads_enabled" boolean NOT NULL DEFAULT true;

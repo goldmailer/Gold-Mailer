@@ -46,7 +46,7 @@ export default function Referrals() {
       <main className="pt-16 max-w-2xl mx-auto px-4 sm:pl-16 py-8">
         <h1 className="text-2xl font-black mb-1">Referrals</h1>
         <p className="text-muted-foreground text-sm mb-8">
-          Invite friends and earn when they join Task Nest
+          Invite friends and earn $0.0015 referral bonus for every friend who joins Task Nest
         </p>
 
         <div className="bg-card border border-border rounded-xl p-5 mb-6">
@@ -80,7 +80,7 @@ export default function Referrals() {
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-4 mb-6">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
           <div className="bg-primary/10 border border-primary/30 rounded-xl p-4">
             <div className="flex items-center gap-2 mb-1">
               <Users size={16} className="text-primary" />
@@ -88,6 +88,15 @@ export default function Referrals() {
             </div>
             <p className="text-2xl font-black text-primary">
               {isLoading ? "—" : (data?.totalReferrals ?? 0)}
+            </p>
+          </div>
+          <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-4">
+            <div className="flex items-center gap-2 mb-1">
+              <Gift size={16} className="text-emerald-400" />
+              <p className="text-xs text-muted-foreground uppercase tracking-wider">Bonus / Referral</p>
+            </div>
+            <p className="text-2xl font-black text-emerald-400">
+              $0.0015
             </p>
           </div>
           <div className="bg-card border border-border rounded-xl p-4">

@@ -80,6 +80,8 @@ export default function Discover() {
   const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
+  const [feedCountryFilter, setFeedCountryFilter] = useState("All");
+  const [minCoinFilter, setMinCoinFilter] = useState("");
   const [activeTab, setActiveTab] = useState<"browse" | "my-links">("browse");
   const [myPosts, setMyPosts] = useState<DiscoverPost[]>([]);
   const [myPostsLoading, setMyPostsLoading] = useState(false);
@@ -343,6 +345,20 @@ export default function Discover() {
     }
   };
 
+
+  const filteredPosts = posts.filter((post) => {
+    if (selectedCategory !== "All" && post.category !== selectedCategory) return false;
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      const match = post.title.toLowerCase().includes(q) || (post.description && post.description.toLowerCase().includes(q));
+      if (!match) return false;
+    }
+    if (minCoinFilter && Number(minCoinFilter) > 0) {
+      if (post.reward_coins < Number(minCoinFilter)) return false;
+    }
+    return true;
+  });
+
   return (
     <div className="flex min-h-screen bg-[#0a0a0a] text-white">
       <Sidebar />
@@ -434,7 +450,7 @@ export default function Discover() {
             {activeTab === "browse" && (
               <div id="discover-feed" className="space-y-4">
                 {/* Search & Categories Bar */}
-                <div className="flex flex-col sm:flex-row items-center gap-3">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
                   <div className="relative flex-1 w-full">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#888888]" size={14} />
                     <input
@@ -444,6 +460,39 @@ export default function Discover() {
                       onChange={(e) => setSearchQuery(e.target.value)}
                       onKeyDown={(e) => e.key === "Enter" && fetchPosts()}
                       className="w-full bg-[#141414] border border-[#262626] rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder-[#666666] focus:outline-none focus:border-[#00ff88] transition"
+                    />
+                  </div>
+
+                  {/* Country Dropdown Filter */}
+                  <div className="w-full sm:w-44">
+                    <select
+                      value={feedCountryFilter}
+                      onChange={(e) => setFeedCountryFilter(e.target.value)}
+                      className="w-full bg-[#141414] border border-[#262626] rounded-xl px-3 py-2 text-xs text-zinc-300 outline-none focus:border-[#00ff88] cursor-pointer"
+                    >
+                      <option value="All">🌍 All Countries</option>
+                      <option value="Nigeria">🇳🇬 Nigeria</option>
+                      <option value="United States">🇺🇸 United States</option>
+                      <option value="United Kingdom">🇬🇧 United Kingdom</option>
+                      <option value="Canada">🇨🇦 Canada</option>
+                      <option value="Germany">🇩🇪 Germany</option>
+                      <option value="Ghana">🇬🇭 Ghana</option>
+                      <option value="Kenya">🇰🇪 Kenya</option>
+                      <option value="South Africa">🇿🇦 South Africa</option>
+                      <option value="India">🇮🇳 India</option>
+                    </select>
+                  </div>
+
+                  {/* Coin Limit Typ-in Filter */}
+                  <div className="flex items-center gap-1.5 bg-[#141414] border border-[#262626] rounded-xl px-3 py-1.5 w-full sm:w-36">
+                    <Coins size={14} className="text-amber-400 shrink-0" />
+                    <input
+                      type="number"
+                      min="0"
+                      placeholder="Min coins..."
+                      value={minCoinFilter}
+                      onChange={(e) => setMinCoinFilter(e.target.value)}
+                      className="w-full bg-transparent text-xs text-white placeholder-zinc-500 outline-none font-mono"
                     />
                   </div>
                 </div>
@@ -490,7 +539,7 @@ export default function Discover() {
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                    {posts.map((post) => {
+                    {filteredPosts.map((post) => {
                       const hostname = (() => {
                         try {
                           return new URL(post.url).hostname;
@@ -849,28 +898,35 @@ export default function Discover() {
                 />
               </div>
 
-              {/* 4. Country Targeting */}
+              {/* 4. Country Targeting Dropdown */}
               <div className="space-y-1.5">
-                <div className="flex items-center gap-1 text-xs font-semibold text-slate-200">
-                  <span>Country Targeting</span>
-                  <Info size={13} className="text-slate-400" />
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1 text-xs font-semibold text-slate-200">
+                    <span>Country Targeting</span>
+                    <Info size={13} className="text-slate-400" />
+                  </div>
+                  <span className="text-[10px] text-yellow-400 font-mono">Target: {targetCountry}</span>
                 </div>
-                <div className="flex items-center justify-between rounded-xl bg-[#111f35] border border-[#1e2e48] px-3.5 py-2">
-                  <span className="text-xs text-slate-200 font-medium">
-                    {targetCountry}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const options = ["All countries", "United States", "United Kingdom", "Nigeria", "Canada", "Germany"];
-                      const next = options[(options.indexOf(targetCountry) + 1) % options.length];
-                      setTargetCountry(next);
-                    }}
-                    className="px-3.5 py-1 rounded-full bg-[#facc15] hover:bg-[#eab308] text-black font-extrabold text-xs transition active:scale-95 shadow-sm"
-                  >
-                    Change
-                  </button>
-                </div>
+                <select
+                  value={targetCountry}
+                  onChange={(e) => setTargetCountry(e.target.value)}
+                  className="w-full rounded-xl bg-[#111f35] border border-[#1e2e48] px-3.5 py-2.5 text-xs text-white outline-none focus:border-yellow-400 cursor-pointer"
+                >
+                  <option value="All countries">🌍 All countries (Worldwide)</option>
+                  <option value="Nigeria">🇳🇬 Nigeria</option>
+                  <option value="United States">🇺🇸 United States</option>
+                  <option value="United Kingdom">🇬🇧 United Kingdom</option>
+                  <option value="Canada">🇨🇦 Canada</option>
+                  <option value="Germany">🇩🇪 Germany</option>
+                  <option value="Ghana">🇬🇭 Ghana</option>
+                  <option value="Kenya">🇰🇪 Kenya</option>
+                  <option value="South Africa">🇿🇦 South Africa</option>
+                  <option value="India">🇮🇳 India</option>
+                  <option value="Australia">🇦🇺 Australia</option>
+                  <option value="France">🇫🇷 France</option>
+                  <option value="Brazil">🇧🇷 Brazil</option>
+                  <option value="Philippines">🇵🇭 Philippines</option>
+                </select>
               </div>
 
               {/* 5. CPI (Cost per Impression) */}
@@ -888,23 +944,50 @@ export default function Discover() {
                 </div>
               </div>
 
-              {/* 6. Daily Spend Limit (optional) */}
+              {/* 6. Daily Spend Limit (Allow Coin Limit Typ-in) */}
               <div className="space-y-1.5">
-                <div className="flex items-center gap-1 text-xs font-semibold text-slate-200">
-                  <span>Daily Spend Limit (optional)</span>
-                  <Info size={13} className="text-slate-400" />
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1 text-xs font-semibold text-slate-200">
+                    <span>Daily Coin Limit (Type-in)</span>
+                    <Info size={13} className="text-slate-400" />
+                  </div>
+                  <label className="flex items-center gap-1 text-[11px] text-slate-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={dailyLimit === "No limit set"}
+                      onChange={(e) => setDailyLimit(e.target.checked ? "No limit set" : "500 Coins/day")}
+                      className="rounded accent-yellow-400"
+                    />
+                    <span>Unlimited</span>
+                  </label>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const limits = ["No limit set", "100 Coins/day", "250 Coins/day", "500 Coins/day", "1,000 Coins/day"];
-                    const next = limits[(limits.indexOf(dailyLimit) + 1) % limits.length];
-                    setDailyLimit(next);
-                  }}
-                  className="rounded-xl bg-[#111f35] border border-[#1e2e48] px-4 py-2 text-xs text-slate-300 font-medium hover:border-slate-600 transition block text-left"
-                >
-                  {dailyLimit}
-                </button>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    min="10"
+                    step="10"
+                    disabled={dailyLimit === "No limit set"}
+                    value={dailyLimit === "No limit set" ? "" : (parseInt(dailyLimit.replace(/\D/g, "")) || "")}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setDailyLimit(v ? `${v} Coins/day` : "No limit set");
+                    }}
+                    placeholder={dailyLimit === "No limit set" ? "No limit (unlimited)" : "Type coin limit e.g. 500"}
+                    className="flex-1 rounded-xl bg-[#111f35] border border-[#1e2e48] px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-yellow-400 disabled:opacity-40 font-mono"
+                  />
+                  <div className="flex gap-1 shrink-0">
+                    {[100, 250, 500, 1000].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setDailyLimit(`${preset} Coins/day`)}
+                        className="px-2 py-1 rounded-lg bg-[#14243d] border border-[#1e3456] text-[10px] text-yellow-300 hover:bg-yellow-400/20 font-mono transition"
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
 
               {/* 7. Post Name (optional) */}

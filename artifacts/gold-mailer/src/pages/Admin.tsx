@@ -2153,7 +2153,7 @@ export default function Admin() {
             <section className="grid gap-4 lg:grid-cols-2">
               <div className="rounded-2xl border border-primary/25 bg-primary/5 p-5">
                 <div className="flex items-start justify-between gap-4">
-                  <div><p className="text-xs font-bold uppercase tracking-wider text-primary">Admin wallet</p><p className="mt-2 text-3xl font-black">{fmt(Number(adminWallet.balance ?? 0))}</p><p className="mt-1 text-xs text-muted-foreground">Includes the 10% deposit fee and 30% withdrawal administrator commission.</p></div>
+                  <div><p className="text-xs font-bold uppercase tracking-wider text-primary">Admin wallet</p><p className="mt-2 text-3xl font-black">{fmt(Number(adminWallet.balance ?? 0))}</p><p className="mt-1 text-xs text-muted-foreground">Includes deposit fees and 30% withdrawal administrator commission.</p></div>
                   <DollarSign className="text-primary" />
                 </div>
                 <div className="mt-5 grid gap-2 sm:grid-cols-2">

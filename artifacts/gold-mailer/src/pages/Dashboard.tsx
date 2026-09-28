@@ -1650,7 +1650,7 @@ export default function Dashboard() {
                   Invite Workers & Advertisers
                 </h2>
                 <p className="text-sm text-[#888888] mt-2 leading-relaxed">
-                  Share your unique referral link. When new users register with your link, they are automatically linked to your referral network.
+                  Share your unique referral link. Earn $0.0015 referral bonus for every friend who registers with your link!
                 </p>
 
                 {/* Referral Link Copy Box */}
@@ -1681,16 +1681,21 @@ export default function Dashboard() {
             </div>
 
             {/* Referrals Stats Summary */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="rounded-2xl bg-[#1a1a1a] border border-[#262626] p-5 text-center">
                 <p className="text-xs uppercase tracking-wider text-[#888888] font-semibold">Total Referrals</p>
                 <p className="text-3xl font-black text-white mt-2">{referralStats.totalReferrals}</p>
-                <p className="text-xs text-[#888888] mt-1">Users registered with your code</p>
+                <p className="text-xs text-[#888888] mt-1">Friends joined</p>
+              </div>
+              <div className="rounded-2xl bg-[#1a1a1a] border border-emerald-500/30 p-5 text-center bg-emerald-500/5">
+                <p className="text-xs uppercase tracking-wider text-emerald-400 font-semibold">Bonus / Referral</p>
+                <p className="text-3xl font-black text-[#00ff88] mt-2">$0.0015</p>
+                <p className="text-xs text-zinc-400 mt-1">Earned: ${(referralStats.totalReferrals * 0.0015).toFixed(4)}</p>
               </div>
               <div className="rounded-2xl bg-[#1a1a1a] border border-[#262626] p-5 text-center">
                 <p className="text-xs uppercase tracking-wider text-[#888888] font-semibold">Referral Code</p>
                 <p className="text-3xl font-mono font-black text-[#00ff88] mt-2">{referralCode}</p>
-                <p className="text-xs text-[#888888] mt-1">Active referral identifier</p>
+                <p className="text-xs text-[#888888] mt-1">Active identifier</p>
               </div>
             </div>
           </div>

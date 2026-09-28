@@ -1,167 +1,316 @@
 import { useState, useEffect } from "react";
-import { Link } from "wouter";
-import { useQueryClient } from "@tanstack/react-query";
-import { useChangePassword, useChangeEmail, useUpdateProfile, getGetMeQueryKey } from "@workspace/api-client-react";
-import { useAuth } from "@/contexts/AuthContext";
 import { Sidebar } from "@/components/Sidebar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
-import { Eye, EyeOff, Lock, Mail, User, Globe, FileText, ShieldCheck } from "lucide-react";
-import { useLanguage, LANGUAGE_NAMES, SUPPORTED_LANGUAGES } from "@/i18n/LanguageContext";
+import { useLanguage } from "@/i18n/LanguageContext";
+import { SUPPORTED_LANGUAGES, LANGUAGE_NAMES } from "@/i18n/translations";
 import { ALL_COUNTRIES } from "@/lib/countries";
+import { User, Mail, Lock, Globe, Eye, EyeOff, ShieldCheck, CheckCircle2, Clock, AlertTriangle, MessageSquare, LogOut } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { getGetMeQueryKey } from "@workspace/api-client-react";
 
 export default function Settings() {
-  const { user, updateUser } = useAuth();
+  const { user, login, logout } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const { t, language, setLanguage } = useLanguage();
-
-  const [emailForm, setEmailForm] = useState({ newEmail: "" });
-  const [pwForm, setPwForm] = useState({ currentPassword: "", newPassword: "" });
-  const [showCurrent, setShowCurrent] = useState(false);
-  const [showNew, setShowNew] = useState(false);
+  const { language, setLanguage, t } = useLanguage();
 
   const [profileForm, setProfileForm] = useState({
     firstName: "",
     lastName: "",
+    age: "",
     country: "NG",
     gender: "",
   });
+
+  const [profileChannel, setProfileChannel] = useState<"email" | "whatsapp">("email");
+  const [profileOtp, setProfileOtp] = useState("");
+  const [profileOtpSent, setProfileOtpSent] = useState(false);
+  const [sendingProfileOtp, setSendingProfileOtp] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  const [emailForm, setEmailForm] = useState({ newEmail: "" });
+  const [emailChannel, setEmailChannel] = useState<"email" | "whatsapp">("email");
+  const [emailOtp, setEmailOtp] = useState("");
+  const [emailOtpSent, setEmailOtpSent] = useState(false);
+  const [sendingEmailOtp, setSendingEmailOtp] = useState(false);
+  const [savingEmail, setSavingEmail] = useState(false);
+
+  const [pwForm, setPwForm] = useState({ currentPassword: "", newPassword: "" });
+  const [pwChannel, setPwChannel] = useState<"email" | "whatsapp">("email");
+  const [pwOtp, setPwOtp] = useState("");
+  const [pwOtpSent, setPwOtpSent] = useState(false);
+  const [sendingPwOtp, setSendingPwOtp] = useState(false);
+  const [savingPw, setSavingPw] = useState(false);
+
+  const [showCurrent, setShowCurrent] = useState(false);
+  const [showNew, setShowNew] = useState(false);
 
   useEffect(() => {
     if (user) {
       setProfileForm({
         firstName: user.firstName ?? "",
         lastName: user.lastName ?? "",
-        country: (user as any)?.country ?? "NG",
-        gender: user.gender ?? "",
+        age: user.age ? String(user.age) : "",
+        country: user.country ?? "NG",
+        gender: (user as any).gender ?? "",
       });
     }
-  }, [user?.id, user?.firstName, user?.lastName]);
+  }, [user?.id, user?.firstName, user?.lastName, user?.age, user?.country]);
 
-  const emailMutation = useChangeEmail({
-    mutation: {
-      onSuccess: () => {
-        toast({ title: t("settings.changeEmail"), description: "Your email has been changed successfully." });
-        queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
-        setEmailForm({ newEmail: "" });
-      },
-      onError: (err: any) => {
-        toast({ title: "Failed to update email", description: err?.data?.error || err?.message || "Please try again", variant: "destructive" });
-      },
-    },
-  });
+  // Check 30-day cooldown for name & age edits
+  const nameAgeUpdatedAt = (user as any)?.nameAgeUpdatedAt ? new Date((user as any).nameAgeUpdatedAt).getTime() : 0;
+  const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+  const elapsed = Date.now() - nameAgeUpdatedAt;
+  const isNameAgeLocked = nameAgeUpdatedAt > 0 && elapsed < thirtyDaysMs;
+  const daysRemaining = Math.max(1, Math.ceil((thirtyDaysMs - elapsed) / (24 * 60 * 60 * 1000)));
 
-  const pwMutation = useChangePassword({
-    mutation: {
-      onSuccess: () => {
-        toast({ title: t("settings.changePassword") });
-        setPwForm({ currentPassword: "", newPassword: "" });
-      },
-      onError: (err: any) => {
-        toast({ title: "Failed to change password", description: err?.data?.error || err?.message || "Please try again", variant: "destructive" });
-      },
-    },
-  });
+  // Send OTP handler
+  const sendOtp = async (
+    targetType: "profile" | "email" | "password",
+    channel: "email" | "whatsapp",
+    extraData?: { newEmail?: string }
+  ) => {
+    try {
+      const res = await fetch("/api/user/request-update-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          channel,
+          targetType,
+          newEmail: extraData?.newEmail,
+          newPhone: (user as any)?.whatsapp || user?.phone,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast({ title: "Failed to send code", description: data.error || "Please try again", variant: "destructive" });
+        return false;
+      }
+      toast({
+        title: "Verification Code Sent!",
+        description: data.message || `Code sent to your ${channel === "whatsapp" ? "WhatsApp" : "Gmail"}`,
+      });
+      return true;
+    } catch {
+      toast({ title: "Network error", description: "Could not send verification code", variant: "destructive" });
+      return false;
+    }
+  };
 
-  const profileMutation = useUpdateProfile({
-    mutation: {
-      onSuccess: (data: any) => {
-        toast({ title: "Profile saved!", description: "Your profile has been updated." });
-        queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
-        if (data?.id) updateUser(data);
-      },
-      onError: (err: any) => {
-        toast({ title: "Failed to update profile", description: err?.data?.error || err?.message || "Please try again", variant: "destructive" });
-      },
-    },
-  });
-
-  const handleProfileSave = () => {
+  const handleSendProfileOtp = async () => {
     if (!profileForm.firstName.trim() || !profileForm.lastName.trim()) {
-      toast({ title: "First and last name are required", variant: "destructive" });
+      toast({ title: "Please enter first and last name", variant: "destructive" });
       return;
     }
-    profileMutation.mutate({
-      data: {
-        firstName: profileForm.firstName.trim(),
-        lastName: profileForm.lastName.trim(),
-        middleName: (user as any)?.middleName ?? undefined,
-        age: user?.age ?? undefined,
-        gender: profileForm.gender || undefined,
-        ...( { country: profileForm.country } as any),
-        avatarUrl: user?.avatarUrl ?? undefined,
-      },
-    });
+    setSendingProfileOtp(true);
+    const ok = await sendOtp("profile", profileChannel);
+    setSendingProfileOtp(false);
+    if (ok) setProfileOtpSent(true);
   };
+
+  const handleProfileSave = async () => {
+    if (!profileForm.firstName.trim() || !profileForm.lastName.trim()) {
+      toast({ title: "Name required", description: "First and last name are required", variant: "destructive" });
+      return;
+    }
+    if (!profileOtp.trim()) {
+      toast({ title: "Verification code required", description: "Please enter the 6-digit code from Gmail or WhatsApp", variant: "destructive" });
+      return;
+    }
+    setSavingProfile(true);
+    try {
+      const res = await fetch("/api/user/profile", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          firstName: profileForm.firstName.trim(),
+          lastName: profileForm.lastName.trim(),
+          age: profileForm.age ? parseInt(profileForm.age) : null,
+          country: profileForm.country,
+          gender: profileForm.gender,
+          code: profileOtp.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast({ title: "Update failed", description: data.error || "Failed to update profile", variant: "destructive" });
+      } else {
+        toast({ title: "Profile updated!", description: "Your profile has been saved." });
+        login(data);
+        queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
+        setProfileOtp("");
+        setProfileOtpSent(false);
+      }
+    } catch {
+      toast({ title: "Network error", description: "Could not save profile", variant: "destructive" });
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleSendEmailOtp = async () => {
+    if (!emailForm.newEmail || !emailForm.newEmail.includes("@")) {
+      toast({ title: "Enter a valid email", variant: "destructive" });
+      return;
+    }
+    setSendingEmailOtp(true);
+    const ok = await sendOtp("email", emailChannel, { newEmail: emailForm.newEmail });
+    setSendingEmailOtp(false);
+    if (ok) setEmailOtpSent(true);
+  };
+
+  const handleEmailSave = async () => {
+    if (!emailForm.newEmail || !emailOtp.trim()) {
+      toast({ title: "Missing fields", description: "Please provide new email and verification code", variant: "destructive" });
+      return;
+    }
+    setSavingEmail(true);
+    try {
+      const res = await fetch("/api/user/change-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          newEmail: emailForm.newEmail.trim(),
+          code: emailOtp.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast({ title: "Email update failed", description: data.error, variant: "destructive" });
+      } else {
+        toast({ title: "Email updated successfully!", description: "Please use your new email next time you sign in." });
+        if (user) login({ ...user, email: emailForm.newEmail.trim() });
+        queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
+        setEmailForm({ newEmail: "" });
+        setEmailOtp("");
+        setEmailOtpSent(false);
+      }
+    } catch {
+      toast({ title: "Network error", description: "Could not update email", variant: "destructive" });
+    } finally {
+      setSavingEmail(false);
+    }
+  };
+
+  const handleSendPwOtp = async () => {
+    if (!pwForm.currentPassword || !pwForm.newPassword) {
+      toast({ title: "Enter current and new passwords first", variant: "destructive" });
+      return;
+    }
+    if (pwForm.newPassword.length < 6) {
+      toast({ title: "Password too short", description: "New password must be at least 6 characters", variant: "destructive" });
+      return;
+    }
+    setSendingPwOtp(true);
+    const ok = await sendOtp("password", pwChannel);
+    setSendingPwOtp(false);
+    if (ok) setPwOtpSent(true);
+  };
+
+  const handlePwSave = async () => {
+    if (!pwForm.currentPassword || !pwForm.newPassword || !pwOtp.trim()) {
+      toast({ title: "Missing fields", description: "Provide current password, new password, and verification code", variant: "destructive" });
+      return;
+    }
+    setSavingPw(true);
+    try {
+      const res = await fetch("/api/user/change-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          currentPassword: pwForm.currentPassword,
+          newPassword: pwForm.newPassword,
+          code: pwOtp.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast({ title: "Password change failed", description: data.error, variant: "destructive" });
+      } else {
+        toast({ title: "Password changed successfully!", description: "Your account is secure with your new password." });
+        setPwForm({ currentPassword: "", newPassword: "" });
+        setPwOtp("");
+        setPwOtpSent(false);
+      }
+    } catch {
+      toast({ title: "Network error", description: "Could not change password", variant: "destructive" });
+    } finally {
+      setSavingPw(false);
+    }
+  };
+
+  const initials = user
+    ? `${user.firstName?.[0] ?? ""}${user.lastName?.[0] ?? ""}`.toUpperCase() || user.email[0].toUpperCase()
+    : "?";
 
   return (
     <div className="min-h-screen bg-background">
       <Sidebar />
-       <main className="mx-auto w-full max-w-2xl px-4 py-8 pt-16 sm:pl-16">
-        <h1 className="text-2xl font-black mb-1">{t("settings.title")}</h1>
-        <p className="text-muted-foreground text-sm mb-8">{t("settings.subtitle")}</p>
+      <main className="pt-20 pb-28 max-w-2xl mx-auto px-4 sm:pl-16">
+        <h1 className="text-2xl font-black mb-1">{t("settings.title") || "Settings"}</h1>
+        <p className="text-muted-foreground text-sm mb-6">
+          {t("settings.subtitle") || "Manage your account, verification options, security and preferences"}
+        </p>
+
+        {/* User Card */}
+        <div className="bg-card border border-border rounded-2xl p-5 mb-6 flex items-center gap-4">
+          {user?.avatarUrl ? (
+            <img src={user.avatarUrl} alt="avatar" className="w-14 h-14 rounded-2xl object-cover ring-2 ring-primary/40" />
+          ) : (
+            <div className="w-14 h-14 rounded-2xl bg-primary/20 text-primary font-black text-xl flex items-center justify-center">
+              {initials}
+            </div>
+          )}
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="font-bold text-base text-foreground">
+                {user?.firstName ? `${user.firstName} ${user.lastName ?? ""}`.trim() : "Account"}
+              </span>
+              {user?.isVerified && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full border border-primary/20">
+                  <CheckCircle2 size={11} /> Verified
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-muted-foreground truncate">{user?.email}</p>
+            {user?.phone && (
+              <p className="text-xs text-muted-foreground font-mono mt-0.5">WhatsApp: +{user.phone}</p>
+            )}
+          </div>
+        </div>
 
         <div className="space-y-6">
-          {/* Account info summary */}
-          <div className="bg-card border border-border rounded-xl p-5 space-y-2">
-            <p className="text-xs text-muted-foreground uppercase tracking-wider mb-2">Account Info</p>
-             <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between">
-              <span className="text-sm text-muted-foreground">{t("settings.currentEmail")}</span>
-              <span className="font-semibold text-sm">{user?.email}</span>
-            </div>
-            {user?.firstName && (
-               <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between">
-                <span className="text-sm text-muted-foreground">Name</span>
-                <span className="font-semibold text-sm">{user.firstName} {user.lastName ?? ""}</span>
-              </div>
-
-
-            )}
-            {(user as any)?.country && (
-               <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between">
-                <span className="text-sm text-muted-foreground">Country</span>
-                <span className="font-semibold text-sm">{ALL_COUNTRIES.find(c => c.code === (user as any).country)?.name ?? (user as any).country}</span>
-              </div>
-            )}
-          </div>
-
+          {/* Language selector */}
           <div className="bg-card border border-border rounded-2xl p-6">
             <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-xl bg-primary/15 flex items-center justify-center"><ShieldCheck size={18} className="text-primary" /></div>
-              <div><h2 className="font-bold">Legal and account policies</h2><p className="text-xs text-muted-foreground">Read the policies that apply to your Task Nest account.</p></div>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Link href="/terms" className="flex items-center justify-between rounded-xl border border-border bg-background/50 p-4 text-sm font-semibold hover:border-primary/50"><span className="flex items-center gap-2"><FileText size={16} className="text-primary" /> Terms of Service</span><span>→</span></Link>
-              <Link href="/privacy" className="flex items-center justify-between rounded-xl border border-border bg-background/50 p-4 text-sm font-semibold hover:border-primary/50"><span className="flex items-center gap-2"><ShieldCheck size={16} className="text-primary" /> Privacy Policy</span><span>→</span></Link>
-            </div>
-          </div>
-
-          {/* Language */}
-          <div className="bg-card border border-border rounded-2xl p-6">
-            <div className="flex items-center gap-3 mb-5">
               <div className="w-10 h-10 rounded-xl bg-primary/15 flex items-center justify-center">
                 <Globe size={18} className="text-primary" />
               </div>
               <div>
-                <h2 className="font-bold">{t("settings.language")}</h2>
-                <p className="text-xs text-muted-foreground">{t("settings.languageSubtitle")}</p>
+                <h2 className="font-bold">{t("settings.language") || "Language"}</h2>
+                <p className="text-xs text-muted-foreground">{t("settings.languageSubtitle") || "Select interface language"}</p>
               </div>
             </div>
             <Select
               value={language}
               onValueChange={(val) => {
                 setLanguage(val as any);
-                toast({ title: t("settings.languageSaved") });
+                toast({ title: t("settings.languageSaved") || "Language saved" });
               }}
             >
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {SUPPORTED_LANGUAGES.map(lang => (
+                {SUPPORTED_LANGUAGES.map((lang) => (
                   <SelectItem key={lang} value={lang}>
                     {LANGUAGE_NAMES[lang]}
                   </SelectItem>
@@ -171,157 +320,412 @@ export default function Settings() {
           </div>
 
           {/* Profile details */}
-          <div className="bg-card border border-border rounded-2xl p-6">
-            <div className="flex items-center gap-3 mb-5">
+          <div className="bg-card border border-border rounded-2xl p-6 space-y-4">
+            <div className="flex items-center gap-3 mb-2">
               <div className="w-10 h-10 rounded-xl bg-primary/15 flex items-center justify-center">
                 <User size={18} className="text-primary" />
               </div>
               <div>
-                <h2 className="font-bold">{t("settings.profileDetails")}</h2>
-                <p className="text-xs text-muted-foreground">{t("settings.profileSubtitle")}</p>
+                <h2 className="font-bold">{t("settings.profileDetails") || "Profile Details"}</h2>
+                <p className="text-xs text-muted-foreground">{t("settings.profileSubtitle") || "Name, age, country and personal information"}</p>
               </div>
             </div>
-            <div className="space-y-4">
-               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="text-sm font-medium mb-2 block">{t("settings.firstName")}</label>
-                  <Input
-                    value={profileForm.firstName}
-                    onChange={e => setProfileForm({ ...profileForm, firstName: e.target.value })}
-                    placeholder={t("settings.firstName")}
-                  />
+
+            {/* Rule Notice */}
+            <div className="rounded-xl border border-primary/25 bg-primary/5 p-3.5 space-y-1.5 text-xs">
+              <div className="flex items-center gap-2 font-bold text-primary">
+                <ShieldCheck size={16} />
+                <span>Security Notice & Monthly Limit</span>
+              </div>
+              <p className="text-muted-foreground leading-relaxed">
+                • <strong>Monthly Limit:</strong> You can only edit your name and age <strong>once every month (30 days)</strong>.
+              </p>
+              <p className="text-muted-foreground leading-relaxed">
+                • <strong>Bank Match:</strong> Your registered profile name <strong>must match your bank withdrawal account name</strong> exactly.
+              </p>
+              {isNameAgeLocked && (
+                <div className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-400 font-bold text-xs">
+                  <Clock size={13} />
+                  <span>Name & Age locked for next {daysRemaining} day(s)</span>
                 </div>
-                <div>
-                  <label className="text-sm font-medium mb-2 block">{t("settings.lastName")}</label>
-                  <Input
-                    value={profileForm.lastName}
-                    onChange={e => setProfileForm({ ...profileForm, lastName: e.target.value })}
-                    placeholder={t("settings.lastName")}
-                  />
-                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="text-xs font-semibold mb-1.5 block text-muted-foreground">
+                  First Name {isNameAgeLocked && <span className="text-amber-400">(Locked 30d)</span>}
+                </label>
+                <Input
+                  value={profileForm.firstName}
+                  disabled={isNameAgeLocked}
+                  onChange={(e) => setProfileForm({ ...profileForm, firstName: e.target.value })}
+                  placeholder="First name"
+                />
               </div>
               <div>
-                <label className="text-sm font-medium mb-2 block">{t("settings.country")}</label>
-                <Select value={profileForm.country} onValueChange={val => setProfileForm({ ...profileForm, country: val })}>
-                  <SelectTrigger>
-                    <SelectValue placeholder={t("settings.country")} />
-                  </SelectTrigger>
-                  <SelectContent className="max-h-72">
-                    {ALL_COUNTRIES.map(c => (
-                      <SelectItem key={c.code} value={c.code}>{c.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <label className="text-xs font-semibold mb-1.5 block text-muted-foreground">
+                  Last Name {isNameAgeLocked && <span className="text-amber-400">(Locked 30d)</span>}
+                </label>
+                <Input
+                  value={profileForm.lastName}
+                  disabled={isNameAgeLocked}
+                  onChange={(e) => setProfileForm({ ...profileForm, lastName: e.target.value })}
+                  placeholder="Last name"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="text-xs font-semibold mb-1.5 block text-muted-foreground">
+                  Age {isNameAgeLocked && <span className="text-amber-400">(Locked 30d)</span>}
+                </label>
+                <Input
+                  type="number"
+                  min="13"
+                  max="120"
+                  value={profileForm.age}
+                  disabled={isNameAgeLocked}
+                  onChange={(e) => setProfileForm({ ...profileForm, age: e.target.value })}
+                  placeholder="e.g. 24"
+                />
               </div>
               <div>
-                <label className="text-sm font-medium mb-2 block">{t("settings.gender")}</label>
-                <Select value={profileForm.gender} onValueChange={val => setProfileForm({ ...profileForm, gender: val })}>
+                <label className="text-xs font-semibold mb-1.5 block text-muted-foreground">Gender</label>
+                <Select
+                  value={profileForm.gender || "prefer_not_to_say"}
+                  onValueChange={(val) => setProfileForm({ ...profileForm, gender: val })}
+                >
                   <SelectTrigger>
-                    <SelectValue placeholder={t("settings.gender")} />
+                    <SelectValue placeholder="Gender" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="male">{t("settings.male")}</SelectItem>
-                    <SelectItem value="female">{t("settings.female")}</SelectItem>
-                    <SelectItem value="other">{t("settings.other")}</SelectItem>
-                    <SelectItem value="prefer_not_to_say">{t("settings.preferNotToSay")}</SelectItem>
+                    <SelectItem value="male">Male</SelectItem>
+                    <SelectItem value="female">Female</SelectItem>
+                    <SelectItem value="other">Other</SelectItem>
+                    <SelectItem value="prefer_not_to_say">Prefer not to say</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
-              <Button
-                className="w-full bg-primary text-primary-foreground hover:opacity-90 font-bold"
-                onClick={handleProfileSave}
-                disabled={profileMutation.isPending}
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold mb-1.5 block text-muted-foreground">Country</label>
+              <Select
+                value={profileForm.country}
+                onValueChange={(val) => setProfileForm({ ...profileForm, country: val })}
               >
-                {profileMutation.isPending ? t("settings.saving") : t("settings.saveProfile")}
+                <SelectTrigger>
+                  <SelectValue placeholder="Select country" />
+                </SelectTrigger>
+                <SelectContent className="max-h-72">
+                  {ALL_COUNTRIES.map((c) => (
+                    <SelectItem key={c.code} value={c.code}>
+                      {c.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* OTP Verification Method Selector */}
+            <div className="pt-2 border-t border-border space-y-3">
+              <label className="text-xs font-bold text-foreground block">
+                Receive Verification Code via:
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setProfileChannel("email")}
+                  className={`flex items-center justify-center gap-2 p-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                    profileChannel === "email"
+                      ? "bg-primary/15 border-primary text-primary"
+                      : "bg-muted/40 border-border text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <Mail size={14} /> Gmail (Email)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setProfileChannel("whatsapp")}
+                  className={`flex items-center justify-center gap-2 p-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                    profileChannel === "whatsapp"
+                      ? "bg-emerald-500/20 border-emerald-500 text-emerald-400"
+                      : "bg-muted/40 border-border text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <MessageSquare size={14} /> Phone / WhatsApp
+                </button>
+              </div>
+
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleSendProfileOtp}
+                  disabled={sendingProfileOtp}
+                  className="flex-1 font-bold border-border"
+                >
+                  {sendingProfileOtp ? "Sending Code..." : profileOtpSent ? "Resend 6-Digit Code" : "Send Verification Code"}
+                </Button>
+              </div>
+
+              {profileOtpSent && (
+                <div className="space-y-2 animate-in fade-in">
+                  <Input
+                    type="text"
+                    maxLength={6}
+                    value={profileOtp}
+                    onChange={(e) => setProfileOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    placeholder="Enter 6-digit code"
+                    className="font-mono text-center tracking-widest text-lg font-bold"
+                  />
+                  <p className="text-[11px] text-muted-foreground text-center">
+                    Check your {profileChannel === "whatsapp" ? "WhatsApp" : "Gmail"} (and Task Nest inbox) for the code.
+                  </p>
+                </div>
+              )}
+
+              <Button
+                className="w-full bg-[#00ff88] text-black hover:bg-[#00dd77] font-black h-11 rounded-xl shadow-lg cursor-pointer"
+                onClick={handleProfileSave}
+                disabled={savingProfile || !profileOtpSent || profileOtp.length < 6}
+              >
+                {savingProfile ? "Verifying & Saving..." : "Verify & Save Profile"}
               </Button>
             </div>
           </div>
 
           {/* Change email */}
-          <div className="bg-card border border-border rounded-2xl p-6">
-            <div className="flex items-center gap-3 mb-5">
+          <div className="bg-card border border-border rounded-2xl p-6 space-y-4">
+            <div className="flex items-center gap-3 mb-2">
               <div className="w-10 h-10 rounded-xl bg-primary/15 flex items-center justify-center">
                 <Mail size={18} className="text-primary" />
               </div>
               <div>
-                <h2 className="font-bold">{t("settings.changeEmail")}</h2>
-                <p className="text-xs text-muted-foreground">{t("settings.changeEmailSubtitle")}</p>
+                <h2 className="font-bold">{t("settings.changeEmail") || "Change Email"}</h2>
+                <p className="text-xs text-muted-foreground">Current: {user?.email}</p>
               </div>
             </div>
-            <div className="space-y-4">
-              <div>
-                <label className="text-sm font-medium mb-2 block">{t("settings.newEmail")}</label>
-                <Input
-                  type="email"
-                  value={emailForm.newEmail}
-                  onChange={e => setEmailForm({ newEmail: e.target.value })}
-                  placeholder="newemail@example.com"
-                />
+
+            <div>
+              <label className="text-xs font-semibold mb-1.5 block text-muted-foreground">New Email Address</label>
+              <Input
+                type="email"
+                value={emailForm.newEmail}
+                onChange={(e) => setEmailForm({ newEmail: e.target.value })}
+                placeholder="newemail@example.com"
+              />
+            </div>
+
+            {/* OTP Channel Selector */}
+            <div className="pt-2 border-t border-border space-y-3">
+              <label className="text-xs font-bold text-foreground block">
+                Receive Verification Code via:
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEmailChannel("email")}
+                  className={`flex items-center justify-center gap-2 p-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                    emailChannel === "email"
+                      ? "bg-primary/15 border-primary text-primary"
+                      : "bg-muted/40 border-border text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <Mail size={14} /> Gmail (Email)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEmailChannel("whatsapp")}
+                  className={`flex items-center justify-center gap-2 p-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                    emailChannel === "whatsapp"
+                      ? "bg-emerald-500/20 border-emerald-500 text-emerald-400"
+                      : "bg-muted/40 border-border text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <MessageSquare size={14} /> WhatsApp
+                </button>
               </div>
+
               <Button
-                className="w-full bg-primary text-primary-foreground hover:opacity-90 font-bold"
-                onClick={() => emailMutation.mutate({ data: emailForm })}
-                disabled={!emailForm.newEmail || emailMutation.isPending}
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleSendEmailOtp}
+                disabled={sendingEmailOtp || !emailForm.newEmail}
+                className="w-full font-bold border-border"
               >
-                {emailMutation.isPending ? t("settings.updating") : t("settings.updateEmail")}
+                {sendingEmailOtp ? "Sending Code..." : emailOtpSent ? "Resend Verification Code" : "Send Verification Code"}
+              </Button>
+
+              {emailOtpSent && (
+                <div className="space-y-2 animate-in fade-in">
+                  <Input
+                    type="text"
+                    maxLength={6}
+                    value={emailOtp}
+                    onChange={(e) => setEmailOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    placeholder="Enter 6-digit code"
+                    className="font-mono text-center tracking-widest text-lg font-bold"
+                  />
+                  <p className="text-[11px] text-muted-foreground text-center">
+                    Verification code sent to {emailChannel === "whatsapp" ? "WhatsApp" : "Gmail"}.
+                  </p>
+                </div>
+              )}
+
+              <Button
+                className="w-full bg-primary text-primary-foreground hover:opacity-90 font-bold h-10 rounded-xl"
+                onClick={handleEmailSave}
+                disabled={savingEmail || !emailOtpSent || emailOtp.length < 6}
+              >
+                {savingEmail ? "Updating Email..." : "Verify & Update Email"}
               </Button>
             </div>
           </div>
 
           {/* Change password */}
-          <div className="bg-card border border-border rounded-2xl p-6">
-            <div className="flex items-center gap-3 mb-5">
+          <div className="bg-card border border-border rounded-2xl p-6 space-y-4">
+            <div className="flex items-center gap-3 mb-2">
               <div className="w-10 h-10 rounded-xl bg-primary/15 flex items-center justify-center">
                 <Lock size={18} className="text-primary" />
               </div>
               <div>
-                <h2 className="font-bold">{t("settings.changePassword")}</h2>
-                <p className="text-xs text-muted-foreground">{t("settings.changePasswordSubtitle")}</p>
+                <h2 className="font-bold">{t("settings.changePassword") || "Change Password"}</h2>
+                <p className="text-xs text-muted-foreground">Keep your account secure with a strong password</p>
               </div>
             </div>
-            <div className="space-y-4">
-              <div>
-                <label className="text-sm font-medium mb-2 block">{t("settings.currentPassword")}</label>
-                <div className="relative">
-                  <Input
-                    type={showCurrent ? "text" : "password"}
-                    value={pwForm.currentPassword}
-                    onChange={e => setPwForm({ ...pwForm, currentPassword: e.target.value })}
-                    placeholder={t("settings.currentPassword")}
-                    className="pr-10"
-                  />
-                  <button type="button" onClick={() => setShowCurrent(!showCurrent)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
-                    {showCurrent ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
-                </div>
+
+            <div>
+              <label className="text-xs font-semibold mb-1.5 block text-muted-foreground">Current Password</label>
+              <div className="relative">
+                <Input
+                  type={showCurrent ? "text" : "password"}
+                  value={pwForm.currentPassword}
+                  onChange={(e) => setPwForm({ ...pwForm, currentPassword: e.target.value })}
+                  placeholder="Enter current password"
+                  className="pr-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowCurrent(!showCurrent)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                >
+                  {showCurrent ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
               </div>
-              <div>
-                <label className="text-sm font-medium mb-2 block">{t("settings.newPassword")}</label>
-                <div className="relative">
-                  <Input
-                    type={showNew ? "text" : "password"}
-                    value={pwForm.newPassword}
-                    onChange={e => setPwForm({ ...pwForm, newPassword: e.target.value })}
-                    placeholder={t("settings.newPassword")}
-                    className="pr-10"
-                  />
-                  <button type="button" onClick={() => setShowNew(!showNew)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
-                    {showNew ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
-                </div>
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold mb-1.5 block text-muted-foreground">New Password</label>
+              <div className="relative">
+                <Input
+                  type={showNew ? "text" : "password"}
+                  value={pwForm.newPassword}
+                  onChange={(e) => setPwForm({ ...pwForm, newPassword: e.target.value })}
+                  placeholder="Enter at least 6 characters"
+                  className="pr-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowNew(!showNew)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                >
+                  {showNew ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
               </div>
+            </div>
+
+            {/* Password OTP Channel Selector */}
+            <div className="pt-2 border-t border-border space-y-3">
+              <label className="text-xs font-bold text-foreground block">
+                Receive Verification Code via:
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPwChannel("email")}
+                  className={`flex items-center justify-center gap-2 p-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                    pwChannel === "email"
+                      ? "bg-primary/15 border-primary text-primary"
+                      : "bg-muted/40 border-border text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <Mail size={14} /> Gmail (Email)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPwChannel("whatsapp")}
+                  className={`flex items-center justify-center gap-2 p-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                    pwChannel === "whatsapp"
+                      ? "bg-emerald-500/20 border-emerald-500 text-emerald-400"
+                      : "bg-muted/40 border-border text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <MessageSquare size={14} /> WhatsApp
+                </button>
+              </div>
+
               <Button
-                className="w-full bg-primary text-primary-foreground hover:opacity-90 font-bold"
-                onClick={() => pwMutation.mutate({ data: pwForm })}
-                disabled={!pwForm.currentPassword || !pwForm.newPassword || pwMutation.isPending}
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleSendPwOtp}
+                disabled={sendingPwOtp || !pwForm.currentPassword || !pwForm.newPassword}
+                className="w-full font-bold border-border"
               >
-                {pwMutation.isPending ? t("settings.updating") : t("settings.updatePassword")}
+                {sendingPwOtp ? "Sending Code..." : pwOtpSent ? "Resend Verification Code" : "Send Verification Code"}
+              </Button>
+
+              {pwOtpSent && (
+                <div className="space-y-2 animate-in fade-in">
+                  <Input
+                    type="text"
+                    maxLength={6}
+                    value={pwOtp}
+                    onChange={(e) => setPwOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    placeholder="Enter 6-digit code"
+                    className="font-mono text-center tracking-widest text-lg font-bold"
+                  />
+                  <p className="text-[11px] text-muted-foreground text-center">
+                    Code sent to {pwChannel === "whatsapp" ? "WhatsApp" : "Gmail"}.
+                  </p>
+                </div>
+              )}
+
+              <Button
+                className="w-full bg-primary text-primary-foreground hover:opacity-90 font-bold h-10 rounded-xl"
+                onClick={handlePwSave}
+                disabled={savingPw || !pwOtpSent || pwOtp.length < 6}
+              >
+                {savingPw ? "Updating Password..." : "Verify & Update Password"}
               </Button>
             </div>
           </div>
 
+          {/* Dedicated Logout Card */}
+          <div className="bg-card border border-border rounded-2xl p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div>
+              <h2 className="font-bold text-red-400">Account Session</h2>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Sign out of your Task Nest account on this device.
+              </p>
+            </div>
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={() => {
+                logout();
+                window.location.href = "/";
+              }}
+              className="font-bold gap-2 shrink-0 cursor-pointer"
+            >
+              <LogOut size={16} /> Log Out
+            </Button>
+          </div>
         </div>
       </main>
     </div>

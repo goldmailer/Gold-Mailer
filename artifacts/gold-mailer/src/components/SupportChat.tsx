@@ -45,6 +45,12 @@ export function SupportChat() {
   }, [user]);
 
   useEffect(() => {
+    const handleOpen = () => setOpen(true);
+    window.addEventListener("open-support-chat", handleOpen);
+    return () => window.removeEventListener("open-support-chat", handleOpen);
+  }, []);
+
+  useEffect(() => {
     if (open) {
       setUnread(0);
       setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: "smooth" }), 80);
@@ -70,12 +76,62 @@ export function SupportChat() {
     }
   };
 
-  if (!user) return null;
+  if (!user) {
+    if (!open) {
+      return (
+        <button
+          onClick={() => setOpen(true)}
+          className="fixed bottom-4 right-4 z-[90] w-13 h-13 rounded-full bg-[#00ff88] text-black shadow-xl flex items-center justify-center hover:scale-105 active:scale-95 transition-all cursor-pointer"
+          style={{ width: 52, height: 52 }}
+          aria-label="Open support chat"
+        >
+          <MessageCircle size={22} />
+        </button>
+      );
+    }
+    return (
+      <div className="fixed bottom-20 right-4 z-[90] w-[calc(100vw-2rem)] sm:w-96 bg-[#141414] border border-[#262626] rounded-2xl shadow-2xl p-5 text-white">
+        <div className="flex items-center justify-between border-b border-[#262626] pb-3 mb-4">
+          <div className="flex items-center gap-2">
+            <span className="relative flex h-2 w-2">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#00ff88] opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-[#00ff88]"></span>
+            </span>
+            <p className="font-bold text-sm">Task Nest Live Support</p>
+          </div>
+          <button onClick={() => setOpen(false)} className="text-zinc-400 hover:text-white p-1 rounded-lg">
+            <X size={18} />
+          </button>
+        </div>
+        <p className="text-xs text-zinc-300 leading-relaxed mb-4">
+          Welcome to Task Nest! Our live support team is available 24/7. Sign in to your account for live in-app messaging, or email our direct support desk.
+        </p>
+        <div className="p-3 bg-[#0a0a0a] rounded-xl border border-[#262626] mb-4 space-y-1">
+          <p className="text-[11px] text-zinc-400">Direct Support Email</p>
+          <p className="text-xs font-mono font-bold text-[#00ff88]">{SUPPORT_EMAIL}</p>
+        </div>
+        <div className="flex gap-2">
+          <a
+            href="mailto:1xemailsupportbox@gmail.com?subject=Task%20Nest%20Support%20Inquiry"
+            className="flex-1 text-center py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold text-xs border border-white/10 transition"
+          >
+            Email Support
+          </a>
+          <a
+            href="/login"
+            className="flex-1 text-center py-2.5 rounded-xl bg-[#00ff88] hover:bg-[#00dd77] text-black font-extrabold text-xs transition"
+          >
+            Sign In to Chat
+          </a>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <>
       {open && (
-        <div className="fixed bottom-20 right-4 z-50 w-[calc(100vw-2rem)] sm:w-96 max-h-[520px] bg-card border border-border rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+        <div className="fixed bottom-20 right-4 z-[90] w-[calc(100vw-2rem)] sm:w-96 max-h-[520px] bg-card border border-border rounded-2xl shadow-2xl flex flex-col overflow-hidden">
           {/* Header */}
           <div className="bg-primary/10 border-b border-border px-4 py-3 flex items-center justify-between shrink-0">
             <div>
@@ -144,7 +200,7 @@ export function SupportChat() {
       {/* Floating toggle button */}
       <button
         onClick={() => setOpen(prev => !prev)}
-        className="fixed bottom-4 right-4 z-50 w-13 h-13 rounded-full bg-primary text-primary-foreground shadow-xl flex items-center justify-center hover:opacity-90 transition-all active:scale-95"
+        className="fixed bottom-4 right-4 z-[90] w-13 h-13 rounded-full bg-primary text-primary-foreground shadow-xl flex items-center justify-center hover:opacity-90 transition-all active:scale-95"
         style={{ width: 52, height: 52 }}
         aria-label="Open support chat"
       >

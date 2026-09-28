@@ -46,6 +46,8 @@ function buildUserResponse(user: any, hasDeposited: boolean) {
     youtubeLink: user.youtubeLink ?? null,
     twitterHandle: user.twitterHandle ?? null,
     telegramHandle: user.telegramHandle ?? null,
+    whatsapp: user.whatsapp ?? null,
+    nameAgeUpdatedAt: user.nameAgeUpdatedAt ? (user.nameAgeUpdatedAt instanceof Date ? user.nameAgeUpdatedAt.toISOString() : String(user.nameAgeUpdatedAt)) : null,
     createdAt: user.createdAt instanceof Date ? user.createdAt.toISOString() : user.createdAt,
   };
 }
@@ -230,6 +232,28 @@ router.post("/auth/verify-email", async (req, res) => {
   if (users.length > 0) {
     req.session.userId = users[0].id;
     req.session.isAdmin = users[0].isAdmin;
+    if (users[0].referredBy) {
+      try {
+        const refBonus = 0.0015;
+        await db.update(usersTable)
+          .set({ balance: sql`${usersTable.balance} + ${refBonus}` })
+          .where(eq(usersTable.referralCode, users[0].referredBy));
+        const referrerUser = await db.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.referralCode, users[0].referredBy)).limit(1);
+        if (referrerUser[0]?.id) {
+          await pool.query(
+            `INSERT INTO user_inbox (user_id, title, message, type) VALUES ($1, $2, $3, $4)`,
+            [
+              referrerUser[0].id,
+              "Referral Bonus Earned! +$0.0015",
+              `A friend registered with your referral link! You earned $0.0015 referral bonus.`,
+              "referral"
+            ]
+          );
+        }
+      } catch (e) {
+        console.error("[Referral credit error]:", e);
+      }
+    }
   }
 
   res.json({

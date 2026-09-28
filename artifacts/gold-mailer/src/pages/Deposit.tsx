@@ -413,12 +413,16 @@ export default function Deposit() {
                         <span className="font-mono font-semibold text-foreground">${numericStripeUsd.toFixed(2)} USD</span>
                       </div>
                       <div className="flex justify-between text-amber-400">
-                        <span>Administrator commission (10% fee)</span>
-                        <span className="font-mono font-semibold">-${(numericStripeUsd * 0.10).toFixed(2)} USD</span>
+                        <span>Deposit fee</span>
+                        <span className="font-mono font-semibold">+${(numericStripeUsd * 0.03).toFixed(2)} USD</span>
                       </div>
-                      <div className="flex justify-between border-t border-border/60 pt-1 font-bold text-primary">
-                        <span>Net credited to Advertising Wallet (90%)</span>
-                        <span className="font-mono">${(numericStripeUsd * 0.90).toFixed(2)} USD</span>
+                      <div className="flex justify-between border-t border-border/60 pt-1 font-bold text-white">
+                        <span>Total to pay</span>
+                        <span className="font-mono">${(numericStripeUsd * 1.03).toFixed(2)} USD</span>
+                      </div>
+                      <div className="flex justify-between text-xs text-[#00ff88] font-bold pt-0.5">
+                        <span>Credited to Advertising Wallet</span>
+                        <span className="font-mono">${numericStripeUsd.toFixed(2)} USD</span>
                       </div>
                     </div>
                   )}
@@ -437,7 +441,7 @@ export default function Deposit() {
                 <div className="rounded-2xl border border-sky-400/20 bg-sky-400/5 p-4">
                   <p className="font-semibold">NowPayments Crypto Checkout (Minimum $5)</p>
                   <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                    Instant crypto invoice via NowPayments. Minimum deposit is $5.00 USD (10% administrator commission fee applies).
+                    Instant crypto invoice via NowPayments. Minimum deposit is $5.00 USD (deposit fee applies, e.g. $0.15 fee on $5.00 deposit, Total: $5.15).
                   </p>
                 </div>
 
@@ -470,12 +474,16 @@ export default function Deposit() {
                       <span className="font-mono font-semibold text-foreground">${Number(cryptoAmount).toFixed(2)} USD</span>
                     </div>
                     <div className="flex justify-between text-amber-400">
-                      <span>Administrator commission (10% fee)</span>
-                      <span className="font-mono font-semibold">-${(Number(cryptoAmount) * 0.10).toFixed(2)} USD</span>
+                      <span>Deposit fee</span>
+                      <span className="font-mono font-semibold">+${(Number(cryptoAmount) * 0.03).toFixed(2)} USD</span>
                     </div>
-                    <div className="flex justify-between border-t border-border/60 pt-1 font-bold text-primary">
-                      <span>Net credited to Advertising Wallet (90%)</span>
-                      <span className="font-mono">${(Number(cryptoAmount) * 0.90).toFixed(2)} USD</span>
+                    <div className="flex justify-between border-t border-border/60 pt-1 font-bold text-white">
+                      <span>Total to pay</span>
+                      <span className="font-mono">${(Number(cryptoAmount) * 1.03).toFixed(2)} USD</span>
+                    </div>
+                    <div className="flex justify-between text-xs text-[#00ff88] font-bold pt-0.5">
+                      <span>Credited to Advertising Wallet</span>
+                      <span className="font-mono">${Number(cryptoAmount).toFixed(2)} USD</span>
                     </div>
                   </div>
                 )}
@@ -530,12 +538,16 @@ export default function Deposit() {
                           <span className="font-mono font-semibold text-foreground">${(numericAmount / liveNgnRate).toFixed(2)} USD</span>
                         </div>
                         <div className="flex justify-between text-amber-400">
-                          <span>Administrator commission (10% fee)</span>
-                          <span className="font-mono font-semibold">-${((numericAmount / liveNgnRate) * 0.10).toFixed(2)} USD</span>
+                          <span>Deposit fee</span>
+                          <span className="font-mono font-semibold">+${((numericAmount / liveNgnRate) * 0.03).toFixed(2)} USD</span>
                         </div>
-                        <div className="flex justify-between border-t border-border/60 pt-1 font-bold text-primary">
-                          <span>Net credited to Advertising Wallet (90%)</span>
-                          <span className="font-mono">${((numericAmount / liveNgnRate) * 0.90).toFixed(2)} USD</span>
+                        <div className="flex justify-between border-t border-border/60 pt-1 font-bold text-white">
+                          <span>Total to pay</span>
+                          <span className="font-mono">${((numericAmount / liveNgnRate) * 1.03).toFixed(2)} USD</span>
+                        </div>
+                        <div className="flex justify-between text-xs text-[#00ff88] font-bold pt-0.5">
+                          <span>Credited to Advertising Wallet</span>
+                          <span className="font-mono">${(numericAmount / liveNgnRate).toFixed(2)} USD</span>
                         </div>
                       </div>
                     </div>
@@ -665,7 +677,7 @@ export default function Deposit() {
               <ul className="mt-5 space-y-4 text-sm text-muted-foreground">
                 <li>Use an account, card, or wallet you control.</li>
                 <li>Every deposit is credited directly to your Advertising Wallet balance.</li>
-                <li>A 10% administrator commission fee applies to all deposits.</li>
+                <li>A deposit fee applies to deposits (e.g. on a $5 deposit, fee is $0.15 for a total of $5.15).</li>
                 <li>Stripe deposits are credited automatically after checkout.</li>
                 <li>Keep your payment confirmation until approval.</li>
                 <li>All balances are securely maintained in USD.</li>

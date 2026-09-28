@@ -1,5 +1,6 @@
 import { Link, useLocation } from "wouter";
-import { ArrowRight, ChevronRight, PlayCircle, ShieldCheck, Sparkles, Users, WalletCards, Zap, Compass, Coins, Clock, Crown, ExternalLink } from "lucide-react";
+import { ArrowRight, ChevronRight, PlayCircle, ShieldCheck, Sparkles, Users, WalletCards, Zap, Compass, Coins, Clock, Crown, ExternalLink, MessageCircle } from "lucide-react";
+import { SupportChat } from "@/components/SupportChat";
 import { Button } from "@/components/ui/button";
 import { AdUnit } from "@/components/AdUnit";
 import { PopunderAd } from "@/components/PopunderAd";
@@ -50,6 +51,17 @@ export default function MarketplaceHome() {
             </span>
           </Link>
           <div className="flex shrink-0 items-center gap-2">
+            <button
+              onClick={() => window.dispatchEvent(new CustomEvent("open-support-chat"))}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#00ff88]/40 bg-[#00ff88]/10 text-xs font-bold text-[#00ff88] hover:bg-[#00ff88]/20 transition cursor-pointer"
+            >
+              <span className="relative flex h-2 w-2">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#00ff88] opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-[#00ff88]"></span>
+              </span>
+              <MessageCircle size={14} />
+              <span className="hidden sm:inline">Live Support</span>
+            </button>
             <Link
               href="/discover"
               className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#00ff88]/30 bg-[#00ff88]/10 text-xs font-bold text-[#00ff88] hover:bg-[#00ff88]/20 transition"
@@ -81,8 +93,22 @@ export default function MarketplaceHome() {
 
           <div className="relative mx-auto grid max-w-7xl gap-12 lg:grid-cols-[1.1fr_.9fr] lg:items-center">
             <div>
-              <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-[#00ff88]/30 bg-[#00ff88]/10 px-3 py-1.5 text-xs font-bold text-[#00ff88]">
-                <Sparkles size={14} /> The task marketplace that pays
+              <div className="mb-5 flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-2 rounded-full border border-[#00ff88]/30 bg-[#00ff88]/10 px-3 py-1.5 text-xs font-bold text-[#00ff88]">
+                  <Sparkles size={14} /> The task marketplace that pays
+                </div>
+                <button
+                  type="button"
+                  onClick={() => window.dispatchEvent(new CustomEvent("open-support-chat"))}
+                  className="inline-flex items-center gap-2 rounded-full border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 px-3.5 py-1.5 text-xs font-extrabold text-[#00ff88] transition cursor-pointer shadow-sm shadow-[#00ff88]/20 hover:scale-105 active:scale-95"
+                >
+                  <span className="relative flex h-2 w-2">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#00ff88] opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-[#00ff88]"></span>
+                  </span>
+                  <MessageCircle size={14} />
+                  <span>24/7 Live Support Chat</span>
+                </button>
               </div>
               <h1 className="max-w-3xl text-[2.65rem] font-black leading-[1.05] tracking-[-0.03em] sm:text-6xl lg:text-7xl text-white">
                 Turn Your Spare Time Into <span className="text-[#00ff88]">Daily Income</span>
@@ -367,6 +393,7 @@ export default function MarketplaceHome() {
           </div>
         </div>
       </footer>
+      <SupportChat />
     </div>
   );
 }

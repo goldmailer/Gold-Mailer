@@ -31,7 +31,7 @@ const GLOBAL_CONFIG = {
   minStake: 10,
   maxStake: 1000,
   signupBonus: 2,
-  referralBonus: 0.5,
+  referralBonus: 0.0015,
   baseProfit: 150,
   dailyReward: 0.1,
   firstWithdrawMin: 1,

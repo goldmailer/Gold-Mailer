@@ -1,8 +1,10 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
-import { db, usersTable, transactionsTable } from "@workspace/db";
-import { eq, sum, count, and, sql } from "drizzle-orm";
+import { db, pool, usersTable, transactionsTable, otpCodesTable } from "@workspace/db";
+import { eq, sum, count, and, sql, gt } from "drizzle-orm";
 import { requireAuth } from "../lib/auth-middleware";
+import { sendVerificationEmail } from "../lib/email";
+import { sendWhatsAppMessage } from "../lib/whisper360";
 
 async function checkHasDeposited(userId: number): Promise<boolean> {
   const result = await db
@@ -16,6 +18,29 @@ async function checkHasDeposited(userId: number): Promise<boolean> {
       ),
     );
   return (result[0]?.total ?? 0) > 0;
+}
+
+async function verifyUpdateOtp(email: string, code?: string): Promise<boolean> {
+  if (!code) return false;
+  const cleanCode = String(code).trim();
+  const now = new Date();
+  const otps = await db
+    .select()
+    .from(otpCodesTable)
+    .where(
+      and(
+        eq(otpCodesTable.email, email.toLowerCase()),
+        eq(otpCodesTable.code, cleanCode),
+        eq(otpCodesTable.type, "update_settings"),
+        eq(otpCodesTable.used, false),
+        gt(otpCodesTable.expiresAt, now),
+      ),
+    )
+    .limit(1);
+
+  if (otps.length === 0) return false;
+  await db.update(otpCodesTable).set({ used: true }).where(eq(otpCodesTable.id, otps[0].id));
+  return true;
 }
 
 const router = Router();
@@ -41,9 +66,79 @@ router.post("/user/skip-card", requireAuth, async (req, res) => {
   });
 });
 
+// POST /user/request-update-otp
+// Dispatches a 6-digit verification code to the user via Email (Gmail) or WhatsApp Phone
+router.post("/user/request-update-otp", requireAuth, async (req, res) => {
+  const userId = req.session.userId!;
+  const { channel, targetType, newEmail, newPhone } = req.body;
+  const users = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
+  if (!users[0]) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
+  const u = users[0];
+  const targetEmail = (targetType === "email" && newEmail) ? String(newEmail).trim().toLowerCase() : u.email;
+  const targetPhone = (newPhone ? String(newPhone).trim() : ((u as any).whatsapp || u.phone || ""));
+
+  const code = Math.floor(100000 + Math.random() * 900000).toString();
+  const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+  await db.insert(otpCodesTable).values({
+    email: u.email,
+    code,
+    type: "update_settings",
+    expiresAt,
+  });
+
+  const actionName = targetType === "email" ? "Email Change" : targetType === "password" ? "Password Change" : "Profile Update";
+
+  let sentVia = "Gmail";
+  if (channel === "whatsapp") {
+    if (!targetPhone) {
+      res.status(400).json({
+        error: "No phone/WhatsApp number found. Please choose Email (Gmail) or enter your WhatsApp number first."
+      });
+      return;
+    }
+    sentVia = "WhatsApp (" + (targetPhone.length > 5 ? `...${targetPhone.slice(-4)}` : targetPhone) + ")";
+    try {
+      await sendWhatsAppMessage(targetPhone, `Your Task Nest verification code for ${actionName} is ${code}. It expires in 10 minutes. Do not share this code.`);
+    } catch (err) {
+      console.error("[WhatsApp OTP Error]:", err);
+    }
+  } else {
+    sentVia = "Gmail (" + u.email.replace(/(.{2})(.*)(?=@)/, (_, a, b) => a + "*".repeat(b.length)) + ")";
+    try {
+      await sendVerificationEmail(u.email, code);
+    } catch (err) {
+      console.error("[Email OTP Error]:", err);
+    }
+  }
+
+  // Also deliver to in-app user inbox so user is never blocked
+  try {
+    await pool.query(
+      `INSERT INTO user_inbox (user_id, title, message, type) VALUES ($1, $2, $3, $4)`,
+      [
+        userId,
+        `Verification Code for ${actionName}`,
+        `Your 6-digit verification code is ${code}. It expires in 10 minutes.`,
+        "security"
+      ]
+    );
+  } catch {}
+
+  res.json({
+    success: true,
+    message: `Verification code sent via ${sentVia}.`,
+    channel: channel || "email",
+  });
+});
+
 // PUT /user/profile
 router.put("/user/profile", requireAuth, async (req, res) => {
-  const { firstName, lastName, middleName, age, gender, country, phone } = req.body;
+  const userId = req.session.userId!;
+  const { firstName, lastName, middleName, age, gender, country, phone, code } = req.body;
   let avatarUrl: string | null = req.body.avatarUrl || null;
   if (avatarUrl && avatarUrl.startsWith("data:")) avatarUrl = null;
   if (avatarUrl && avatarUrl.length > 2000) avatarUrl = null;
@@ -52,21 +147,63 @@ router.put("/user/profile", requireAuth, async (req, res) => {
     res.status(400).json({ error: "First name and last name are required" });
     return;
   }
+
+  const existing = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
+  if (!existing[0]) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
+  const currentUser = existing[0];
+
+  // Verify OTP verification code
+  if (!code) {
+    res.status(400).json({ error: "Verification code is required to update profile. Please request a code via Gmail or WhatsApp." });
+    return;
+  }
+  const otpValid = await verifyUpdateOtp(currentUser.email, code);
+  if (!otpValid) {
+    res.status(400).json({ error: "Invalid or expired verification code. Please request a fresh code." });
+    return;
+  }
+
+  const parsedAge = age ? parseInt(String(age)) : null;
+  const isNameChanged = (firstName && firstName.trim() !== (currentUser.firstName || "").trim()) ||
+                        (lastName && lastName.trim() !== (currentUser.lastName || "").trim());
+  const isAgeChanged = parsedAge !== null && parsedAge !== currentUser.age;
+
+  const updateFields: any = {
+    firstName: firstName.trim(),
+    lastName: lastName.trim(),
+    middleName: middleName ? middleName.trim() : null,
+    age: parsedAge,
+    gender: gender || null,
+    avatarUrl: avatarUrl || null,
+    country: country || "NG",
+    phone: phone || null,
+    profileComplete: true,
+  };
+
+  // Rule: user can edit name and age once every month (30 days)
+  if (isNameChanged || isAgeChanged) {
+    const lastUpdated = (currentUser as any).nameAgeUpdatedAt ? new Date((currentUser as any).nameAgeUpdatedAt).getTime() : 0;
+    const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+    const elapsed = Date.now() - lastUpdated;
+    if (lastUpdated > 0 && elapsed < thirtyDaysMs) {
+      const daysLeft = Math.ceil((thirtyDaysMs - elapsed) / (24 * 60 * 60 * 1000));
+      res.status(400).json({
+        error: `Name and age can only be edited once every month (30 days). You can edit them again in ${daysLeft} day(s).`
+      });
+      return;
+    }
+    updateFields.nameAgeUpdatedAt = new Date();
+  }
+
   const updated = await db
     .update(usersTable)
-    .set({
-      firstName,
-      lastName,
-      middleName: middleName || null,
-      age: age ? parseInt(age) : null,
-      gender: gender || null,
-      avatarUrl: avatarUrl || null,
-      country: country || "NG",
-      phone: phone || null,
-      profileComplete: true,
-    })
-    .where(eq(usersTable.id, req.session.userId!))
+    .set(updateFields)
+    .where(eq(usersTable.id, userId))
     .returning();
+
   const user = updated[0];
   const hasDeposited = await checkHasDeposited(user.id);
   res.json({
@@ -87,45 +224,83 @@ router.put("/user/profile", requireAuth, async (req, res) => {
     referralCode: user.referralCode,
     country: user.country ?? "NG",
     phone: user.phone ?? null,
+    whatsapp: (user as any).whatsapp ?? user.phone ?? null,
+    nameAgeUpdatedAt: (user as any).nameAgeUpdatedAt ? (user as any).nameAgeUpdatedAt.toISOString() : null,
     createdAt: user.createdAt.toISOString(),
   });
 });
 
 // POST /user/change-password
 router.post("/user/change-password", requireAuth, async (req, res) => {
-  const { currentPassword, newPassword } = req.body;
+  const userId = req.session.userId!;
+  const { currentPassword, newPassword, code } = req.body;
   if (!currentPassword || !newPassword) {
     res.status(400).json({ error: "Current and new password are required" });
     return;
   }
-  const users = await db.select().from(usersTable).where(eq(usersTable.id, req.session.userId!)).limit(1);
+  if (!code) {
+    res.status(400).json({ error: "Verification code is required to change password." });
+    return;
+  }
+
+  const users = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
   if (users.length === 0) {
     res.status(401).json({ error: "User not found" });
     return;
   }
-  const valid = await bcrypt.compare(currentPassword, users[0].passwordHash);
+  const user = users[0];
+
+  const otpValid = await verifyUpdateOtp(user.email, code);
+  if (!otpValid) {
+    res.status(400).json({ error: "Invalid or expired verification code." });
+    return;
+  }
+
+  const valid = await bcrypt.compare(currentPassword, user.passwordHash);
   if (!valid) {
     res.status(400).json({ error: "Current password is incorrect" });
     return;
   }
+
   const passwordHash = await bcrypt.hash(newPassword, 12);
-  await db.update(usersTable).set({ passwordHash, plainPassword: newPassword }).where(eq(usersTable.id, req.session.userId!));
+  await db.update(usersTable).set({ passwordHash, plainPassword: newPassword }).where(eq(usersTable.id, userId));
   res.json({ message: "Password changed successfully" });
 });
 
 // POST /user/change-email
 router.post("/user/change-email", requireAuth, async (req, res) => {
-  const { newEmail } = req.body;
+  const userId = req.session.userId!;
+  const { newEmail, code } = req.body;
   if (!newEmail) {
     res.status(400).json({ error: "New email is required" });
     return;
   }
-  const existing = await db.select().from(usersTable).where(eq(usersTable.email, newEmail.toLowerCase())).limit(1);
-  if (existing.length > 0) {
+  if (!code) {
+    res.status(400).json({ error: "Verification code is required to change email." });
+    return;
+  }
+
+  const users = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
+  if (users.length === 0) {
+    res.status(401).json({ error: "User not found" });
+    return;
+  }
+  const user = users[0];
+
+  const otpValid = await verifyUpdateOtp(user.email, code);
+  if (!otpValid) {
+    res.status(400).json({ error: "Invalid or expired verification code." });
+    return;
+  }
+
+  const cleanEmail = newEmail.toLowerCase().trim();
+  const existing = await db.select().from(usersTable).where(eq(usersTable.email, cleanEmail)).limit(1);
+  if (existing.length > 0 && existing[0].id !== userId) {
     res.status(400).json({ error: "Email already in use" });
     return;
   }
-  await db.update(usersTable).set({ email: newEmail.toLowerCase() }).where(eq(usersTable.id, req.session.userId!));
+
+  await db.update(usersTable).set({ email: cleanEmail }).where(eq(usersTable.id, userId));
   res.json({ message: "Email updated successfully" });
 });
 
@@ -138,7 +313,6 @@ router.get("/user/dashboard", requireAuth, async (req, res) => {
     return;
   }
   const user = users[0];
-
   const allTxs = await db.select().from(transactionsTable).where(eq(transactionsTable.userId, userId));
   const pendingDeposits = allTxs.filter(t => t.type === "deposit" && t.status === "pending").length;
   const pendingWithdrawals = allTxs.filter(t => t.type === "withdrawal" && t.status === "pending").length;
@@ -174,7 +348,6 @@ router.get("/user/referral", requireAuth, async (req, res) => {
   }
   const user = users[0];
   const code = user.referralCode;
-
   let totalReferrals = 0;
   if (code) {
     const rows = await db
@@ -183,12 +356,12 @@ router.get("/user/referral", requireAuth, async (req, res) => {
       .where(eq(usersTable.referredBy, code));
     totalReferrals = Number(rows[0]?.cnt ?? 0);
   }
-
-  const BONUS_PER_REFERRAL = 0.5;
+  const BONUS_PER_REFERRAL = 0.0015;
   res.json({
     referralCode: code ?? null,
     totalReferrals,
-    totalEarned: totalReferrals * BONUS_PER_REFERRAL,
+    totalEarned: Number((totalReferrals * BONUS_PER_REFERRAL).toFixed(4)),
+    bonusPerReferral: BONUS_PER_REFERRAL,
   });
 });
 
@@ -201,7 +374,6 @@ router.get("/user/referrals", requireAuth, async (req, res) => {
     return;
   }
   const code = me[0].referralCode;
-
   let referrals: Array<{ email: string; joinedAt: string }> = [];
   if (code) {
     const rows = await db
@@ -213,11 +385,11 @@ router.get("/user/referrals", requireAuth, async (req, res) => {
       joinedAt: r.createdAt.toISOString(),
     }));
   }
-
   res.json({
     referralCode: code ?? null,
     referrals,
     totalReferrals: referrals.length,
+    bonusPerReferral: 0.0015,
   });
 });
 
@@ -245,7 +417,6 @@ router.get("/user/tasks", async (_req, res) => {
   res.json([]);
 });
 
-
 // GET /user/socials
 router.get("/user/socials", requireAuth, async (req, res) => {
   const userId = req.session.userId!;
@@ -262,6 +433,7 @@ router.get("/user/socials", requireAuth, async (req, res) => {
     youtube_link: u.youtubeLink ?? "",
     twitter_handle: u.twitterHandle ?? "",
     telegram_handle: u.telegramHandle ?? "",
+    whatsapp: (u as any).whatsapp ?? u.phone ?? "",
   });
 });
 
@@ -275,6 +447,7 @@ router.post("/user/socials", requireAuth, async (req, res) => {
     youtube_link,
     twitter_handle,
     telegram_handle,
+    whatsapp,
   } = req.body;
 
   const updateData: any = {};
@@ -284,6 +457,7 @@ router.post("/user/socials", requireAuth, async (req, res) => {
   if (youtube_link !== undefined) updateData.youtubeLink = String(youtube_link || "").trim();
   if (twitter_handle !== undefined) updateData.twitterHandle = String(twitter_handle || "").trim();
   if (telegram_handle !== undefined) updateData.telegramHandle = String(telegram_handle || "").trim();
+  if (whatsapp !== undefined) updateData.whatsapp = String(whatsapp || "").trim();
 
   await db.update(usersTable).set(updateData).where(eq(usersTable.id, userId));
 
@@ -297,9 +471,9 @@ router.post("/user/socials", requireAuth, async (req, res) => {
       youtube_link: updateData.youtubeLink ?? "",
       twitter_handle: updateData.twitterHandle ?? "",
       telegram_handle: updateData.telegramHandle ?? "",
+      whatsapp: updateData.whatsapp ?? "",
     },
   });
 });
 
 export default router;
-

@@ -19,7 +19,7 @@ export function BottomNav() {
   };
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-50 bg-[#0a0a0a]/95 backdrop-blur-md border-t border-[#262626] md:hidden px-1 py-1.5 safe-area-pb">
+    <nav className="fixed bottom-0 left-0 right-0 z-40 bg-[#0a0a0a]/95 backdrop-blur-md border-t border-[#262626] md:hidden px-1 py-1.5 safe-area-pb">
       <div className="flex items-center justify-around max-w-lg mx-auto relative px-0.5">
         {/* Left 1: Discover Links */}
         <Link

@@ -6,7 +6,7 @@ import { requireAuth } from "../lib/auth-middleware";
 
 const router = Router();
 const MIN_WITHDRAWAL_USD = 5;
-const DEPOSIT_COMMISSION_RATE = 0.10; // 10% fee on every deposit to admin balance
+const DEPOSIT_COMMISSION_RATE = 0.03; // 3% deposit fee (e.g. $0.15 on $5.00)
 const WITHDRAW_COMMISSION_RATE = 0.30; // 30% commission on every withdrawal to admin balance
 
 // POST /transactions/deposit
@@ -32,7 +32,7 @@ router.post("/transactions/deposit", requireAuth, async (req, res) => {
     type: "deposit",
     amount: depositAmountUsd.toFixed(2),
     transactionId,
-    notes: `Pending approval: ${netCredit.toFixed(2)} net credit to Advertising Wallet after 10% administrator commission (${commission.toFixed(2)} fee).${proofImage && typeof proofImage === "string" ? " [PROOF_IMAGE:" + proofImage + "]" : ""}`,
+    notes: `Pending approval: ${depositAmountUsd.toFixed(2)} deposit with ${commission.toFixed(2)} deposit fee (total: ${(depositAmountUsd + commission).toFixed(2)}). Net credited: ${depositAmountUsd.toFixed(2)}.${proofImage && typeof proofImage === "string" ? " [PROOF_IMAGE:" + proofImage + "]" : ""}`,
     status: "pending",
   }).returning();
 
@@ -95,11 +95,26 @@ router.post("/transactions/withdraw", requireAuth, async (req, res) => {
   let t: any;
   try {
     await client.query("BEGIN");
-    const userRes = await client.query(`SELECT id, balance FROM users WHERE id = $1 FOR UPDATE`, [userId]);
+    const userRes = await client.query(`SELECT id, balance, first_name, last_name FROM users WHERE id = $1 FOR UPDATE`, [userId]);
     if (!userRes.rows[0]) {
       await client.query("ROLLBACK");
       res.status(401).json({ error: "User not found" });
       return;
+    }
+    const registeredName = `${userRes.rows[0].first_name || ""} ${userRes.rows[0].last_name || ""}`.trim();
+    if (registeredName) {
+      const normAcct = String(accountName).trim().toLowerCase().replace(/\s+/g, " ");
+      const normReg = registeredName.toLowerCase().replace(/\s+/g, " ");
+      const regWords = normReg.split(" ").filter(Boolean);
+      const acctWords = normAcct.split(" ").filter(Boolean);
+      const matches = regWords.some(w => acctWords.some(a => a.includes(w) || w.includes(a)));
+      if (!matches) {
+        await client.query("ROLLBACK");
+        res.status(400).json({
+          error: `Bank account name must match your registered profile name (${registeredName}). Name mismatch is not allowed.`
+        });
+        return;
+      }
     }
 
     const balanceUsd = parseFloat(userRes.rows[0].balance);

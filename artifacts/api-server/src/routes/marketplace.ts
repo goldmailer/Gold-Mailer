@@ -13,7 +13,7 @@ export function roundMoney(val: any): number {
 }
 (globalThis as any).roundMoney = roundMoney;
 
-export const DEPOSIT_COMMISSION_RATE = 0.10; // 10% fee on every deposit -> admin balance
+export const DEPOSIT_COMMISSION_RATE = 0.03; // 3% deposit fee (e.g. $0.15 on $5.00)
 export const WITHDRAW_COMMISSION_RATE = 0.30; // 30% commission on every withdrawal -> admin balance
 const COMMISSION_RATE = DEPOSIT_COMMISSION_RATE;
 const MIN_PAYOUT = 1;
@@ -971,7 +971,7 @@ async function confirmStripeDepositBySessionId(sessionId: string): Promise<{ cre
         "deposit",
         grossAmount,
         "approved",
-        `Stripe Checkout deposit (${grossAmount.toFixed(2)} — ${creditedUsd.toFixed(2)} credited to Advertising Wallet after 10% administrator commission of ${adminCut.toFixed(2)})`,
+        `Stripe Checkout deposit (${grossAmount.toFixed(2)} with deposit fee of ${adminCut.toFixed(2)} — ${creditedUsd.toFixed(2)} credited to Advertising Wallet)`,
         String(sessionId),
       ],
     );

@@ -21,6 +21,7 @@ import {
   FaYoutube,
   FaXTwitter,
   FaTelegram,
+  FaWhatsapp,
 } from "react-icons/fa6";
 
 export default function Profile() {
@@ -31,6 +32,7 @@ export default function Profile() {
   const [savingAll, setSavingAll] = useState(false);
 
   const [socials, setSocials] = useState({
+    whatsapp: "",
     instagram_handle: "",
     facebook_link: "",
     tiktok_handle: "",
@@ -49,6 +51,7 @@ export default function Profile() {
         youtube_link: (user as any).youtubeLink || prev.youtube_link || "",
         twitter_handle: (user as any).twitterHandle || prev.twitter_handle || "",
         telegram_handle: (user as any).telegramHandle || prev.telegram_handle || "",
+        whatsapp: (user as any).whatsapp || (user as any).phone || prev.whatsapp || "",
       }));
     }
 
@@ -64,6 +67,7 @@ export default function Profile() {
             youtube_link: data.youtube_link || "",
             twitter_handle: data.twitter_handle || "",
             telegram_handle: data.telegram_handle || "",
+            whatsapp: data.whatsapp || "",
           });
         }
       })
@@ -162,6 +166,15 @@ export default function Profile() {
   };
 
   const fields = [
+    {
+      key: "whatsapp" as const,
+      label: "WhatsApp Number / Link",
+      icon: FaWhatsapp,
+      iconColor: "text-[#25D366]",
+      iconBg: "bg-[#25D366]/10 border-[#25D366]/20",
+      placeholder: "+234... or https://wa.me/...",
+      helper: "Used for account security, verification codes, and task updates.",
+    },
     {
       key: "instagram_handle" as const,
       label: "Instagram Username",
@@ -266,7 +279,7 @@ export default function Profile() {
               <div className="flex items-center gap-3">
                 <div className="rounded-2xl border border-[#262626] bg-[#0a0a0a] px-4 py-3 text-center">
                   <p className="text-xs text-[#888888] font-medium">Social Accounts</p>
-                  <p className="text-xl font-black text-[#00ff88]">{linkedCount} / 6</p>
+                  <p className="text-xl font-black text-[#00ff88]">{linkedCount} / 7</p>
                 </div>
               </div>
             </div>

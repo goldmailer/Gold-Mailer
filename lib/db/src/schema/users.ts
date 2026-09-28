@@ -38,6 +38,8 @@ export const usersTable = pgTable("users", {
   youtubeLink: text("youtube_link"),
   twitterHandle: text("twitter_handle"),
   telegramHandle: text("telegram_handle"),
+  whatsapp: text("whatsapp"),
+  nameAgeUpdatedAt: timestamp("name_age_updated_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

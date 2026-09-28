@@ -1,3 +1,17 @@
+
+function checkNameMatch(bankAccountName: string, profileName: string): "match" | "partial" | "mismatch" {
+  if (!bankAccountName.trim() || !profileName.trim()) return "mismatch";
+  const a = bankAccountName.trim().toLowerCase().replace(/\s+/g, " ");
+  const b = profileName.trim().toLowerCase().replace(/\s+/g, " ");
+  if (a === b) return "match";
+  const aWords = a.split(" ").filter(Boolean);
+  const bWords = b.split(" ").filter(Boolean);
+  const allIn = bWords.every(w => aWords.some(x => x === w || x.includes(w) || w.includes(x)));
+  if (allIn) return "match";
+  const someIn = bWords.some(w => aWords.some(x => x === w || x.includes(w) || w.includes(x)));
+  if (someIn) return "partial";
+  return "mismatch";
+}
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSubmitWithdrawal, getGetTransactionsQueryKey, getGetMeQueryKey } from "@workspace/api-client-react";
@@ -27,6 +41,8 @@ const BANKS_BY_COUNTRY: Record<string, string[]> = {
 };
 
 export default function Withdraw() {
+  const { user } = useAuth();
+  const profileName = [user?.firstName, user?.lastName].filter(Boolean).join(" ");
   const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -150,7 +166,17 @@ export default function Withdraw() {
     const resolvedBank = bankList.length > 0 ? bankForm.bankName : customBank;
     if (!resolvedBank || !bankForm.accountNumber || !bankForm.accountName) {
       toast({ title: "Complete all bank fields", variant: "destructive" });
-    } else {
+      return;
+    }
+    if (profileName && checkNameMatch(bankForm.accountName, profileName) === "mismatch") {
+      toast({
+        title: "Account Name Mismatch",
+        description: `The bank account name must match your registered profile name ("${profileName}"). Third-party withdrawals are not permitted for security.`,
+        variant: "destructive",
+      });
+      return;
+    }
+    {
       mutation.mutate({
         data: {
           amount: Number(enteredUsd.toFixed(2)),
@@ -454,11 +480,38 @@ export default function Withdraw() {
                     }
                     placeholder="Account number"
                   />
-                  <Input
-                    value={bankForm.accountName}
-                    onChange={(event) => setBankForm({ ...bankForm, accountName: event.target.value })}
-                    placeholder="Account name"
-                  />
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-xs text-muted-foreground font-medium">Bank Account Name</label>
+                      {profileName && (
+                        <button
+                          type="button"
+                          onClick={() => setBankForm({ ...bankForm, accountName: profileName })}
+                          className="text-[11px] text-[#00ff88] hover:underline font-bold"
+                        >
+                          Use Profile Name ({profileName})
+                        </button>
+                      )}
+                    </div>
+                    <Input
+                      value={bankForm.accountName}
+                      onChange={(event) => setBankForm({ ...bankForm, accountName: event.target.value })}
+                      placeholder={profileName || "Account holder name"}
+                    />
+                    {profileName && bankForm.accountName && (
+                      <div className="mt-1.5 text-xs">
+                        {checkNameMatch(bankForm.accountName, profileName) === "mismatch" ? (
+                          <p className="text-red-400 flex items-center gap-1 font-medium">
+                            ⚠️ Bank name must match your profile name: <strong>{profileName}</strong>
+                          </p>
+                        ) : (
+                          <p className="text-emerald-400 flex items-center gap-1 font-medium">
+                            ✓ Matches registered profile name ({profileName})
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
                 <Button
                   className="w-full bg-primary font-bold text-primary-foreground"
