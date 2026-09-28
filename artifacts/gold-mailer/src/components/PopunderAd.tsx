@@ -93,7 +93,11 @@ function attachPopunder(zoneId: string) {
     if (timer) window.clearTimeout(timer);
   };
 
-  const onClick = () => {
+  const onClick = (e: MouseEvent) => {
+    const target = e.target as Element | null;
+    if (target && target.closest && target.closest('select, option, input, textarea, button, [role="button"], [role="option"], [role="tab"], a, form, [data-prevent-ad]')) {
+      return;
+    }
     clicked = true;
     trigger();
   };

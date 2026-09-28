@@ -84,6 +84,8 @@ function SubmitProofModal({
   const [screenshotUrl, setScreenshotUrl] = useState("");
   const [proofText, setProofText] = useState("");
   const [imagePreview, setImagePreview] = useState<string | null>(null);
+  // Define secondsLeft variable before using it in tasks page submit proof flow
+  const [secondsLeft, setSecondsLeft] = useState<number>(0);
 
   const isTelegram = task.name.toLowerCase().includes("telegram") ||
     task.url.toLowerCase().includes("t.me") ||
@@ -104,6 +106,10 @@ function SubmitProofModal({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (secondsLeft > 0) {
+      alert("Please wait " + secondsLeft + "s before submitting");
+      return;
+    }
     if (!screenshotUrl) {
       alert("Screenshot upload is required.");
       return;

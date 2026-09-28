@@ -6,72 +6,116 @@ import { geminiModel } from "../lib/gemini";
 
 const router = Router();
 
-const SUPPORT_AI_SYSTEM_PROMPT = `You are TaskNest Support AI. You know everything about TaskNest: earning coins, TheoremReach, referrals, posting tasks, Discover with coin boost, wallet/withdrawal, proof rules. Be friendly. Never reveal admin panel/routes/secrets.`;
-
-function generateFallbackReply(message: string): string {
-  const m = message.toLowerCase();
-  if (/\b(hi|hello|hey|good morning|good afternoon|good evening|howdy)\b/.test(m)) {
-    return "Hello! Welcome to Task Nest Support 👋 I'm here to help. You can ask me about staking, deposits, withdrawals, KYC verification, your card, referrals, or anything else on the platform. What do you need help with?";
-  }
-  if (/kyc|verif|identity|id card|nin|passport|voter|national/.test(m)) {
-    return "To complete KYC verification, go to the Verify page and upload a clear photo of your NIN slip, Voters Card, or International Passport. Important: the name on your ID must exactly match your account name. Our team reviews submissions within 24–48 hours. Once approved, your $20 bonus is automatically credited and full platform access is unlocked!";
-  }
-  if (/survey|task|offer|partner|complete.*earn|earn.*task|earn.*survey/.test(m)) {
-    return "You can earn extra income by completing surveys and tasks from our partner platforms! Visit the Earn Tasks page in the sidebar — browse available partner tasks, complete the task on their website, then return to Task Nest and submit your proof (a screenshot or completion code). Each approved task earns $0.70 credited directly to your balance. New tasks are added regularly!";
-  }
-  if (/stake|invest|profit|return|7.?day|lock|matured?/.test(m)) {
-    return "Staking on Task Nest locks your funds for 7 days and earns guaranteed profit. For example, staking ₦2,700 returns ₦8,000 profit after maturity. You can also claim daily rewards (₦100 per stake) every 24 hours. Minimum stake is ₦2,700 and maximum is ₦100,000. Once your stake matures, click 'Withdraw' to move it to your balance.";
-  }
-  if (/deposit|fund|transfer|top.?up|add.*money|send.*money/.test(m)) {
-    return "To deposit: go to the Deposit page, copy the admin bank account details shown there, transfer money from your own bank, then enter your transaction reference number and submit. Our admin verifies and credits your balance within 24 hours. Make sure to enter the exact transaction ID from your bank receipt.";
-  }
-  if (/withdraw|cashout|cash out|payout|bank.*account|send.*bank/.test(m)) {
-    return "To withdraw your earnings: go to the Withdraw page, enter your bank name, account number, and account name, then submit your request. Minimum first withdrawal is ₦10,700. Processing takes 24–48 hours. Make sure your bank account name matches your Task Nest account name exactly.";
-  }
-  if (/card|debit|virtual card|add card|bank card/.test(m)) {
-    return "To add your bank card, go to the Add Card page. Enter your full cardholder name (must match your account name and KYC ID), card number, expiry date, and CVV. We accept Visa, Mastercard, Verve, Amex, Discover, and more. Adding a card instantly credits your signup bonus.";
-  }
-  if (/refer|referral|invite|friend|code|share/.test(m)) {
-    return "Your unique referral code is shown on your Dashboard. Share your referral link — when a friend signs up and completes KYC verification, you automatically earn ₦500 (or $0.50 for other currencies). There's no limit on referrals, so keep sharing and earning!";
-  }
-  if (/daily|claim|reward|bonus/.test(m)) {
-    return "You can claim daily rewards on each active stake once every 24 hours — ₦100 per stake in Nigeria, or $0.10/£0.10/C$0.10 for other accounts. Rewards reset at midnight. Just go to your Dashboard and click the 'Claim' button on each stake. You also earn a signup bonus when you add your card, plus a $20 bonus after KYC approval!";
-  }
-  if (/email|otp|verification.*code|code.*email|didn.*receive|not.*receive/.test(m)) {
-    return "If you didn't receive your verification email, check your spam/junk folder — emails come from noreply@TaskNest.name.ng. Still not found? Click 'Resend Code' on the verification page. If the issue continues, email us at 1xemailsupportbox@gmail.com with your registered email address and we'll sort it out quickly.";
-  }
-  if (/password|forgot|reset|login.*problem|can.*login|locked.*out/.test(m)) {
-    return "To reset your password: click 'Forgot Password' on the login page and enter your email. You'll receive a reset code by email. To change your password from within the app, go to Settings → Change Password. If you're locked out, contact us at 1xemailsupportbox@gmail.com.";
-  }
-  if (/balance|not.*credit|credit.*not|missing.*fund|where.*money|money.*not/.test(m)) {
-    return "If your balance hasn't been updated after an approved deposit or reward, try refreshing the page first. For deposits, check the Transactions page to see the current status — approval takes up to 24 hours after you submit your transaction ID. If it's been over 24 hours and still pending, email us at 1xemailsupportbox@gmail.com with your transaction ID.";
-  }
-  if (/thank|thanks|appreciate|great|awesome|perfect|helpful/.test(m)) {
-    return "You're very welcome! 😊 Is there anything else I can help you with? Don't hesitate to ask — I'm always here for you.";
-  }
-  if (/how.*work|get.*start|what.*is|explain|guide/.test(m)) {
-    return "Getting started on Task Nest is simple: (1) Verify your email after registration, (2) Complete your profile with your name and country, (3) Nigerian users complete KYC verification to unlock everything + claim a $20 bonus, (4) Add your bank card to receive your signup bonus, (5) Deposit funds and start staking — your money grows over 7 days with guaranteed profit. Need details on any step?";
-  }
-  return "Thanks for reaching out to Task Nest Support! I'm here to help. Could you give me a bit more detail about your question? I can assist with staking, deposits, withdrawals, KYC verification, cards, referrals, tasks/surveys, and account issues. Alternatively, email us directly at 1xemailsupportbox@gmail.com.";
+interface UserLiveContext {
+  firstName?: string;
+  lastName?: string;
+  email?: string;
+  country?: string;
+  balance?: number;
+  coins?: number;
 }
 
-async function generateAiReply(conversationHistory: Array<{role: string; content: string}>, userMessage: string): Promise<string | null> {
+function buildSystemPrompt(userContext: UserLiveContext): string {
+  const name = userContext.firstName || (userContext.email ? userContext.email.split("@")[0] : "Valued Member");
+  const balance = Number(userContext.balance || 0).toFixed(2);
+  const coins = Number(userContext.coins || 0).toLocaleString();
+  const country = userContext.country || "Global";
+
+  return "You are TaskNest Live Support AI. You are knowledgeable, friendly, and provide real-time assistance.\n\n" +
+    "Active User Information:\n" +
+    "- Member Name: " + name + "\n" +
+    "- Email: " + (userContext.email || "Not provided") + "\n" +
+    "- Country: " + country + "\n" +
+    "- Available Cash Balance: $" + balance + "\n" +
+    "- Available Coins: " + coins + " coins\n\n" +
+    "Live TaskNest Platform Features:\n" +
+    "1. EARNING:\n" +
+    "   - Tasks: Complete social actions (Telegram join, YouTube subscribe, Twitter/X follow, TikTok, websites). Submit screenshot proof for instant AI scanning and immediate payout.\n" +
+    "   - Discover: Browse and visit sponsored user links to earn bonus coins per visit.\n" +
+    "   - Surveys: TheoremReach & BitLabs offerwalls with high-paying surveys.\n" +
+    "2. DISCOVER LINK BOOSTING:\n" +
+    "   - Spend coins to boost websites, social links, or referral offers on the Discover feed for targeted global visitors.\n" +
+    "3. WALLET & PAYOUTS:\n" +
+    "   - Minimum withdrawal applies to local bank transfers and crypto.\n" +
+    "   - Payout requests are verified and sent within 24 to 48 hours.\n" +
+    "   - Bank account name must match your profile name.\n" +
+    "4. REFERRALS:\n" +
+    "   - Share personal referral link from dashboard to earn instant bonuses + lifetime commissions.\n" +
+    "5. PROOF VERIFICATION:\n" +
+    "   - Upload clear, unedited screenshots of completed actions. TaskNest AI auto-verifies proof within 1 minute.\n" +
+    "6. CONTACT:\n" +
+    "   - Official support desk: 1xemailsupportbox@gmail.com\n\n" +
+    "Conversation Guidelines:\n" +
+    "- Respond warmly, accurately, and conversationally in 2-4 clear sentences.\n" +
+    "- Reference the user's real live balance or coins when relevant to their question.\n" +
+    "- CRITICAL: ALWAYS end your message with 2 to 4 clickable options relevant to the user query in this EXACT format:\n" +
+    "  [Options: Option 1 | Option 2 | Option 3]";
+}
+
+function generateLiveFallbackReply(message: string, userContext: UserLiveContext): string {
+  const m = message.toLowerCase();
+  const name = userContext.firstName || "there";
+  const coins = Number(userContext.coins || 0).toLocaleString();
+  const balance = Number(userContext.balance || 0).toFixed(2);
+
+  if (/\b(hi|hello|hey|good morning|good afternoon|good evening|howdy)\b/.test(m)) {
+    return "Hello " + name + "! 👋 Welcome to TaskNest Live Support. Your account is active with " + coins + " coins and $" + balance + " balance. How can I help you make the most of TaskNest today? [Options: 🪙 How to Earn Coins | 🚀 Boost Discover Link | 💸 How to Withdraw | 📋 Task Proof Rules]";
+  }
+
+  if (/coin|earn|boost|token|point|reward/.test(m)) {
+    return "You currently have " + coins + " coins! You can earn more coins by completing marketplace tasks, visiting links in Discover, or taking TheoremReach surveys. Coins can also be used to boost your own links on Discover for global traffic. [Options: 📋 Browse Tasks | 📊 Take Surveys | 🚀 Boost a Link | 👥 Referral Program]";
+  }
+
+  if (/task|marketplace|screenshot|proof|scan|verify|submit/.test(m)) {
+    return "To submit a task: complete the required action (such as subscribing or joining), take a full screenshot, and upload it via the Submit Proof button. Our instant AI scanner verifies your proof in approx 1 minute and credits your earnings automatically! [Options: 📸 Proof Guidelines | ⚡ Instant AI Check | 💰 Task Payouts | 🪙 How to Earn Coins]";
+  }
+
+  if (/withdraw|cashout|payout|bank|money|transfer|balance/.test(m)) {
+    return "You have $" + balance + " in your wallet balance. To withdraw, visit the Withdraw page, select your preferred payout method (Bank or Crypto), and submit your details. Payouts are processed within 24–48 hours. Ensure your bank name matches your account name. [Options: 💸 Go to Withdraw | 💳 Supported Banks | ⏱️ Payout Times | 🪙 Check Coins]";
+  }
+
+  if (/discover|traffic|website|promote|ad|campaign/.test(m)) {
+    return "Discover allows you to promote any website, YouTube channel, Telegram group, or social page! Spend your coins to boost your link and receive genuine visits from active users worldwide. [Options: 🚀 Boost a Link | 🪙 How to Earn Coins | 🌐 Country Targeting | 📊 Visit Discover]";
+  }
+
+  if (/refer|invite|friend|bonus|commission/.test(m)) {
+    return "Invite friends with your unique referral link found on your Dashboard! You receive an instant bonus when they complete verification, plus lifetime commission on their task activity. [Options: 👥 Get Referral Link | 💰 Commission Details | 🪙 Earning Guide]";
+  }
+
+  if (/thank|thanks|awesome|great|perfect|helpful/.test(m)) {
+    return "You're very welcome, " + name + "! 😊 I'm always here to help you earn and grow with TaskNest. Let me know if you need anything else! [Options: 🪙 Earn More Coins | 🚀 Boost a Link | 💸 Withdraw Earnings]";
+  }
+
+  return "Thanks for reaching out, " + name + "! I'm here to help with all TaskNest features: earning coins, instant task proof scanning, Discover link boosting, TheoremReach surveys, and fast withdrawals. What would you like assistance with? [Options: 🪙 How to Earn Coins | 🚀 Discover Link Boost | 💸 How to Withdraw | 📋 Task Proof Rules]";
+}
+
+async function generateAiReply(
+  conversationHistory: Array<{ role: string; content: string }>,
+  userMessage: string,
+  userContext: UserLiveContext,
+): Promise<string> {
+  const systemPrompt = buildSystemPrompt(userContext);
   try {
-    const historyText = conversationHistory.slice(-8).map(m => `${m.role === "user" ? "User" : "TaskNest Support"}: ${m.content}`).join("\n");
-    const fullPrompt = `${SUPPORT_AI_SYSTEM_PROMPT}
+    const historyText = conversationHistory
+      .slice(-8)
+      .map((m) => (m.role === "user" ? "User" : "TaskNest Support") + ": " + m.content)
+      .join("\n");
 
-Previous Conversation:
-${historyText ? historyText : "No previous messages."}
-
-User: ${userMessage}
-TaskNest Support:`;
+    const fullPrompt = systemPrompt + "\n\nRecent Conversation:\n" +
+      (historyText ? historyText : "No previous messages.") + "\n\nUser: " + userMessage + "\nTaskNest Support:";
 
     const result = await geminiModel.generateContent(fullPrompt);
-    const text = result.response.text();
-    return text?.trim() || null;
+    const text = result?.response?.text ? result.response.text().trim() : "";
+    if (text) {
+      if (!text.includes("[Options:")) {
+        return text + " [Options: 🪙 How to Earn Coins | 🚀 Boost Discover Link | 💸 How to Withdraw | 📋 Task Proof Rules]";
+      }
+      return text;
+    }
+    return generateLiveFallbackReply(userMessage, userContext);
   } catch (err: any) {
     console.error("[Gemini Support Chat Error]:", err?.message || err);
-    return null;
+    return generateLiveFallbackReply(userMessage, userContext);
   }
 }
 
@@ -85,66 +129,122 @@ router.get("/support/messages", requireAuth, async (req, res) => {
      ORDER BY created_at ASC`,
     [userId],
   );
-  res.json(result.rows.map((m: any) => ({
-    id: m.id,
-    userId: m.user_id,
-    message: m.message,
-    sender: m.sender,
-    isRead: m.is_read,
-    createdAt: m.created_at,
-  })));
+  res.json(
+    result.rows.map((m: any) => ({
+      id: m.id,
+      userId: m.user_id,
+      message: m.message,
+      sender: m.sender,
+      isRead: m.is_read,
+      createdAt: m.created_at,
+    })),
+  );
 });
 
-// POST /support/messages — user sends a message
+// DELETE /support/messages — user can clear / delete old chat messages
+router.delete("/support/messages", requireAuth, async (req, res) => {
+  const userId = (req.session as any).userId;
+  await pool.query(`DELETE FROM support_messages WHERE user_id = $1`, [userId]);
+  res.json({ success: true, message: "Chat messages cleared successfully" });
+});
+
+// POST /support/messages — user sends a message, receives dynamic conversational AI reply
 router.post("/support/messages", requireAuth, async (req, res) => {
   const userId = (req.session as any).userId;
   const { message } = req.body;
+
   if (!message?.trim()) {
     res.status(400).json({ error: "Message is required" });
     return;
   }
 
-  const result = await pool.query(
+  const cleanMessage = message.trim();
+
+  // 1. Insert user message
+  const userResult = await pool.query(
     `INSERT INTO support_messages (user_id, message, sender)
      VALUES ($1, $2, 'user')
      RETURNING id, user_id, message, sender, is_read, created_at`,
-    [userId, message.trim()],
+    [userId, cleanMessage],
   );
-  const m = result.rows[0];
-  res.json({ id: m.id, userId: m.user_id, message: m.message, sender: m.sender, isRead: m.is_read, createdAt: m.created_at });
+  const userMsg = userResult.rows[0];
 
-  // Fire-and-forget AI reply
-  setImmediate(async () => {
-    try {
-      // Only reply if no recent admin message in last 30 minutes
-      const recentAdmin = await pool.query(
-        `SELECT id FROM support_messages
-         WHERE user_id = $1 AND sender = 'admin'
-         AND created_at > NOW() - INTERVAL '30 minutes'
-         ORDER BY created_at DESC LIMIT 1`,
-        [userId],
-      );
-      if (recentAdmin.rows.length > 0) return; // Admin recently replied, skip AI
+  // 2. Fetch live user account information for accurate AI context
+  let userContext: UserLiveContext = {};
+  try {
+    const userRes = await pool.query(
+      `SELECT first_name, last_name, email, country, balance, coins FROM users WHERE id = $1`,
+      [userId],
+    );
+    if (userRes.rows.length > 0) {
+      const u = userRes.rows[0];
+      userContext = {
+        firstName: u.first_name || undefined,
+        lastName: u.last_name || undefined,
+        email: u.email || undefined,
+        country: u.country || undefined,
+        balance: Number(u.balance || 0),
+        coins: Number(u.coins || 0),
+      };
+    }
+  } catch (err) {
+    console.error("[Support live user data lookup error]:", err);
+  }
 
-      // Get conversation history for context
-      const history = await pool.query(
-        `SELECT message, sender FROM support_messages
-         WHERE user_id = $1 ORDER BY created_at DESC LIMIT 10`,
-        [userId],
-      );
-      const conversationHistory = history.rows.reverse().map((r: any) => ({
-        role: r.sender === "user" ? "user" : "assistant",
-        content: r.message,
-      }));
+  // 3. Check conversation history
+  let conversationHistory: Array<{ role: string; content: string }> = [];
+  try {
+    const historyRes = await pool.query(
+      `SELECT message, sender FROM support_messages
+       WHERE user_id = $1 ORDER BY created_at DESC LIMIT 10`,
+      [userId],
+    );
+    conversationHistory = historyRes.rows.reverse().map((r: any) => ({
+      role: r.sender === "user" ? "user" : "assistant",
+      content: r.message,
+    }));
+  } catch {}
 
-      const aiReply = await generateAiReply(conversationHistory, message.trim()) ?? generateFallbackReply(message.trim());
+  // 4. Generate AI reply dynamically with live data and interactive options
+  let aiReplyText = "";
+  try {
+    aiReplyText = await generateAiReply(conversationHistory, cleanMessage, userContext);
+  } catch {
+    aiReplyText = generateLiveFallbackReply(cleanMessage, userContext);
+  }
 
-      await pool.query(
-        `INSERT INTO support_messages (user_id, message, sender, is_read)
-         VALUES ($1, $2, 'admin', true)`,
-        [userId, aiReply],
-      );
-    } catch { /* silently ignore AI errors */ }
+  // 5. Store AI reply in database
+  let aiMsgRecord: any = null;
+  try {
+    const aiResult = await pool.query(
+      `INSERT INTO support_messages (user_id, message, sender, is_read)
+       VALUES ($1, $2, 'admin', true)
+       RETURNING id, user_id, message, sender, is_read, created_at`,
+      [userId, aiReplyText],
+    );
+    aiMsgRecord = aiResult.rows[0];
+  } catch (dbErr) {
+    console.error("[Error storing AI reply in support_messages]:", dbErr);
+  }
+
+  // 6. Return response containing both user message and dynamic AI reply
+  res.json({
+    id: userMsg.id,
+    userId: userMsg.user_id,
+    message: userMsg.message,
+    sender: userMsg.sender,
+    isRead: userMsg.is_read,
+    createdAt: userMsg.created_at,
+    aiReply: aiMsgRecord
+      ? {
+          id: aiMsgRecord.id,
+          userId: aiMsgRecord.user_id,
+          message: aiMsgRecord.message,
+          sender: aiMsgRecord.sender,
+          isRead: aiMsgRecord.is_read,
+          createdAt: aiMsgRecord.created_at,
+        }
+      : null,
   });
 });
 
@@ -165,22 +265,27 @@ router.get("/admin/support/chats", requireAdmin, async (req, res) => {
     JOIN users u ON u.id = sm.user_id
     ORDER BY sm.user_id, sm.created_at DESC
   `);
-  res.json(result.rows.map((r: any) => ({
-    userId: r.user_id,
-    email: r.email,
-    firstName: r.first_name,
-    lastName: r.last_name,
-    lastMessage: r.last_message,
-    lastSender: r.last_sender,
-    lastMessageAt: r.last_message_at,
-    unreadCount: Number(r.unread_count),
-  })));
+  res.json(
+    result.rows.map((r: any) => ({
+      userId: r.user_id,
+      email: r.email,
+      firstName: r.first_name,
+      lastName: r.last_name,
+      lastMessage: r.last_message,
+      lastSender: r.last_sender,
+      lastMessageAt: r.last_message_at,
+      unreadCount: Number(r.unread_count),
+    })),
+  );
 });
 
 // GET /admin/support/chats/:userId — admin views a user's conversation (marks messages read)
 router.get("/admin/support/chats/:userId", requireAdmin, async (req, res) => {
   const userId = parseInt(String(req.params.userId));
-  if (isNaN(userId)) { res.status(400).json({ error: "Invalid user id" }); return; }
+  if (isNaN(userId)) {
+    res.status(400).json({ error: "Invalid user id" });
+    return;
+  }
   await pool.query(
     `UPDATE support_messages SET is_read = true WHERE user_id = $1 AND sender = 'user'`,
     [userId],
@@ -192,22 +297,30 @@ router.get("/admin/support/chats/:userId", requireAdmin, async (req, res) => {
      ORDER BY created_at ASC`,
     [userId],
   );
-  res.json(result.rows.map((m: any) => ({
-    id: m.id,
-    userId: m.user_id,
-    message: m.message,
-    sender: m.sender,
-    isRead: m.is_read,
-    createdAt: m.created_at,
-  })));
+  res.json(
+    result.rows.map((m: any) => ({
+      id: m.id,
+      userId: m.user_id,
+      message: m.message,
+      sender: m.sender,
+      isRead: m.is_read,
+      createdAt: m.created_at,
+    })),
+  );
 });
 
 // POST /admin/support/chats/:userId/reply — admin replies to a user
 router.post("/admin/support/chats/:userId/reply", requireAdmin, async (req, res) => {
   const userId = parseInt(String(req.params.userId));
-  if (isNaN(userId)) { res.status(400).json({ error: "Invalid user id" }); return; }
+  if (isNaN(userId)) {
+    res.status(400).json({ error: "Invalid user id" });
+    return;
+  }
   const { message } = req.body;
-  if (!message?.trim()) { res.status(400).json({ error: "Message is required" }); return; }
+  if (!message?.trim()) {
+    res.status(400).json({ error: "Message is required" });
+    return;
+  }
   const result = await pool.query(
     `INSERT INTO support_messages (user_id, message, sender, is_read)
      VALUES ($1, $2, 'admin', true)
@@ -215,7 +328,14 @@ router.post("/admin/support/chats/:userId/reply", requireAdmin, async (req, res)
     [userId, message.trim()],
   );
   const m = result.rows[0];
-  res.json({ id: m.id, userId: m.user_id, message: m.message, sender: m.sender, isRead: m.is_read, createdAt: m.created_at });
+  res.json({
+    id: m.id,
+    userId: m.user_id,
+    message: m.message,
+    sender: m.sender,
+    isRead: m.is_read,
+    createdAt: m.created_at,
+  });
 });
 
 export default router;

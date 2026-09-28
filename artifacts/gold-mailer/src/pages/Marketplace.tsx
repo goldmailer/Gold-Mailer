@@ -127,6 +127,8 @@ function SubmissionModal({
   const [screenshotUrl, setScreenshotUrl] = useState("");
   const [proofText, setProofText] = useState("");
   const [imagePreview, setImagePreview] = useState<string | null>(null);
+  // Define secondsLeft variable before using it in tasks page submit proof flow
+  const [secondsLeft, setSecondsLeft] = useState<number>(0);
 
   // AI rejection state & retry tracking
   const [aiRejection, setAiRejection] = useState<{

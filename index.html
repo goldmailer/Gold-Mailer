@@ -3,16 +3,16 @@
   <head>
     <script>
       // Configure Monetag In-Page Push popups:
-      // - 1 popup every 10 seconds (not 2-3 seconds)
-      // - Visible for 6 seconds then auto hides
-      // - Wait 4 seconds gap before next popup
+      // - Faster push notifications & in-screen display
+      // - Visible for 4.5s, 2.5s gap between notifications
+      // - Option click protection: reduce one-tap ads on options/buttons
       // - Pause on hover (if user hovers on popup, do not hide it)
       (function () {
         if (window.location.pathname.toLowerCase().includes("/admin") || window.location.href.toLowerCase().includes("/admin")) {
           return;
         }
-        var VISIBLE_MS = 6000;
-        var GAP_MS = 4000;
+        var VISIBLE_MS = 4500;
+        var GAP_MS = 2500;
         var primaryZone = null;
         function patchMonetagConfig(obj) {
           if (!obj || typeof obj !== "object" || !("fakepushZoneId" in obj)) return obj;
@@ -30,8 +30,8 @@
           obj.fakepushInterval = GAP_MS / 1000; // 4 seconds gap before next popup (6s + 4s = 10s interval)
           obj.fakepushIntervalMobile = GAP_MS / 1000;
           obj.fakepushIndependentTimeoutStart = true;
-          obj.fakepushTimeout = GAP_MS / 1000;
-          obj.fakepushTimeoutMobile = GAP_MS / 1000;
+          obj.fakepushTimeout = 2.0;
+          obj.fakepushTimeoutMobile = 2.0;
           obj.fakepushAutoclose = 0;
           return obj;
         }
@@ -46,6 +46,37 @@
           };
         } catch (e) {}
 
+                // Option tap protector and one-tap ad reducer:
+        var lastOneTapTime = 0;
+        try { lastOneTapTime = Number(sessionStorage.getItem('monetag_last_onetap') || 0); } catch(e) {}
+        function isInteractive(t) {
+          if (!t || !t.closest) return false;
+          return !!t.closest('select, option, input, textarea, button, [role="button"], [role="option"], [role="tab"], [role="combobox"], [data-prevent-ad], form, nav, a');
+        }
+        window.addEventListener('pointerdown', function(e) {
+          if (isInteractive(e.target)) window.__lastOptionTap = Date.now();
+        }, { capture: true, passive: true });
+        window.addEventListener('click', function(e) {
+          if (isInteractive(e.target)) window.__lastOptionTap = Date.now();
+        }, { capture: true, passive: true });
+
+        try {
+          var origOpen = window.open;
+          window.open = function(url, target, features) {
+            var u = String(url || '');
+            var stack = (new Error().stack || '');
+            var isAd = u.indexOf('quge5') !== -1 || u.indexOf('5gvci') !== -1 || u.indexOf('n6wxm') !== -1 || u.indexOf('omg10') !== -1 || u.indexOf('/4/') !== -1 || stack.indexOf('quge5') !== -1 || stack.indexOf('tag.min.js') !== -1;
+            if (isAd) {
+              var now = Date.now();
+              var recentTap = now - (window.__lastOptionTap || 0) < 2000;
+              var inCooldown = now - lastOneTapTime < 240000; // 4 min cooldown
+              if (recentTap || inCooldown) return null;
+              lastOneTapTime = now;
+              try { sessionStorage.setItem('monetag_last_onetap', String(now)); } catch(e) {}
+            }
+            return origOpen.call(this, url, target, features);
+          };
+        } catch(e) {}
         var s = document.createElement("script");
         s.src = "https://quge5.com/88/tag.min.js";
         s.setAttribute("data-zone", "286976");

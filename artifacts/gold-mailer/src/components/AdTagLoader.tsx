@@ -1,10 +1,10 @@
 import { useEffect } from "react";
 import { useLocation } from "wouter";
 
-// Timing configuration for Monetag top-right popup notifications ("Catch the BOOM", "Missed call bonus", etc.)
-export const MONETAG_POPUP_INTERVAL_MS = 10_000; // Show 1 popup every 10 seconds (not 2-3 seconds)
-export const MONETAG_POPUP_VISIBLE_MS = 6_000;   // Each popup stays visible for 6 seconds then auto hides
-export const MONETAG_POPUP_GAP_MS = 4_000;       // Wait 4 seconds gap before next popup
+// Timing configuration for Monetag top-right popup notifications & in-screen display (faster display & notifications)
+export const MONETAG_POPUP_INTERVAL_MS = 6_000;  // 6s cycle (faster than 10s)
+export const MONETAG_POPUP_VISIBLE_MS = 4_500;   // Visible for 4.5s
+export const MONETAG_POPUP_GAP_MS = 2_500;       // 2.5s gap between notifications
 
 // Primary Monetag tag configured to display on public website pages
 const DEFAULT_PUBLIC_TAGS = [
@@ -51,6 +51,81 @@ export function installMonetagPopupController(): void {
     activeMessagesRef: null,
   };
   window.__monetagPopupController = state;
+  // One-tap ad throttling: prevent every option click from triggering ads
+  const ONE_TAP_COOLDOWN_MS = 4 * 60 * 1000; // 4 minutes cooldown between one-tap ads
+  let lastOneTapAdTime = 0;
+  try {
+    lastOneTapAdTime = Number(sessionStorage.getItem("monetag_last_onetap") || 0);
+  } catch {}
+
+  const isInteractiveOptionOrInput = (target: EventTarget | null): boolean => {
+    if (!target || !(target instanceof Element)) return false;
+    const el = target.closest(
+      'select, option, input, textarea, button, [role="button"], [role="option"], [role="tab"], [role="combobox"], [role="menuitem"], [data-prevent-ad], .no-ad, form, nav, a[href^="/"], a[href^="#"]'
+    );
+    return Boolean(el);
+  };
+
+  // Track option clicks in capture phase
+  window.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (isInteractiveOptionOrInput(e.target)) {
+        (window as any).__lastOptionInteractionAt = Date.now();
+      }
+    },
+    { capture: true, passive: true }
+  );
+
+  window.addEventListener(
+    "click",
+    (e) => {
+      if (isInteractiveOptionOrInput(e.target)) {
+        (window as any).__lastOptionInteractionAt = Date.now();
+      }
+    },
+    { capture: true, passive: true }
+  );
+
+  // Hook window.open to intercept and reduce Monetag one-tap ad popups
+  try {
+    const origOpen = window.open;
+    window.open = function (url?: string | URL, target?: string, features?: string) {
+      const urlStr = String(url || "");
+      const stack = new Error().stack || "";
+      const isAdCall =
+        urlStr.includes("quge5.com") ||
+        urlStr.includes("5gvci.com") ||
+        urlStr.includes("n6wxm.com") ||
+        urlStr.includes("omg10.com") ||
+        urlStr.includes("alwingulla.com") ||
+        urlStr.includes("/4/") ||
+        urlStr.includes("zone") ||
+        stack.includes("tag.min.js") ||
+        stack.includes("quge5") ||
+        stack.includes("5gvci") ||
+        stack.includes("n6wxm") ||
+        stack.includes("alwingulla");
+
+      if (isAdCall) {
+        const now = Date.now();
+        const optionInteractionRecent = now - ((window as any).__lastOptionInteractionAt || 0) < 2000;
+        const inCooldown = now - lastOneTapAdTime < ONE_TAP_COOLDOWN_MS;
+
+        // Strictly suppress ad if user was tapping an option/button or if in cooldown
+        if (optionInteractionRecent || inCooldown) {
+          return null;
+        }
+
+        lastOneTapAdTime = now;
+        try {
+          sessionStorage.setItem("monetag_last_onetap", String(now));
+        } catch {}
+      }
+      return origOpen.call(this, url, target, features);
+    };
+  } catch {}
+
 
   const applyZoneOptionsOverride = (obj: Record<string, any>) => {
     if (!obj || typeof obj !== "object" || !("fakepushZoneId" in obj)) return obj;
@@ -74,8 +149,8 @@ export function installMonetagPopupController(): void {
     obj.fakepushInterval = MONETAG_POPUP_GAP_MS / 1_000; // 4 seconds gap after hide
     obj.fakepushIntervalMobile = MONETAG_POPUP_GAP_MS / 1_000;
     obj.fakepushIndependentTimeoutStart = true;
-    obj.fakepushTimeout = MONETAG_POPUP_GAP_MS / 1_000;
-    obj.fakepushTimeoutMobile = MONETAG_POPUP_GAP_MS / 1_000;
+    obj.fakepushTimeout = 2.0; // 2 seconds initial timeout for faster in-screen display
+    obj.fakepushTimeoutMobile = 2.0;
     obj.fakepushAutoclose = 0;
     return obj;
   };
@@ -109,8 +184,8 @@ export function installMonetagPopupController(): void {
                 const settings = origGetSettings();
                 if (settings && typeof settings === "object") {
                   settings.max = 1;
-                  settings.interval = MONETAG_POPUP_GAP_MS; // 4000ms gap
-                  settings.timeout = MONETAG_POPUP_GAP_MS;  // 4000ms initial delay
+                  settings.interval = MONETAG_POPUP_GAP_MS; // 2500ms gap
+                  settings.timeout = 2000;                  // 2000ms initial delay for faster display
                   // Pause on hover: while user hovers on popup, set ttl = 0 so Monetag never auto-hides it
                   settings.ttl = state.isHovered ? 0 : MONETAG_POPUP_VISIBLE_MS;
                   settings.autoclose = 0;

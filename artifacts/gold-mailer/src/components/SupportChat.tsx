@@ -1,17 +1,30 @@
 import { useState, useRef, useEffect } from "react";
 import { useAuth } from "@/contexts/AuthContext";
-import { MessageCircle, X, Send, ChevronDown } from "lucide-react";
+import { MessageCircle, X, Send, ChevronDown, Trash2, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 const SUPPORT_EMAIL = "1xemailsupportbox@gmail.com";
 
-type SupportMessage = {
+export type SupportMessage = {
   id: number;
   message: string;
   sender: "user" | "admin";
   createdAt: string;
 };
+
+function parseMessageOptions(rawText: string) {
+  const match = rawText.match(/\[Options:\s*([^\]]+)\]/i);
+  if (match) {
+    const cleanText = rawText.replace(/\[Options:\s*[^\]]+\]/i, "").trim();
+    const options = match[1]
+      .split("|")
+      .map((opt) => opt.trim())
+      .filter(Boolean);
+    return { text: cleanText, options };
+  }
+  return { text: rawText, options: [] };
+}
 
 export function SupportChat() {
   const { user } = useAuth();
@@ -20,6 +33,7 @@ export function SupportChat() {
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [unread, setUnread] = useState(0);
+  const [clearing, setClearing] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const prevAdminCount = useRef(0);
 
@@ -29,9 +43,9 @@ export function SupportChat() {
       if (!res.ok) return;
       const data: SupportMessage[] = await res.json();
       setMessages(data);
-      const adminCount = data.filter(m => m.sender === "admin").length;
+      const adminCount = data.filter((m) => m.sender === "admin").length;
       if (!open && adminCount > prevAdminCount.current) {
-        setUnread(prev => prev + (adminCount - prevAdminCount.current));
+        setUnread((prev) => prev + (adminCount - prevAdminCount.current));
       }
       prevAdminCount.current = adminCount;
     } catch {}
@@ -40,7 +54,7 @@ export function SupportChat() {
   useEffect(() => {
     if (!user) return;
     fetchMessages();
-    const iv = setInterval(fetchMessages, 5000);
+    const iv = setInterval(fetchMessages, 4000);
     return () => clearInterval(iv);
   }, [user]);
 
@@ -55,24 +69,67 @@ export function SupportChat() {
       setUnread(0);
       setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: "smooth" }), 80);
     }
-  }, [open, messages.length]);
+  }, [open, messages.length, sending]);
 
-  const sendMessage = async () => {
-    if (!input.trim() || sending) return;
+  const sendText = async (textToSend: string) => {
+    const clean = textToSend.trim();
+    if (!clean || sending) return;
+
+    // Optimistically show user message
+    const tempUserMsg: SupportMessage = {
+      id: Date.now(),
+      message: clean,
+      sender: "user",
+      createdAt: new Date().toISOString(),
+    };
+    setMessages((prev) => [...prev, tempUserMsg]);
+    setInput("");
     setSending(true);
+
     try {
       const res = await fetch("/api/support/messages", {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: input.trim() }),
+        body: JSON.stringify({ message: clean }),
       });
+
       if (res.ok) {
-        setInput("");
+        const data = await res.json();
+        if (data.aiReply) {
+          setMessages((prev) => {
+            const filtered = prev.filter((m) => m.id !== tempUserMsg.id);
+            return [...filtered, data, data.aiReply];
+          });
+        } else {
+          await fetchMessages();
+        }
+      } else {
         await fetchMessages();
       }
+    } catch {
+      await fetchMessages();
     } finally {
       setSending(false);
+    }
+  };
+
+  const handleClearChat = async () => {
+    if (clearing || messages.length === 0) return;
+    if (!window.confirm("Are you sure you want to clear your chat history?")) return;
+    setClearing(true);
+    try {
+      const res = await fetch("/api/support/messages", {
+        method: "DELETE",
+        credentials: "include",
+      });
+      if (res.ok) {
+        setMessages([]);
+        setUnread(0);
+        prevAdminCount.current = 0;
+      }
+    } catch {} finally {
+      setClearing(false);
     }
   };
 
@@ -99,12 +156,12 @@ export function SupportChat() {
             </span>
             <p className="font-bold text-sm">Task Nest Live Support</p>
           </div>
-          <button onClick={() => setOpen(false)} className="text-zinc-400 hover:text-white p-1 rounded-lg">
+          <button onClick={() => setOpen(false)} className="text-zinc-400 hover:text-white p-1 rounded-lg cursor-pointer">
             <X size={18} />
           </button>
         </div>
         <p className="text-xs text-zinc-300 leading-relaxed mb-4">
-          Welcome to Task Nest! Our live support team is available 24/7. Sign in to your account for live in-app messaging, or email our direct support desk.
+          Welcome to Task Nest! Our live support AI is available 24/7. Sign in to your account for live in-app messaging, or email our direct support desk.
         </p>
         <div className="p-3 bg-[#0a0a0a] rounded-xl border border-[#262626] mb-4 space-y-1">
           <p className="text-[11px] text-zinc-400">Direct Support Email</p>
@@ -121,7 +178,7 @@ export function SupportChat() {
             href="/login"
             className="flex-1 text-center py-2.5 rounded-xl bg-[#00ff88] hover:bg-[#00dd77] text-black font-extrabold text-xs transition"
           >
-            Sign In to Chat
+            Sign In
           </a>
         </div>
       </div>
@@ -131,9 +188,9 @@ export function SupportChat() {
   return (
     <>
       {open && (
-        <div className="fixed inset-0 z-[100] bg-[#090a0f] flex flex-col animate-in fade-in zoom-in-95 duration-150">
-          {/* Top Browser / App Tab Bar */}
-          <div className="border-b border-white/10 bg-[#10121a] px-4 py-3 flex items-center justify-between shrink-0 shadow-md">
+        <div className="fixed inset-x-0 bottom-0 top-14 sm:top-auto sm:bottom-6 sm:right-6 sm:left-auto z-[99] sm:w-[480px] sm:h-[620px] bg-[#0a0b10] border border-white/10 sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden text-white">
+          {/* Header */}
+          <div className="bg-[#10121a] border-b border-white/10 p-4 flex items-center justify-between shrink-0 shadow-md">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-[#00ff88]/30 via-emerald-500/20 to-teal-500/10 border border-[#00ff88]/40 flex items-center justify-center text-[#00ff88] shadow-inner">
                 <MessageCircle size={20} />
@@ -148,21 +205,33 @@ export function SupportChat() {
                   </h2>
                 </div>
                 <p className="text-xs text-zinc-400 flex items-center gap-2">
-                  <span>Gemini 3.8 Flash Powered</span>
+                  <span>Real-time Active AI</span>
                   <span>•</span>
                   <span className="text-zinc-500">{SUPPORT_EMAIL}</span>
                 </p>
               </div>
             </div>
-
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
+              {messages.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleClearChat}
+                  disabled={clearing}
+                  className="p-2 rounded-xl text-zinc-400 hover:text-red-400 bg-white/5 hover:bg-white/10 border border-white/5 transition flex items-center gap-1 text-xs font-semibold cursor-pointer"
+                  title="Clear conversation history"
+                >
+                  <Trash2 size={15} />
+                  <span className="hidden sm:inline">Clear</span>
+                </button>
+              )}
               <button
+                type="button"
                 onClick={() => setOpen(false)}
                 className="p-2 rounded-xl text-zinc-400 hover:text-white bg-white/5 hover:bg-white/10 border border-white/5 transition flex items-center gap-1.5 text-xs font-bold cursor-pointer"
                 title="Minimize / Close tab"
               >
                 <X size={18} />
-                <span className="hidden sm:inline">Close Tab</span>
+                <span className="hidden sm:inline">Close</span>
               </button>
             </div>
           </div>
@@ -170,7 +239,7 @@ export function SupportChat() {
           {/* Quick FAQ / Topics Pills */}
           <div className="border-b border-white/5 bg-[#0d0f16] px-4 py-2 flex items-center gap-2 overflow-x-auto no-scrollbar shrink-0">
             <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider shrink-0 mr-1">
-              Ask about:
+              Quick:
             </span>
             {[
               "🪙 How do I earn coins?",
@@ -183,9 +252,7 @@ export function SupportChat() {
               <button
                 key={q}
                 type="button"
-                onClick={() => {
-                  setInput(q.replace(/^[^\w]+/, "").trim());
-                }}
+                onClick={() => sendText(q)}
                 className="px-3 py-1 rounded-full bg-white/5 hover:bg-emerald-500/10 border border-white/10 hover:border-emerald-500/30 text-xs text-zinc-300 hover:text-emerald-300 whitespace-nowrap transition cursor-pointer"
               >
                 {q}
@@ -194,29 +261,45 @@ export function SupportChat() {
           </div>
 
           {/* Messages Body */}
-          <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 max-w-4xl w-full mx-auto">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 max-w-4xl w-full mx-auto">
             {messages.length === 0 ? (
-              <div className="text-center py-16 space-y-4 max-w-md mx-auto">
+              <div className="text-center py-12 space-y-4 max-w-md mx-auto">
                 <div className="w-16 h-16 rounded-3xl bg-[#00ff88]/10 border border-[#00ff88]/20 text-[#00ff88] flex items-center justify-center mx-auto shadow-lg shadow-[#00ff88]/10">
-                  <MessageCircle size={32} />
+                  <Sparkles size={30} />
                 </div>
                 <div>
-                  <h3 className="text-lg font-black text-white">How can we assist you today?</h3>
+                  <h3 className="text-lg font-black text-white">TaskNest Live Assistant</h3>
                   <p className="text-xs text-zinc-400 mt-1.5 leading-relaxed">
-                    Ask anything about earning coins, Discover link boosting, TheoremReach surveys, task submissions, or wallet withdrawals. We respond instantly!
+                    Ask anything about earning coins, boosting Discover links, instant task proof scanning, TheoremReach surveys, or cash withdrawals. AI replies instantly!
                   </p>
                 </div>
-                <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/5 text-xs text-zinc-400 font-mono">
-                  Direct Email: <span className="text-[#00ff88] font-bold">{SUPPORT_EMAIL}</span>
+                <div className="flex flex-wrap gap-2 justify-center pt-2">
+                  {[
+                    "🪙 How can I earn coins today?",
+                    "🚀 How do I boost my link?",
+                    "💸 What is the minimum withdrawal?",
+                    "📸 How does AI screenshot scan work?",
+                  ].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => sendText(preset)}
+                      className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-[#00ff88]/15 border border-white/10 hover:border-[#00ff88]/40 text-xs text-zinc-300 hover:text-[#00ff88] transition text-left cursor-pointer"
+                    >
+                      {preset}
+                    </button>
+                  ))}
                 </div>
               </div>
             ) : (
               messages.map((m) => {
                 const isUser = m.sender === "user";
+                const parsed = parseMessageOptions(m.message);
+
                 return (
                   <div
                     key={m.id}
-                    className={`flex items-end gap-2.5 ${isUser ? "justify-end" : "justify-start"}`}
+                    className={"flex items-end gap-2.5 " + (isUser ? "justify-end" : "justify-start")}
                   >
                     {!isUser && (
                       <div className="w-7 h-7 rounded-xl bg-emerald-500/20 border border-emerald-500/30 text-[#00ff88] flex items-center justify-center shrink-0 text-xs font-black">
@@ -224,22 +307,42 @@ export function SupportChat() {
                       </div>
                     )}
                     <div
-                      className={`max-w-[85%] sm:max-w-[70%] px-4 py-3 rounded-2xl text-sm leading-relaxed shadow-md ${
-                        isUser
+                      className={
+                        "max-w-[88%] sm:max-w-[75%] px-4 py-3 rounded-2xl text-sm leading-relaxed shadow-md " +
+                        (isUser
                           ? "bg-[#00ff88] text-black font-medium rounded-br-xs shadow-[#00ff88]/10"
-                          : "bg-[#161822] text-zinc-100 rounded-bl-xs border border-white/10"
-                      }`}
+                          : "bg-[#161822] text-zinc-100 rounded-bl-xs border border-white/10")
+                      }
                     >
                       {!isUser && (
-                        <p className="text-[11px] font-black uppercase text-emerald-400 mb-1 tracking-wider">
-                          TaskNest Support AI
+                        <p className="text-[11px] font-black uppercase text-emerald-400 mb-1 tracking-wider flex items-center gap-1.5">
+                          <span>TaskNest Support AI</span>
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
                         </p>
                       )}
-                      <p className="whitespace-pre-wrap break-words">{m.message}</p>
+                      <p className="whitespace-pre-wrap break-words">{parsed.text}</p>
+
+                      {/* Interactive Options Pill Buttons based on user query */}
+                      {!isUser && parsed.options.length > 0 && (
+                        <div className="mt-3 pt-2.5 border-t border-white/10 flex flex-wrap gap-1.5">
+                          {parsed.options.map((option, idx) => (
+                            <button
+                              key={idx}
+                              type="button"
+                              onClick={() => sendText(option)}
+                              className="px-2.5 py-1 rounded-lg bg-[#00ff88]/15 hover:bg-[#00ff88]/30 border border-[#00ff88]/40 text-xs font-bold text-[#00ff88] transition-all hover:scale-102 active:scale-98 cursor-pointer shadow-sm"
+                            >
+                              {option}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
                       <p
-                        className={`text-[10px] mt-1.5 font-mono ${
-                          isUser ? "text-black/60 text-right" : "text-zinc-500"
-                        }`}
+                        className={
+                          "text-[10px] mt-1.5 font-mono " +
+                          (isUser ? "text-black/60 text-right" : "text-zinc-500")
+                        }
                       >
                         {new Date(m.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                       </p>
@@ -248,10 +351,11 @@ export function SupportChat() {
                 );
               })
             )}
+
             {sending && (
               <div className="flex items-center gap-2 text-zinc-400 text-xs py-2 pl-9 animate-pulse font-mono">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                TaskNest Support AI is typing...
+                TaskNest Support AI is typing a live reply...
               </div>
             )}
             <div ref={messagesEndRef} />
@@ -266,14 +370,14 @@ export function SupportChat() {
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey) {
                     e.preventDefault();
-                    sendMessage();
+                    sendText(input);
                   }
                 }}
-                placeholder="Type your message to TaskNest Support AI..."
+                placeholder="Ask TaskNest Support AI anything..."
                 className="flex-1 bg-[#161822] border-white/10 text-white placeholder:text-zinc-500 rounded-2xl px-4 py-3 text-sm focus:border-[#00ff88] focus:ring-1 focus:ring-[#00ff88]"
               />
               <Button
-                onClick={sendMessage}
+                onClick={() => sendText(input)}
                 disabled={!input.trim() || sending}
                 className="bg-[#00ff88] text-black hover:bg-[#00dd77] font-black rounded-2xl h-11 px-5 shadow-lg shadow-[#00ff88]/20 disabled:opacity-40 transition cursor-pointer flex items-center gap-2"
               >
