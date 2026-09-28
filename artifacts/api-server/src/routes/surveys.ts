@@ -44,6 +44,32 @@ router.get("/api/surveys/cpx-direct", (req: any, res: any) => {
   return res.redirect(302, targetUrl);
 });
 
+const getPrimeRedirectUrl = (userId: string) => {
+  const apiKey =
+    process.env.PRIME_API_KEY ||
+    process.env.THEOREMREACH_API_KEY ||
+    "7538106903cd8f07c19ee71196d0";
+  const cleanUid = encodeURIComponent(String(userId || "1").trim());
+  return `https://theoremreach.com/respondent_entry/direct?api_key=${apiKey}&user_id=${cleanUid}&apiKey=${apiKey}&userId=${cleanUid}`;
+};
+
+router.get(
+  ["/surveys/prime-direct", "/api/surveys/prime-direct", "/offerwall", "/api/offerwall"],
+  (req: any, res: any) => {
+    const tokenUserId = extractUserIdFromReq(req);
+    const userId = String(
+      (req as any).user?.id ||
+        req.session?.userId ||
+        tokenUserId ||
+        req.query?.userId ||
+        req.query?.user_id ||
+        "1"
+    );
+    const targetUrl = getPrimeRedirectUrl(userId);
+    return res.redirect(302, targetUrl);
+  }
+);
+
 const handleFetchLiveSurveys = async (req: any, res: any) => {
   try {
     const tokenUserId = extractUserIdFromReq(req);

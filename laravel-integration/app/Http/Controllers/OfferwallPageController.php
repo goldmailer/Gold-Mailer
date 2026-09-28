@@ -67,7 +67,9 @@ class OfferwallPageController extends Controller
         $apiKey = config('services.theoremreach.api_key', self::PRIME_API_KEY);
 
         $iframeUrl = sprintf(
-            'https://theoremreach.com/offerwall?apiKey=%s&userId=%s',
+            'https://theoremreach.com/respondent_entry/direct?api_key=%s&user_id=%s&apiKey=%s&userId=%s',
+            urlencode($apiKey),
+            urlencode((string) $user->id),
             urlencode($apiKey),
             urlencode((string) $user->id)
         );

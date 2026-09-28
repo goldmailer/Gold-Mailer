@@ -6,5 +6,6 @@ export function getPrimeOfferwallUrl(userId: string) {
       ((import.meta as any).env?.VITE_PRIME_API_KEY ||
         (import.meta as any).env?.VITE_THEOREMREACH_API_KEY)) ||
     '7538106903cd8f07c19ee71196d0';
-  return `https://theoremreach.com/offerwall?apiKey=${apiKey}&userId=${encodeURIComponent(userId)}`;
+  const cleanUid = encodeURIComponent(String(userId || '1').trim());
+  return `https://theoremreach.com/respondent_entry/direct?api_key=${apiKey}&user_id=${cleanUid}&apiKey=${apiKey}&userId=${cleanUid}`;
 }

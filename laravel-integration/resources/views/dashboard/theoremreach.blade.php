@@ -12,7 +12,7 @@
         $apiKey = config('services.theoremreach.api_key', '7538106903cd8f07c19ee71196d0');
         $offerwallUrl = isset($iframeUrl)
             ? $iframeUrl
-            : "https://theoremreach.com/offerwall?apiKey={$apiKey}&userId={$userId}";
+            : "https://theoremreach.com/respondent_entry/direct?api_key={$apiKey}&user_id={$userId}&apiKey={$apiKey}&userId={$userId}";
     @endphp
 
     <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur">

@@ -464,6 +464,7 @@ export default function Surveys() {
                 title={`${activeModalProvider.name} Offerwall`}
                 className="h-full w-full border-0"
                 onLoad={() => setIframeLoading(false)}
+                allow="camera; microphone; geolocation"
                 sandbox="allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-scripts allow-top-navigation"
               />
             </div>
