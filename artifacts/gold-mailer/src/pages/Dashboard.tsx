@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { Link } from "wouter";
 import {
   Wallet,
@@ -139,6 +139,21 @@ if (typeof window !== "undefined") {
   (window as any).BitLabsSDK = BitLabsSDK;
 }
 
+function safeExtractDateStr(val: any): string {
+  if (!val) return "";
+  if (typeof val === "string") {
+    const m = val.match(/^(\d{4}-\d{2}-\d{2})/);
+    if (m) return m[1];
+  }
+  try {
+    const d = new Date(val);
+    if (!isNaN(d.getTime())) {
+      return d.toISOString().split("T")[0];
+    }
+  } catch {}
+  return "";
+}
+
 export default function Dashboard() {
   const { user, updateUser } = useAuth();
   const { convert: convertCurrency } = useLiveCurrency(user?.country);
@@ -196,6 +211,7 @@ export default function Dashboard() {
   });
 
   const [transactions, setTransactions] = useState<TransactionItem[]>([]);
+  const [myPromotedPosts, setMyPromotedPosts] = useState<any[]>([]);
   const [submissions, setSubmissions] = useState<SubmissionItem[]>([]);
   const [cpxSurveys, setCpxSurveys] = useState<SurveyCardItem[]>([]);
   const [bitlabsOffers, setBitlabsOffers] = useState<SurveyCardItem[]>([]);
@@ -439,6 +455,88 @@ export default function Dashboard() {
   };
 
   const displayedBitlabsOffers: SurveyCardItem[] = bitlabsOffers;
+
+  // Real database deposit analytics
+  const depositTransactions = useMemo(() => {
+    return Array.isArray(transactions)
+      ? transactions.filter((t: any) => t.type === "deposit" && (t.status === "approved" || t.status === "completed"))
+      : [];
+  }, [transactions]);
+
+  const totalRealDeposited = useMemo(() => {
+    return Number(dashboardStats?.totalDeposited) || depositTransactions.reduce((s: number, t: any) => s + (parseFloat(t.amount) || 0), 0);
+  }, [dashboardStats?.totalDeposited, depositTransactions]);
+
+  const depositChartData = useMemo(() => {
+    const daysCount = chartTimeframe === "30d" ? 14 : 7;
+    const result: { day: string; dateStr: string; val: number }[] = [];
+    const now = new Date();
+
+    for (let i = daysCount - 1; i >= 0; i--) {
+      const d = new Date(now);
+      d.setDate(d.getDate() - i);
+      const dateStr = d.toISOString().split("T")[0];
+      const dayLabel = daysCount > 7
+        ? (d.getMonth() + 1) + "/" + d.getDate()
+        : d.toLocaleDateString("en-US", { weekday: "short" });
+
+      const dayTotal = depositTransactions
+        .filter((t: any) => {
+          return safeExtractDateStr(t.createdAt || t.date) === dateStr;
+        })
+        .reduce((sum: number, t: any) => sum + (parseFloat(t.amount) || 0), 0);
+
+      result.push({
+        day: dayLabel,
+        dateStr,
+        val: Math.round(dayTotal * 100) / 100,
+      });
+    }
+    return result;
+  }, [depositTransactions, chartTimeframe]);
+
+  // Real database promoted posts & view traffic
+  const totalPromotedViews = useMemo(() => {
+    return Array.isArray(myPromotedPosts)
+      ? myPromotedPosts.reduce((acc: number, p: any) => acc + (Number(p.views_count) || 0), 0)
+      : 0;
+  }, [myPromotedPosts]);
+
+  const totalPromotedCount = useMemo(() => {
+    return Array.isArray(myPromotedPosts) ? myPromotedPosts.length : 0;
+  }, [myPromotedPosts]);
+
+  const postsChartData = useMemo(() => {
+    const daysCount = chartTimeframe === "30d" ? 14 : 7;
+    const result: { day: string; dateStr: string; posts: number; views: number }[] = [];
+    const now = new Date();
+
+    for (let i = daysCount - 1; i >= 0; i--) {
+      const d = new Date(now);
+      d.setDate(d.getDate() - i);
+      const dateStr = d.toISOString().split("T")[0];
+      const dayLabel = daysCount > 7
+        ? (d.getMonth() + 1) + "/" + d.getDate()
+        : d.toLocaleDateString("en-US", { weekday: "short" });
+
+      const dayPosts = Array.isArray(myPromotedPosts)
+        ? myPromotedPosts.filter((p: any) => {
+            return safeExtractDateStr(p.created_at || p.createdAt) === dateStr;
+          })
+        : [];
+
+      const posts = dayPosts.length;
+      const views = dayPosts.reduce((s: number, p: any) => s + (Number(p.views_count) || 0), 0);
+
+      result.push({
+        day: dayLabel,
+        dateStr,
+        posts,
+        views,
+      });
+    }
+    return result;
+  }, [myPromotedPosts, chartTimeframe]);
 
   return (
     <div className="min-h-screen bg-[#0a0a0a] text-white flex flex-col font-sans selection:bg-[#00ff88] selection:text-black">
@@ -788,7 +886,7 @@ export default function Dashboard() {
                         {depositChartData.map((bar, idx) => {
                           const maxVal = Math.max(...depositChartData.map((d) => d.val), 10);
                           const barH = bar.val > 0 ? Math.max(6, Math.round((bar.val / maxVal) * 80)) : 2;
-                          const colWidth = Math.floor(280 / depositChartData.length);
+                          const colWidth = Math.floor(280 / Math.max(depositChartData.length, 1));
                           const x = 20 + idx * colWidth + colWidth / 2;
                           return (
                             <g key={idx} className="group/bar cursor-pointer">
@@ -898,7 +996,7 @@ export default function Dashboard() {
                         {postsChartData.map((item, idx) => {
                           const maxPosts = Math.max(...postsChartData.map((d) => d.posts), 5);
                           const maxViews = Math.max(...postsChartData.map((d) => d.views), 10);
-                          const colWidth = Math.floor(280 / postsChartData.length);
+                          const colWidth = Math.floor(280 / Math.max(postsChartData.length, 1));
                           const x = 20 + idx * colWidth + colWidth / 2;
                           const barH = item.posts > 0 ? Math.max(6, Math.round((item.posts / maxPosts) * 60)) : 2;
                           const viewsY = item.views > 0 ? Math.round(110 - (item.views / maxViews) * 80) : 108;

@@ -5,6 +5,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { ProtectedRoute, AdminRoute } from "@/components/ProtectedRoute";
+import { PageErrorBoundary } from "@/components/PageErrorBoundary";
 import { setAuthTokenGetter } from "@workspace/api-client-react";
 
 setAuthTokenGetter(() => {
@@ -248,6 +249,7 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <TooltipProvider>
+          <PageErrorBoundary>
           <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
             <NotificationPollerMount />
             <AdTagLoader />
@@ -256,6 +258,7 @@ function App() {
             <Router />
           </WouterRouter>
           <Toaster />
+          </PageErrorBoundary>
         </TooltipProvider>
       </AuthProvider>
     </QueryClientProvider>

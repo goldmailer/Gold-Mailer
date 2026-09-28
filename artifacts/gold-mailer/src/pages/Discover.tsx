@@ -1,10 +1,10 @@
+import { useState, useEffect, useRef } from "react";
+import { Link } from "wouter";
 import {
   Info,
   Smile,
   Wand2,
-  Image as ImageIcon, useState, useEffect, useRef } from "react";
-import { Link } from "wouter";
-import {
+  Image as ImageIcon,
   Compass,
   Sparkles,
   Coins,
