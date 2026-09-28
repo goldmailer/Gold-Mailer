@@ -18,6 +18,7 @@ import marketplaceRouter from "./marketplace";
 import publicRouter from "./public";
 import surveysRouter from "./surveys";
 import currencyRouter from "./currency";
+import discoverRouter from "./discover";
 
 const router: IRouter = Router();
 
@@ -39,6 +40,8 @@ router.use(publicRouter);
 router.use(postbacksRouter);
 router.use(surveysRouter);
 router.use(currencyRouter);
+router.use(discoverRouter);
+router.use("/api", discoverRouter);
 
 router.use(webhooksRouter);
 

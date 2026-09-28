@@ -12,3 +12,4 @@ export * from "./profiles";
 export * from "./cpx_transactions";
 export * from "./bitlabs_transactions";
 export * from "./email_settings";
+export * from "./discover";

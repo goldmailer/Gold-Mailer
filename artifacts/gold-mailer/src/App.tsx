@@ -33,6 +33,7 @@ import ResetPassword from "@/pages/ResetPassword";
 import SetupProfile from "@/pages/SetupProfile";
 import Profile from "@/pages/Profile";
 import Dashboard from "@/pages/Dashboard";
+import Discover from "@/pages/Discover";
 import Surveys from "@/pages/Surveys";
 import Deposit from "@/pages/Deposit";
 import Withdraw from "@/pages/Withdraw";
@@ -161,6 +162,9 @@ function Router() {
       </Route>
       <Route path="/setup-profile" component={SetupProfile} />
 
+      <Route path="/discover">
+        <ProtectedRoute><Discover /></ProtectedRoute>
+      </Route>
       <Route path="/dashboard">
         <ProtectedRoute><Dashboard /></ProtectedRoute>
       </Route>

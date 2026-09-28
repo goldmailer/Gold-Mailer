@@ -5,7 +5,8 @@ import { useLogout, getGetMeQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   LayoutDashboard, ArrowDownCircle,
-  ArrowUpCircle, List, Settings, LogOut, Menu, X, User, Users, ArrowLeftRight, ClipboardList, Bell, BarChart2, BriefcaseBusiness, PlusCircle
+  ArrowUpCircle, List, Settings, LogOut, Menu, X, User, Users, ArrowLeftRight, ClipboardList, Bell, BarChart2, BriefcaseBusiness, PlusCircle,
+  Compass
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SupportChat } from "@/components/SupportChat";
@@ -26,6 +27,7 @@ export function Sidebar() {
 
   const navItems = [
     { href: "/dashboard", label: t("nav.dashboard"), icon: LayoutDashboard },
+    { href: "/discover", label: "Discover Links", icon: Compass, badge: "Earn" },
     { href: "/inbox", label: "Inbox", icon: Bell, badge: unreadCount },
     { href: "/deposit", label: t("nav.deposit"), icon: ArrowDownCircle },
     { href: "/withdraw", label: t("nav.withdraw"), icon: ArrowUpCircle },

@@ -182,6 +182,37 @@ pool.query(`
 
    ALTER TABLE "ads_settings" ADD COLUMN IF NOT EXISTS "main_ads_enabled" boolean NOT NULL DEFAULT true;
    ALTER TABLE "ads_settings" ADD COLUMN IF NOT EXISTS "popup_ads_enabled" boolean NOT NULL DEFAULT true;
+  ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "is_discover_premium" boolean NOT NULL DEFAULT false;
+  ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "discover_premium_paid_at" timestamp;
+
+  CREATE TABLE IF NOT EXISTS "discover_posts" (
+    "id" serial PRIMARY KEY,
+    "user_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+    "title" text NOT NULL,
+    "url" text NOT NULL,
+    "category" text NOT NULL DEFAULT 'General',
+    "description" text,
+    "reward_coins" integer NOT NULL DEFAULT 10,
+    "total_budget_coins" integer NOT NULL DEFAULT 100,
+    "remaining_coins" integer NOT NULL DEFAULT 100,
+    "views_count" integer NOT NULL DEFAULT 0,
+    "clicks_count" integer NOT NULL DEFAULT 0,
+    "status" text NOT NULL DEFAULT 'active',
+    "created_at" timestamp NOT NULL DEFAULT now(),
+    "updated_at" timestamp NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS "IDX_discover_posts_status" ON "discover_posts" ("status");
+  CREATE INDEX IF NOT EXISTS "IDX_discover_posts_user_id" ON "discover_posts" ("user_id");
+
+  CREATE TABLE IF NOT EXISTS "discover_views" (
+    "id" serial PRIMARY KEY,
+    "post_id" integer NOT NULL REFERENCES "discover_posts"("id") ON DELETE CASCADE,
+    "viewer_user_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+    "coins_earned" integer NOT NULL DEFAULT 10,
+    "duration_seconds" integer NOT NULL DEFAULT 10,
+    "created_at" timestamp NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS "IDX_discover_views_post_viewer" ON "discover_views" ("post_id", "viewer_user_id");
 
   CREATE TABLE IF NOT EXISTS "user_inbox" (
     "id" serial PRIMARY KEY,

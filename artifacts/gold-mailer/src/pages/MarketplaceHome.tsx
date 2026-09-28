@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { ArrowRight, ChevronRight, PlayCircle, ShieldCheck, Sparkles, Users, WalletCards, Zap } from "lucide-react";
+import { ArrowRight, ChevronRight, PlayCircle, ShieldCheck, Sparkles, Users, WalletCards, Zap, Compass, Coins, Clock, Crown, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AdUnit } from "@/components/AdUnit";
 import { PopunderAd } from "@/components/PopunderAd";
@@ -50,6 +50,12 @@ export default function MarketplaceHome() {
             </span>
           </Link>
           <div className="flex shrink-0 items-center gap-2">
+            <Link
+              href="/discover"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#00ff88]/30 bg-[#00ff88]/10 text-xs font-bold text-[#00ff88] hover:bg-[#00ff88]/20 transition"
+            >
+              <Compass size={14} /> Discover <span className="bg-[#00ff88] text-black text-[9px] font-black px-1.5 py-0.2 rounded-full">3D Free</span>
+            </Link>
             <Button
               variant="ghost"
               className="text-white hover:text-[#00ff88] hover:bg-[#1a1a1a] px-3 sm:px-4 font-semibold text-sm"
@@ -133,6 +139,87 @@ export default function MarketplaceHome() {
               zoneId={import.meta.env.VITE_MONETAG_ZONE_HERO || "284729"}
               label="Sponsored"
             />
+          </div>
+        </section>
+
+        {/* DISCOVER & TRAFFIC EXCHANGE SHOWCASE SECTION */}
+        <section className="relative border-b border-[#1a1a1a] bg-gradient-to-b from-[#0a0a0a] via-[#111111] to-[#0a0a0a] px-4 py-16 sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-7xl">
+            <div className="rounded-3xl border border-[#00ff88]/30 bg-gradient-to-br from-[#141414] via-[#161616] to-[#0d0d0d] p-6 sm:p-10 shadow-2xl relative overflow-hidden">
+              <div className="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-[#00ff88]/10 blur-[100px]" />
+              <div className="pointer-events-none absolute -left-20 -bottom-20 h-64 w-64 rounded-full bg-amber-500/10 blur-[100px]" />
+
+              <div className="relative z-10 grid gap-8 lg:grid-cols-12 lg:items-center">
+                <div className="lg:col-span-7 space-y-4">
+                  <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1 text-xs font-bold text-amber-300">
+                    <Crown size={13} className="text-amber-400" /> NEW: Discover Traffic Exchange &bull; 3 Days Free
+                  </div>
+
+                  <h2 className="text-2xl sm:text-4xl font-black text-white leading-tight">
+                    Promote Your Links &amp; Earn Coins with <span className="text-[#00ff88]">Discover</span>
+                  </h2>
+
+                  <p className="text-sm sm:text-base text-[#aaaaaa] leading-relaxed max-w-xl">
+                    Promote your referral links, websites, YouTube channels, and social posts to active members. Earn coins simply by viewing other people's posts with our verified 10-second timer, then spend those coins to get real traffic to your own links.
+                  </p>
+
+                  <div className="flex flex-wrap items-center gap-3 pt-2">
+                    <Link
+                      href="/discover"
+                      className="inline-flex items-center gap-2 bg-[#00ff88] hover:bg-[#00dd77] text-black font-black text-sm px-6 py-3 rounded-xl shadow-lg shadow-[#00ff88]/25 transition hover:scale-[1.02] active:scale-[0.98]"
+                    >
+                      <Compass size={17} /> Try Discover Free (3 Days)
+                    </Link>
+                    <span className="text-xs text-[#888888]">
+                      Just $1 for lifetime access after trial &bull; Zero cash needed to promote
+                    </span>
+                  </div>
+                </div>
+
+                {/* 4 Feature Highlight Cards */}
+                <div className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="rounded-2xl border border-[#262626] bg-[#1a1a1a]/80 p-4 space-y-1.5">
+                    <div className="w-8 h-8 rounded-lg bg-emerald-500/15 text-emerald-400 flex items-center justify-center font-bold">
+                      <Sparkles size={16} />
+                    </div>
+                    <h4 className="text-xs font-bold text-white">3 Days Free Trial</h4>
+                    <p className="text-[11px] text-[#888888] leading-snug">
+                      Every new member gets 3 full days of free access to post links and earn coins.
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl border border-[#262626] bg-[#1a1a1a]/80 p-4 space-y-1.5">
+                    <div className="w-8 h-8 rounded-lg bg-amber-500/15 text-amber-400 flex items-center justify-center font-bold">
+                      <Clock size={16} />
+                    </div>
+                    <h4 className="text-xs font-bold text-white">10-Second Timer</h4>
+                    <p className="text-[11px] text-[#888888] leading-snug">
+                      View links for just 10 seconds to instantly claim +10 coins credited to your balance.
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl border border-[#262626] bg-[#1a1a1a]/80 p-4 space-y-1.5">
+                    <div className="w-8 h-8 rounded-lg bg-blue-500/15 text-blue-400 flex items-center justify-center font-bold">
+                      <Coins size={16} />
+                    </div>
+                    <h4 className="text-xs font-bold text-white">Spend Coins to Promote</h4>
+                    <p className="text-[11px] text-[#888888] leading-snug">
+                      Zero cash needed. Use your earned coins to drive real visitors directly to your links.
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl border border-[#262626] bg-[#1a1a1a]/80 p-4 space-y-1.5">
+                    <div className="w-8 h-8 rounded-lg bg-purple-500/15 text-purple-400 flex items-center justify-center font-bold">
+                      <Crown size={16} />
+                    </div>
+                    <h4 className="text-xs font-bold text-white">Only $1 After Trial</h4>
+                    <p className="text-[11px] text-[#888888] leading-snug">
+                      Lifetime access for just $1.00. No recurring fees or hidden subscriptions.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 

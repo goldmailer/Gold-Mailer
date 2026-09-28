@@ -21,6 +21,7 @@ import {
   Layers,
   RefreshCw,
   X,
+  Compass,
 } from "lucide-react";
 import { getPrimeOfferwallUrl } from "../lib/surveys/prime";
 import { Sidebar } from "@/components/Sidebar";
@@ -930,8 +931,14 @@ export default function Dashboard() {
               </div>
               <div className="flex flex-wrap gap-2.5">
                 <Link
+                  href="/discover"
+                  className="inline-flex items-center gap-1.5 bg-gradient-to-r from-emerald-400 to-[#00ff88] hover:from-emerald-300 hover:to-[#00dd77] text-black font-black text-xs px-4 py-2.5 rounded-xl transition-all shadow-md shadow-[#00ff88]/20"
+                >
+                  <Compass size={14} /> Discover Links (Earn Coins)
+                </Link>
+                <Link
                   href="/tasks"
-                  className="inline-flex items-center gap-1.5 bg-[#00ff88] hover:bg-[#00dd77] text-black font-extrabold text-xs px-4 py-2.5 rounded-xl transition-all"
+                  className="inline-flex items-center gap-1.5 bg-[#262626] hover:bg-[#333333] text-white font-bold text-xs px-4 py-2.5 rounded-xl transition-all"
                 >
                   <ClipboardList size={14} /> Available Tasks
                 </Link>
