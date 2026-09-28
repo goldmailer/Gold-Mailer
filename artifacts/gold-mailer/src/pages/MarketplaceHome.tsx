@@ -66,7 +66,7 @@ export default function MarketplaceHome() {
               href="/discover"
               className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#00ff88]/30 bg-[#00ff88]/10 text-xs font-bold text-[#00ff88] hover:bg-[#00ff88]/20 transition"
             >
-              <Compass size={14} /> Discover <span className="bg-[#00ff88] text-black text-[9px] font-black px-1.5 py-0.2 rounded-full">3D Free</span>
+              <Compass size={14} /> Discover
             </Link>
             <Button
               variant="ghost"
@@ -178,7 +178,7 @@ export default function MarketplaceHome() {
               <div className="relative z-10 grid gap-8 lg:grid-cols-12 lg:items-center">
                 <div className="lg:col-span-7 space-y-4">
                   <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1 text-xs font-bold text-amber-300">
-                    <Crown size={13} className="text-amber-400" /> NEW: Discover Traffic Exchange &bull; 3 Days Free
+                    <Crown size={13} className="text-amber-400" /> NEW: Discover Traffic Exchange
                   </div>
 
                   <h2 className="text-2xl sm:text-4xl font-black text-white leading-tight">
@@ -194,26 +194,13 @@ export default function MarketplaceHome() {
                       href="/discover"
                       className="inline-flex items-center gap-2 bg-[#00ff88] hover:bg-[#00dd77] text-black font-black text-sm px-6 py-3 rounded-xl shadow-lg shadow-[#00ff88]/25 transition hover:scale-[1.02] active:scale-[0.98]"
                     >
-                      <Compass size={17} /> Try Discover Free (3 Days)
+                      <Compass size={17} /> Explore Discover
                     </Link>
-                    <span className="text-xs text-[#888888]">
-                      Just $1 for lifetime access after trial &bull; Zero cash needed to promote
-                    </span>
                   </div>
                 </div>
 
-                {/* 4 Feature Highlight Cards */}
+                {/* 2 Feature Highlight Cards - 2 Columns Layout */}
                 <div className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="rounded-2xl border border-[#262626] bg-[#1a1a1a]/80 p-4 space-y-1.5">
-                    <div className="w-8 h-8 rounded-lg bg-emerald-500/15 text-emerald-400 flex items-center justify-center font-bold">
-                      <Sparkles size={16} />
-                    </div>
-                    <h4 className="text-xs font-bold text-white">3 Days Free Trial</h4>
-                    <p className="text-[11px] text-[#888888] leading-snug">
-                      Every new member gets 3 full days of free access to post links and earn coins.
-                    </p>
-                  </div>
-
                   <div className="rounded-2xl border border-[#262626] bg-[#1a1a1a]/80 p-4 space-y-1.5">
                     <div className="w-8 h-8 rounded-lg bg-amber-500/15 text-amber-400 flex items-center justify-center font-bold">
                       <Clock size={16} />
@@ -231,16 +218,6 @@ export default function MarketplaceHome() {
                     <h4 className="text-xs font-bold text-white">Spend Coins to Promote</h4>
                     <p className="text-[11px] text-[#888888] leading-snug">
                       Zero cash needed. Use your earned coins to drive real visitors directly to your links.
-                    </p>
-                  </div>
-
-                  <div className="rounded-2xl border border-[#262626] bg-[#1a1a1a]/80 p-4 space-y-1.5">
-                    <div className="w-8 h-8 rounded-lg bg-purple-500/15 text-purple-400 flex items-center justify-center font-bold">
-                      <Crown size={16} />
-                    </div>
-                    <h4 className="text-xs font-bold text-white">Only $1 After Trial</h4>
-                    <p className="text-[11px] text-[#888888] leading-snug">
-                      Lifetime access for just $1.00. No recurring fees or hidden subscriptions.
                     </p>
                   </div>
                 </div>

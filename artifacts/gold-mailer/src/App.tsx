@@ -162,6 +162,9 @@ function Router() {
         <ProtectedRoute><Profile /></ProtectedRoute>
       </Route>
       <Route path="/setup-profile" component={SetupProfile} />
+      <Route path="/onboarding" component={SetupProfile} />
+      <Route path="/onboarding/location" component={SetupProfile} />
+      <Route path="/onboarding/:subpath*" component={SetupProfile} />
 
       <Route path="/discover">
         <ProtectedRoute><Discover /></ProtectedRoute>

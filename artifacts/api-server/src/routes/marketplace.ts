@@ -443,9 +443,35 @@ router.post("/marketplace/tasks/:id/submit", requireAuth, async (req, res) => {
     const reward = Number(task.pay_per_task);
 
     if (approvalType === "auto") {
+      // 6. ADD 1 MINUTE DELAY
+      // Set status "under_review", backend wait 45-75s random before Gemini call, then approve/reject.
+      let subId = existingId;
+      if (isRetry && existingId) {
+        await client.query(
+          `UPDATE marketplace_submissions
+           SET proof_text = $1, proof_url = $2, screenshot_url = $2, submitted_username = $3,
+               status = 'under_review', ai_verified = false, ai_reason = 'AI scanning... approx 1 min'
+           WHERE id = $4`,
+          [proofText, screenshotUrl, submittedUsername || null, existingId]
+        );
+      } else {
+        const initialSub = await client.query(
+          `INSERT INTO marketplace_submissions
+           (task_id, worker_id, proof_text, proof_url, screenshot_url, submitted_username, status, amount, ai_verified, ai_reason, retry_count)
+           VALUES ($1, $2, $3, $4, $4, $5, 'under_review', $6, false, 'AI scanning... approx 1 min', 0)
+           RETURNING id`,
+          [taskId, req.session.userId, proofText, screenshotUrl, submittedUsername || null, reward]
+        );
+        subId = initialSub.rows[0]?.id;
+      }
       await client.query("COMMIT");
-      // Call EXISTING AI with exact prompt
-      const aiCheck = await verifyTaskScreenshotWithExistingAI(task.title, task.description, screenshotUrl);
+
+      // Backend wait 45-75s random before Gemini call
+      const delayMs = Math.floor(Math.random() * (75000 - 45000 + 1)) + 45000;
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+
+      // Call Gemini 3.8 Flash Vision with strict verifier prompt
+      const aiCheck = await verifyTaskScreenshotWithExistingAI(task.title, task.description, screenshotUrl, subId ?? undefined);
 
       await client.query("BEGIN");
       if (aiCheck.verified) {
@@ -460,13 +486,13 @@ router.post("/marketplace/tasks/:id/submit", requireAuth, async (req, res) => {
           );
           subRow = updated.rows[0];
         } else {
-          const created = await client.query(
-            `INSERT INTO marketplace_submissions
-             (task_id, worker_id, proof_text, proof_url, screenshot_url, submitted_username, status, amount, ai_verified, ai_reason, retry_count, reviewed_at)
-             VALUES ($1, $2, $3, $4, $4, $5, 'approved', $6, true, $7, 0, now()) RETURNING *`,
-            [taskId, req.session.userId, proofText, screenshotUrl, submittedUsername || null, reward, aiCheck.reason]
+          const updated = await client.query(
+            `UPDATE marketplace_submissions
+             SET status = 'approved', ai_verified = true, ai_reason = $1, reviewed_at = now()
+             WHERE id = $2 RETURNING *`,
+            [aiCheck.reason, subId]
           );
-          subRow = created.rows[0];
+          subRow = updated.rows[0];
         }
 
         // Deduct from locked_budget and increment workers_completed
@@ -523,13 +549,13 @@ router.post("/marketplace/tasks/:id/submit", requireAuth, async (req, res) => {
           );
           subRow = updated.rows[0];
         } else {
-          const created = await client.query(
-            `INSERT INTO marketplace_submissions
-             (task_id, worker_id, proof_text, proof_url, screenshot_url, submitted_username, status, amount, ai_verified, ai_reason, retry_count, reviewed_at)
-             VALUES ($1, $2, $3, $4, $4, $5, 'rejected', $6, false, $7, $8, now()) RETURNING *`,
-            [taskId, req.session.userId, proofText, screenshotUrl, submittedUsername || null, reward, aiCheck.reason, newRetryCount]
+          const updated = await client.query(
+            `UPDATE marketplace_submissions
+             SET status = 'rejected', ai_verified = false, ai_reason = $1, retry_count = $2, reviewed_at = now()
+             WHERE id = $3 RETURNING *`,
+            [aiCheck.reason, newRetryCount, subId]
           );
-          subRow = created.rows[0];
+          subRow = updated.rows[0];
         }
         await client.query("COMMIT");
         res.status(200).json({

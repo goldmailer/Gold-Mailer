@@ -205,6 +205,8 @@ pool.query(`
   );
   CREATE INDEX IF NOT EXISTS "IDX_discover_posts_status" ON "discover_posts" ("status");
   CREATE INDEX IF NOT EXISTS "IDX_discover_posts_user_id" ON "discover_posts" ("user_id");
+  ALTER TABLE "discover_posts" ADD COLUMN IF NOT EXISTS "country" text DEFAULT 'Worldwide / All Countries';
+  ALTER TABLE "discover_posts" ADD COLUMN IF NOT EXISTS "boost_coins" integer DEFAULT 50;
 
   CREATE TABLE IF NOT EXISTS "discover_views" (
     "id" serial PRIMARY KEY,
@@ -331,6 +333,9 @@ pool.query(`
    ALTER TABLE "marketplace_submissions" ADD COLUMN IF NOT EXISTS "ai_verified" boolean;
    ALTER TABLE "marketplace_submissions" ADD COLUMN IF NOT EXISTS "ai_reason" text;
    ALTER TABLE "marketplace_submissions" ADD COLUMN IF NOT EXISTS "retry_count" integer NOT NULL DEFAULT 0;
+   ALTER TABLE "marketplace_submissions" ADD COLUMN IF NOT EXISTS "screenshot_hash" text;
+   ALTER TABLE "marketplace_submissions" ADD COLUMN IF NOT EXISTS "ai_confidence" integer;
+   CREATE INDEX IF NOT EXISTS "IDX_marketplace_submissions_hash" ON "marketplace_submissions" ("screenshot_hash");
 
    ALTER TABLE "task_submissions" ADD COLUMN IF NOT EXISTS "task_id" integer;
    ALTER TABLE "task_submissions" ADD COLUMN IF NOT EXISTS "screenshot_url" text;
@@ -339,6 +344,12 @@ pool.query(`
    ALTER TABLE "task_submissions" ADD COLUMN IF NOT EXISTS "ai_verified" boolean;
    ALTER TABLE "task_submissions" ADD COLUMN IF NOT EXISTS "ai_reason" text;
    ALTER TABLE "task_submissions" ADD COLUMN IF NOT EXISTS "retry_count" integer NOT NULL DEFAULT 0;
+   ALTER TABLE "task_submissions" ADD COLUMN IF NOT EXISTS "screenshot_hash" text;
+   ALTER TABLE "task_submissions" ADD COLUMN IF NOT EXISTS "ai_confidence" integer;
+   CREATE INDEX IF NOT EXISTS "IDX_task_submissions_hash" ON "task_submissions" ("screenshot_hash");
+
+   ALTER TABLE "discover_posts" ADD COLUMN IF NOT EXISTS "country" text DEFAULT 'Worldwide';
+   ALTER TABLE "discover_posts" ADD COLUMN IF NOT EXISTS "boost_coins" integer DEFAULT 0;
 
    CREATE TABLE IF NOT EXISTS "marketplace_deposits" (
      "id" serial PRIMARY KEY,

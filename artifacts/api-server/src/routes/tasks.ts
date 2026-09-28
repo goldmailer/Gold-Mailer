@@ -154,7 +154,33 @@ router.post("/tasks/submit", requireAuth, async (req, res) => {
       const finalProofText = proofText.trim() || `Submitted by ${submittedUsername.trim()}`;
 
       if (approvalType === "auto") {
-        const aiCheck = await verifyTaskScreenshotWithExistingAI(mpTask.title, mpTask.description, screenshotUrl.trim());
+        // 6. ADD 1 MINUTE DELAY
+        // Set status "under_review", backend wait 45-75s random before Gemini call, then approve/reject.
+        let subId = existingId;
+        if (isRetry && existingId) {
+          await pool.query(
+            `UPDATE marketplace_submissions
+             SET proof_text = $1, proof_url = $2, screenshot_url = $2, submitted_username = $3,
+                 status = 'under_review', ai_verified = false, ai_reason = 'AI scanning... approx 1 min'
+             WHERE id = $4`,
+            [finalProofText, screenshotUrl.trim(), submittedUsername.trim(), existingId]
+          );
+        } else {
+          const initSub = await pool.query(
+            `INSERT INTO marketplace_submissions
+             (task_id, worker_id, proof_text, proof_url, screenshot_url, submitted_username, status, amount, ai_verified, ai_reason, retry_count)
+             VALUES ($1, $2, $3, $4, $4, $5, 'under_review', $6, false, 'AI scanning... approx 1 min', 0)
+             RETURNING id`,
+            [parsedTaskId, userId, finalProofText, screenshotUrl.trim(), submittedUsername.trim(), reward]
+          );
+          subId = initSub.rows[0]?.id;
+        }
+
+        // Wait 45-75s random before Gemini call
+        const delayMs = Math.floor(Math.random() * (75000 - 45000 + 1)) + 45000;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+
+        const aiCheck = await verifyTaskScreenshotWithExistingAI(mpTask.title, mpTask.description, screenshotUrl.trim(), subId ?? undefined);
         const client = await pool.connect();
         try {
           await client.query("BEGIN");
@@ -169,10 +195,10 @@ router.post("/tasks/submit", requireAuth, async (req, res) => {
               );
             } else {
               await client.query(
-                `INSERT INTO marketplace_submissions
-                 (task_id, worker_id, proof_text, proof_url, screenshot_url, submitted_username, status, amount, ai_verified, ai_reason, retry_count, reviewed_at)
-                 VALUES ($1, $2, $3, $4, $4, $5, 'approved', $6, true, $7, 0, now())`,
-                [parsedTaskId, userId, finalProofText, screenshotUrl.trim(), submittedUsername.trim(), reward, aiCheck.reason]
+                `UPDATE marketplace_submissions
+                 SET status = 'approved', ai_verified = true, ai_reason = $1, reviewed_at = now()
+                 WHERE id = $2`,
+                [aiCheck.reason, subId]
               );
             }
 
@@ -225,10 +251,10 @@ router.post("/tasks/submit", requireAuth, async (req, res) => {
               );
             } else {
               await client.query(
-                `INSERT INTO marketplace_submissions
-                 (task_id, worker_id, proof_text, proof_url, screenshot_url, submitted_username, status, amount, ai_verified, ai_reason, retry_count, reviewed_at)
-                 VALUES ($1, $2, $3, $4, $4, $5, 'rejected', $6, false, $7, $8, now())`,
-                [parsedTaskId, userId, finalProofText, screenshotUrl.trim(), submittedUsername.trim(), reward, aiCheck.reason, newRetryCount]
+                `UPDATE marketplace_submissions
+                 SET status = 'rejected', ai_verified = false, ai_reason = $1, retry_count = $2, reviewed_at = now()
+                 WHERE id = $3`,
+                [aiCheck.reason, newRetryCount, subId]
               );
             }
             await client.query("COMMIT");

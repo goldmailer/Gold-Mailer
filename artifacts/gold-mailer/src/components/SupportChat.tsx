@@ -131,82 +131,169 @@ export function SupportChat() {
   return (
     <>
       {open && (
-        <div className="fixed bottom-20 right-4 z-[90] w-[calc(100vw-2rem)] sm:w-96 max-h-[520px] bg-card border border-border rounded-2xl shadow-2xl flex flex-col overflow-hidden">
-          {/* Header */}
-          <div className="bg-primary/10 border-b border-border px-4 py-3 flex items-center justify-between shrink-0">
-            <div>
-              <p className="font-bold text-sm">Live Support</p>
-              <p className="text-xs text-muted-foreground">{SUPPORT_EMAIL}</p>
-            </div>
-            <button onClick={() => setOpen(false)} className="text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-accent transition-colors">
-              <X size={18} />
-            </button>
-          </div>
-
-          {/* Messages */}
-          <div className="flex-1 overflow-y-auto p-3 space-y-2">
-            {messages.length === 0 ? (
-              <div className="text-center py-10">
-                <MessageCircle size={36} className="text-muted-foreground mx-auto mb-3" />
-                <p className="text-sm font-semibold mb-1">How can we help?</p>
-                <p className="text-xs text-muted-foreground px-4">Send us a message and we'll reply as soon as possible.</p>
-                <p className="text-xs text-muted-foreground mt-3">
-                  Email: <span className="text-primary">{SUPPORT_EMAIL}</span>
+        <div className="fixed inset-0 z-[100] bg-[#090a0f] flex flex-col animate-in fade-in zoom-in-95 duration-150">
+          {/* Top Browser / App Tab Bar */}
+          <div className="border-b border-white/10 bg-[#10121a] px-4 py-3 flex items-center justify-between shrink-0 shadow-md">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-[#00ff88]/30 via-emerald-500/20 to-teal-500/10 border border-[#00ff88]/40 flex items-center justify-center text-[#00ff88] shadow-inner">
+                <MessageCircle size={20} />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h2 className="font-black text-white text-base tracking-wide flex items-center gap-2">
+                    TaskNest Live Support
+                    <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" /> Live AI
+                    </span>
+                  </h2>
+                </div>
+                <p className="text-xs text-zinc-400 flex items-center gap-2">
+                  <span>Gemini 3.8 Flash Powered</span>
+                  <span>•</span>
+                  <span className="text-zinc-500">{SUPPORT_EMAIL}</span>
                 </p>
               </div>
-            ) : (
-              messages.map(m => (
-                <div key={m.id} className={`flex ${m.sender === "user" ? "justify-end" : "justify-start"}`}>
-                  <div className={`max-w-[80%] px-3 py-2 rounded-2xl text-sm ${
-                    m.sender === "user"
-                      ? "bg-primary text-primary-foreground rounded-br-sm"
-                      : "bg-muted text-foreground rounded-bl-sm border border-border"
-                  }`}>
-                    {m.sender === "admin" && (
-                      <p className="text-xs font-bold mb-0.5 opacity-60">Support</p>
-                    )}
-                    <p className="break-words">{m.message}</p>
-                    <p className={`text-xs mt-1 ${m.sender === "user" ? "opacity-60 text-right" : "opacity-40"}`}>
-                      {new Date(m.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                    </p>
-                  </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setOpen(false)}
+                className="p-2 rounded-xl text-zinc-400 hover:text-white bg-white/5 hover:bg-white/10 border border-white/5 transition flex items-center gap-1.5 text-xs font-bold cursor-pointer"
+                title="Minimize / Close tab"
+              >
+                <X size={18} />
+                <span className="hidden sm:inline">Close Tab</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Quick FAQ / Topics Pills */}
+          <div className="border-b border-white/5 bg-[#0d0f16] px-4 py-2 flex items-center gap-2 overflow-x-auto no-scrollbar shrink-0">
+            <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider shrink-0 mr-1">
+              Ask about:
+            </span>
+            {[
+              "🪙 How do I earn coins?",
+              "🚀 Discover coins boost",
+              "💸 How to withdraw earnings",
+              "📋 Screenshot proof rules",
+              "📊 TheoremReach surveys",
+              "👥 Referral commission",
+            ].map((q) => (
+              <button
+                key={q}
+                type="button"
+                onClick={() => {
+                  setInput(q.replace(/^[^\w]+/, "").trim());
+                }}
+                className="px-3 py-1 rounded-full bg-white/5 hover:bg-emerald-500/10 border border-white/10 hover:border-emerald-500/30 text-xs text-zinc-300 hover:text-emerald-300 whitespace-nowrap transition cursor-pointer"
+              >
+                {q}
+              </button>
+            ))}
+          </div>
+
+          {/* Messages Body */}
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 max-w-4xl w-full mx-auto">
+            {messages.length === 0 ? (
+              <div className="text-center py-16 space-y-4 max-w-md mx-auto">
+                <div className="w-16 h-16 rounded-3xl bg-[#00ff88]/10 border border-[#00ff88]/20 text-[#00ff88] flex items-center justify-center mx-auto shadow-lg shadow-[#00ff88]/10">
+                  <MessageCircle size={32} />
                 </div>
-              ))
+                <div>
+                  <h3 className="text-lg font-black text-white">How can we assist you today?</h3>
+                  <p className="text-xs text-zinc-400 mt-1.5 leading-relaxed">
+                    Ask anything about earning coins, Discover link boosting, TheoremReach surveys, task submissions, or wallet withdrawals. We respond instantly!
+                  </p>
+                </div>
+                <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/5 text-xs text-zinc-400 font-mono">
+                  Direct Email: <span className="text-[#00ff88] font-bold">{SUPPORT_EMAIL}</span>
+                </div>
+              </div>
+            ) : (
+              messages.map((m) => {
+                const isUser = m.sender === "user";
+                return (
+                  <div
+                    key={m.id}
+                    className={`flex items-end gap-2.5 ${isUser ? "justify-end" : "justify-start"}`}
+                  >
+                    {!isUser && (
+                      <div className="w-7 h-7 rounded-xl bg-emerald-500/20 border border-emerald-500/30 text-[#00ff88] flex items-center justify-center shrink-0 text-xs font-black">
+                        AI
+                      </div>
+                    )}
+                    <div
+                      className={`max-w-[85%] sm:max-w-[70%] px-4 py-3 rounded-2xl text-sm leading-relaxed shadow-md ${
+                        isUser
+                          ? "bg-[#00ff88] text-black font-medium rounded-br-xs shadow-[#00ff88]/10"
+                          : "bg-[#161822] text-zinc-100 rounded-bl-xs border border-white/10"
+                      }`}
+                    >
+                      {!isUser && (
+                        <p className="text-[11px] font-black uppercase text-emerald-400 mb-1 tracking-wider">
+                          TaskNest Support AI
+                        </p>
+                      )}
+                      <p className="whitespace-pre-wrap break-words">{m.message}</p>
+                      <p
+                        className={`text-[10px] mt-1.5 font-mono ${
+                          isUser ? "text-black/60 text-right" : "text-zinc-500"
+                        }`}
+                      >
+                        {new Date(m.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+            {sending && (
+              <div className="flex items-center gap-2 text-zinc-400 text-xs py-2 pl-9 animate-pulse font-mono">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+                TaskNest Support AI is typing...
+              </div>
             )}
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Input */}
-          <div className="border-t border-border p-3 flex gap-2 shrink-0">
-            <Input
-              value={input}
-              onChange={e => setInput(e.target.value)}
-              onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); } }}
-              placeholder="Type your message..."
-              className="flex-1 text-sm"
-            />
-            <Button
-              size="sm"
-              onClick={sendMessage}
-              disabled={!input.trim() || sending}
-              className="bg-primary text-primary-foreground shrink-0"
-            >
-              <Send size={14} />
-            </Button>
+          {/* Bottom Chat Input Bar */}
+          <div className="border-t border-white/10 bg-[#10121a] p-3 sm:p-4 shrink-0 shadow-2xl">
+            <div className="max-w-4xl mx-auto flex items-center gap-2 sm:gap-3">
+              <Input
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    sendMessage();
+                  }
+                }}
+                placeholder="Type your message to TaskNest Support AI..."
+                className="flex-1 bg-[#161822] border-white/10 text-white placeholder:text-zinc-500 rounded-2xl px-4 py-3 text-sm focus:border-[#00ff88] focus:ring-1 focus:ring-[#00ff88]"
+              />
+              <Button
+                onClick={sendMessage}
+                disabled={!input.trim() || sending}
+                className="bg-[#00ff88] text-black hover:bg-[#00dd77] font-black rounded-2xl h-11 px-5 shadow-lg shadow-[#00ff88]/20 disabled:opacity-40 transition cursor-pointer flex items-center gap-2"
+              >
+                <span>Send</span>
+                <Send size={15} />
+              </Button>
+            </div>
           </div>
         </div>
       )}
 
       {/* Floating toggle button */}
       <button
-        onClick={() => setOpen(prev => !prev)}
-        className="fixed bottom-4 right-4 z-[90] w-13 h-13 rounded-full bg-primary text-primary-foreground shadow-xl flex items-center justify-center hover:opacity-90 transition-all active:scale-95"
-        style={{ width: 52, height: 52 }}
-        aria-label="Open support chat"
+        onClick={() => setOpen((prev) => !prev)}
+        className="fixed bottom-4 right-4 z-[90] w-14 h-14 rounded-full bg-[#00ff88] text-black shadow-2xl flex items-center justify-center hover:scale-105 transition-all active:scale-95 cursor-pointer border border-[#00ff88]/50"
+        aria-label="Open live support chat"
       >
-        {open ? <ChevronDown size={22} /> : <MessageCircle size={22} />}
+        {open ? <ChevronDown size={24} /> : <MessageCircle size={24} />}
         {!open && unread > 0 && (
-          <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-red-500 text-white text-[11px] flex items-center justify-center font-bold">
+          <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-red-500 text-white text-[11px] flex items-center justify-center font-bold shadow">
             {Math.min(unread, 9)}{unread > 9 ? "+" : ""}
           </span>
         )}

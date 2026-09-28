@@ -13,7 +13,8 @@
     "db:push": "pnpm --filter @workspace/db run push"
   },
   "dependencies": {
-    "drizzle-orm": "catalog:"
+    "@google/generative-ai": "^0.24.1",
+    "drizzle-orm": "^0.45.2"
   },
   "devDependencies": {
     "pnpm": "^12.6.0",

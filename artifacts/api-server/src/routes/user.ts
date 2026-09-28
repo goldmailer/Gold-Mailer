@@ -135,19 +135,9 @@ router.post("/user/request-update-otp", requireAuth, async (req, res) => {
   });
 });
 
-// PUT /user/profile
-router.put("/user/profile", requireAuth, async (req, res) => {
+// Profile Update Handler (PUT /user/profile, POST /user/profile, PUT/POST /update-profile, PUT/POST /onboarding)
+const handleProfileUpdate = async (req: any, res: any) => {
   const userId = req.session.userId!;
-  const { firstName, lastName, middleName, age, gender, country, phone, code } = req.body;
-  let avatarUrl: string | null = req.body.avatarUrl || null;
-  if (avatarUrl && avatarUrl.startsWith("data:")) avatarUrl = null;
-  if (avatarUrl && avatarUrl.length > 2000) avatarUrl = null;
-
-  if (!firstName || !lastName) {
-    res.status(400).json({ error: "First name and last name are required" });
-    return;
-  }
-
   const existing = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
   if (!existing[0]) {
     res.status(404).json({ error: "User not found" });
@@ -155,36 +145,58 @@ router.put("/user/profile", requireAuth, async (req, res) => {
   }
   const currentUser = existing[0];
 
-  // Verify OTP verification code
-  if (!code) {
-    res.status(400).json({ error: "Verification code is required to update profile. Please request a code via Gmail or WhatsApp." });
-    return;
-  }
-  const otpValid = await verifyUpdateOtp(currentUser.email, code);
-  if (!otpValid) {
-    res.status(400).json({ error: "Invalid or expired verification code. Please request a fresh code." });
-    return;
+  const firstName = (req.body.firstName || currentUser.firstName || "").trim();
+  const lastName = (req.body.lastName || currentUser.lastName || "").trim();
+  const middleName = req.body.middleName !== undefined ? (req.body.middleName ? String(req.body.middleName).trim() : null) : (currentUser.middleName ?? null);
+  const { age, gender, country, phone, code } = req.body;
+
+  let avatarUrl: string | null = req.body.avatarUrl || currentUser.avatarUrl || null;
+  if (avatarUrl && avatarUrl.startsWith("data:")) avatarUrl = null;
+  if (avatarUrl && avatarUrl.length > 2000) avatarUrl = null;
+
+  // Check if initial onboarding or already verified user
+  const isInitialOnboarding = !currentUser.profileComplete;
+  const isVerifiedUser = Boolean(currentUser.isVerified || req.session?.verified || req.session?.isVerified);
+
+  // Sensitive field update check: phone change AFTER onboarding is complete
+  const isPhoneChanged = phone && currentUser.phone && phone.trim() !== currentUser.phone.trim();
+  const requiresVerification = !isInitialOnboarding && !isVerifiedUser && Boolean(isPhoneChanged);
+
+  if (requiresVerification) {
+    if (!code) {
+      res.status(400).json({
+        error: "Verification code is required to update profile. Please request a code via Gmail or WhatsApp."
+      });
+      return;
+    }
+    const otpValid = await verifyUpdateOtp(currentUser.email, code);
+    if (!otpValid) {
+      res.status(400).json({ error: "Invalid or expired verification code. Please request a fresh code." });
+      return;
+    }
+  } else if (code) {
+    await verifyUpdateOtp(currentUser.email, code);
   }
 
-  const parsedAge = age ? parseInt(String(age)) : null;
-  const isNameChanged = (firstName && firstName.trim() !== (currentUser.firstName || "").trim()) ||
-                        (lastName && lastName.trim() !== (currentUser.lastName || "").trim());
+  const parsedAge = age !== undefined && age !== null && age !== "" ? parseInt(String(age)) : currentUser.age;
+  const isNameChanged = (firstName && firstName !== (currentUser.firstName || "").trim()) ||
+                        (lastName && lastName !== (currentUser.lastName || "").trim());
   const isAgeChanged = parsedAge !== null && parsedAge !== currentUser.age;
 
   const updateFields: any = {
-    firstName: firstName.trim(),
-    lastName: lastName.trim(),
-    middleName: middleName ? middleName.trim() : null,
+    firstName: firstName || currentUser.firstName || "Member",
+    lastName: lastName || currentUser.lastName || "User",
+    middleName,
     age: parsedAge,
-    gender: gender || null,
+    gender: gender !== undefined ? gender : (currentUser.gender || null),
     avatarUrl: avatarUrl || null,
-    country: country || "NG",
-    phone: phone || null,
+    country: country || currentUser.country || "NG",
+    phone: phone || currentUser.phone || null,
     profileComplete: true,
   };
 
-  // Rule: user can edit name and age once every month (30 days)
-  if (isNameChanged || isAgeChanged) {
+  // Rule: user can edit name and age once every month (30 days) AFTER initial onboarding
+  if (!isInitialOnboarding && (isNameChanged || isAgeChanged)) {
     const lastUpdated = (currentUser as any).nameAgeUpdatedAt ? new Date((currentUser as any).nameAgeUpdatedAt).getTime() : 0;
     const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
     const elapsed = Date.now() - lastUpdated;
@@ -195,6 +207,8 @@ router.put("/user/profile", requireAuth, async (req, res) => {
       });
       return;
     }
+    updateFields.nameAgeUpdatedAt = new Date();
+  } else if (isInitialOnboarding) {
     updateFields.nameAgeUpdatedAt = new Date();
   }
 
@@ -228,7 +242,14 @@ router.put("/user/profile", requireAuth, async (req, res) => {
     nameAgeUpdatedAt: (user as any).nameAgeUpdatedAt ? (user as any).nameAgeUpdatedAt.toISOString() : null,
     createdAt: user.createdAt.toISOString(),
   });
-});
+};
+
+router.put("/user/profile", requireAuth, handleProfileUpdate);
+router.post("/user/profile", requireAuth, handleProfileUpdate);
+router.put("/update-profile", requireAuth, handleProfileUpdate);
+router.post("/update-profile", requireAuth, handleProfileUpdate);
+router.put("/onboarding", requireAuth, handleProfileUpdate);
+router.post("/onboarding", requireAuth, handleProfileUpdate);
 
 // POST /user/change-password
 router.post("/user/change-password", requireAuth, async (req, res) => {

@@ -100,6 +100,11 @@ export default function SetupProfile() {
   const mutation = useUpdateProfile({
     mutation: {
       onSuccess: (data: any) => {
+        // Clear any old verification requirement flags from localStorage
+        localStorage.removeItem("requireVerificationCode");
+        localStorage.removeItem("otp_required");
+        localStorage.removeItem("pendingVerification");
+        localStorage.removeItem("pending_otp");
         updateUser(data);
         queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
         setLocation("/dashboard");

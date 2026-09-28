@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { Link } from "wouter";
 import {
   Info,
@@ -26,11 +26,13 @@ import {
   Zap,
   TrendingUp,
   Share2,
+  ChevronDown,
 } from "lucide-react";
 import { Sidebar } from "@/components/Sidebar";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
+import { DISCOVER_COUNTRIES } from "@/lib/all-countries";
 
 interface DiscoverPost {
   id: number;
@@ -46,6 +48,8 @@ interface DiscoverPost {
   first_name?: string;
   avatar_url?: string | null;
   viewed_today?: boolean;
+  country?: string;
+  boost_coins?: number;
 }
 
 interface DiscoverStatus {
@@ -91,8 +95,10 @@ export default function Discover() {
   const [businessOffer, setBusinessOffer] = useState("");
   const [postImageName, setPostImageName] = useState("No file chosen");
   const [imageDestUrl, setImageDestUrl] = useState("");
-  const [targetCountry, setTargetCountry] = useState("All countries");
-  const [showCountrySelector, setShowCountrySelector] = useState(false);
+  const [targetCountry, setTargetCountry] = useState("Worldwide / All Countries");
+  const [countrySearch, setCountrySearch] = useState("");
+  const [coinsToSpend, setCoinsToSpend] = useState<number | string>(50);
+  const promoBudget = parseInt(String(coinsToSpend), 10) || 50;
   const [cpiCoins, setCpiCoins] = useState(10);
   const [dailyLimit, setDailyLimit] = useState("No limit set");
   const [showLimitModal, setShowLimitModal] = useState(false);
@@ -103,7 +109,6 @@ export default function Discover() {
   const [promoUrl, setPromoUrl] = useState("");
   const [promoCategory, setPromoCategory] = useState("Referral Programs");
   const [promoDescription, setPromoDescription] = useState("");
-  const [promoBudget, setPromoBudget] = useState(100);
   const [submittingPromo, setSubmittingPromo] = useState(false);
 
   // 10-Second Viewing Modal
@@ -277,6 +282,26 @@ export default function Discover() {
       toast({ title: "Validation Error", description: "Please enter a valid image destination URL (https://...).", variant: "destructive" });
       return;
     }
+
+    const spend = parseInt(String(coinsToSpend), 10);
+    const userBalance = Number(status?.coins ?? user?.coins ?? 0);
+    if (isNaN(spend) || spend < 10) {
+      toast({
+        title: "Validation Error",
+        description: "Coins to spend (for boost) must be at least 10 coins.",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (spend > userBalance) {
+      toast({
+        title: "Insufficient Coins",
+        description: `You entered ${spend} coins, but your balance is only ${userBalance} coins. Maximum you can spend is ${userBalance} coins.`,
+        variant: "destructive",
+      });
+      return;
+    }
+
     setSubmittingPromo(true);
     try {
       const res = await fetch("/api/discover/posts", {
@@ -288,15 +313,18 @@ export default function Discover() {
           url: finalUrl,
           category: promoCategory || "General",
           description: finalDesc,
-          totalBudgetCoins: promoBudget || 100,
+          coinsToSpend: spend,
+          boostCoins: spend,
+          totalBudgetCoins: spend,
           rewardCoins: cpiCoins || 10,
+          country: targetCountry || "Worldwide / All Countries",
         }),
       });
       const data = await res.json();
       if (res.ok) {
         toast({
           title: "Post Created Successfully! 🚀",
-          description: runAfterValidation ? "Your post is approved and launched!" : "Your post has been saved.",
+          description: `Post launched with ${spend} coins boost! ${spend} coins deducted.`,
         });
         setIsPromoteOpen(false);
         setBusinessOffer("");
@@ -306,6 +334,7 @@ export default function Discover() {
         setPromoTitle("");
         setPromoUrl("");
         setPromoDescription("");
+        setCoinsToSpend(50);
         if (status) setStatus({ ...status, coins: data.newCoins });
         fetchPosts();
         if (activeTab === "my-links") fetchMyPosts();
@@ -898,38 +927,101 @@ export default function Discover() {
                 />
               </div>
 
-              {/* 4. Country Targeting Dropdown */}
+              {/* 4. Coins to spend (for boost) */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1 text-xs font-semibold text-slate-200">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
+                    <Coins size={14} className="text-yellow-400" />
+                    <span>Coins to spend (for boost)</span>
+                  </div>
+                  <span className="text-[11px] text-zinc-400 font-mono">
+                    Balance: <strong className="text-yellow-400">{Number(status?.coins ?? user?.coins ?? 0)}</strong> coins
+                  </span>
+                </div>
+                <div className="relative">
+                  <input
+                    type="number"
+                    min="10"
+                    max={Number(status?.coins ?? user?.coins ?? 0)}
+                    placeholder="e.g. 50"
+                    value={coinsToSpend}
+                    onChange={(e) => setCoinsToSpend(e.target.value)}
+                    required
+                    className="w-full rounded-xl bg-[#111f35] border border-[#1e2e48] px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-yellow-400 font-mono"
+                  />
+                  <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setCoinsToSpend(Math.min(50, Number(status?.coins ?? user?.coins ?? 0)))}
+                      className="px-2 py-0.5 rounded bg-[#1e2e48] hover:bg-yellow-400/20 text-[10px] text-yellow-300 font-mono transition cursor-pointer"
+                    >
+                      50
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCoinsToSpend(Number(status?.coins ?? user?.coins ?? 0))}
+                      className="px-2 py-0.5 rounded bg-[#1e2e48] hover:bg-yellow-400/20 text-[10px] text-yellow-300 font-mono transition cursor-pointer"
+                    >
+                      Max
+                    </button>
+                  </div>
+                </div>
+                {Number(coinsToSpend) < 10 && (
+                  <p className="text-[11px] text-red-400">Minimum 10 coins required for post boost.</p>
+                )}
+                {Number(coinsToSpend) > Number(status?.coins ?? user?.coins ?? 0) && (
+                  <p className="text-[11px] text-red-400">
+                    Insufficient coins. Maximum you can spend is {Number(status?.coins ?? user?.coins ?? 0)} coins.
+                  </p>
+                )}
+              </div>
+
+              {/* 5. Country Targeting Dropdown - ALL 250+ COUNTRIES SEARCHABLE */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
+                    <Globe size={14} className="text-yellow-400" />
                     <span>Country Targeting</span>
                     <Info size={13} className="text-slate-400" />
                   </div>
-                  <span className="text-[10px] text-yellow-400 font-mono">Target: {targetCountry}</span>
+                  <span className="text-[10px] text-yellow-400 font-mono truncate max-w-[200px]">
+                    Target: {targetCountry}
+                  </span>
                 </div>
+
+                <div className="relative">
+                  <input
+                    type="text"
+                    placeholder="Search 250+ countries..."
+                    value={countrySearch}
+                    onChange={(e) => setCountrySearch(e.target.value)}
+                    className="w-full rounded-xl bg-[#0d1726] border border-[#1e2e48] pl-8 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-yellow-400 mb-1"
+                  />
+                  <Search size={13} className="absolute left-2.5 top-2.5 text-slate-400" />
+                </div>
+
                 <select
                   value={targetCountry}
                   onChange={(e) => setTargetCountry(e.target.value)}
                   className="w-full rounded-xl bg-[#111f35] border border-[#1e2e48] px-3.5 py-2.5 text-xs text-white outline-none focus:border-yellow-400 cursor-pointer"
+                  size={countrySearch.trim() ? 5 : 1}
                 >
-                  <option value="All countries">🌍 All countries (Worldwide)</option>
-                  <option value="Nigeria">🇳🇬 Nigeria</option>
-                  <option value="United States">🇺🇸 United States</option>
-                  <option value="United Kingdom">🇬🇧 United Kingdom</option>
-                  <option value="Canada">🇨🇦 Canada</option>
-                  <option value="Germany">🇩🇪 Germany</option>
-                  <option value="Ghana">🇬🇭 Ghana</option>
-                  <option value="Kenya">🇰🇪 Kenya</option>
-                  <option value="South Africa">🇿🇦 South Africa</option>
-                  <option value="India">🇮🇳 India</option>
-                  <option value="Australia">🇦🇺 Australia</option>
-                  <option value="France">🇫🇷 France</option>
-                  <option value="Brazil">🇧🇷 Brazil</option>
-                  <option value="Philippines">🇵🇭 Philippines</option>
+                  <option value="Worldwide / All Countries">🌍 Worldwide / All Countries</option>
+                  {DISCOVER_COUNTRIES.filter((c) =>
+                    c.name !== "Worldwide / All Countries" &&
+                    (!countrySearch.trim() || c.name.toLowerCase().includes(countrySearch.toLowerCase()))
+                  ).map((c) => (
+                    <option key={c.name} value={c.name}>
+                      {c.flag} {c.name}
+                    </option>
+                  ))}
                 </select>
+                <p className="text-[10px] text-slate-400">
+                  Worldwide / All Countries is selected by default.
+                </p>
               </div>
 
-              {/* 5. CPI (Cost per Impression) */}
+              {/* 6. CPI (Cost per Impression) */}
               <div className="space-y-1.5">
                 <div className="flex items-center gap-1 text-xs font-semibold text-slate-200">
                   <span>CPI (Cost per Impression)</span>

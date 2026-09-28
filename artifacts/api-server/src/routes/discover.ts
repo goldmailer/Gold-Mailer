@@ -117,9 +117,11 @@ router.get("/discover/posts", requireAuth, async (req: Request, res: Response) =
     const status = await getUserAccessStatus(userId);
     // Discover is completely open to all registered users
 
-    const { category, search } = req.query;
+    const { category, search, country } = req.query;
     let query = `
       SELECT p.id, p.user_id, p.title, p.url, p.category, p.description,
+             COALESCE(p.country, 'Worldwide / All Countries') AS country,
+             COALESCE(p.boost_coins, 0) AS boost_coins,
              p.reward_coins, p.remaining_coins, p.views_count, p.created_at,
              u.first_name, u.avatar_url,
              EXISTS(
@@ -138,12 +140,17 @@ router.get("/discover/posts", requireAuth, async (req: Request, res: Response) =
       query += ` AND p.category = $${params.length}`;
     }
 
+    if (country && country !== "All" && country !== "Worldwide / All Countries") {
+      params.push(country);
+      query += ` AND (p.country = $${params.length} OR p.country = 'Worldwide / All Countries' OR p.country = 'Worldwide' OR p.country IS NULL)`;
+    }
+
     if (search && typeof search === "string" && search.trim()) {
       params.push(`%${search.trim().toLowerCase()}%`);
       query += ` AND (LOWER(p.title) LIKE $${params.length} OR LOWER(p.description) LIKE $${params.length})`;
     }
 
-    query += ` ORDER BY viewed_today ASC, p.reward_coins DESC, p.created_at DESC LIMIT 50`;
+    query += ` ORDER BY COALESCE(p.boost_coins, 0) DESC, viewed_today ASC, p.reward_coins DESC, p.created_at DESC LIMIT 50`;
 
     const result = await pool.query(query, params);
     res.json({
@@ -157,7 +164,7 @@ router.get("/discover/posts", requireAuth, async (req: Request, res: Response) =
   }
 });
 
-// POST /api/discover/posts — Spend coins to promote a link
+// POST /api/discover/posts — Spend coins to promote a link with coins boost
 router.post("/discover/posts", requireAuth, async (req: Request, res: Response) => {
   const client = await pool.connect();
   try {
@@ -167,42 +174,65 @@ router.post("/discover/posts", requireAuth, async (req: Request, res: Response) 
       return res.status(403).json({ error: "Premium or trial access required" });
     }
 
-    const { title, url, category = "General", description, totalBudgetCoins = 100, rewardCoins = 10 } = req.body;
+    const {
+      title,
+      url,
+      category = "General",
+      description,
+      coinsToSpend,
+      boostCoins,
+      totalBudgetCoins,
+      rewardCoins = 10,
+      country = "Worldwide / All Countries",
+    } = req.body;
 
     if (!title || !url) {
       return res.status(400).json({ error: "Title and destination URL are required" });
     }
 
-    const budget = parseInt(totalBudgetCoins, 10);
+    // Number input "Coins to spend (for boost)" - Validate min 10, max = user balance
+    const rawCoins = coinsToSpend ?? boostCoins ?? totalBudgetCoins ?? 50;
+    const spendCoins = parseInt(String(rawCoins), 10);
     const reward = parseInt(rewardCoins, 10) || 10;
 
-    if (budget < 50) {
-      return res.status(400).json({ error: "Minimum budget is 50 coins (5 views)" });
+    if (isNaN(spendCoins) || spendCoins < 10) {
+      return res.status(400).json({ error: "Minimum coins to spend (for boost) is 10 coins" });
     }
 
-    if (status.coins < budget) {
+    if (status.coins < spendCoins) {
       return res.status(400).json({
         error: "Insufficient coins",
-        message: `You need ${budget} coins to post this link. Current coins: ${status.coins}. View other links to earn coins!`,
-        needed: budget,
+        message: `You have ${status.coins} coins, which is insufficient for ${spendCoins} coins boost. Maximum you can spend is ${status.coins} coins.`,
+        needed: spendCoins,
         available: status.coins,
       });
     }
 
     await client.query("BEGIN");
-    // Deduct coins from user
+    // Deduct coins on post success
     await client.query(
       `UPDATE users SET coins = GREATEST(0, coins - $1) WHERE id = $2`,
-      [budget, userId]
+      [spendCoins, userId]
     );
 
-    // Create promoted post
+    // Create promoted post with country and boost_coins
     const postRes = await client.query(
       `INSERT INTO discover_posts 
-        (user_id, title, url, category, description, reward_coins, total_budget_coins, remaining_coins, status)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'active')
+        (user_id, title, url, category, description, reward_coins, total_budget_coins, remaining_coins, country, boost_coins, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'active')
        RETURNING *`,
-      [userId, title.trim(), url.trim(), category, description?.trim() || null, reward, budget, budget]
+      [
+        userId,
+        title.trim(),
+        url.trim(),
+        category,
+        description?.trim() || null,
+        reward,
+        spendCoins,
+        spendCoins,
+        country || "Worldwide / All Countries",
+        spendCoins,
+      ]
     );
 
     await client.query("COMMIT");
@@ -211,7 +241,7 @@ router.post("/discover/posts", requireAuth, async (req: Request, res: Response) 
       success: true,
       message: "Link successfully promoted!",
       post: postRes.rows[0],
-      newCoins: status.coins - budget,
+      newCoins: status.coins - spendCoins,
     });
   } catch (err: any) {
     await client.query("ROLLBACK");

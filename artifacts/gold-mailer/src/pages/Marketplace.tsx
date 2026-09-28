@@ -84,6 +84,13 @@ function StatusBadge({ status }: { status: string }) {
       </span>
     );
   }
+  if (status === "under_review") {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/15 border border-amber-400/30 px-2.5 py-0.5 text-[11px] font-black text-amber-300 animate-pulse">
+        <Sparkles size={12} className="animate-spin" /> AI scanning... approx 1 min
+      </span>
+    );
+  }
   return (
     <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-300">
       <Clock3 size={12} /> Pending Review
@@ -121,23 +128,12 @@ function SubmissionModal({
   const [proofText, setProofText] = useState("");
   const [imagePreview, setImagePreview] = useState<string | null>(null);
 
-  // 30 sec timer before submit button
-  const [secondsLeft, setSecondsLeft] = useState<number>(30);
-
   // AI rejection state & retry tracking
   const [aiRejection, setAiRejection] = useState<{
     reason: string;
     canRetry: boolean;
     retriesRemaining: number;
   } | null>(null);
-
-  useEffect(() => {
-    setSecondsLeft(30);
-    const interval = setInterval(() => {
-      setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [task.id]);
 
   const approvalType = (task.approvalType ?? task.approval_type ?? "auto") === "manual" ? "manual" : "auto";
 
@@ -339,22 +335,18 @@ function SubmissionModal({
             />
           </div>
 
-          {/* 30 sec timer before submit button */}
-          <div className="rounded-xl border border-[#262626] bg-[#0a0a0a] px-4 py-3 flex items-center justify-between text-xs">
-            <span className="flex items-center gap-2 text-zinc-300 font-semibold">
-              <Clock3 size={14} className={secondsLeft > 0 ? "text-amber-400 animate-spin" : "text-[#00ff88]"} />
-              {secondsLeft > 0
-                ? "Complete the task before submitting proof"
-                : "30s verification timer complete — ready to submit!"}
-            </span>
-            <span
-              className={`font-mono font-black px-2 py-0.5 rounded ${
-                secondsLeft > 0 ? "bg-amber-400/15 text-amber-300" : "bg-[#00ff88]/15 text-[#00ff88]"
-              }`}
-            >
-              {secondsLeft}s
-            </span>
-          </div>
+          {/* Instant Submit Notification Banner */}
+          {approvalType === "auto" && (
+            <div className="rounded-xl border border-[#00ff88]/30 bg-[#00ff88]/10 px-4 py-3 flex items-center justify-between text-xs">
+              <span className="flex items-center gap-2 text-zinc-200 font-semibold">
+                <Sparkles size={14} className="text-[#00ff88]" />
+                Instant Submit Active — AI auto-scans proof after submission
+              </span>
+              <span className="font-mono text-[10px] uppercase font-black px-2 py-0.5 rounded bg-[#00ff88]/20 text-[#00ff88]">
+                Instant
+              </span>
+            </div>
+          )}
         </div>
 
         <div className="mt-6 flex gap-3">
@@ -362,13 +354,13 @@ function SubmissionModal({
             variant="outline"
             className="flex-1 border-[#262626] bg-transparent text-white hover:bg-white/5 h-12"
             onClick={onClose}
+            disabled={mutation.isPending}
           >
             Cancel
           </Button>
           <Button
-            className="flex-1 bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77] h-12 gap-1.5"
+            className="flex-1 bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77] h-12 gap-1.5 cursor-pointer disabled:opacity-50"
             disabled={
-              secondsLeft > 0 ||
               !screenshotUrl ||
               !submittedUsername.trim() ||
               mutation.isPending ||
@@ -377,9 +369,10 @@ function SubmissionModal({
             onClick={() => mutation.mutate()}
           >
             {mutation.isPending ? (
-              approvalType === "auto" ? "AI Checking Screenshot..." : "Submitting..."
-            ) : secondsLeft > 0 ? (
-              `Wait ${secondsLeft}s to Submit`
+              <span className="flex items-center gap-2">
+                <span className="w-3.5 h-3.5 rounded-full border-2 border-black/30 border-t-black animate-spin" />
+                {approvalType === "auto" ? "AI scanning... approx 1 min" : "Submitting..."}
+              </span>
             ) : aiRejection?.canRetry ? (
               <>
                 <RotateCcw size={14} /> Retry Submission (1 Left)
