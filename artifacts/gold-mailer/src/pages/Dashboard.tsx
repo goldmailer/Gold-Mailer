@@ -212,9 +212,10 @@ export default function Dashboard() {
 
   const fetchDashboardData = useCallback(async () => {
     try {
-      const [dashRes, txRes] = await Promise.all([
+      const [dashRes, txRes, postsRes] = await Promise.all([
         fetch("/api/user/dashboard", { credentials: "include" }),
         fetch("/api/transactions", { credentials: "include" }),
+        fetch("/api/discover/my-posts", { credentials: "include" }),
       ]);
 
       if (dashRes.ok) {
@@ -235,6 +236,12 @@ export default function Dashboard() {
         }
       }
 
+      if (postsRes && postsRes.ok) {
+        try {
+          const pData = await postsRes.json();
+          if (Array.isArray(pData?.posts)) setMyPromotedPosts(pData.posts);
+        } catch {}
+      }
       if (txRes.ok) {
         const txData = await txRes.json();
         if (Array.isArray(txData)) {
@@ -732,7 +739,7 @@ export default function Dashboard() {
 
           {/* Charts Grid */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            {/* Chart 1: Deposit Volume Trend (Bar Graph + Cumulative Trend) */}
+            {/* Chart 1: Deposit Volume Trend (Real Database Data Only) */}
             {(chartMetric === "all" || chartMetric === "deposits") && (
               <div className="rounded-xl border border-[#262626] bg-[#0c0c0c] p-4 flex flex-col justify-between">
                 <div>
@@ -742,86 +749,93 @@ export default function Dashboard() {
                       <h3 className="font-bold text-white text-sm">Deposit Volume Activity</h3>
                     </div>
                     <span className="text-xs font-bold text-emerald-400 tabular-nums">
-                      ${Number(dashboardStats.totalDeposited).toFixed(2)} Total
+                      ${totalRealDeposited.toFixed(2)} Total
                     </span>
                   </div>
                   <p className="text-[11px] text-[#888888] mb-4">
-                    Daily deposit inflows and transaction funding frequency
+                    Daily deposit inflows and verified funding history from database
                   </p>
 
-                  {/* SVG Bar Graph */}
-                  <div className="h-44 w-full relative pt-2">
-                    <svg className="w-full h-full overflow-visible" viewBox="0 0 320 120" preserveAspectRatio="none">
-                      <defs>
-                        <linearGradient id="depositBarGrad" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#10b981" stopOpacity="0.9" />
-                          <stop offset="100%" stopColor="#059669" stopOpacity="0.4" />
-                        </linearGradient>
-                        <linearGradient id="depositLineGrad" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#00ff88" stopOpacity="0.3" />
-                          <stop offset="100%" stopColor="#00ff88" stopOpacity="0.0" />
-                        </linearGradient>
-                      </defs>
-
-                      {/* Horizontal Gridlines */}
-                      <line x1="0" y1="20" x2="320" y2="20" stroke="#1f1f1f" strokeDasharray="3 3" />
-                      <line x1="0" y1="50" x2="320" y2="50" stroke="#1f1f1f" strokeDasharray="3 3" />
-                      <line x1="0" y1="80" x2="320" y2="80" stroke="#1f1f1f" strokeDasharray="3 3" />
-                      <line x1="0" y1="110" x2="320" y2="110" stroke="#262626" />
-
-                      {/* Bar columns */}
-                      {[
-                        { day: "Mon", val: 35, h: 42, x: 18 },
-                        { day: "Tue", val: 50, h: 60, x: 62 },
-                        { day: "Wed", val: 20, h: 25, x: 106 },
-                        { day: "Thu", val: 80, h: 88, x: 150 },
-                        { day: "Fri", val: 45, h: 54, x: 194 },
-                        { day: "Sat", val: 65, h: 72, x: 238 },
-                        { day: "Sun", val: 90, h: 96, x: 282 },
-                      ].map((bar, idx) => (
-                        <g key={idx} className="group/bar cursor-pointer">
-                          <rect
-                            x={bar.x - 12}
-                            y={110 - bar.h}
-                            width="24"
-                            height={bar.h}
-                            rx="4"
-                            fill="url(#depositBarGrad)"
-                            className="transition-all duration-200 hover:brightness-125"
-                          />
-                          <text
-                            x={bar.x}
-                            y={110 - bar.h - 6}
-                            textAnchor="middle"
-                            fill="#10b981"
-                            fontSize="9"
-                            fontWeight="bold"
-                            className="opacity-0 group-hover/bar:opacity-100 transition-opacity"
-                          >
-                            ${bar.val}
-                          </text>
-                          <text
-                            x={bar.x}
-                            y="119"
-                            textAnchor="middle"
-                            fill="#71717a"
-                            fontSize="9"
-                            fontWeight="500"
-                          >
-                            {bar.day}
-                          </text>
-                        </g>
-                      ))}
-                    </svg>
-                  </div>
+                  {totalRealDeposited === 0 || depositChartData.every((d) => d.val === 0) ? (
+                    <div className="h-44 w-full flex flex-col items-center justify-center rounded-xl bg-[#141414] border border-[#222222] p-4 text-center">
+                      <div className="w-10 h-10 rounded-full bg-[#1a1a1a] border border-[#262626] flex items-center justify-center text-zinc-500 mb-2">
+                        <ArrowDownCircle size={18} />
+                      </div>
+                      <p className="text-xs font-bold text-white">No activity yet</p>
+                      <p className="text-[11px] text-[#888888] mt-0.5 max-w-[220px]">
+                        Deposit volume is $0.00. Fund your wallet to view real funding trends.
+                      </p>
+                      <Link
+                        href="/deposit"
+                        className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-bold text-[#00ff88] hover:underline"
+                      >
+                        Make First Deposit &rarr;
+                      </Link>
+                    </div>
+                  ) : (
+                    <div className="h-44 w-full relative pt-2">
+                      <svg className="w-full h-full overflow-visible" viewBox="0 0 320 120" preserveAspectRatio="none">
+                        <defs>
+                          <linearGradient id="depositBarGrad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="#10b981" stopOpacity="0.9" />
+                            <stop offset="100%" stopColor="#059669" stopOpacity="0.4" />
+                          </linearGradient>
+                        </defs>
+                        <line x1="0" y1="20" x2="320" y2="20" stroke="#1f1f1f" strokeDasharray="3 3" />
+                        <line x1="0" y1="50" x2="320" y2="50" stroke="#1f1f1f" strokeDasharray="3 3" />
+                        <line x1="0" y1="80" x2="320" y2="80" stroke="#1f1f1f" strokeDasharray="3 3" />
+                        <line x1="0" y1="110" x2="320" y2="110" stroke="#262626" />
+                        {depositChartData.map((bar, idx) => {
+                          const maxVal = Math.max(...depositChartData.map((d) => d.val), 10);
+                          const barH = bar.val > 0 ? Math.max(6, Math.round((bar.val / maxVal) * 80)) : 2;
+                          const colWidth = Math.floor(280 / depositChartData.length);
+                          const x = 20 + idx * colWidth + colWidth / 2;
+                          return (
+                            <g key={idx} className="group/bar cursor-pointer">
+                              <rect
+                                x={x - 10}
+                                y={110 - barH}
+                                width="20"
+                                height={barH}
+                                rx="3"
+                                fill={bar.val > 0 ? "url(#depositBarGrad)" : "#1f1f1f"}
+                                className="transition-all duration-200 hover:brightness-125"
+                              />
+                              {bar.val > 0 && (
+                                <text
+                                  x={x}
+                                  y={110 - barH - 6}
+                                  textAnchor="middle"
+                                  fill="#10b981"
+                                  fontSize="9"
+                                  fontWeight="bold"
+                                  className="opacity-0 group-hover/bar:opacity-100 transition-opacity"
+                                >
+                                  ${bar.val}
+                                </text>
+                              )}
+                              <text
+                                x={x}
+                                y="119"
+                                textAnchor="middle"
+                                fill="#71717a"
+                                fontSize="9"
+                                fontWeight="500"
+                              >
+                                {bar.day}
+                              </text>
+                            </g>
+                          );
+                        })}
+                      </svg>
+                    </div>
+                  )}
                 </div>
-
                 <div className="pt-3 border-t border-[#1f1f1f] flex items-center justify-between text-xs">
                   <div className="flex items-center gap-2">
-                    <span className="inline-flex items-center gap-1 text-emerald-400 font-bold">
-                      <TrendingUp size={13} /> +18.4%
+                    <span className="text-[#888888] font-medium">
+                      {totalRealDeposited > 0 ? "Real database volume" : "0 deposits recorded"}
                     </span>
-                    <span className="text-[#888888]">vs previous period</span>
                   </div>
                   <Link href="/deposit" className="text-emerald-400 hover:underline font-bold text-xs">
                     Deposit Details &rarr;
@@ -830,7 +844,7 @@ export default function Dashboard() {
               </div>
             )}
 
-            {/* Chart 2: Posts & Views Engagement (Dual Analytics Trend) */}
+            {/* Chart 2: Posts & Views Engagement (Real Database Data Only) */}
             {(chartMetric === "all" || chartMetric === "posts") && (
               <div className="rounded-xl border border-[#262626] bg-[#0c0c0c] p-4 flex flex-col justify-between">
                 <div>
@@ -840,95 +854,91 @@ export default function Dashboard() {
                       <h3 className="font-bold text-white text-sm">Promoted Posts & View Traffic</h3>
                     </div>
                     <div className="flex items-center gap-3 text-xs">
-                      <span className="flex items-center gap-1 text-purple-400 font-bold">
-                        <span className="w-2 h-2 rounded-full bg-purple-400" /> Posts
+                      <span className="flex items-center gap-1 text-purple-400 font-bold tabular-nums">
+                        <span className="w-2 h-2 rounded-full bg-purple-400" /> {totalPromotedCount} Posts
                       </span>
-                      <span className="flex items-center gap-1 text-[#00ff88] font-bold">
-                        <span className="w-2 h-2 rounded-full bg-[#00ff88]" /> Views
+                      <span className="flex items-center gap-1 text-[#00ff88] font-bold tabular-nums">
+                        <span className="w-2 h-2 rounded-full bg-[#00ff88]" /> {totalPromotedViews} Views
                       </span>
                     </div>
                   </div>
                   <p className="text-[11px] text-[#888888] mb-4">
-                    Coin spending per link promotion and verified view interactions
+                    Real campaign posts and verified interactions from database
                   </p>
 
-                  {/* SVG Area Chart + Bars */}
-                  <div className="h-44 w-full relative pt-2">
-                    <svg className="w-full h-full overflow-visible" viewBox="0 0 320 120" preserveAspectRatio="none">
-                      <defs>
-                        <linearGradient id="purpleBarGrad" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#c084fc" stopOpacity="0.8" />
-                          <stop offset="100%" stopColor="#7e22ce" stopOpacity="0.4" />
-                        </linearGradient>
-                        <linearGradient id="viewsAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#00ff88" stopOpacity="0.3" />
-                          <stop offset="100%" stopColor="#00ff88" stopOpacity="0.0" />
-                        </linearGradient>
-                      </defs>
-
-                      {/* Horizontal Gridlines */}
-                      <line x1="0" y1="20" x2="320" y2="20" stroke="#1f1f1f" strokeDasharray="3 3" />
-                      <line x1="0" y1="50" x2="320" y2="50" stroke="#1f1f1f" strokeDasharray="3 3" />
-                      <line x1="0" y1="80" x2="320" y2="80" stroke="#1f1f1f" strokeDasharray="3 3" />
-                      <line x1="0" y1="110" x2="320" y2="110" stroke="#262626" />
-
-                      {/* Area for views */}
-                      <path
-                        d="M 18,85 L 62,60 L 106,75 L 150,30 L 194,55 L 238,25 L 282,15 L 282,110 L 18,110 Z"
-                        fill="url(#viewsAreaGrad)"
-                      />
-                      <polyline
-                        points="18,85 62,60 106,75 150,30 194,55 238,25 282,15"
-                        fill="none"
-                        stroke="#00ff88"
-                        strokeWidth="2.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-
-                      {/* Bars for Promoted Posts */}
-                      {[
-                        { day: "Mon", posts: 2, views: 18, h: 22, x: 18 },
-                        { day: "Tue", posts: 4, views: 42, h: 44, x: 62 },
-                        { day: "Wed", posts: 3, views: 28, h: 32, x: 106 },
-                        { day: "Thu", posts: 7, views: 76, h: 72, x: 150 },
-                        { day: "Fri", posts: 5, views: 50, h: 50, x: 194 },
-                        { day: "Sat", posts: 8, views: 92, h: 80, x: 238 },
-                        { day: "Sun", posts: 11, views: 120, h: 95, x: 282 },
-                      ].map((item, idx) => (
-                        <g key={idx} className="group/post cursor-pointer">
-                          <rect
-                            x={item.x - 7}
-                            y={110 - item.h}
-                            width="14"
-                            height={item.h}
-                            rx="3"
-                            fill="url(#purpleBarGrad)"
-                            className="transition-all duration-200 hover:brightness-125"
-                          />
-                          <circle cx={item.x} cy={110 - item.h} r="3" fill="#00ff88" />
-                          <text
-                            x={item.x}
-                            y="119"
-                            textAnchor="middle"
-                            fill="#71717a"
-                            fontSize="9"
-                            fontWeight="500"
-                          >
-                            {item.day}
-                          </text>
-                        </g>
-                      ))}
-                    </svg>
-                  </div>
+                  {totalPromotedCount === 0 && totalPromotedViews === 0 ? (
+                    <div className="h-44 w-full flex flex-col items-center justify-center rounded-xl bg-[#141414] border border-[#222222] p-4 text-center">
+                      <div className="w-10 h-10 rounded-full bg-[#1a1a1a] border border-[#262626] flex items-center justify-center text-zinc-500 mb-2">
+                        <Eye size={18} />
+                      </div>
+                      <p className="text-xs font-bold text-white">No activity yet</p>
+                      <p className="text-[11px] text-[#888888] mt-0.5 max-w-[240px]">
+                        0 views and 0 promoted posts recorded. Promote a link to track real traffic.
+                      </p>
+                      <Link
+                        href="/discover"
+                        className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-bold text-purple-400 hover:underline"
+                      >
+                        Promote First Link &rarr;
+                      </Link>
+                    </div>
+                  ) : (
+                    <div className="h-44 w-full relative pt-2">
+                      <svg className="w-full h-full overflow-visible" viewBox="0 0 320 120" preserveAspectRatio="none">
+                        <defs>
+                          <linearGradient id="purpleBarGrad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="#c084fc" stopOpacity="0.8" />
+                            <stop offset="100%" stopColor="#7e22ce" stopOpacity="0.4" />
+                          </linearGradient>
+                        </defs>
+                        <line x1="0" y1="20" x2="320" y2="20" stroke="#1f1f1f" strokeDasharray="3 3" />
+                        <line x1="0" y1="50" x2="320" y2="50" stroke="#1f1f1f" strokeDasharray="3 3" />
+                        <line x1="0" y1="80" x2="320" y2="80" stroke="#1f1f1f" strokeDasharray="3 3" />
+                        <line x1="0" y1="110" x2="320" y2="110" stroke="#262626" />
+                        {postsChartData.map((item, idx) => {
+                          const maxPosts = Math.max(...postsChartData.map((d) => d.posts), 5);
+                          const maxViews = Math.max(...postsChartData.map((d) => d.views), 10);
+                          const colWidth = Math.floor(280 / postsChartData.length);
+                          const x = 20 + idx * colWidth + colWidth / 2;
+                          const barH = item.posts > 0 ? Math.max(6, Math.round((item.posts / maxPosts) * 60)) : 2;
+                          const viewsY = item.views > 0 ? Math.round(110 - (item.views / maxViews) * 80) : 108;
+                          return (
+                            <g key={idx} className="group/post cursor-pointer">
+                              <rect
+                                x={x - 7}
+                                y={110 - barH}
+                                width="14"
+                                height={barH}
+                                rx="3"
+                                fill={item.posts > 0 ? "url(#purpleBarGrad)" : "#1f1f1f"}
+                                className="transition-all duration-200 hover:brightness-125"
+                              />
+                              {item.views > 0 && (
+                                <circle cx={x} cy={viewsY} r="3" fill="#00ff88" />
+                              )}
+                              <text
+                                x={x}
+                                y="119"
+                                textAnchor="middle"
+                                fill="#71717a"
+                                fontSize="9"
+                                fontWeight="500"
+                              >
+                                {item.day}
+                              </text>
+                            </g>
+                          );
+                        })}
+                      </svg>
+                    </div>
+                  )}
                 </div>
-
                 <div className="pt-3 border-t border-[#1f1f1f] flex items-center justify-between text-xs">
                   <div className="flex items-center gap-2">
-                    <span className="inline-flex items-center gap-1 text-purple-400 font-bold">
-                      <Eye size={13} /> 426 Views
+                    <span className="inline-flex items-center gap-1 text-purple-400 font-bold tabular-nums">
+                      <Eye size={13} /> {totalPromotedViews} Views
                     </span>
-                    <span className="text-[#888888]">earned from link posts</span>
+                    <span className="text-[#888888]">• {totalPromotedCount} Promoted Posts</span>
                   </div>
                   <Link href="/discover" className="text-purple-400 hover:underline font-bold text-xs">
                     Promote More Links &rarr;
@@ -1118,10 +1128,10 @@ export default function Dashboard() {
                 ) : cpxSurveys.length === 0 ? (
                   <div className="rounded-2xl bg-[#141414] border border-[#262626] p-6 text-center space-y-3">
                     <p className="text-sm font-bold text-white">
-                      Direct survey cards are refreshing
+                      No activity yet
                     </p>
                     <p className="text-xs text-[#888888] max-w-md mx-auto">
-                      Access live surveys immediately through the CPX Research portal.
+                      No real surveys currently found in database. Check back soon or visit the CPX portal.
                     </p>
                     <Button
                       size="sm"
@@ -1184,10 +1194,10 @@ export default function Dashboard() {
                 ) : displayedBitlabsOffers.length === 0 ? (
                   <div className="rounded-2xl bg-[#141414] border border-[#262626] p-6 text-center space-y-3">
                     <p className="text-sm font-bold text-white">
-                      BitLabs Offerwall Ready
+                      No activity yet
                     </p>
                     <p className="text-xs text-[#888888] max-w-md mx-auto">
-                      Explore all available BitLabs market research surveys directly.
+                      No real BitLabs surveys currently found in database. Check back soon or open the BitLabs portal.
                     </p>
                     <Button
                       size="sm"
@@ -1606,23 +1616,7 @@ export default function Dashboard() {
         </div>
       )}
 
-      {/* Mobile Bottom Navigation */}
-      <nav className="fixed bottom-0 left-0 right-0 z-50 bg-[#0a0a0a]/95 backdrop-blur-md border-t border-[#262626] md:hidden flex justify-around items-center py-2.5 px-2">
-        <Link
-          href="/dashboard"
-          className="flex flex-col items-center gap-1 text-[11px] font-bold cursor-pointer text-[#00ff88] transition-colors"
-        >
-          <Home size={20} />
-          <span>Dashboard</span>
-        </Link>
-        <Link
-          href="/settings"
-          className="flex flex-col items-center gap-1 text-[11px] font-bold cursor-pointer text-[#888888] hover:text-white transition-colors"
-        >
-          <UserCheck size={20} />
-          <span>Profile</span>
-        </Link>
-      </nav>
+
     </div>
   );
 }

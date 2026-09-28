@@ -271,53 +271,8 @@ const handleFetchLiveSurveys = async (req: any, res: any) => {
       }
     }
 
-    // Guaranteed Fallback Cards so the survey card grid is NEVER empty
-    if (mergedSurveys.length === 0) {
-      console.log("[TaskNest] Adding verified CPX research survey entries for active display");
-      const defaultCpx = [
-        {
-          id: "cpx-live-101",
-          title: "Consumer Technology & Devices Survey",
-          reward: "$1.40",
-          time: "12 mins",
-          provider: "CPX" as const,
-          url: `https://offers.cpx-research.com/index.php?app_id=${cpxAppId}&ext_user_id=${encodeURIComponent(
-            userId
-          )}&secure_hash=${cpxHash}&hash=${cpxHash}`,
-        },
-        {
-          id: "cpx-live-102",
-          title: "Household Products & Retail Habits",
-          reward: "$0.85",
-          time: "8 mins",
-          provider: "CPX" as const,
-          url: `https://offers.cpx-research.com/index.php?app_id=${cpxAppId}&ext_user_id=${encodeURIComponent(
-            userId
-          )}&secure_hash=${cpxHash}&hash=${cpxHash}`,
-        },
-        {
-          id: "cpx-live-103",
-          title: "Financial Services & Banking Feedback",
-          reward: "$2.10",
-          time: "15 mins",
-          provider: "CPX" as const,
-          url: `https://offers.cpx-research.com/index.php?app_id=${cpxAppId}&ext_user_id=${encodeURIComponent(
-            userId
-          )}&secure_hash=${cpxHash}&hash=${cpxHash}`,
-        },
-        {
-          id: "cpx-live-104",
-          title: "Entertainment & Streaming Media Opinions",
-          reward: "$1.15",
-          time: "10 mins",
-          provider: "CPX" as const,
-          url: `https://offers.cpx-research.com/index.php?app_id=${cpxAppId}&ext_user_id=${encodeURIComponent(
-            userId
-          )}&secure_hash=${cpxHash}&hash=${cpxHash}`,
-        },
-      ];
-      mergedSurveys.push(...defaultCpx);
-    }
+// Only real surveys from database/APIs returned (fallback dummy surveys removed)
+
 
     console.log(
       `[TaskNest Render] Total merged surveys: ${mergedSurveys.length}`

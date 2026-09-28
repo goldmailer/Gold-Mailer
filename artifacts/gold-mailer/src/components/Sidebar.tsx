@@ -14,6 +14,7 @@ import { NotificationBell } from "@/components/NotificationBell";
 import { useLanguage } from "@/i18n/LanguageContext";
 import { useLiveCurrency } from "@/lib/currency";
 import { AdUnit } from "@/components/AdUnit";
+import { BottomNav } from "@/components/BottomNav";
 
 export function Sidebar() {
   const [open, setOpen] = useState(false);
@@ -26,16 +27,10 @@ export function Sidebar() {
   const userBalanceConv = convertCurrency(Number(user?.balance ?? 0));
 
   const navItems = [
-    { href: "/dashboard", label: t("nav.dashboard"), icon: LayoutDashboard },
-    { href: "/discover", label: "Discover Links", icon: Compass, badge: "Earn" },
     { href: "/inbox", label: "Inbox", icon: Bell, badge: unreadCount },
-    { href: "/deposit", label: t("nav.deposit"), icon: ArrowDownCircle },
-    { href: "/withdraw", label: t("nav.withdraw"), icon: ArrowUpCircle },
     { href: "/transactions", label: t("nav.transactions"), icon: List },
     { href: "/exchange", label: "Exchange", icon: ArrowLeftRight },
     { href: "/crypto", label: "Crypto Prices", icon: BarChart2 },
-    { href: "/dashboard/surveys", label: "Paid Surveys", icon: ClipboardList },
-    { href: "/tasks", label: "Browse Tasks", icon: ClipboardList },
     { href: "/post-task", label: "Post a Task", icon: PlusCircle },
     { href: "/my-tasks", label: "My Tasks", icon: BriefcaseBusiness },
     { href: "/submissions", label: "My Submissions", icon: BriefcaseBusiness },
@@ -179,6 +174,7 @@ export function Sidebar() {
       </aside>
 
       <SupportChat />
+      <BottomNav />
     </>
   );
 }
