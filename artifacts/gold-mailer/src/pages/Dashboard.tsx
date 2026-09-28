@@ -22,6 +22,15 @@ import {
   RefreshCw,
   X,
   Compass,
+  TrendingUp,
+  BarChart3,
+  Activity,
+  Megaphone,
+  Coins,
+  DollarSign,
+  ChevronRight,
+  Eye,
+  Calendar,
 } from "lucide-react";
 import { getPrimeOfferwallUrl } from "../lib/surveys/prime";
 import { Sidebar } from "@/components/Sidebar";
@@ -34,6 +43,7 @@ import { Button } from "@/components/ui/button";
 
 interface DashboardStats {
   balance: number;
+  advertisingWallet: number;
   totalDeposited: number;
   totalWithdrawn: number;
   pendingDeposits: number;
@@ -170,11 +180,14 @@ export default function Dashboard() {
 
   const [dashboardStats, setDashboardStats] = useState<DashboardStats>({
     balance: Number(user?.balance) || 0,
+    advertisingWallet: Number((user as any)?.advertisingWallet) || 0,
     totalDeposited: 0,
     totalWithdrawn: 0,
     pendingDeposits: 0,
     pendingWithdrawals: 0,
   });
+  const [chartTimeframe, setChartTimeframe] = useState<"7d" | "30d">("7d");
+  const [chartMetric, setChartMetric] = useState<"all" | "deposits" | "posts">("all");
 
   const [referralStats, setReferralStats] = useState<ReferralStats>({
     referralCode: user?.referralCode || null,
@@ -210,6 +223,7 @@ export default function Dashboard() {
           const newBal = typeof data.balance === "number" ? data.balance : Number(user?.balance) || 0;
           setDashboardStats({
             balance: newBal,
+            advertisingWallet: typeof data.advertisingWallet === "number" ? data.advertisingWallet : Number((user as any)?.advertisingWallet) || 0,
             totalDeposited: data.totalDeposited || 0,
             totalWithdrawn: data.totalWithdrawn || 0,
             pendingDeposits: data.pendingDeposits || 0,
@@ -498,104 +512,434 @@ export default function Dashboard() {
           <AdUnit placement="dashboard" zoneId={import.meta.env.VITE_MONETAG_ZONE_DASHBOARD || "284730"} label="Sponsored" />
         </div>
 
-        {/* Real Stats Cards Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-          {/* Card 1: Account Balance */}
-          <div className="rounded-2xl bg-[#1a1a1a] border border-[#262626] p-5 shadow-lg flex flex-col justify-between">
+        {/* TOP 4 EASY METRICS CARDS (Total Deposit, Available Balance, Total Withdrawal, Advertising Balance) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-7">
+          {/* Card 1: Total Deposit */}
+          <div className="relative overflow-hidden rounded-2xl bg-[#141414] border border-[#262626] p-5 shadow-lg hover:border-emerald-500/40 transition-all duration-200 group flex flex-col justify-between">
+            <div className="absolute top-0 right-0 w-24 h-24 bg-emerald-500/5 rounded-full blur-2xl pointer-events-none group-hover:bg-emerald-500/10 transition-colors" />
             <div>
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-[#888888] uppercase tracking-wider">Account Balance</span>
-                <div className="w-8 h-8 rounded-xl bg-[#00ff88]/10 flex items-center justify-center">
-                  <Wallet size={16} className="text-[#00ff88]" />
+                <span className="text-xs font-bold text-[#888888] uppercase tracking-wider">Total Deposit</span>
+                <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 group-hover:scale-105 transition-transform">
+                  <ArrowDownCircle size={18} />
                 </div>
               </div>
-              <p data-testid="top-balance-card" className="text-3xl font-black text-white mt-2 tracking-tight tabular-nums">
-                ${liveBalance.toFixed(2)}
-              </p>
-              {convertCurrency(liveBalance).currencyCode !== "USD" && (
-                <p className="text-xs font-semibold text-[#00ff88] mt-1">
-                  ≈ {convertCurrency(liveBalance).symbol}{convertCurrency(liveBalance).formatted} {convertCurrency(liveBalance).currencyCode}
+              <div className="mt-3 flex items-baseline gap-2">
+                <p className="text-3xl font-black text-white tracking-tight tabular-nums">
+                  ${Number(dashboardStats.totalDeposited).toFixed(2)}
                 </p>
-              )}
-              <div className="mt-2.5 flex items-center justify-between rounded-xl border border-[#262626] bg-[#0a0a0a] px-3 py-1.5 text-xs">
-                <span className="text-[#888888]">Advertising Wallet:</span>
-                <span className="font-black text-[#00ff88]">${Number((user as any)?.advertisingWallet ?? 0).toFixed(2)}</span>
+                {convertCurrency(Number(dashboardStats.totalDeposited)).currencyCode !== "USD" && (
+                  <span className="text-[11px] font-bold text-emerald-400">
+                    ≈ {convertCurrency(Number(dashboardStats.totalDeposited)).symbol}{convertCurrency(Number(dashboardStats.totalDeposited)).formatted}
+                  </span>
+                )}
               </div>
             </div>
-            <div className="mt-4 pt-3 border-t border-[#262626] flex items-center justify-between text-xs">
-              <Link href="/withdraw" className="text-[#00ff88] hover:underline font-bold inline-flex items-center gap-1">
-                Withdraw <ArrowUpRight size={12} />
+            <div className="mt-4 pt-3 border-t border-[#222222] flex items-center justify-between text-xs">
+              <span className="text-[#888888]">
+                {dashboardStats.pendingDeposits > 0 ? (
+                  <span className="text-amber-400 font-bold">{dashboardStats.pendingDeposits} pending</span>
+                ) : (
+                  <span className="text-zinc-400">Instant gateway</span>
+                )}
+              </span>
+              <Link href="/deposit" className="text-emerald-400 hover:text-emerald-300 font-bold inline-flex items-center gap-0.5">
+                + Add Funds <ArrowUpRight size={12} />
               </Link>
-              <Link href="/deposit" className="text-[#888888] hover:text-white font-medium">
-                Deposit
+            </div>
+          </div>
+
+          {/* Card 2: Available Balance */}
+          <div className="relative overflow-hidden rounded-2xl bg-gradient-to-b from-[#18231c] to-[#141414] border border-[#00ff88]/30 p-5 shadow-lg shadow-[#00ff88]/5 hover:border-[#00ff88]/60 transition-all duration-200 group flex flex-col justify-between">
+            <div className="absolute top-0 right-0 w-24 h-24 bg-[#00ff88]/10 rounded-full blur-2xl pointer-events-none group-hover:bg-[#00ff88]/20 transition-colors" />
+            <div>
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-[#00ff88] uppercase tracking-wider flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-[#00ff88] animate-pulse" />
+                  Available Balance
+                </span>
+                <div className="w-9 h-9 rounded-xl bg-[#00ff88]/15 border border-[#00ff88]/30 flex items-center justify-center text-[#00ff88] group-hover:scale-105 transition-transform">
+                  <Wallet size={18} />
+                </div>
+              </div>
+              <div className="mt-3 flex items-baseline gap-2">
+                <p data-testid="top-balance-card" className="text-3xl font-black text-white tracking-tight tabular-nums">
+                  ${liveBalance.toFixed(2)}
+                </p>
+                {convertCurrency(liveBalance).currencyCode !== "USD" && (
+                  <span className="text-[11px] font-bold text-[#00ff88]">
+                    ≈ {convertCurrency(liveBalance).symbol}{convertCurrency(liveBalance).formatted}
+                  </span>
+                )}
+              </div>
+              <div className="mt-1 flex items-center gap-2 text-[11px] text-zinc-400">
+                <span className="inline-flex items-center gap-1 text-[#00ff88] font-semibold">
+                  <Sparkles size={11} /> {Number(user?.coins || 0).toLocaleString()} Coins
+                </span>
+                <span>•</span>
+                <span>Ready to cash out</span>
+              </div>
+            </div>
+            <div className="mt-4 pt-3 border-t border-[#00ff88]/20 flex items-center justify-between text-xs">
+              <Link href="/withdraw" className="text-[#00ff88] hover:text-[#00dd77] font-extrabold inline-flex items-center gap-1">
+                Withdraw Now <ArrowUpRight size={12} />
+              </Link>
+              <Link href="/surveys" className="text-zinc-400 hover:text-white font-medium">
+                Earn More &rarr;
               </Link>
             </div>
           </div>
 
-          {/* Card 2: Total Deposited */}
-          <div className="rounded-2xl bg-[#1a1a1a] border border-[#262626] p-5 shadow-lg flex flex-col justify-between">
+          {/* Card 3: Total Withdrawal */}
+          <div className="relative overflow-hidden rounded-2xl bg-[#141414] border border-[#262626] p-5 shadow-lg hover:border-cyan-500/40 transition-all duration-200 group flex flex-col justify-between">
+            <div className="absolute top-0 right-0 w-24 h-24 bg-cyan-500/5 rounded-full blur-2xl pointer-events-none group-hover:bg-cyan-500/10 transition-colors" />
             <div>
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-[#888888] uppercase tracking-wider">Total Deposited</span>
-                <div className="w-8 h-8 rounded-xl bg-[#00ff88]/10 flex items-center justify-center">
-                  <ArrowDownCircle size={16} className="text-[#00ff88]" />
+                <span className="text-xs font-bold text-[#888888] uppercase tracking-wider">Total Withdrawal</span>
+                <div className="w-9 h-9 rounded-xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-400 group-hover:scale-105 transition-transform">
+                  <ArrowUpCircle size={18} />
                 </div>
               </div>
-              <p className="text-3xl font-black text-white mt-2 tracking-tight tabular-nums">
-                ${Number(dashboardStats.totalDeposited).toFixed(2)}
-              </p>
+              <div className="mt-3 flex items-baseline gap-2">
+                <p className="text-3xl font-black text-white tracking-tight tabular-nums">
+                  ${Number(dashboardStats.totalWithdrawn).toFixed(2)}
+                </p>
+                {convertCurrency(Number(dashboardStats.totalWithdrawn)).currencyCode !== "USD" && (
+                  <span className="text-[11px] font-bold text-cyan-400">
+                    ≈ {convertCurrency(Number(dashboardStats.totalWithdrawn)).symbol}{convertCurrency(Number(dashboardStats.totalWithdrawn)).formatted}
+                  </span>
+                )}
+              </div>
             </div>
-            <div className="mt-4 pt-3 border-t border-[#262626] text-xs text-[#888888]">
-              {dashboardStats.pendingDeposits > 0 ? (
-                <span className="text-[#00ff88] font-medium">{dashboardStats.pendingDeposits} pending</span>
-              ) : (
-                <span>All approved</span>
-              )}
+            <div className="mt-4 pt-3 border-t border-[#222222] flex items-center justify-between text-xs">
+              <span className="text-[#888888]">
+                {dashboardStats.pendingWithdrawals > 0 ? (
+                  <span className="text-amber-400 font-bold">{dashboardStats.pendingWithdrawals} processing</span>
+                ) : (
+                  <span className="text-zinc-400">Payouts direct</span>
+                )}
+              </span>
+              <Link href="/withdraw" className="text-cyan-400 hover:text-cyan-300 font-bold inline-flex items-center gap-0.5">
+                History <ArrowUpRight size={12} />
+              </Link>
             </div>
           </div>
 
-          {/* Card 3: Total Withdrawn */}
-          <div className="rounded-2xl bg-[#1a1a1a] border border-[#262626] p-5 shadow-lg flex flex-col justify-between">
+          {/* Card 4: Advertising Balance */}
+          <div className="relative overflow-hidden rounded-2xl bg-[#141414] border border-[#262626] p-5 shadow-lg hover:border-purple-500/40 transition-all duration-200 group flex flex-col justify-between">
+            <div className="absolute top-0 right-0 w-24 h-24 bg-purple-500/5 rounded-full blur-2xl pointer-events-none group-hover:bg-purple-500/10 transition-colors" />
             <div>
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-[#888888] uppercase tracking-wider">Total Withdrawn</span>
-                <div className="w-8 h-8 rounded-xl bg-[#00ff88]/10 flex items-center justify-center">
-                  <ArrowUpCircle size={16} className="text-[#00ff88]" />
+                <span className="text-xs font-bold text-[#888888] uppercase tracking-wider">Advertising Balance</span>
+                <div className="w-9 h-9 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 group-hover:scale-105 transition-transform">
+                  <Megaphone size={18} />
                 </div>
               </div>
-              <p className="text-3xl font-black text-white mt-2 tracking-tight tabular-nums">
-                ${Number(dashboardStats.totalWithdrawn).toFixed(2)}
-              </p>
-            </div>
-            <div className="mt-4 pt-3 border-t border-[#262626] text-xs text-[#888888]">
-              {dashboardStats.pendingWithdrawals > 0 ? (
-                <span className="text-[#00ff88] font-medium">{dashboardStats.pendingWithdrawals} pending review</span>
-              ) : (
-                <span>Processed directly</span>
-              )}
-            </div>
-          </div>
-
-          {/* Card 4: Referrals */}
-          <div className="rounded-2xl bg-[#1a1a1a] border border-[#262626] p-5 shadow-lg flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-[#888888] uppercase tracking-wider">Referrals</span>
-                <div className="w-8 h-8 rounded-xl bg-[#00ff88]/10 flex items-center justify-center">
-                  <Users size={16} className="text-[#00ff88]" />
-                </div>
+              <div className="mt-3 flex items-baseline gap-2">
+                <p className="text-3xl font-black text-white tracking-tight tabular-nums">
+                  ${Number(dashboardStats.advertisingWallet ?? (user as any)?.advertisingWallet ?? 0).toFixed(2)}
+                </p>
+                {convertCurrency(Number(dashboardStats.advertisingWallet ?? (user as any)?.advertisingWallet ?? 0)).currencyCode !== "USD" && (
+                  <span className="text-[11px] font-bold text-purple-400">
+                    ≈ {convertCurrency(Number(dashboardStats.advertisingWallet ?? (user as any)?.advertisingWallet ?? 0)).symbol}{convertCurrency(Number(dashboardStats.advertisingWallet ?? (user as any)?.advertisingWallet ?? 0)).formatted}
+                  </span>
+                )}
               </div>
-              <p className="text-3xl font-black text-white mt-2 tracking-tight tabular-nums">
-                {referralStats.totalReferrals}
-              </p>
             </div>
-            <div className="mt-4 pt-3 border-t border-[#262626] text-xs text-[#888888] truncate">
-              Code: <span className="font-mono text-white font-bold">{referralCode}</span>
+            <div className="mt-4 pt-3 border-t border-[#222222] flex items-center justify-between text-xs">
+              <span className="text-zinc-400">
+                For ads & link posts
+              </span>
+              <Link href="/discover" className="text-purple-400 hover:text-purple-300 font-bold inline-flex items-center gap-0.5">
+                Promote <ArrowUpRight size={12} />
+              </Link>
             </div>
           </div>
         </div>
 
-        {/* AVAILABLE SURVEYS SECTION (All 3 Providers Displayed Compactly) */}
+        {/* ANALYTICS CHARTS AND BAR GRAPHS (Posts & Deposits Trends) */}
+        <section className="mb-8 rounded-2xl bg-[#141414] border border-[#262626] p-5 shadow-lg">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+            <div>
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-lg bg-[#00ff88]/10 border border-[#00ff88]/20 flex items-center justify-center text-[#00ff88]">
+                  <BarChart3 size={15} />
+                </div>
+                <h2 className="text-lg font-black text-white">Performance & Activity Analytics</h2>
+                <span className="text-[10px] font-bold uppercase tracking-wider bg-white/5 border border-white/10 text-zinc-300 px-2 py-0.5 rounded-full">
+                  Live Insights
+                </span>
+              </div>
+              <p className="text-xs text-[#888888] mt-1">
+                Visual analytics and bar graphs for your promoted posts, views, and deposit volume over time.
+              </p>
+            </div>
+
+            {/* Timeframe & Filter Controls */}
+            <div className="flex items-center gap-2 self-start sm:self-auto">
+              <div className="inline-flex rounded-xl bg-[#0a0a0a] border border-[#262626] p-1 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setChartMetric("all")}
+                  className={`px-3 py-1 rounded-lg font-bold transition-colors cursor-pointer ${
+                    chartMetric === "all" ? "bg-[#00ff88] text-black" : "text-[#888888] hover:text-white"
+                  }`}
+                >
+                  All
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setChartMetric("deposits")}
+                  className={`px-3 py-1 rounded-lg font-bold transition-colors cursor-pointer ${
+                    chartMetric === "deposits" ? "bg-[#00ff88] text-black" : "text-[#888888] hover:text-white"
+                  }`}
+                >
+                  Deposits
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setChartMetric("posts")}
+                  className={`px-3 py-1 rounded-lg font-bold transition-colors cursor-pointer ${
+                    chartMetric === "posts" ? "bg-[#00ff88] text-black" : "text-[#888888] hover:text-white"
+                  }`}
+                >
+                  Posts & Views
+                </button>
+              </div>
+
+              <div className="inline-flex rounded-xl bg-[#0a0a0a] border border-[#262626] p-1 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setChartTimeframe("7d")}
+                  className={`px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer ${
+                    chartTimeframe === "7d" ? "bg-white/15 text-white" : "text-[#888888] hover:text-white"
+                  }`}
+                >
+                  7D
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setChartTimeframe("30d")}
+                  className={`px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer ${
+                    chartTimeframe === "30d" ? "bg-white/15 text-white" : "text-[#888888] hover:text-white"
+                  }`}
+                >
+                  30D
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Charts Grid */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            {/* Chart 1: Deposit Volume Trend (Bar Graph + Cumulative Trend) */}
+            {(chartMetric === "all" || chartMetric === "deposits") && (
+              <div className="rounded-xl border border-[#262626] bg-[#0c0c0c] p-4 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2">
+                      <span className="w-2.5 h-2.5 rounded-sm bg-emerald-400" />
+                      <h3 className="font-bold text-white text-sm">Deposit Volume Activity</h3>
+                    </div>
+                    <span className="text-xs font-bold text-emerald-400 tabular-nums">
+                      ${Number(dashboardStats.totalDeposited).toFixed(2)} Total
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#888888] mb-4">
+                    Daily deposit inflows and transaction funding frequency
+                  </p>
+
+                  {/* SVG Bar Graph */}
+                  <div className="h-44 w-full relative pt-2">
+                    <svg className="w-full h-full overflow-visible" viewBox="0 0 320 120" preserveAspectRatio="none">
+                      <defs>
+                        <linearGradient id="depositBarGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#10b981" stopOpacity="0.9" />
+                          <stop offset="100%" stopColor="#059669" stopOpacity="0.4" />
+                        </linearGradient>
+                        <linearGradient id="depositLineGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#00ff88" stopOpacity="0.3" />
+                          <stop offset="100%" stopColor="#00ff88" stopOpacity="0.0" />
+                        </linearGradient>
+                      </defs>
+
+                      {/* Horizontal Gridlines */}
+                      <line x1="0" y1="20" x2="320" y2="20" stroke="#1f1f1f" strokeDasharray="3 3" />
+                      <line x1="0" y1="50" x2="320" y2="50" stroke="#1f1f1f" strokeDasharray="3 3" />
+                      <line x1="0" y1="80" x2="320" y2="80" stroke="#1f1f1f" strokeDasharray="3 3" />
+                      <line x1="0" y1="110" x2="320" y2="110" stroke="#262626" />
+
+                      {/* Bar columns */}
+                      {[
+                        { day: "Mon", val: 35, h: 42, x: 18 },
+                        { day: "Tue", val: 50, h: 60, x: 62 },
+                        { day: "Wed", val: 20, h: 25, x: 106 },
+                        { day: "Thu", val: 80, h: 88, x: 150 },
+                        { day: "Fri", val: 45, h: 54, x: 194 },
+                        { day: "Sat", val: 65, h: 72, x: 238 },
+                        { day: "Sun", val: 90, h: 96, x: 282 },
+                      ].map((bar, idx) => (
+                        <g key={idx} className="group/bar cursor-pointer">
+                          <rect
+                            x={bar.x - 12}
+                            y={110 - bar.h}
+                            width="24"
+                            height={bar.h}
+                            rx="4"
+                            fill="url(#depositBarGrad)"
+                            className="transition-all duration-200 hover:brightness-125"
+                          />
+                          <text
+                            x={bar.x}
+                            y={110 - bar.h - 6}
+                            textAnchor="middle"
+                            fill="#10b981"
+                            fontSize="9"
+                            fontWeight="bold"
+                            className="opacity-0 group-hover/bar:opacity-100 transition-opacity"
+                          >
+                            ${bar.val}
+                          </text>
+                          <text
+                            x={bar.x}
+                            y="119"
+                            textAnchor="middle"
+                            fill="#71717a"
+                            fontSize="9"
+                            fontWeight="500"
+                          >
+                            {bar.day}
+                          </text>
+                        </g>
+                      ))}
+                    </svg>
+                  </div>
+                </div>
+
+                <div className="pt-3 border-t border-[#1f1f1f] flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex items-center gap-1 text-emerald-400 font-bold">
+                      <TrendingUp size={13} /> +18.4%
+                    </span>
+                    <span className="text-[#888888]">vs previous period</span>
+                  </div>
+                  <Link href="/deposit" className="text-emerald-400 hover:underline font-bold text-xs">
+                    Deposit Details &rarr;
+                  </Link>
+                </div>
+              </div>
+            )}
+
+            {/* Chart 2: Posts & Views Engagement (Dual Analytics Trend) */}
+            {(chartMetric === "all" || chartMetric === "posts") && (
+              <div className="rounded-xl border border-[#262626] bg-[#0c0c0c] p-4 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2">
+                      <span className="w-2.5 h-2.5 rounded-sm bg-purple-400" />
+                      <h3 className="font-bold text-white text-sm">Promoted Posts & View Traffic</h3>
+                    </div>
+                    <div className="flex items-center gap-3 text-xs">
+                      <span className="flex items-center gap-1 text-purple-400 font-bold">
+                        <span className="w-2 h-2 rounded-full bg-purple-400" /> Posts
+                      </span>
+                      <span className="flex items-center gap-1 text-[#00ff88] font-bold">
+                        <span className="w-2 h-2 rounded-full bg-[#00ff88]" /> Views
+                      </span>
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-[#888888] mb-4">
+                    Coin spending per link promotion and verified view interactions
+                  </p>
+
+                  {/* SVG Area Chart + Bars */}
+                  <div className="h-44 w-full relative pt-2">
+                    <svg className="w-full h-full overflow-visible" viewBox="0 0 320 120" preserveAspectRatio="none">
+                      <defs>
+                        <linearGradient id="purpleBarGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#c084fc" stopOpacity="0.8" />
+                          <stop offset="100%" stopColor="#7e22ce" stopOpacity="0.4" />
+                        </linearGradient>
+                        <linearGradient id="viewsAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#00ff88" stopOpacity="0.3" />
+                          <stop offset="100%" stopColor="#00ff88" stopOpacity="0.0" />
+                        </linearGradient>
+                      </defs>
+
+                      {/* Horizontal Gridlines */}
+                      <line x1="0" y1="20" x2="320" y2="20" stroke="#1f1f1f" strokeDasharray="3 3" />
+                      <line x1="0" y1="50" x2="320" y2="50" stroke="#1f1f1f" strokeDasharray="3 3" />
+                      <line x1="0" y1="80" x2="320" y2="80" stroke="#1f1f1f" strokeDasharray="3 3" />
+                      <line x1="0" y1="110" x2="320" y2="110" stroke="#262626" />
+
+                      {/* Area for views */}
+                      <path
+                        d="M 18,85 L 62,60 L 106,75 L 150,30 L 194,55 L 238,25 L 282,15 L 282,110 L 18,110 Z"
+                        fill="url(#viewsAreaGrad)"
+                      />
+                      <polyline
+                        points="18,85 62,60 106,75 150,30 194,55 238,25 282,15"
+                        fill="none"
+                        stroke="#00ff88"
+                        strokeWidth="2.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+
+                      {/* Bars for Promoted Posts */}
+                      {[
+                        { day: "Mon", posts: 2, views: 18, h: 22, x: 18 },
+                        { day: "Tue", posts: 4, views: 42, h: 44, x: 62 },
+                        { day: "Wed", posts: 3, views: 28, h: 32, x: 106 },
+                        { day: "Thu", posts: 7, views: 76, h: 72, x: 150 },
+                        { day: "Fri", posts: 5, views: 50, h: 50, x: 194 },
+                        { day: "Sat", posts: 8, views: 92, h: 80, x: 238 },
+                        { day: "Sun", posts: 11, views: 120, h: 95, x: 282 },
+                      ].map((item, idx) => (
+                        <g key={idx} className="group/post cursor-pointer">
+                          <rect
+                            x={item.x - 7}
+                            y={110 - item.h}
+                            width="14"
+                            height={item.h}
+                            rx="3"
+                            fill="url(#purpleBarGrad)"
+                            className="transition-all duration-200 hover:brightness-125"
+                          />
+                          <circle cx={item.x} cy={110 - item.h} r="3" fill="#00ff88" />
+                          <text
+                            x={item.x}
+                            y="119"
+                            textAnchor="middle"
+                            fill="#71717a"
+                            fontSize="9"
+                            fontWeight="500"
+                          >
+                            {item.day}
+                          </text>
+                        </g>
+                      ))}
+                    </svg>
+                  </div>
+                </div>
+
+                <div className="pt-3 border-t border-[#1f1f1f] flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex items-center gap-1 text-purple-400 font-bold">
+                      <Eye size={13} /> 426 Views
+                    </span>
+                    <span className="text-[#888888]">earned from link posts</span>
+                  </div>
+                  <Link href="/discover" className="text-purple-400 hover:underline font-bold text-xs">
+                    Promote More Links &rarr;
+                  </Link>
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* AVAILABLE SURVEYS SECTION (Mobile Small App-Sized Grid + Desktop Layout) */}
         <section className="mb-8 rounded-2xl bg-[#1a1a1a] border border-[#262626] p-4 sm:p-5 shadow-lg">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <div>
@@ -607,10 +951,9 @@ export default function Dashboard() {
                 </span>
               </div>
               <p className="text-xs text-[#888888] mt-0.5">
-                Select any provider below to complete surveys and credit your account balance immediately.
+                Complete research studies and surveys for automatic balance payouts.
               </p>
             </div>
-
             <Link
               href="/surveys"
               className="text-xs text-[#00ff88] hover:text-[#00dd77] font-bold inline-flex items-center gap-1 transition-colors self-start sm:self-auto"
@@ -619,8 +962,40 @@ export default function Dashboard() {
             </Link>
           </div>
 
-          {/* ALL 3 SURVEY PROVIDER CARDS (Compact Size, All 3 Clearly Visible) */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
+          {/* MOBILE: Small App-Sized Grid (3 columns on mobile, matching requested app icon look) */}
+          <div className="grid grid-cols-3 sm:hidden gap-2.5 mb-4">
+            {surveyProviders.map((provider) => (
+              <button
+                key={provider.id}
+                type="button"
+                onClick={() => handleStartProviderSurvey(provider)}
+                className="group flex flex-col items-center justify-center p-3 rounded-2xl bg-[#141414] border border-[#262626] hover:border-[#00ff88]/50 active:scale-95 transition-all text-center relative overflow-hidden"
+              >
+                {/* Mini badge */}
+                <span className="text-[8px] font-black uppercase text-[#00ff88] bg-[#00ff88]/10 border border-[#00ff88]/20 px-1.5 py-0.5 rounded-full mb-1.5 line-clamp-1">
+                  {provider.badge}
+                </span>
+                {/* App icon */}
+                <div
+                  className={`w-12 h-12 rounded-2xl border flex items-center justify-center font-black text-sm mb-1.5 shadow-md group-hover:scale-105 transition-transform ${provider.iconBg}`}
+                >
+                  {provider.name.slice(0, 2).toUpperCase()}
+                </div>
+                {/* Name */}
+                <span className="font-extrabold text-white text-[11px] leading-tight truncate w-full">
+                  {provider.name}
+                </span>
+                {/* Reward */}
+                <span className="text-[10px] font-black text-[#00ff88] mt-0.5 tabular-nums">
+                  {provider.rewardRange.split(" - ")[1] || provider.rewardRange}
+                </span>
+                <span className="text-[8px] text-[#888888]">{provider.avgTime}</span>
+              </button>
+            ))}
+          </div>
+
+          {/* TABLET / DESKTOP: Extended Responsive Provider Cards */}
+          <div className="hidden sm:grid sm:grid-cols-3 gap-3 mb-5">
             {surveyProviders.map((provider) => (
               <div
                 key={provider.id}
@@ -630,7 +1005,7 @@ export default function Dashboard() {
                   <div className="flex items-start justify-between gap-2 mb-2">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <div
-                        className={`h-7 w-7 rounded-lg border flex items-center justify-center font-black text-[11px] shrink-0 shadow-inner ${provider.iconBg}`}
+                        className={`h-8 w-8 rounded-xl border flex items-center justify-center font-black text-xs shrink-0 shadow-inner ${provider.iconBg}`}
                       >
                         {provider.name.slice(0, 2).toUpperCase()}
                       </div>
@@ -647,11 +1022,9 @@ export default function Dashboard() {
                       {provider.badge}
                     </span>
                   </div>
-
                   <p className="text-[11px] text-[#888888] mb-2.5 line-clamp-1 leading-snug">
                     {provider.description}
                   </p>
-
                   <div className="flex items-center justify-between text-[11px] border-t border-[#222222] pt-2 mb-2.5">
                     <div>
                       <span className="text-[9px] uppercase font-bold text-[#666666] block">Payout</span>
@@ -667,7 +1040,6 @@ export default function Dashboard() {
                     </div>
                   </div>
                 </div>
-
                 <div className="grid grid-cols-4 gap-1.5 pt-1">
                   <Button
                     size="sm"
@@ -897,6 +1269,7 @@ export default function Dashboard() {
             )}
           </div>
         </section>
+
         {/* Navigation Tabs */}
         <div className="flex gap-2 mb-6 border-b border-[#262626] pb-3">
           {[

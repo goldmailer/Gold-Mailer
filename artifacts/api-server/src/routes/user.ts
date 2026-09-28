@@ -151,6 +151,7 @@ router.get("/user/dashboard", requireAuth, async (req, res) => {
 
   res.json({
     balance: parseFloat(user.balance),
+    advertisingWallet: parseFloat((user as any).advertisingWallet || "0"),
     coins: Number(user.coins) || 0,
     totalStaked: 0,
     totalProfit: 0,
@@ -164,7 +165,6 @@ router.get("/user/dashboard", requireAuth, async (req, res) => {
   });
 });
 
-// GET /user/referral
 router.get("/user/referral", requireAuth, async (req, res) => {
   const userId = req.session.userId!;
   const users = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
