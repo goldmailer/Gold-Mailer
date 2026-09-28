@@ -443,14 +443,13 @@ router.post("/marketplace/tasks/:id/submit", requireAuth, async (req, res) => {
     const reward = Number(task.pay_per_task);
 
     if (approvalType === "auto") {
-      // 6. ADD 1 MINUTE DELAY
-      // Set status "under_review", backend wait 45-75s random before Gemini call, then approve/reject.
+      // Immediately set status as 'submitted' before AI starts scanning
       let subId = existingId;
       if (isRetry && existingId) {
         await client.query(
           `UPDATE marketplace_submissions
            SET proof_text = $1, proof_url = $2, screenshot_url = $2, submitted_username = $3,
-               status = 'under_review', ai_verified = false, ai_reason = 'AI scanning... approx 1 min'
+               status = 'submitted', ai_verified = false, ai_reason = 'Submitted — AI scan running in background'
            WHERE id = $4`,
           [proofText, screenshotUrl, submittedUsername || null, existingId]
         );
@@ -458,7 +457,7 @@ router.post("/marketplace/tasks/:id/submit", requireAuth, async (req, res) => {
         const initialSub = await client.query(
           `INSERT INTO marketplace_submissions
            (task_id, worker_id, proof_text, proof_url, screenshot_url, submitted_username, status, amount, ai_verified, ai_reason, retry_count)
-           VALUES ($1, $2, $3, $4, $4, $5, 'under_review', $6, false, 'AI scanning... approx 1 min', 0)
+           VALUES ($1, $2, $3, $4, $4, $5, 'submitted', $6, false, 'Submitted — AI scan running in background', 0)
            RETURNING id`,
           [taskId, req.session.userId, proofText, screenshotUrl, submittedUsername || null, reward]
         );
@@ -466,111 +465,98 @@ router.post("/marketplace/tasks/:id/submit", requireAuth, async (req, res) => {
       }
       await client.query("COMMIT");
 
-      // Backend wait 45-75s random before Gemini call
-      const delayMs = Math.floor(Math.random() * (75000 - 45000 + 1)) + 45000;
-      await new Promise((resolve) => setTimeout(resolve, delayMs));
+      // Respond immediately with 'submitted' status so user doesn't wait
+      res.status(201).json({
+        id: subId,
+        status: "submitted",
+        verified: null,
+        message: "Proof submitted successfully! AI verification is scanning your screenshot in the background.",
+      });
 
-      // Call Gemini 3.8 Flash Vision with strict verifier prompt
-      const aiCheck = await verifyTaskScreenshotWithExistingAI(task.title, task.description, screenshotUrl, subId ?? undefined);
-
-      await client.query("BEGIN");
-      if (aiCheck.verified) {
-        let subRow: any;
-        if (isRetry && existingId) {
-          const updated = await client.query(
-            `UPDATE marketplace_submissions
-             SET proof_text = $1, proof_url = $2, screenshot_url = $2, submitted_username = $3,
-                 status = 'approved', ai_verified = true, ai_reason = $4, retry_count = 1, reviewed_at = now()
-             WHERE id = $5 RETURNING *`,
-            [proofText, screenshotUrl, submittedUsername || null, aiCheck.reason, existingId]
-          );
-          subRow = updated.rows[0];
-        } else {
-          const updated = await client.query(
-            `UPDATE marketplace_submissions
-             SET status = 'approved', ai_verified = true, ai_reason = $1, reviewed_at = now()
-             WHERE id = $2 RETURNING *`,
-            [aiCheck.reason, subId]
-          );
-          subRow = updated.rows[0];
+      // Run AI scan in background
+      const workerUserId = req.session.userId;
+      setImmediate(async () => {
+        try {
+          const aiCheck = await verifyTaskScreenshotWithExistingAI(task.title, task.description, screenshotUrl, subId ?? undefined);
+          const bgClient = await pool.connect();
+          try {
+            await bgClient.query("BEGIN");
+            if (aiCheck.verified) {
+              if (isRetry && existingId) {
+                await bgClient.query(
+                  `UPDATE marketplace_submissions
+                   SET status = 'approved', ai_verified = true, ai_reason = $1, retry_count = 1, reviewed_at = now()
+                   WHERE id = $2`,
+                  [aiCheck.reason, existingId]
+                );
+              } else {
+                await bgClient.query(
+                  `UPDATE marketplace_submissions
+                   SET status = 'approved', ai_verified = true, ai_reason = $1, reviewed_at = now()
+                   WHERE id = $2`,
+                  [aiCheck.reason, subId]
+                );
+              }
+              await bgClient.query(
+                `UPDATE marketplace_tasks
+                 SET locked_budget = GREATEST(0, COALESCE(locked_budget, total_cost) - $1),
+                     workers_completed = workers_completed + 1,
+                     status = CASE WHEN workers_completed + 1 >= workers_needed THEN 'completed' ELSE status END
+                 WHERE id = $2`,
+                [reward, taskId]
+              );
+              await bgClient.query(
+                `UPDATE custom_tasks
+                 SET locked_budget = GREATEST(0, COALESCE(locked_budget, total_cost) - $1),
+                     workers_completed = workers_completed + 1,
+                     status = CASE WHEN workers_completed + 1 >= workers_needed THEN 'completed' ELSE status END
+                 WHERE id = $2`,
+                [reward, taskId]
+              );
+              await bgClient.query(`UPDATE users SET balance = balance + $1 WHERE id = $2`, [reward, workerUserId]);
+              await bgClient.query(
+                `INSERT INTO transactions (user_id, type, amount, status, notes) VALUES ($1, 'task_earning', $2, 'completed', $3)`,
+                [workerUserId, reward, `AI Auto-Approved Task: ${task.title}`]
+              );
+              await bgClient.query(
+                `INSERT INTO user_inbox (user_id, title, message, type) VALUES ($1, $2, $3, 'reward')`,
+                [workerUserId, `You earned $${reward.toFixed(2)}!`, `AI verified your screenshot for "${task.title}" and credited +$${reward.toFixed(2)} to your balance.`]
+              );
+              await bgClient.query("COMMIT");
+            } else {
+              const newRetryCount = isRetry ? 1 : 0;
+              if (isRetry && existingId) {
+                await bgClient.query(
+                  `UPDATE marketplace_submissions
+                   SET status = 'rejected', ai_verified = false, ai_reason = $1, retry_count = $2, reviewed_at = now()
+                   WHERE id = $3`,
+                  [aiCheck.reason, newRetryCount, existingId]
+                );
+              } else {
+                await bgClient.query(
+                  `UPDATE marketplace_submissions
+                   SET status = 'rejected', ai_verified = false, ai_reason = $1, retry_count = $2, reviewed_at = now()
+                   WHERE id = $3`,
+                  [aiCheck.reason, newRetryCount, subId]
+                );
+              }
+              await bgClient.query(
+                `INSERT INTO user_inbox (user_id, title, message, type) VALUES ($1, $2, $3, 'system')`,
+                [workerUserId, `Task Proof Verification Update`, `AI rejected screenshot for "${task.title}": ${aiCheck.reason}`]
+              );
+              await bgClient.query("COMMIT");
+            }
+          } catch (bgErr) {
+            await bgClient.query("ROLLBACK");
+            console.error("[Background Marketplace AI Verification Error]:", bgErr);
+          } finally {
+            bgClient.release();
+          }
+        } catch (err) {
+          console.error("[Background Marketplace Task Error]:", err);
         }
-
-        // Deduct from locked_budget and increment workers_completed
-        await client.query(
-          `UPDATE marketplace_tasks
-           SET locked_budget = GREATEST(0, COALESCE(locked_budget, total_cost) - $1),
-               workers_completed = workers_completed + 1,
-               status = CASE WHEN workers_completed + 1 >= workers_needed THEN 'completed' ELSE status END
-           WHERE id = $2`,
-          [reward, taskId]
-        );
-        await client.query(
-          `UPDATE custom_tasks
-           SET locked_budget = GREATEST(0, COALESCE(locked_budget, total_cost) - $1),
-               workers_completed = workers_completed + 1,
-               status = CASE WHEN workers_completed + 1 >= workers_needed THEN 'completed' ELSE status END
-           WHERE id = $2`,
-          [reward, taskId]
-        );
-
-        // Credit worker instantly from locked_budget
-        await client.query(`UPDATE users SET balance = balance + $1 WHERE id = $2`, [reward, req.session.userId]);
-        await client.query(
-          `INSERT INTO transactions (user_id, type, amount, status, notes) VALUES ($1, 'task_earning', $2, 'completed', $3)`,
-          [req.session.userId, reward, `AI Auto-Approved Task: ${task.title}`]
-        );
-        await client.query(
-          `INSERT INTO user_inbox (user_id, title, message, type) VALUES ($1, $2, $3, 'reward')`,
-          [req.session.userId, `You earned $${reward.toFixed(2)}!`, `AI verified your screenshot for "${task.title}" and credited +$${reward.toFixed(2)} to your balance instantly.`]
-        );
-
-        await client.query("COMMIT");
-        res.status(201).json({
-          id: subRow.id,
-          status: "approved",
-          verified: true,
-          autoApproved: true,
-          reason: aiCheck.reason,
-          reward,
-          message: `AI Verified! +$${reward.toFixed(2)} credited to your balance instantly.`,
-        });
-        return;
-      } else {
-        // verified = false => auto reject + show AI reason + allow 1 retry
-        const newRetryCount = isRetry ? 1 : 0;
-        let subRow: any;
-        if (isRetry && existingId) {
-          const updated = await client.query(
-            `UPDATE marketplace_submissions
-             SET proof_text = $1, proof_url = $2, screenshot_url = $2, submitted_username = $3,
-                 status = 'rejected', ai_verified = false, ai_reason = $4, retry_count = $5, reviewed_at = now()
-             WHERE id = $6 RETURNING *`,
-            [proofText, screenshotUrl, submittedUsername || null, aiCheck.reason, newRetryCount, existingId]
-          );
-          subRow = updated.rows[0];
-        } else {
-          const updated = await client.query(
-            `UPDATE marketplace_submissions
-             SET status = 'rejected', ai_verified = false, ai_reason = $1, retry_count = $2, reviewed_at = now()
-             WHERE id = $3 RETURNING *`,
-            [aiCheck.reason, newRetryCount, subId]
-          );
-          subRow = updated.rows[0];
-        }
-        await client.query("COMMIT");
-        res.status(200).json({
-          id: subRow.id,
-          status: "rejected",
-          verified: false,
-          autoApproved: false,
-          autoRejected: true,
-          reason: aiCheck.reason,
-          canRetry: !isRetry,
-          retriesRemaining: isRetry ? 0 : 1,
-          message: aiCheck.reason,
-        });
-        return;
-      }
+      });
+      return;
     }
 
     // Manual Approve tasks: status = pending, poster must click Approve/Reject in /my-tasks

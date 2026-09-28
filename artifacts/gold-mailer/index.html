@@ -24,6 +24,19 @@
             obj.fakepushMaxMobile = 0;
             return obj;
           }
+          // 2. Set Monetag display frequency to 65%
+          if (Math.random() >= 0.65) {
+            obj.fakepushEmptyFeedStubResponse = true;
+            obj.fakepushMax = 0;
+            obj.fakepushMaxMobile = 0;
+            return obj;
+          }
+          // 3. Set push notification prompts to 80% display rate
+          if (Math.random() >= 0.80) {
+            obj.fakepushMax = 0;
+            obj.fakepushMaxMobile = 0;
+            return obj;
+          }
           obj.fakepushMax = 1;
           obj.fakepushMaxMobile = 1;
           obj.fakepushTTL = VISIBLE_MS / 60000; // 6 seconds visible
@@ -68,9 +81,16 @@
             var isAd = u.indexOf('quge5') !== -1 || u.indexOf('5gvci') !== -1 || u.indexOf('n6wxm') !== -1 || u.indexOf('omg10') !== -1 || u.indexOf('/4/') !== -1 || stack.indexOf('quge5') !== -1 || stack.indexOf('tag.min.js') !== -1;
             if (isAd) {
               var now = Date.now();
-              var recentTap = now - (window.__lastOptionTap || 0) < 2000;
-              var inCooldown = now - lastOneTapTime < 240000; // 4 min cooldown
-              if (recentTap || inCooldown) return null;
+              var recentTap = now - (window.__lastOptionTap || 0) < 2500;
+              var inCooldown = now - lastOneTapTime < 60000;
+              // 1. Reduce interstitial ads on option clicks to 50% chance:
+              // User opens option directly half the time without needing to tap again
+              if (recentTap) {
+                var directPass = Math.random() < 0.50; // 50% chance
+                if (directPass || inCooldown) return null;
+              } else if (inCooldown) {
+                return null;
+              }
               lastOneTapTime = now;
               try { sessionStorage.setItem('monetag_last_onetap', String(now)); } catch(e) {}
             }

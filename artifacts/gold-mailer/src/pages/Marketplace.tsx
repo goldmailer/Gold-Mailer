@@ -84,10 +84,10 @@ function StatusBadge({ status }: { status: string }) {
       </span>
     );
   }
-  if (status === "under_review") {
+  if (status === "submitted" || status === "under_review") {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/15 border border-amber-400/30 px-2.5 py-0.5 text-[11px] font-black text-amber-300 animate-pulse">
-        <Sparkles size={12} className="animate-spin" /> AI scanning... approx 1 min
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 text-[11px] font-black text-emerald-300 animate-pulse">
+        <CheckCircle2 size={12} className="text-[#00ff88]" /> Submitted · AI Scanning
       </span>
     );
   }

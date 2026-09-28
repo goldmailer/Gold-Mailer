@@ -86,6 +86,12 @@ export function AdUnit({ placement, zoneId, label = "Sponsored", size = "fluid" 
     return null;
   }
 
+  // 2. Set Monetag display frequency to 65%
+  const [shouldDisplay] = useState(() => Math.random() < 0.65);
+  if (!shouldDisplay) {
+    return null;
+  }
+
   const effectiveZone = zoneId || (placement === "heroPage" ? "284203" : "284730");
   const ref = useRef<HTMLDivElement>(null);
   const [enabled, setEnabled] = useState(true);

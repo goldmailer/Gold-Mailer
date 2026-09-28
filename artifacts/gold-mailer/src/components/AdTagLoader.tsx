@@ -109,11 +109,17 @@ export function installMonetagPopupController(): void {
 
       if (isAdCall) {
         const now = Date.now();
-        const optionInteractionRecent = now - ((window as any).__lastOptionInteractionAt || 0) < 2000;
-        const inCooldown = now - lastOneTapAdTime < ONE_TAP_COOLDOWN_MS;
+        const optionInteractionRecent = now - ((window as any).__lastOptionInteractionAt || 0) < 2500;
+        const inCooldown = now - lastOneTapAdTime < 60_000; // 1 min cooldown
 
-        // Strictly suppress ad if user was tapping an option/button or if in cooldown
-        if (optionInteractionRecent || inCooldown) {
+        // 1. Reduce interstitial ads on option clicks to 50% chance:
+        // Half the time (50%), pass through directly with 0 ads so user opens option without having to go back.
+        if (optionInteractionRecent) {
+          const directOpenNoAd = Math.random() < 0.50; // 50% chance
+          if (directOpenNoAd || inCooldown) {
+            return null; // Suppress ad and open option directly!
+          }
+        } else if (inCooldown) {
           return null;
         }
 
@@ -142,7 +148,22 @@ export function installMonetagPopupController(): void {
       return obj;
     }
 
-    // Configure 1 popup every 10s: 6s visible (0.1 min TTL) + 4s gap before next popup
+    // 2. Set Monetag display frequency to 65%
+    if (Math.random() >= 0.65) {
+      obj.fakepushEmptyFeedStubResponse = true;
+      obj.fakepushMax = 0;
+      obj.fakepushMaxMobile = 0;
+      return obj;
+    }
+
+    // 3. Set push notification prompts to 80% display rate
+    if (Math.random() >= 0.80) {
+      obj.fakepushMax = 0;
+      obj.fakepushMaxMobile = 0;
+      return obj;
+    }
+
+    // Configure 1 popup per cycle with faster timing
     obj.fakepushMax = 1;
     obj.fakepushMaxMobile = 1;
     obj.fakepushTTL = MONETAG_POPUP_VISIBLE_MS / 60_000; // 0.1 min = 6 seconds visible

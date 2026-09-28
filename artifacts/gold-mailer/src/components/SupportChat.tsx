@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { useAuth } from "@/contexts/AuthContext";
-import { MessageCircle, X, Send, ChevronDown, Trash2, Sparkles } from "lucide-react";
+import { MessageCircle, X, Send, ChevronDown, Trash2, Sparkles, Image as ImageIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -9,6 +9,7 @@ const SUPPORT_EMAIL = "1xemailsupportbox@gmail.com";
 export type SupportMessage = {
   id: number;
   message: string;
+  imageUrl?: string | null;
   sender: "user" | "admin";
   createdAt: string;
 };
@@ -31,9 +32,11 @@ export function SupportChat() {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<SupportMessage[]>([]);
   const [input, setInput] = useState("");
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [unread, setUnread] = useState(0);
   const [clearing, setClearing] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const prevAdminCount = useRef(0);
 
@@ -71,19 +74,33 @@ export function SupportChat() {
     }
   }, [open, messages.length, sending]);
 
-  const sendText = async (textToSend: string) => {
+  const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const dataUrl = event.target?.result as string;
+      setPhotoPreview(dataUrl);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const sendText = async (textToSend: string, imageToSend?: string | null) => {
     const clean = textToSend.trim();
-    if (!clean || sending) return;
+    const img = imageToSend ?? photoPreview;
+    if ((!clean && !img) || sending) return;
 
     // Optimistically show user message
     const tempUserMsg: SupportMessage = {
       id: Date.now(),
-      message: clean,
+      message: clean || "Sent a photo",
+      imageUrl: img,
       sender: "user",
       createdAt: new Date().toISOString(),
     };
     setMessages((prev) => [...prev, tempUserMsg]);
     setInput("");
+    setPhotoPreview(null);
     setSending(true);
 
     try {
@@ -91,7 +108,7 @@ export function SupportChat() {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: clean }),
+        body: JSON.stringify({ message: clean, imageUrl: img }),
       });
 
       if (res.ok) {
@@ -161,7 +178,7 @@ export function SupportChat() {
           </button>
         </div>
         <p className="text-xs text-zinc-300 leading-relaxed mb-4">
-          Welcome to Task Nest! Our live support AI is available 24/7. Sign in to your account for live in-app messaging, or email our direct support desk.
+          Welcome to Task Nest! Our secure live support AI is available 24/7. Sign in to your account for live in-app messaging and photo proof assistance, or email our direct support desk.
         </p>
         <div className="p-3 bg-[#0a0a0a] rounded-xl border border-[#262626] mb-4 space-y-1">
           <p className="text-[11px] text-zinc-400">Direct Support Email</p>
@@ -200,12 +217,12 @@ export function SupportChat() {
                   <h2 className="font-black text-white text-base tracking-wide flex items-center gap-2">
                     TaskNest Live Support
                     <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" /> Live AI
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" /> Secure AI
                     </span>
                   </h2>
                 </div>
                 <p className="text-xs text-zinc-400 flex items-center gap-2">
-                  <span>Real-time Active AI</span>
+                  <span>Photo & Vision Enabled</span>
                   <span>•</span>
                   <span className="text-zinc-500">{SUPPORT_EMAIL}</span>
                 </p>
@@ -242,12 +259,12 @@ export function SupportChat() {
               Quick:
             </span>
             {[
+              "🔒 Verify My Account",
               "🪙 How do I earn coins?",
               "🚀 Discover coins boost",
               "💸 How to withdraw earnings",
               "📋 Screenshot proof rules",
               "📊 TheoremReach surveys",
-              "👥 Referral commission",
             ].map((q) => (
               <button
                 key={q}
@@ -263,22 +280,22 @@ export function SupportChat() {
           {/* Messages Body */}
           <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 max-w-4xl w-full mx-auto">
             {messages.length === 0 ? (
-              <div className="text-center py-12 space-y-4 max-w-md mx-auto">
+              <div className="text-center py-10 space-y-4 max-w-md mx-auto">
                 <div className="w-16 h-16 rounded-3xl bg-[#00ff88]/10 border border-[#00ff88]/20 text-[#00ff88] flex items-center justify-center mx-auto shadow-lg shadow-[#00ff88]/10">
                   <Sparkles size={30} />
                 </div>
                 <div>
-                  <h3 className="text-lg font-black text-white">TaskNest Live Assistant</h3>
+                  <h3 className="text-lg font-black text-white">TaskNest Secure Assistant</h3>
                   <p className="text-xs text-zinc-400 mt-1.5 leading-relaxed">
-                    Ask anything about earning coins, boosting Discover links, instant task proof scanning, TheoremReach surveys, or cash withdrawals. AI replies instantly!
+                    Ask questions, verify your account safely, or upload photo screenshots of tasks and receipts for instant AI review.
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2 justify-center pt-2">
                   {[
+                    "🔒 Verify account to check balance",
                     "🪙 How can I earn coins today?",
-                    "🚀 How do I boost my link?",
+                    "📸 Upload task screenshot proof",
                     "💸 What is the minimum withdrawal?",
-                    "📸 How does AI screenshot scan work?",
                   ].map((preset) => (
                     <button
                       key={preset}
@@ -316,10 +333,22 @@ export function SupportChat() {
                     >
                       {!isUser && (
                         <p className="text-[11px] font-black uppercase text-emerald-400 mb-1 tracking-wider flex items-center gap-1.5">
-                          <span>TaskNest Support AI</span>
+                          <span>TaskNest Secure Support AI</span>
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
                         </p>
                       )}
+
+                      {/* Attached Photo */}
+                      {m.imageUrl && (
+                        <div className="mb-2 rounded-xl overflow-hidden border border-white/10 bg-black/40">
+                          <img
+                            src={m.imageUrl}
+                            alt="Attached support proof"
+                            className="max-h-48 max-w-full rounded-xl object-contain mx-auto"
+                          />
+                        </div>
+                      )}
+
                       <p className="whitespace-pre-wrap break-words">{parsed.text}</p>
 
                       {/* Interactive Options Pill Buttons based on user query */}
@@ -361,9 +390,42 @@ export function SupportChat() {
             <div ref={messagesEndRef} />
           </div>
 
+          {/* Photo Preview Attachment Bar */}
+          {photoPreview && (
+            <div className="bg-[#141620] px-4 py-2 border-t border-white/10 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <img src={photoPreview} alt="Upload preview" className="w-10 h-10 rounded-lg object-cover border border-white/20" />
+                <span className="text-xs text-zinc-300 font-medium">Photo attached for AI inspection</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPhotoPreview(null)}
+                className="text-zinc-400 hover:text-white p-1 rounded-lg cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+          )}
+
           {/* Bottom Chat Input Bar */}
           <div className="border-t border-white/10 bg-[#10121a] p-3 sm:p-4 shrink-0 shadow-2xl">
             <div className="max-w-4xl mx-auto flex items-center gap-2 sm:gap-3">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={handlePhotoSelect}
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="p-2.5 rounded-xl bg-[#161822] hover:bg-white/10 text-zinc-400 hover:text-[#00ff88] border border-white/10 transition cursor-pointer"
+                title="Attach photo screenshot or proof"
+              >
+                <ImageIcon size={18} />
+              </button>
+
               <Input
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
@@ -373,12 +435,13 @@ export function SupportChat() {
                     sendText(input);
                   }
                 }}
-                placeholder="Ask TaskNest Support AI anything..."
+                placeholder="Type a message or verify account..."
                 className="flex-1 bg-[#161822] border-white/10 text-white placeholder:text-zinc-500 rounded-2xl px-4 py-3 text-sm focus:border-[#00ff88] focus:ring-1 focus:ring-[#00ff88]"
               />
+
               <Button
                 onClick={() => sendText(input)}
-                disabled={!input.trim() || sending}
+                disabled={(!input.trim() && !photoPreview) || sending}
                 className="bg-[#00ff88] text-black hover:bg-[#00dd77] font-black rounded-2xl h-11 px-5 shadow-lg shadow-[#00ff88]/20 disabled:opacity-40 transition cursor-pointer flex items-center gap-2"
               >
                 <span>Send</span>
