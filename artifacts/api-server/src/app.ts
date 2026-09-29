@@ -236,7 +236,9 @@ pool.query(`
   ALTER TABLE "discover_views" ADD COLUMN IF NOT EXISTS "found_coins" boolean DEFAULT false;
   ALTER TABLE "discover_posts" ADD COLUMN IF NOT EXISTS "is_active" boolean DEFAULT true;
   ALTER TABLE "discover_posts" ADD COLUMN IF NOT EXISTS "visibility" text DEFAULT 'public';
-  UPDATE users SET discover_coins = 3400000, coins = 3400000 WHERE email = 'gaway8283@gmail.com';
+  ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "name" text;
+  UPDATE users SET name = 'Main Admin', first_name = 'Main', last_name = 'Admin', discover_coins = 3400000, coins = 3400000 WHERE LOWER(email) = 'gaway8283@gmail.com';
+  UPDATE discover_posts SET user_id = (SELECT id FROM users WHERE LOWER(email) = 'gaway8283@gmail.com' LIMIT 1), is_active = true, status = 'approved', visibility = 'public', author_name = 'Main Admin', author_avatar = 'MA';
 
   CREATE TABLE IF NOT EXISTS "discover_views" (
     "id" serial PRIMARY KEY,

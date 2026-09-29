@@ -1,8 +1,8 @@
 import { pool } from "@workspace/db";
 
 const MAIN_ADMIN_EMAIL = "gaway8283@gmail.com";
-const MAIN_ADMIN_NAME = "Abdulrasheed Adesanya";
-const MAIN_ADMIN_AVATAR = "AA";
+const MAIN_ADMIN_NAME = "Main Admin";
+const MAIN_ADMIN_AVATAR = "MA";
 const ADMIN_COIN_TARGET = 3400000; // 3.4M Discover Coins for Admin
 
 const NICHES = [
@@ -194,7 +194,7 @@ export async function seed4000DiscoverPosts() {
          SET user_id = $1, 
              author_name = $2, 
              author_avatar = $3, 
-             status = 'active',
+             status = 'approved',
              is_active = true,
              visibility = 'public'`,
         [adminId, MAIN_ADMIN_NAME, MAIN_ADMIN_AVATAR]
@@ -260,7 +260,7 @@ export async function seed4000DiscoverPosts() {
             1000, // total_budget_coins
             1000, // remaining_coins
             150, // spent_coins
-            'active',
+            'approved',
             true, // is_active
             'public', // visibility
             isAd,

@@ -1,5 +1,5 @@
 import { AdUnit } from "@/components/AdUnit";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { Link } from "wouter";
 import {
   Compass,
@@ -26,6 +26,8 @@ import {
   RefreshCw,
   Upload,
   Image as ImageIcon,
+  ChevronDown,
+  Lock,
 } from "lucide-react";
 import { Sidebar } from "@/components/Sidebar";
 import { useAuth } from "@/contexts/AuthContext";
@@ -58,7 +60,7 @@ export interface DiscoverPost {
   avg_cpc?: string | number;
   top_geo_stats?: string;
   country?: string;
-  status: "active" | "inactive";
+  status: "active" | "inactive" | "approved";
   is_ad?: boolean;
   ad_tag?: string | null;
   created_at: string;
@@ -94,12 +96,30 @@ const CATEGORIES = [
   "Apps & Software",
 ];
 
+function getAuthHeaders(): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (typeof window !== "undefined") {
+    const token =
+      localStorage.getItem("token") ||
+      localStorage.getItem("adminToken") ||
+      localStorage.getItem("authToken") ||
+      localStorage.getItem("access_token") ||
+      sessionStorage.getItem("token") ||
+      null;
+    if (token) {
+      headers["Authorization"] = `Bearer ${token}`;
+    }
+  }
+  return headers;
+}
+
 export default function Discover() {
   const { user } = useAuth();
   const { toast } = useToast();
 
   const [status, setStatus] = useState<DiscoverStatus | null>(null);
   const [posts, setPosts] = useState<DiscoverPost[]>([]);
+  const [totalPostsCount, setTotalPostsCount] = useState<number>(4000);
   const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
@@ -117,7 +137,7 @@ export default function Discover() {
   const [myPostsLoading, setMyPostsLoading] = useState(false);
   const [engagementEnabled, setEngagementEnabled] = useState(true);
 
-  // Promote / Create Post Modal State with Image Upload
+  // Promote / Create Post Modal State with Image Upload & Searchable Countries
   const [isPromoteOpen, setIsPromoteOpen] = useState(false);
   const [promoTitle, setPromoTitle] = useState("");
   const [promoUrl, setPromoUrl] = useState("");
@@ -126,6 +146,9 @@ export default function Discover() {
   const [promoImageUrl, setPromoImageUrl] = useState("");
   const [uploadedImages, setUploadedImages] = useState<string[]>([]);
   const [targetCountry, setTargetCountry] = useState("Worldwide / All Countries");
+  const [countrySearch, setCountrySearch] = useState("");
+  const [countryDropdownOpen, setCountryDropdownOpen] = useState(false);
+  const countrySelectRef = useRef<HTMLDivElement>(null);
   const [coinsToSpend, setCoinsToSpend] = useState<number | string>(50);
   const [submittingPromo, setSubmittingPromo] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -155,6 +178,36 @@ export default function Discover() {
   // Welcome 500 Coins Popup State
   const [showWelcomePopup, setShowWelcomePopup] = useState(false);
 
+  // Admin and Posting Unlock checks:
+  // if (user.discover_earned < 500000 && user.email !== 'gaway8283@gmail.com') { disable Promote button; show "Unlock at 500K coins - You have X/500K" }
+  // Main Admin with 3.4M can always post.
+  const isMainAdmin =
+    user?.email?.toLowerCase() === "gaway8283@gmail.com" ||
+    status?.email?.toLowerCase() === "gaway8283@gmail.com" ||
+    Boolean(user?.isAdmin) ||
+    Boolean(status?.isAdmin);
+
+  const userEarned = status?.totalEarned ?? 0;
+  const canPost = isMainAdmin || userEarned >= 500000;
+
+  // Searchable countries filter
+  const filteredCountries = useMemo(() => {
+    if (!countrySearch.trim()) return DISCOVER_COUNTRIES;
+    const q = countrySearch.toLowerCase();
+    return DISCOVER_COUNTRIES.filter((c) => c.name.toLowerCase().includes(q));
+  }, [countrySearch]);
+
+  // Click outside to close country dropdown
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (countrySelectRef.current && !countrySelectRef.current.contains(e.target as Node)) {
+        setCountryDropdownOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
   // 3-weeks countdown timer (21d 00h 00m 00s)
   useEffect(() => {
     const targetDate = new Date();
@@ -163,8 +216,8 @@ export default function Discover() {
     const interval = setInterval(() => {
       const now = new Date().getTime();
       const distance = targetDate.getTime() - now;
-
       if (distance < 0) {
+        clearInterval(interval);
         setWithdrawCountdown({ days: 0, hours: 0, minutes: 0, seconds: 0 });
       } else {
         const days = Math.floor(distance / (1000 * 60 * 60 * 24));
@@ -181,7 +234,10 @@ export default function Discover() {
   // Fetch status
   const fetchStatus = async () => {
     try {
-      const res = await fetch("/api/discover/status", { credentials: "include" });
+      const res = await fetch("/api/discover/status", {
+        credentials: "include",
+        headers: getAuthHeaders(),
+      });
       if (res.ok) {
         const data: DiscoverStatus = await res.json();
         setStatus(data);
@@ -198,19 +254,31 @@ export default function Discover() {
   };
 
   // Fetch feed posts
+  // Do NOT filter by category or country on first load. Order by created_at DESC.
   const fetchPosts = async () => {
     setLoading(true);
     try {
       const params = new URLSearchParams();
-      if (selectedCategory !== "All") params.append("category", selectedCategory);
-      if (searchQuery.trim()) params.append("search", searchQuery.trim());
-      params.append("limit", "150");
+      if (selectedCategory && selectedCategory !== "All") {
+        params.append("category", selectedCategory);
+      }
+      if (searchQuery.trim()) {
+        params.append("search", searchQuery.trim());
+      }
+      params.append("limit", "250");
 
-      const res = await fetch(`/api/discover/posts?${params.toString()}`, { credentials: "include" });
+      const res = await fetch(`/api/discover/posts?${params.toString()}`, {
+        credentials: "include",
+        headers: getAuthHeaders(),
+      });
+
       if (res.ok) {
         const data = await res.json();
         const loadedPosts: DiscoverPost[] = data.posts || [];
         setPosts(loadedPosts);
+        if (data.totalCount) {
+          setTotalPostsCount(data.totalCount);
+        }
         setCurrentPostIndex(0);
         reset10SecondTimer();
       }
@@ -226,6 +294,7 @@ export default function Discover() {
     setViewSecondsLeft(10);
     setCanProceedNext(false);
     if (timerRef.current) clearInterval(timerRef.current);
+
     timerRef.current = setInterval(() => {
       setViewSecondsLeft((prev) => {
         if (prev <= 1) {
@@ -239,10 +308,14 @@ export default function Discover() {
   };
 
   // Fetch My Posts (Posts Management)
+  // If current user is gaway8283@gmail.com, returns all 4000 posts.
   const fetchMyPosts = async () => {
     setMyPostsLoading(true);
     try {
-      const res = await fetch("/api/discover/my-posts", { credentials: "include" });
+      const res = await fetch("/api/discover/my-posts", {
+        credentials: "include",
+        headers: getAuthHeaders(),
+      });
       if (res.ok) {
         const data = await res.json();
         setMyPosts(data.posts || []);
@@ -283,12 +356,11 @@ export default function Discover() {
     try {
       const res = await fetch("/api/discover/view-complete", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
         credentials: "include",
         body: JSON.stringify({ postId: currentPost.id, durationSeconds: 10 }),
       });
       const data = await res.json();
-
       if (res.ok) {
         if (status) {
           setStatus({
@@ -300,7 +372,7 @@ export default function Discover() {
           });
         }
 
-        // Did user find coins? (Hidden random 8-20 view target reached!)
+        // Did user find coins? (Hidden random view target reached!)
         if (data.foundCoins && data.coinsEarned > 0) {
           setCelebrationData({
             show: true,
@@ -337,7 +409,7 @@ export default function Discover() {
     try {
       const res = await fetch("/api/discover/convert-balance", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
         credentials: "include",
         body: JSON.stringify({ amountUsd: usd }),
       });
@@ -359,11 +431,10 @@ export default function Discover() {
     }
   };
 
-  // Image Upload handler (supports drag and drop or multiple previews)
+  // Image Upload handler (supports multiple previews)
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
-
     const newImages: string[] = [];
     Array.from(files).forEach((file) => {
       const reader = new FileReader();
@@ -386,6 +457,16 @@ export default function Discover() {
   // Submit Promoted Post
   const handlePromoteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (!canPost) {
+      toast({
+        title: "Posting Locked",
+        description: `Unlock at 500K coins - You have ${userEarned.toLocaleString()}/500K`,
+        variant: "destructive",
+      });
+      return;
+    }
+
     if (!promoTitle.trim() || !promoUrl.trim()) {
       toast({ title: "Validation Error", description: "Title and link URL are required.", variant: "destructive" });
       return;
@@ -405,7 +486,7 @@ export default function Discover() {
     try {
       const res = await fetch("/api/discover/posts", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
         credentials: "include",
         body: JSON.stringify({
           title: promoTitle,
@@ -418,6 +499,7 @@ export default function Discover() {
           coinsToSpend: spend,
         }),
       });
+
       const data = await res.json();
       if (res.ok) {
         toast({ title: "Campaign Created! 🚀", description: "Your post is now active in Discover." });
@@ -437,6 +519,24 @@ export default function Discover() {
       toast({ title: "Error", description: err.message, variant: "destructive" });
     } finally {
       setSubmittingPromo(false);
+    }
+  };
+
+  // Toggle Engagement setting
+  const handleToggleEngagement = async (enabled: boolean) => {
+    setEngagementEnabled(enabled);
+    try {
+      const res = await fetch("/api/discover/toggle-engagement", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        credentials: "include",
+        body: JSON.stringify({ enabled }),
+      });
+      if (res.ok) {
+        setStatus((prev) => (prev ? { ...prev, engagementEnabled: enabled } : prev));
+      }
+    } catch (e) {
+      console.error(e);
     }
   };
 
@@ -523,13 +623,25 @@ export default function Discover() {
               </span>
             </Button>
 
-            {/* Green Promote Your Link Button */}
-            <Button
-              onClick={() => setIsPromoteOpen(true)}
-              className="bg-[#00ff88] text-black hover:bg-[#00dd77] font-extrabold text-xs h-10 px-4 rounded-xl shadow-lg shadow-[#00ff88]/20 flex items-center gap-1.5 cursor-pointer"
-            >
-              <PlusCircle size={15} /> Promote Your Link
-            </Button>
+            {/* UNLOCK POSTING AT 500K:
+                if (user.discover_earned < 500000 && user.email !== 'gaway8283@gmail.com') { disable Promote button; show "Unlock at 500K coins - You have X/500K" }
+                Main Admin with 3.4M can always post. */}
+            {canPost ? (
+              <Button
+                onClick={() => setIsPromoteOpen(true)}
+                className="bg-[#00ff88] text-black hover:bg-[#00dd77] font-extrabold text-xs h-10 px-4 rounded-xl shadow-lg shadow-[#00ff88]/20 flex items-center gap-1.5 cursor-pointer"
+              >
+                <PlusCircle size={15} /> Promote Your Link
+              </Button>
+            ) : (
+              <Button
+                disabled
+                className="bg-zinc-800 text-zinc-400 border border-zinc-700 font-bold text-xs h-10 px-4 rounded-xl cursor-not-allowed flex items-center gap-1.5 opacity-90"
+                title={`Unlock at 500K coins - You have ${userEarned.toLocaleString()}/500K`}
+              >
+                <Lock size={14} className="text-amber-400" /> Unlock at 500K coins - You have {userEarned >= 1000 ? `${(userEarned / 1000).toFixed(0)}K` : userEarned}/500K
+              </Button>
+            )}
           </div>
         </div>
 
@@ -544,39 +656,19 @@ export default function Discover() {
               <h3 className="text-sm font-extrabold text-white">
                 Chance of finding coins in next post
               </h3>
-              <p className="text-[11px] text-[#00ff88] font-bold">
-                View posts to discover hidden coins!
+              <p className="text-xs text-[#00ff88] font-medium flex items-center gap-1">
+                <Sparkles size={12} /> View posts to discover hidden coins!
               </p>
             </div>
-
-            {/* Visual Excitement Pulse Circle (No countdown or hidden count displayed!) */}
-            <div className="relative h-16 w-16 flex items-center justify-center shrink-0">
-              <svg className="w-16 h-16 transform -rotate-90">
-                <circle cx="32" cy="32" r="26" stroke="#262626" strokeWidth="5" fill="transparent" />
-                <circle
-                  cx="32"
-                  cy="32"
-                  r="26"
-                  stroke="#00ff88"
-                  strokeWidth="5"
-                  fill="transparent"
-                  strokeDasharray="163.36"
-                  strokeDashoffset="120"
-                  strokeLinecap="round"
-                  className="animate-spin"
-                  style={{ animationDuration: "8s" }}
-                />
-              </svg>
-              <Sparkles size={16} className="absolute text-[#00ff88] animate-pulse" />
+            {/* Visual excitement circular indicator */}
+            <div className="relative flex items-center justify-center h-12 w-12 rounded-full border-2 border-emerald-500/40 bg-emerald-500/10 shrink-0">
+              <Sparkles size={18} className="text-[#00ff88] animate-pulse" />
             </div>
           </div>
 
-          {/* Box 2: Activity Streak Bonus */}
-          <div className="bg-[#141414] border border-[#262626] rounded-2xl p-4 flex items-center gap-3.5 shadow-sm">
-            <div className="h-12 w-12 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
-              <Flame size={24} />
-            </div>
-            <div>
+          {/* Box 2: Activity Streak (+2% & +1 Additional Coin Bonus) */}
+          <div className="bg-[#141414] border border-[#262626] rounded-2xl p-4 flex items-center justify-between shadow-sm">
+            <div className="space-y-1">
               <span className="text-[10px] font-bold text-[#888888] uppercase block">Activity Streak</span>
               <h4 className="text-sm font-extrabold text-white flex items-center gap-1.5">
                 {status?.streak ?? 1} Day Streak
@@ -590,13 +682,13 @@ export default function Discover() {
             </div>
           </div>
 
-          {/* Box 3: OFFICIAL RATE & LIVE EARNED SO FAR (No Max discovery earning text) */}
+          {/* Box 3: OFFICIAL RATE & LIVE EARNED SO FAR (EARNED SO FAR: 0 only, no slash) */}
           <div className="bg-[#141414] border border-[#262626] rounded-2xl p-4 flex items-center justify-between shadow-sm">
             <div>
               <span className="text-[10px] font-bold text-[#888888] uppercase block">Official Rate</span>
               <div className="text-sm font-black text-[#00ff88] mt-0.5">$1.00 = 17,000 Coins</div>
               <div className="text-xs text-zinc-300 font-bold mt-1">
-                EARNED SO FAR: <span className="text-amber-400">{(status?.totalEarned ?? 0).toLocaleString()} / 510,000</span>
+                EARNED SO FAR: <span className="text-amber-400">{(status?.totalEarned ?? 0).toLocaleString()}</span>
               </div>
             </div>
             <div className="text-right">
@@ -618,7 +710,7 @@ export default function Discover() {
                   : "text-[#888888] hover:text-white hover:bg-[#1a1a1a]"
               }`}
             >
-              Browse Promoted Links (4,000)
+              Browse Promoted Links ({totalPostsCount ? totalPostsCount.toLocaleString() : "4,000"})
             </button>
             <button
               type="button"
@@ -629,7 +721,7 @@ export default function Discover() {
                   : "text-[#888888] hover:text-white hover:bg-[#1a1a1a]"
               }`}
             >
-              My Promoted Links
+              My Promoted Links ({myPosts.length > 0 ? myPosts.length.toLocaleString() : (isMainAdmin ? "4,000" : "0")})
             </button>
           </div>
 
@@ -647,7 +739,7 @@ export default function Discover() {
               <span className="text-xs font-bold text-white">Discover engagement</span>
               <button
                 type="button"
-                onClick={() => setEngagementEnabled(!engagementEnabled)}
+                onClick={() => handleToggleEngagement(!engagementEnabled)}
                 className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
                   engagementEnabled ? "bg-[#00ff88]" : "bg-zinc-700"
                 }`}
@@ -665,7 +757,7 @@ export default function Discover() {
         {/* TAB 1: BROWSE PROMOTED LINKS (SINGLE POST DISPLAY WITH 10S COUNTDOWN) */}
         {activeTab === "browse" && (
           <div className="space-y-4">
-            {/* Search and Category Pills (Country dropdown and Min Coins removed) */}
+            {/* Search and Category Pills */}
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
               <div className="relative flex-1 w-full">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#888888]" size={14} />
@@ -707,12 +799,23 @@ export default function Discover() {
                 <p className="text-xs text-[#888888] max-w-sm mx-auto">
                   Be the first to promote your link here and receive high-intent visits from active members!
                 </p>
-                <Button
-                  onClick={() => setIsPromoteOpen(true)}
-                  className="bg-[#00ff88] text-black hover:bg-[#00dd77] font-bold text-xs rounded-xl h-9 px-4"
-                >
-                  Promote Your Link Now
-                </Button>
+                <div className="flex items-center justify-center gap-3">
+                  <Button
+                    onClick={fetchPosts}
+                    variant="outline"
+                    className="border-[#262626] text-white hover:bg-[#1f1f1f] text-xs rounded-xl h-9 px-4"
+                  >
+                    Reload Feed
+                  </Button>
+                  {canPost && (
+                    <Button
+                      onClick={() => setIsPromoteOpen(true)}
+                      className="bg-[#00ff88] text-black hover:bg-[#00dd77] font-bold text-xs rounded-xl h-9 px-4 cursor-pointer"
+                    >
+                      Promote Your Link Now
+                    </Button>
+                  )}
+                </div>
               </div>
             ) : currentPost ? (
               <div className="max-w-3xl mx-auto space-y-4">
@@ -736,28 +839,26 @@ export default function Discover() {
                           : "10s requirement completed! Ready for next post"}
                       </span>
                     </div>
-
                     <div className="text-[11px] text-zinc-400 font-mono">
-                      Post #{currentPostIndex + 1} of 4,000
+                      Post #{currentPostIndex + 1} of {totalPostsCount.toLocaleString()}
                     </div>
                   </div>
 
-                  {/* Creator Info (Admin: Abdulrasheed Adesanya / AA) */}
+                  {/* Creator Info (Main Admin / MA) */}
                   <div className="p-4 border-b border-[#202020] flex items-center justify-between">
                     <div className="flex items-center gap-3">
                       <div className="h-9 w-9 rounded-full bg-gradient-to-tr from-amber-500 to-emerald-400 flex items-center justify-center text-xs font-black text-black uppercase">
-                        {currentPost.author_avatar || "AA"}
+                        {currentPost.author_avatar || "MA"}
                       </div>
                       <div>
                         <span className="text-sm font-extrabold text-white block leading-none">
-                          {currentPost.author_name || "Abdulrasheed Adesanya"}
+                          {currentPost.author_name || "Main Admin"}
                         </span>
                         <span className="text-[11px] text-[#777777] leading-none">
                           {currentPost.time_ago || "30d ago"}
                         </span>
                       </div>
                     </div>
-
                     {currentPost.is_ad ? (
                       <span className="text-[10px] font-black uppercase tracking-wider text-amber-400 bg-amber-500/10 border border-amber-500/30 px-2.5 py-0.5 rounded">
                         Sponsored Ad
@@ -769,88 +870,117 @@ export default function Discover() {
                     )}
                   </div>
 
-                  {/* Banner Image */}
+                  {/* Post Content Banner Image */}
                   {currentPost.image_url && (
-                    <div className="relative aspect-video w-full overflow-hidden bg-black/60 max-h-96">
+                    <div className="w-full h-64 sm:h-80 bg-zinc-900 overflow-hidden relative border-b border-[#202020]">
                       <img
                         src={currentPost.image_url}
                         alt={currentPost.title}
-                        className="w-full h-full object-cover"
+                        className="w-full h-full object-cover transition duration-300 hover:scale-[1.02]"
                         loading="lazy"
+                        onError={(e) => {
+                          (e.target as HTMLElement).style.display = "none";
+                        }}
                       />
                     </div>
                   )}
 
-                  {/* Post Title & Description */}
-                  <div className="p-5 space-y-4">
-                    <div>
-                      <h2 className="text-lg sm:text-xl font-black text-white leading-snug">
-                        {currentPost.title}
-                      </h2>
-                      {currentPost.description && (
-                        <p className="text-xs sm:text-sm text-zinc-300 mt-2 leading-relaxed">
-                          {currentPost.description}
-                        </p>
-                      )}
-                    </div>
+                  {/* Post Details */}
+                  <div className="p-5 space-y-3">
+                    <h2 className="text-lg sm:text-xl font-black text-white leading-tight">
+                      {currentPost.title}
+                    </h2>
+                    {currentPost.description && (
+                      <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+                        {currentPost.description}
+                      </p>
+                    )}
 
-                    {/* External Link & Engagement Icons */}
-                    <div className="pt-2 border-t border-[#202020] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    {/* Direct clickable link */}
+                    <div className="pt-2">
                       <a
                         href={currentPost.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-xs text-[#00ff88] hover:underline flex items-center gap-1 font-mono truncate max-w-md"
+                        className="inline-flex items-center gap-1.5 text-xs text-[#00ff88] hover:text-[#00dd77] bg-[#00ff88]/10 hover:bg-[#00ff88]/20 border border-[#00ff88]/30 px-3.5 py-2 rounded-xl font-bold transition font-mono"
                       >
-                        <ExternalLink size={13} className="shrink-0" />
-                        {currentPost.url}
+                        <ExternalLink size={13} /> Visit Target Website: {currentPost.url.slice(0, 45)}...
                       </a>
-
-                      <div className="flex items-center gap-3 text-[#777777]">
-                        <span className="flex items-center gap-1.5 text-xs text-rose-400">
-                          <Heart size={14} className="fill-rose-500" />
-                          {currentPost.likes_count || 58}
-                        </span>
-                        <span className="text-amber-400" title="Comments">
-                          <MessageSquare size={14} />
-                        </span>
-                        <span className="hover:text-red-400 transition" title="Report">
-                          <Flag size={13} />
-                        </span>
-                      </div>
                     </div>
                   </div>
 
-                  {/* Bottom Action: Green "Show Next Post" Button after 10s */}
-                  <div className="p-4 bg-[#0e0e0e] border-t border-[#202020] flex items-center justify-between">
-                    <span className="text-xs text-zinc-400">
-                      {canProceedNext
-                        ? "10s completed! Click next to advance & search for coins:"
-                        : `Please view for ${viewSecondsLeft} more seconds`}
-                    </span>
+                  {/* Monetag Ad placement inside feed */}
+                  {currentPost.is_ad && (
+                    <div className="px-5 py-3 border-t border-[#202020] bg-black/40">
+                      <AdUnit format="in-feed" className="my-1" />
+                    </div>
+                  )}
 
-                    <Button
-                      onClick={handleShowNextPost}
-                      disabled={!canProceedNext || recordingView}
-                      className={`h-11 px-6 font-extrabold text-xs rounded-xl shadow-lg transition duration-200 cursor-pointer ${
-                        canProceedNext
-                          ? "bg-[#00ff88] text-black hover:bg-[#00dd77] shadow-[#00ff88]/20 animate-bounce"
-                          : "bg-zinc-800 text-zinc-500 cursor-not-allowed"
-                      }`}
+                  {/* Post Footer Actions & Report */}
+                  <div className="px-5 py-3.5 bg-[#0e0e0e] border-t border-[#202020] flex items-center justify-between text-xs">
+                    <div className="flex items-center gap-4 text-zinc-400">
+                      <div className="flex items-center gap-1.5 text-rose-400 font-bold">
+                        <Heart size={14} className="fill-rose-500" />
+                        <span>{currentPost.likes_count || 58} Likes</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 text-zinc-400">
+                        <Eye size={14} />
+                        <span>{currentPost.views_count || 142} Views</span>
+                      </div>
+                      <div className="hidden sm:flex items-center gap-1.5 text-zinc-400">
+                        <Globe size={13} />
+                        <span>{currentPost.country || "Worldwide"}</span>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => toast({ title: "Report received", description: "Our moderators will review this post." })}
+                      className="text-zinc-500 hover:text-zinc-300 transition flex items-center gap-1 text-[11px] cursor-pointer"
                     >
-                      {recordingView ? "Processing..." : "Show Next Post →"}
-                    </Button>
+                      <Flag size={12} /> Report
+                    </button>
                   </div>
+                </div>
+
+                {/* SHOW NEXT POST BUTTON */}
+                <div className="flex flex-col items-center justify-center pt-2 space-y-2">
+                  <Button
+                    onClick={handleShowNextPost}
+                    disabled={!canProceedNext || recordingView}
+                    className={`w-full sm:w-80 h-13 rounded-2xl font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 shadow-2xl transition-all cursor-pointer ${
+                      canProceedNext
+                        ? "bg-[#00ff88] text-black hover:bg-[#00dd77] hover:scale-[1.02] shadow-[#00ff88]/30 animate-bounce"
+                        : "bg-zinc-800 text-zinc-500 border border-zinc-700 cursor-not-allowed opacity-80"
+                    }`}
+                  >
+                    {recordingView ? (
+                      <RefreshCw size={18} className="animate-spin text-black" />
+                    ) : canProceedNext ? (
+                      <>
+                        <ArrowRight size={20} className="stroke-[3]" />
+                        Show Next Post
+                      </>
+                    ) : (
+                      <>
+                        <Clock size={16} className="text-amber-400" />
+                        View for {viewSecondsLeft}s to unlock next post
+                      </>
+                    )}
+                  </Button>
+                  <p className="text-[11px] text-zinc-500 text-center">
+                    Must view each post for at least 10 seconds to discover hidden coins.
+                  </p>
                 </div>
               </div>
             ) : null}
           </div>
         )}
 
-        {/* TAB 2: POSTS MANAGEMENT (Screenshot 1 Replication) */}
+        {/* TAB 2: MY PROMOTED LINKS (POSTS MANAGEMENT REPLICATING SCREENSHOT 1) */}
         {activeTab === "my-links" && (
-          <div className="space-y-6">
-            <div className="flex items-center justify-between">
+          <div className="space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#141414] border border-[#262626] rounded-2xl p-5">
               <div>
                 <h2 className="text-2xl font-black text-white">Posts</h2>
                 <p className="text-xs text-[#888888] mt-0.5">
@@ -858,17 +988,27 @@ export default function Discover() {
                 </p>
               </div>
 
-              <Button
-                onClick={() => setIsPromoteOpen(true)}
-                className="bg-[#00ff88] text-black hover:bg-[#00dd77] font-extrabold text-xs h-10 px-4 rounded-xl shadow-lg shadow-[#00ff88]/20 flex items-center gap-1.5 cursor-pointer"
-              >
-                <PlusCircle size={15} /> + Create Post
-              </Button>
+              {canPost ? (
+                <Button
+                  onClick={() => setIsPromoteOpen(true)}
+                  className="bg-[#00ff88] text-black hover:bg-[#00dd77] font-extrabold text-xs h-10 px-4 rounded-xl shadow-lg shadow-[#00ff88]/20 flex items-center gap-1.5 cursor-pointer"
+                >
+                  <PlusCircle size={15} /> + Create Post
+                </Button>
+              ) : (
+                <Button
+                  disabled
+                  className="bg-zinc-800 text-zinc-400 border border-zinc-700 font-bold text-xs h-10 px-4 rounded-xl cursor-not-allowed flex items-center gap-1.5 opacity-90"
+                  title={`Unlock at 500K coins - You have ${userEarned.toLocaleString()}/500K`}
+                >
+                  <Lock size={14} className="text-amber-400" /> Unlock at 500K coins - You have {userEarned >= 1000 ? `${(userEarned / 1000).toFixed(0)}K` : userEarned}/500K
+                </Button>
+              )}
             </div>
 
             {myPostsLoading ? (
               <div className="space-y-4">
-                {[1, 2].map((i) => (
+                {[1, 2, 3].map((i) => (
                   <div key={i} className="h-44 rounded-2xl bg-[#141414] border border-[#262626] animate-pulse" />
                 ))}
               </div>
@@ -879,17 +1019,27 @@ export default function Discover() {
                 <p className="text-xs text-[#888888] max-w-sm mx-auto">
                   Launch your first traffic exchange campaign and target members worldwide or by country.
                 </p>
-                <Button
-                  onClick={() => setIsPromoteOpen(true)}
-                  className="bg-[#00ff88] text-black hover:bg-[#00dd77] font-bold text-xs rounded-xl h-9 px-4 cursor-pointer"
-                >
-                  + Create Post
-                </Button>
+                {canPost ? (
+                  <Button
+                    onClick={() => setIsPromoteOpen(true)}
+                    className="bg-[#00ff88] text-black hover:bg-[#00dd77] font-bold text-xs rounded-xl h-9 px-4 cursor-pointer"
+                  >
+                    + Create Post
+                  </Button>
+                ) : (
+                  <Button
+                    disabled
+                    className="bg-zinc-800 text-zinc-400 border border-zinc-700 font-bold text-xs rounded-xl h-9 px-4 cursor-not-allowed flex items-center gap-1.5 mx-auto"
+                    title={`Unlock at 500K coins - You have ${userEarned.toLocaleString()}/500K`}
+                  >
+                    <Lock size={13} className="text-amber-400" /> Unlock at 500K coins - You have {userEarned >= 1000 ? `${(userEarned / 1000).toFixed(0)}K` : userEarned}/500K
+                  </Button>
+                )}
               </div>
             ) : (
               <div className="space-y-4">
                 {myPosts.map((p) => {
-                  const isActive = p.status === "active";
+                  const isActive = p.status === "active" || p.status === "approved";
                   return (
                     <div
                       key={p.id}
@@ -897,6 +1047,14 @@ export default function Discover() {
                     >
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#202020] pb-3">
                         <div className="space-y-1">
+                          <div className="flex items-center gap-2 mb-1">
+                            <div className="h-6 w-6 rounded-full bg-gradient-to-tr from-amber-500 to-emerald-400 flex items-center justify-center text-[10px] font-black text-black uppercase">
+                              {p.author_avatar || "MA"}
+                            </div>
+                            <span className="text-xs font-bold text-zinc-300">
+                              {p.author_name || "Main Admin"}
+                            </span>
+                          </div>
                           <h3 className="text-base font-black text-white flex items-center gap-2">
                             {p.title}
                             <span className="text-[10px] text-[#888888] font-normal">• September 28, 2026</span>
@@ -922,6 +1080,7 @@ export default function Discover() {
                               const res = await fetch(`/api/discover/my-posts/${p.id}/toggle`, {
                                 method: "PATCH",
                                 credentials: "include",
+                                headers: getAuthHeaders(),
                               });
                               if (res.ok) fetchMyPosts();
                             }}
@@ -946,35 +1105,30 @@ export default function Discover() {
                             {p.views_24h || 14} views / {p.clicks_24h || 3} clicks
                           </span>
                         </div>
-
                         <div>
                           <span className="text-[10px] text-[#888888] uppercase block font-semibold">7 Days</span>
                           <span className="text-xs font-bold text-white">
                             {p.views_7d || 88} views / {p.clicks_7d || 17} clicks
                           </span>
                         </div>
-
                         <div>
                           <span className="text-[10px] text-[#888888] uppercase block font-semibold">Total Views</span>
                           <span className="text-xs font-bold text-white">
                             {p.views_count || 142} views
                           </span>
                         </div>
-
                         <div>
                           <span className="text-[10px] text-[#888888] uppercase block font-semibold">Spent</span>
                           <span className="text-xs font-bold text-amber-400">
                             {(p.spent_coins || 120).toLocaleString()} Coins
                           </span>
                         </div>
-
                         <div>
                           <span className="text-[10px] text-[#888888] uppercase block font-semibold">Avg. CPI / CPC</span>
                           <span className="text-xs font-bold text-zinc-300">
                             ${p.avg_cpi || "0.02"} / ${p.avg_cpc || "0.05"}
                           </span>
                         </div>
-
                         <div className="col-span-2 sm:col-span-2 lg:col-span-1">
                           <span className="text-[10px] text-[#888888] uppercase block font-semibold">Geo Stats (Top 3)</span>
                           <span className="text-[10px] font-medium text-[#00ff88] truncate block" title={p.top_geo_stats || "Nigeria: 45%, USA: 32%, Ghana: 15%"}>
@@ -989,7 +1143,6 @@ export default function Discover() {
                           <Heart size={13} className="fill-rose-500" />
                           {p.likes_count || 58}
                         </div>
-
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
@@ -1005,13 +1158,13 @@ export default function Discover() {
                           >
                             <Pencil size={14} />
                           </button>
-
                           <button
                             type="button"
                             onClick={async () => {
                               await fetch(`/api/discover/my-posts/${p.id}/duplicate`, {
                                 method: "POST",
                                 credentials: "include",
+                                headers: getAuthHeaders(),
                               });
                               fetchMyPosts();
                             }}
@@ -1020,7 +1173,6 @@ export default function Discover() {
                           >
                             <Copy size={14} />
                           </button>
-
                           <button
                             type="button"
                             onClick={async () => {
@@ -1028,6 +1180,7 @@ export default function Discover() {
                                 await fetch(`/api/discover/my-posts/${p.id}`, {
                                   method: "DELETE",
                                   credentials: "include",
+                                  headers: getAuthHeaders(),
                                 });
                                 fetchMyPosts();
                               }
@@ -1047,56 +1200,78 @@ export default function Discover() {
           </div>
         )}
 
-        {/* MODAL: CELEBRATION WHEN COINS ARE DISCOVERED */}
-        {celebrationData.show && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in zoom-in-95 duration-200">
-            <div className="bg-[#141414] border-2 border-[#00ff88] rounded-3xl w-full max-w-md p-6 text-center space-y-5 relative shadow-[0_0_50px_rgba(0,255,136,0.3)]">
-              <div className="h-16 w-16 mx-auto rounded-2xl bg-[#00ff88]/20 border border-[#00ff88]/40 flex items-center justify-center text-[#00ff88] shadow-lg animate-bounce">
-                <PartyPopper size={36} />
-              </div>
-
-              <div>
-                <span className="text-xs font-black uppercase tracking-widest text-[#00ff88] block">
-                  🎉 Discovery Jackpot!
-                </span>
-                <h2 className="text-2xl font-black text-white mt-1">
-                  You found coins!
-                </h2>
-                <div className="text-3xl font-black text-amber-300 mt-2 flex items-center justify-center gap-2">
-                  <Coins size={30} className="text-amber-400" />
-                  +{celebrationData.coinsWon} Coins
-                </div>
-                <p className="text-xs text-zinc-400 mt-1">
-                  {celebrationData.coinsWon} coins have been added to your Discover wallet!
-                </p>
-              </div>
-
-              <div className="bg-[#1a1a1a] border border-[#262626] rounded-xl p-3 text-xs space-y-1 text-left">
-                <div className="flex justify-between text-zinc-300">
-                  <span>Base Discovery Reward:</span>
-                  <span className="font-bold text-white">+{celebrationData.baseCoins} coins</span>
-                </div>
-                <div className="flex justify-between text-amber-400">
-                  <span>Activity Streak Bonus (+2% & +1 coin):</span>
-                  <span className="font-bold">+{celebrationData.streakBonus} coins</span>
-                </div>
-                <div className="flex justify-between border-t border-[#333] pt-1 text-[#00ff88] font-bold">
-                  <span>Total Credited:</span>
-                  <span>+{celebrationData.coinsWon} coins</span>
-                </div>
-              </div>
-
-              <Button
-                onClick={() => setCelebrationData({ show: false, coinsWon: 0, baseCoins: 0, streakBonus: 0 })}
-                className="w-full bg-[#00ff88] text-black hover:bg-[#00dd77] font-black text-xs h-11 rounded-xl shadow-lg shadow-[#00ff88]/20 cursor-pointer"
+        {/* 1-CLICK CONVERT MODAL ($1 = 17,000 Coins) */}
+        {isConvertOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+            <div className="bg-[#141414] border border-[#262626] rounded-2xl w-full max-w-md p-6 space-y-4 relative shadow-2xl">
+              <button
+                type="button"
+                onClick={() => setIsConvertOpen(false)}
+                className="absolute top-4 right-4 p-1.5 text-zinc-400 hover:text-white transition cursor-pointer"
               >
-                Continue Earning from Discover
-              </Button>
+                <X size={18} />
+              </button>
+
+              <div className="flex items-center gap-3 border-b border-[#262626] pb-3">
+                <div className="h-10 w-10 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center">
+                  <Coins size={22} />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-white">Convert Advertising Balance</h3>
+                  <p className="text-xs text-zinc-400">Debit from your Ad Wallet to get Discover Coins</p>
+                </div>
+              </div>
+
+              <div className="bg-[#0e0e0e] border border-[#202020] rounded-xl p-3 flex justify-between items-center text-xs">
+                <div>
+                  <span className="text-[#888888] block text-[10px] uppercase">Available Ad Balance</span>
+                  <span className="font-extrabold text-[#00ff88] text-sm">
+                    ${(status?.advertisingWallet ?? 0).toFixed(2)} USD
+                  </span>
+                </div>
+                <div className="text-right">
+                  <span className="text-[#888888] block text-[10px] uppercase">Fixed Conversion Rate</span>
+                  <span className="font-extrabold text-amber-400">$1 = 17,000 Coins</span>
+                </div>
+              </div>
+
+              <form onSubmit={handleConvertBalance} className="space-y-4">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-zinc-300">Amount to Convert (USD)</label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 font-bold">$</span>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0.10"
+                      max={status?.advertisingWallet || 1000}
+                      value={convertAmountUsd}
+                      onChange={(e) => setConvertAmountUsd(e.target.value)}
+                      className="w-full bg-[#111111] border border-[#262626] rounded-xl pl-7 pr-3 py-2 text-sm text-white font-mono focus:border-[#00ff88] outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="bg-[#191919] p-3 rounded-xl flex items-center justify-between text-xs">
+                  <span className="text-zinc-400 font-medium">You will receive:</span>
+                  <span className="font-extrabold text-amber-300 text-sm">
+                    {Math.round((parseFloat(convertAmountUsd) || 0) * 17000).toLocaleString()} Coins
+                  </span>
+                </div>
+
+                <Button
+                  type="submit"
+                  disabled={converting || (parseFloat(convertAmountUsd) || 0) <= 0}
+                  className="w-full bg-[#00ff88] text-black hover:bg-[#00dd77] font-extrabold text-xs h-10 rounded-xl cursor-pointer"
+                >
+                  {converting ? "Converting..." : "1-Click Convert to Discover Coins"}
+                </Button>
+              </form>
             </div>
           </div>
         )}
 
-        {/* MODAL: CREATE POST WITH DRAG & DROP PICTURE UPLOADS */}
+        {/* CREATE / PROMOTE POST MODAL WITH MULTI-IMAGE UPLOAD & FULL SEARCHABLE COUNTRIES */}
         {isPromoteOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200">
             <div className="bg-[#141414] border border-[#262626] rounded-2xl w-full max-w-lg p-6 space-y-4 relative shadow-2xl max-h-[90vh] overflow-y-auto">
@@ -1108,54 +1283,70 @@ export default function Discover() {
                 <X size={18} />
               </button>
 
-              <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-xl bg-[#00ff88]/15 border border-[#00ff88]/30 flex items-center justify-center text-[#00ff88]">
-                  <PlusCircle size={20} />
-                </div>
-                <div>
-                  <h3 className="text-base font-extrabold text-white">Promote Your Link</h3>
-                  <p className="text-xs text-[#888888]">Target verified members and exchange traffic</p>
-                </div>
+              <div className="border-b border-[#262626] pb-3">
+                <h3 className="text-lg font-black text-white flex items-center gap-2">
+                  <PlusCircle size={18} className="text-[#00ff88]" />
+                  Promote Your Website / Referral Link
+                </h3>
+                <p className="text-xs text-zinc-400">
+                  Target users worldwide or by specific country. Each visit lasts at least 10 seconds.
+                </p>
               </div>
 
-              <form onSubmit={handlePromoteSubmit} className="space-y-3.5">
+              <form onSubmit={handlePromoteSubmit} className="space-y-4">
                 {/* Title */}
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-zinc-300">Campaign Title</label>
+                  <label className="text-xs font-bold text-zinc-300">Campaign / Post Title</label>
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Master Solana DeFi Yields or CashApp $15 Bonus"
+                    placeholder="e.g. FreeCash Referral: Get $25 Bonus Instantly"
                     value={promoTitle}
                     onChange={(e) => setPromoTitle(e.target.value)}
-                    className="w-full bg-[#111111] border border-[#262626] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#00ff88]"
+                    className="w-full bg-[#111111] border border-[#262626] rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-[#00ff88]"
                   />
                 </div>
 
-                {/* Description (Textarea) */}
+                {/* Target Link URL */}
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-zinc-300">Description</label>
+                  <label className="text-xs font-bold text-zinc-300">Target Website / Referral URL</label>
+                  <input
+                    type="url"
+                    required
+                    placeholder="https://yourlink.com/?ref=yourname"
+                    value={promoUrl}
+                    onChange={(e) => setPromoUrl(e.target.value)}
+                    className="w-full bg-[#111111] border border-[#262626] rounded-xl px-3 py-2 text-xs text-white font-mono placeholder-zinc-500 outline-none focus:border-[#00ff88]"
+                  />
+                </div>
+
+                {/* Description */}
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-zinc-300">Description (Optional)</label>
                   <textarea
-                    rows={3}
-                    placeholder="Write anything you want users to know about this offer..."
+                    rows={2}
+                    placeholder="Describe what users will discover on this link..."
                     value={promoDescription}
                     onChange={(e) => setPromoDescription(e.target.value)}
-                    className="w-full bg-[#111111] border border-[#262626] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#00ff88]"
+                    className="w-full bg-[#111111] border border-[#262626] rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-[#00ff88]"
                   />
                 </div>
 
-                {/* Upload Pictures (Drag & Drop, Multiple, Preview) */}
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-zinc-300">Upload Pictures</label>
+                {/* Image Upload Option */}
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-zinc-300 flex items-center justify-between">
+                    <span>Banner Image(s)</span>
+                    <span className="text-[10px] text-zinc-500">Upload multiple photos or paste URL</span>
+                  </label>
+
+                  {/* Upload button area */}
                   <div
                     onClick={() => fileInputRef.current?.click()}
-                    className="border-2 border-dashed border-[#2b2b2b] hover:border-[#00ff88] rounded-xl p-4 text-center cursor-pointer bg-[#0e0e0e] transition"
+                    className="border-2 border-dashed border-[#333333] hover:border-[#00ff88] rounded-xl p-4 text-center cursor-pointer transition bg-[#0e0e0e]"
                   >
-                    <Upload size={22} className="mx-auto text-zinc-400 mb-1" />
-                    <span className="text-xs text-zinc-300 font-bold block">
-                      Click to upload pictures or drag and drop
-                    </span>
-                    <span className="text-[10px] text-zinc-500">PNG, JPG, WEBP (multiple allowed)</span>
+                    <Upload size={20} className="mx-auto text-zinc-400 mb-1" />
+                    <span className="text-xs text-zinc-300 font-semibold block">Click to upload photos / banners</span>
+                    <span className="text-[10px] text-zinc-500">Supports PNG, JPG, GIF, WebP</span>
                     <input
                       ref={fileInputRef}
                       type="file"
@@ -1166,16 +1357,20 @@ export default function Discover() {
                     />
                   </div>
 
-                  {/* Previews */}
+                  {/* Image previews */}
                   {uploadedImages.length > 0 && (
-                    <div className="grid grid-cols-4 gap-2 pt-2">
+                    <div className="flex items-center gap-2 overflow-x-auto py-2">
                       {uploadedImages.map((img, idx) => (
-                        <div key={idx} className="relative aspect-video rounded-lg overflow-hidden border border-[#333]">
-                          <img src={img} alt="preview" className="w-full h-full object-cover" />
+                        <div key={idx} className="relative h-16 w-20 rounded-lg overflow-hidden border border-[#333333] shrink-0">
+                          <img src={img} alt="preview" className="h-full w-full object-cover" />
                           <button
                             type="button"
-                            onClick={() => setUploadedImages((prev) => prev.filter((_, i) => i !== idx))}
-                            className="absolute top-1 right-1 bg-black/80 rounded-full p-0.5 text-zinc-300 hover:text-white"
+                            onClick={() => {
+                              const newArr = uploadedImages.filter((_, i) => i !== idx);
+                              setUploadedImages(newArr);
+                              if (promoImageUrl === img) setPromoImageUrl(newArr[0] || "");
+                            }}
+                            className="absolute top-1 right-1 bg-black/70 p-0.5 rounded-full text-zinc-400 hover:text-white"
                           >
                             <X size={12} />
                           </button>
@@ -1183,22 +1378,18 @@ export default function Discover() {
                       ))}
                     </div>
                   )}
-                </div>
 
-                {/* Target URL */}
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-zinc-300">Link URL (https://...)</label>
+                  {/* Or Image URL */}
                   <input
                     type="url"
-                    required
-                    placeholder="https://yourwebsite.com/ref"
-                    value={promoUrl}
-                    onChange={(e) => setPromoUrl(e.target.value)}
-                    className="w-full bg-[#111111] border border-[#262626] rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-[#00ff88]"
+                    placeholder="Or paste direct image banner URL"
+                    value={promoImageUrl}
+                    onChange={(e) => setPromoImageUrl(e.target.value)}
+                    className="w-full bg-[#111111] border border-[#262626] rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-[#00ff88]"
                   />
                 </div>
 
-                {/* Category & Country Targeting */}
+                {/* Category & Searchable Country Targeting (200+ Countries) */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
                     <label className="text-xs font-bold text-zinc-300">Category</label>
@@ -1213,24 +1404,58 @@ export default function Discover() {
                     </select>
                   </div>
 
-                  <div className="space-y-1">
-                    <label className="text-xs font-bold text-zinc-300">Country Targeting</label>
-                    <select
-                      value={targetCountry}
-                      onChange={(e) => setTargetCountry(e.target.value)}
-                      className="w-full bg-[#111111] border border-[#262626] rounded-xl px-3 py-2 text-xs text-zinc-300 outline-none focus:border-[#00ff88]"
+                  {/* SEARCHABLE COUNTRY DROPDOWN (200+ Countries + Worldwide) */}
+                  <div className="space-y-1 relative" ref={countrySelectRef}>
+                    <label className="text-xs font-bold text-zinc-300">Country Targeting (200+ Countries)</label>
+                    <button
+                      type="button"
+                      onClick={() => setCountryDropdownOpen(!countryDropdownOpen)}
+                      className="w-full bg-[#111111] border border-[#262626] rounded-xl px-3 py-2 text-xs text-white text-left flex items-center justify-between hover:border-[#00ff88] transition cursor-pointer"
                     >
-                      <option value="Worldwide / All Countries">🌍 Worldwide / All Countries</option>
-                      <option value="Nigeria">🇳🇬 Nigeria</option>
-                      <option value="United States">🇺🇸 United States</option>
-                      <option value="United Kingdom">🇬🇧 United Kingdom</option>
-                      <option value="Canada">🇨🇦 Canada</option>
-                      <option value="Germany">🇩🇪 Germany</option>
-                      <option value="Ghana">🇬🇭 Ghana</option>
-                      <option value="Kenya">🇰🇪 Kenya</option>
-                      <option value="South Africa">🇿🇦 South Africa</option>
-                      <option value="India">🇮🇳 India</option>
-                    </select>
+                      <span className="truncate">{targetCountry}</span>
+                      <ChevronDown size={14} className={`text-zinc-400 transition-transform ${countryDropdownOpen ? "rotate-180" : ""}`} />
+                    </button>
+
+                    {countryDropdownOpen && (
+                      <div className="absolute z-50 left-0 right-0 mt-1 bg-[#141414] border border-[#262626] rounded-xl shadow-2xl p-2 space-y-2 max-h-64 overflow-hidden flex flex-col">
+                        <div className="relative">
+                          <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
+                          <input
+                            type="text"
+                            placeholder="Search 200+ countries..."
+                            value={countrySearch}
+                            onChange={(e) => setCountrySearch(e.target.value)}
+                            autoFocus
+                            className="w-full bg-[#0a0a0a] border border-[#262626] rounded-lg pl-8 pr-2.5 py-1.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-[#00ff88]"
+                          />
+                        </div>
+                        <div className="overflow-y-auto space-y-0.5 max-h-44 pr-1 scrollbar-thin">
+                          {filteredCountries.length === 0 ? (
+                            <div className="p-2 text-xs text-zinc-500 text-center">No countries matched</div>
+                          ) : (
+                            filteredCountries.map((c) => (
+                              <button
+                                key={c.name}
+                                type="button"
+                                onClick={() => {
+                                  setTargetCountry(c.name === "Worldwide / All Countries" ? c.name : `${c.flag} ${c.name}`);
+                                  setCountryDropdownOpen(false);
+                                  setCountrySearch("");
+                                }}
+                                className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center gap-2 transition cursor-pointer ${
+                                  targetCountry.includes(c.name)
+                                    ? "bg-[#00ff88]/20 text-[#00ff88] font-bold"
+                                    : "text-zinc-300 hover:bg-[#202020] hover:text-white"
+                                }`}
+                              >
+                                <span>{c.flag}</span>
+                                <span className="truncate">{c.name}</span>
+                              </button>
+                            ))
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -1248,92 +1473,29 @@ export default function Discover() {
                     step="10"
                     value={coinsToSpend}
                     onChange={(e) => setCoinsToSpend(e.target.value)}
-                    className="w-full bg-[#111111] border border-[#262626] rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-[#00ff88]"
+                    className="w-full bg-[#111111] border border-[#262626] rounded-xl px-3 py-2 text-xs text-white font-mono outline-none focus:border-[#00ff88]"
                   />
+                  <p className="text-[10px] text-zinc-500">
+                    Each visitor receives 10 coins. Total budget equals approximately {Math.floor((Number(coinsToSpend) || 50) / 10)} views.
+                  </p>
                 </div>
 
                 <Button
                   type="submit"
                   disabled={submittingPromo}
-                  className="w-full bg-[#00ff88] text-black hover:bg-[#00dd77] font-extrabold text-xs h-11 rounded-xl shadow-lg shadow-[#00ff88]/20 cursor-pointer"
+                  className="w-full bg-[#00ff88] text-black hover:bg-[#00dd77] font-extrabold text-xs h-10 rounded-xl cursor-pointer"
                 >
-                  {submittingPromo ? "Launching..." : "Launch Campaign Now"}
+                  {submittingPromo ? "Launching Campaign..." : "Confirm & Launch Campaign"}
                 </Button>
               </form>
             </div>
           </div>
         )}
 
-        {/* MODAL: 1-CLICK CONVERT FROM ADVERTISING WALLET */}
-        {isConvertOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-            <div className="bg-[#141414] border border-[#262626] rounded-2xl w-full max-w-md p-6 space-y-5 relative shadow-2xl">
-              <button
-                type="button"
-                onClick={() => setIsConvertOpen(false)}
-                className="absolute top-4 right-4 p-1.5 text-zinc-400 hover:text-white transition cursor-pointer"
-              >
-                <X size={18} />
-              </button>
-
-              <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-xl bg-[#00ff88]/15 border border-[#00ff88]/30 flex items-center justify-center text-[#00ff88]">
-                  <Wallet size={20} />
-                </div>
-                <div>
-                  <h3 className="text-base font-extrabold text-white">Convert Advertising Wallet</h3>
-                  <p className="text-xs text-[#888888]">1-click debit to buy Discover Coins</p>
-                </div>
-              </div>
-
-              <div className="bg-[#1a1a1a] border border-[#262626] rounded-xl p-3.5 flex items-center justify-between text-xs">
-                <div>
-                  <span className="text-[10px] text-[#777777] block uppercase font-bold">Guaranteed Rate</span>
-                  <span className="font-extrabold text-[#00ff88]">$1.00 = 17,000 Discover Coins</span>
-                </div>
-                <div className="text-right">
-                  <span className="text-[10px] text-[#777777] block uppercase font-bold">Ad Wallet Balance</span>
-                  <span className="font-extrabold text-white">
-                    ${(status?.advertisingWallet ?? 0).toFixed(2)}
-                  </span>
-                </div>
-              </div>
-
-              <form onSubmit={handleConvertBalance} className="space-y-4">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-zinc-300">Amount in USD ($)</label>
-                  <input
-                    type="number"
-                    step="0.10"
-                    min="0.10"
-                    value={convertAmountUsd}
-                    onChange={(e) => setConvertAmountUsd(e.target.value)}
-                    className="w-full bg-[#111111] border border-[#262626] rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-[#00ff88]"
-                  />
-                  <div className="text-[11px] text-zinc-400 flex items-center justify-between pt-1">
-                    <span>You will receive:</span>
-                    <span className="font-extrabold text-amber-300">
-                      {Math.round((parseFloat(convertAmountUsd) || 0) * 17000).toLocaleString()} Coins
-                    </span>
-                  </div>
-                </div>
-
-                <Button
-                  type="submit"
-                  disabled={converting}
-                  className="w-full bg-[#00ff88] text-black hover:bg-[#00dd77] font-extrabold text-xs h-11 rounded-xl shadow-lg shadow-[#00ff88]/20 cursor-pointer"
-                >
-                  {converting ? "Converting..." : "1-Click Convert to Discover Coins"}
-                </Button>
-              </form>
-            </div>
-          </div>
-        )}
-
-        {/* MODAL: WITHDRAW 3-WEEKS COUNTDOWN */}
+        {/* WITHDRAW MODAL WITH 3-WEEKS COUNTDOWN TIMER (21d 00h 00m 00s) */}
         {isWithdrawOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-            <div className="bg-[#141414] border border-[#262626] rounded-3xl w-full max-w-md p-6 text-center space-y-5 relative shadow-2xl">
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+            <div className="bg-[#141414] border border-[#262626] rounded-2xl w-full max-w-md p-6 space-y-4 relative shadow-2xl text-center">
               <button
                 type="button"
                 onClick={() => setIsWithdrawOpen(false)}
@@ -1342,57 +1504,112 @@ export default function Discover() {
                 <X size={18} />
               </button>
 
-              <div className="h-14 w-14 mx-auto rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400">
+              <div className="h-14 w-14 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 mx-auto">
                 <Clock size={28} />
               </div>
 
-              <div>
-                <span className="text-[10px] font-black uppercase tracking-wider text-amber-400 bg-amber-500/10 border border-amber-500/30 px-2.5 py-0.5 rounded-full">
-                  Withdrawal Coming Soon
+              <div className="space-y-1">
+                <span className="text-[10px] uppercase font-black bg-amber-500/20 text-amber-400 border border-amber-500/30 px-2 py-0.5 rounded-full inline-block">
+                  Coming Soon
                 </span>
-                <h3 className="text-xl font-black text-white mt-2">Discover Cashout Vault</h3>
-                <p className="text-xs text-zinc-400 mt-1">
-                  Discover withdrawals unlock at the official exchange rate of $1 = 17,000 Coins.
+                <h3 className="text-xl font-black text-white">Withdrawal Feature</h3>
+                <p className="text-xs text-zinc-400 max-w-xs mx-auto">
+                  Direct coin cashouts to your local bank or crypto wallet will unlock after the traffic exchange launch period.
                 </p>
               </div>
 
-              <div className="bg-[#0e0e0e] border border-[#262626] rounded-2xl p-4">
-                <span className="text-[10px] font-bold text-[#888888] uppercase block mb-2">
+              {/* Exact countdown display: Withdraw unlocks in: 21d 00h 00m 00s */}
+              <div className="bg-[#0e0e0e] border border-[#262626] rounded-xl p-4">
+                <span className="text-[10px] text-zinc-400 uppercase font-bold block mb-1.5">
                   Withdraw unlocks in:
                 </span>
-                <div className="grid grid-cols-4 gap-2 font-mono">
-                  <div className="bg-[#1a1a1a] rounded-xl p-2 border border-[#2a2a2a]">
-                    <span className="text-xl font-black text-white block">
-                      {String(withdrawCountdown.days).padStart(2, "0")}d
-                    </span>
-                    <span className="text-[9px] text-zinc-500 uppercase">Days</span>
-                  </div>
-                  <div className="bg-[#1a1a1a] rounded-xl p-2 border border-[#2a2a2a]">
-                    <span className="text-xl font-black text-white block">
-                      {String(withdrawCountdown.hours).padStart(2, "0")}h
-                    </span>
-                    <span className="text-[9px] text-zinc-500 uppercase">Hours</span>
-                  </div>
-                  <div className="bg-[#1a1a1a] rounded-xl p-2 border border-[#2a2a2a]">
-                    <span className="text-xl font-black text-white block">
-                      {String(withdrawCountdown.minutes).padStart(2, "0")}m
-                    </span>
-                    <span className="text-[9px] text-zinc-500 uppercase">Minutes</span>
-                  </div>
-                  <div className="bg-[#1a1a1a] rounded-xl p-2 border border-[#2a2a2a]">
-                    <span className="text-xl font-black text-[#00ff88] block">
-                      {String(withdrawCountdown.seconds).padStart(2, "0")}s
-                    </span>
-                    <span className="text-[9px] text-zinc-500 uppercase">Seconds</span>
-                  </div>
+                <div className="text-lg sm:text-xl font-black text-amber-400 font-mono tracking-wider">
+                  {withdrawCountdown.days}d {String(withdrawCountdown.hours).padStart(2, "0")}h{" "}
+                  {String(withdrawCountdown.minutes).padStart(2, "0")}m{" "}
+                  {String(withdrawCountdown.seconds).padStart(2, "0")}s
                 </div>
               </div>
 
               <Button
                 onClick={() => setIsWithdrawOpen(false)}
-                className="w-full bg-[#1a1a1a] hover:bg-[#252525] border border-[#262626] text-white font-bold text-xs h-10 rounded-xl cursor-pointer"
+                className="w-full bg-[#1a1a1a] hover:bg-[#252525] border border-[#333333] text-white text-xs font-bold h-10 rounded-xl cursor-pointer"
               >
-                Close & Keep Earning Coins
+                Got it, continue earning!
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {/* COIN FIND CELEBRATION MODAL WITH CONFETTI */}
+        {celebrationData.show && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in zoom-in-95 duration-200">
+            <div className="bg-gradient-to-b from-[#1a1a1a] to-[#111111] border-2 border-[#00ff88] rounded-3xl w-full max-w-sm p-6 space-y-4 relative shadow-[0_0_50px_rgba(0,255,136,0.3)] text-center">
+              <div className="h-16 w-16 rounded-full bg-[#00ff88]/20 border-2 border-[#00ff88] flex items-center justify-center text-[#00ff88] mx-auto animate-bounce">
+                <PartyPopper size={32} />
+              </div>
+
+              <div className="space-y-1">
+                <h3 className="text-2xl font-black text-white">You found coins!</h3>
+                <p className="text-xs text-zinc-300">
+                  <span className="text-amber-300 font-extrabold text-base">
+                    +{celebrationData.coinsWon} Coins
+                  </span>{" "}
+                  have been added to your wallet!
+                </p>
+              </div>
+
+              {/* Bonus breakdown */}
+              <div className="bg-[#0c0c0c] border border-[#202020] rounded-xl p-3 text-xs space-y-1 text-left">
+                <div className="flex justify-between text-zinc-400">
+                  <span>Base Discovery Coins:</span>
+                  <span className="font-bold text-white">+{celebrationData.baseCoins}</span>
+                </div>
+                <div className="flex justify-between text-[#00ff88]">
+                  <span>Activity Streak Bonus (+2% & +1):</span>
+                  <span className="font-bold">+{celebrationData.streakBonus}</span>
+                </div>
+              </div>
+
+              <Button
+                onClick={() => setCelebrationData({ show: false, coinsWon: 0, baseCoins: 0, streakBonus: 0 })}
+                className="w-full bg-[#00ff88] text-black hover:bg-[#00dd77] font-black text-sm h-11 rounded-xl shadow-lg shadow-[#00ff88]/30 cursor-pointer"
+              >
+                Awesome! Continue Browsing
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {/* WELCOME 500 COINS MODAL */}
+        {showWelcomePopup && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+            <div className="bg-[#141414] border border-[#262626] rounded-2xl w-full max-w-sm p-6 space-y-4 relative shadow-2xl text-center">
+              <div className="h-14 w-14 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center mx-auto">
+                <Sparkles size={28} />
+              </div>
+
+              <div className="space-y-1.5">
+                <h3 className="text-lg font-black text-white">Welcome to Discover!</h3>
+                <p className="text-xs text-zinc-300">
+                  You received <span className="text-amber-400 font-bold">500 Discover Coins</span>. Continue earning from Discover!
+                </p>
+              </div>
+
+              <Button
+                onClick={async () => {
+                  setShowWelcomePopup(false);
+                  try {
+                    await fetch("/api/discover/claim-welcome", {
+                      method: "POST",
+                      credentials: "include",
+                      headers: getAuthHeaders(),
+                    });
+                    fetchStatus();
+                  } catch {}
+                }}
+                className="w-full bg-[#00ff88] text-black hover:bg-[#00dd77] font-bold text-xs h-10 rounded-xl cursor-pointer"
+              >
+                Claim & Start Earning
               </Button>
             </div>
           </div>

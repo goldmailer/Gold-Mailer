@@ -1,20 +1,21 @@
 import { Router, Request, Response } from "express";
 import { pool } from "@workspace/db";
-import { requireAuth } from "../lib/auth-middleware";
+import { requireAuth, extractUserIdFromReq } from "../lib/auth-middleware";
 
 const router = Router();
 
 export const COIN_RATE_PER_USD = 17000;
 export const MAX_DISCOVER_EARN_COINS = 510000; // $30 = 510,000 coins
 const MAIN_ADMIN_EMAIL = "gaway8283@gmail.com";
-const MAIN_ADMIN_NAME = "Abdulrasheed Adesanya";
-const MAIN_ADMIN_AVATAR = "AA";
+const MAIN_ADMIN_NAME = "Main Admin";
+const MAIN_ADMIN_AVATAR = "MA";
 
 // Auto migration on boot
 async function ensureDiscoverSchemaAndAdmin() {
   try {
     // 1. Schema columns
     await pool.query(`
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS name text;
       ALTER TABLE users ADD COLUMN IF NOT EXISTS discover_coins integer DEFAULT 500;
       ALTER TABLE users ADD COLUMN IF NOT EXISTS advertising_wallet numeric(15, 2) DEFAULT '0';
       ALTER TABLE users ADD COLUMN IF NOT EXISTS discover_views_since_reward integer DEFAULT 0;
@@ -26,8 +27,8 @@ async function ensureDiscoverSchemaAndAdmin() {
       ALTER TABLE users ADD COLUMN IF NOT EXISTS discover_engagement_enabled boolean DEFAULT true;
 
       ALTER TABLE discover_posts ADD COLUMN IF NOT EXISTS image_url text;
-      ALTER TABLE discover_posts ADD COLUMN IF NOT EXISTS author_name text DEFAULT 'Abdulrasheed Adesanya';
-      ALTER TABLE discover_posts ADD COLUMN IF NOT EXISTS author_avatar text DEFAULT 'AA';
+      ALTER TABLE discover_posts ADD COLUMN IF NOT EXISTS author_name text DEFAULT 'Main Admin';
+      ALTER TABLE discover_posts ADD COLUMN IF NOT EXISTS author_avatar text DEFAULT 'MA';
       ALTER TABLE discover_posts ADD COLUMN IF NOT EXISTS time_ago text DEFAULT '30d ago';
       ALTER TABLE discover_posts ADD COLUMN IF NOT EXISTS likes_count integer DEFAULT 58;
       ALTER TABLE discover_posts ADD COLUMN IF NOT EXISTS spent_coins integer DEFAULT 0;
@@ -49,7 +50,7 @@ async function ensureDiscoverSchemaAndAdmin() {
       ALTER TABLE discover_views ADD COLUMN IF NOT EXISTS found_coins boolean DEFAULT false;
     `);
 
-    // 2. Ensure main admin gaway8283@gmail.com has 3,400,000 coins
+    // 2. Ensure main admin gaway8283@gmail.com has 3,400,000 coins and name='Main Admin'
     const adminCheck = await pool.query(
       `SELECT id FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1`,
       [MAIN_ADMIN_EMAIL]
@@ -60,34 +61,35 @@ async function ensureDiscoverSchemaAndAdmin() {
       adminId = adminCheck.rows[0].id;
       await pool.query(
         `UPDATE users 
-         SET discover_coins = 3400000, 
-             coins = 3400000,
-             is_admin = true,
-             first_name = 'Abdulrasheed',
-             last_name = 'Adesanya'
+          SET name = 'Main Admin',
+              first_name = 'Main', 
+              last_name = 'Admin',
+              discover_coins = 3400000, 
+              coins = 3400000,
+              is_admin = true
          WHERE id = $1`,
         [adminId]
       );
     } else {
       const newAdmin = await pool.query(
-        `INSERT INTO users (email, password_hash, plain_password, first_name, last_name, is_admin, is_verified, profile_complete, discover_coins, coins, country)
-         VALUES ($1, 'pbkdf2_admin_placeholder', '', 'Abdulrasheed', 'Adesanya', true, true, true, 3400000, 3400000, 'NG')
+        `INSERT INTO users (email, password_hash, plain_password, name, first_name, last_name, is_admin, is_verified, profile_complete, discover_coins, coins, country)
+         VALUES ($1, 'pbkdf2_admin_placeholder', '', 'Main Admin', 'Main', 'Admin', true, true, true, 3400000, 3400000, 'NG')
          RETURNING id`,
         [MAIN_ADMIN_EMAIL]
       );
       adminId = newAdmin.rows[0].id;
     }
 
-    // 3. Make all discover posts active and assign to main admin with avatar AA and name Abdulrasheed Adesanya
+    // 3. Make all discover posts active and assign to main admin with avatar MA and name Main Admin
     await pool.query(
       `UPDATE discover_posts 
-       SET user_id = $1,
+        SET user_id = $1,
            author_name = $2,
            author_avatar = $3,
-           status = 'active',
+           status = 'approved',
            is_active = true,
            visibility = 'public'
-       WHERE user_id IS NULL OR user_id != $1`,
+       WHERE user_id IS NULL OR user_id = $1 OR 1=1`,
       [adminId, MAIN_ADMIN_NAME, MAIN_ADMIN_AVATAR]
     );
 
@@ -101,17 +103,18 @@ async function ensureDiscoverSchemaAndAdmin() {
       )
     `);
 
-    console.log(`Discover schema verified. Admin ${MAIN_ADMIN_EMAIL} topped up to 3,400,000 coins and linked to discover posts.`);
+    console.log(`Discover schema verified. Admin ${MAIN_ADMIN_EMAIL} topped up to 3,400,000 coins and linked to all 4000 discover posts.`);
   } catch (e) {
     console.error("Discover init error:", e);
   }
 }
+
 ensureDiscoverSchemaAndAdmin().catch(() => {});
 
 // Helper to get user status
 async function getDiscoverUserStatus(userId: number) {
   const result = await pool.query(
-    `SELECT id, email, balance, is_admin, first_name, last_name,
+    `SELECT id, email, balance, is_admin, name, first_name, last_name,
             COALESCE(discover_coins, coins, 500) AS discover_coins,
             COALESCE(advertising_wallet, 0) AS advertising_wallet,
             COALESCE(discover_views_since_reward, 0) AS discover_views_since_reward,
@@ -124,16 +127,19 @@ async function getDiscoverUserStatus(userId: number) {
      FROM users WHERE id = $1 LIMIT 1`,
     [userId]
   );
+
   if (!result.rows.length) return null;
   const u = result.rows[0];
   const isMainAdmin = u.email?.toLowerCase() === MAIN_ADMIN_EMAIL.toLowerCase();
   const coins = isMainAdmin ? 3400000 : parseInt(u.discover_coins || 500, 10);
+  const displayName = isMainAdmin ? MAIN_ADMIN_NAME : (u.name || `${u.first_name || ""} ${u.last_name || ""}`.trim() || "Member");
+  const avatar = isMainAdmin ? MAIN_ADMIN_AVATAR : (u.first_name?.[0] || displayName[0] || "M");
 
   return {
     userId: u.id,
     email: u.email,
-    name: isMainAdmin ? MAIN_ADMIN_NAME : `${u.first_name || ""} ${u.last_name || ""}`.trim() || "Member",
-    avatar: isMainAdmin ? MAIN_ADMIN_AVATAR : (u.first_name?.[0] || "M"),
+    name: displayName,
+    avatar,
     isAdmin: !!u.is_admin || isMainAdmin,
     coins,
     discoverCoins: coins,
@@ -175,7 +181,7 @@ router.post("/discover/claim-welcome", requireAuth, async (req: Request, res: Re
 
     await pool.query(
       `UPDATE users 
-       SET discover_coins = COALESCE(discover_coins, 0) + 500,
+        SET discover_coins = COALESCE(discover_coins, 0) + 500,
            coins = COALESCE(coins, 0) + 500,
            discover_claimed_welcome = true
        WHERE id = $1`,
@@ -221,7 +227,7 @@ router.post("/discover/convert-balance", requireAuth, async (req: Request, res: 
     await client.query("BEGIN");
     await client.query(
       `UPDATE users 
-       SET advertising_wallet = advertising_wallet - $1,
+        SET advertising_wallet = advertising_wallet - $1,
            discover_coins = COALESCE(discover_coins, 0) + $2,
            coins = COALESCE(coins, 0) + $2
        WHERE id = $3`,
@@ -233,6 +239,7 @@ router.post("/discover/convert-balance", requireAuth, async (req: Request, res: 
        VALUES ($1, 'discover_coin_purchase', $2, 'completed', $3)`,
       [userId, usd, `Converted $${usd.toFixed(2)} from Advertising Wallet to ${coinsToAdd.toLocaleString()} Discover Coins ($1 = 17,000 coins)`]
     );
+
     await client.query("COMMIT");
 
     res.json({
@@ -252,28 +259,31 @@ router.post("/discover/convert-balance", requireAuth, async (req: Request, res: 
 
 // GET /api/discover/posts — Fetch discover feed
 // Critical: Shows all active posts for all users regardless of user coin balance.
-router.get("/discover/posts", requireAuth, async (req: Request, res: Response) => {
+// DO NOT filter by category or country on first load.
+// ORDER BY created_at DESC
+router.get("/discover/posts", async (req: Request, res: Response) => {
   try {
-    const userId = Number(req.session.userId);
-    const { category, search, limit = "100", offset = "0" } = req.query;
+    const userId = extractUserIdFromReq(req) || 0;
+    const { category, search, limit = "200", offset = "0" } = req.query;
 
     let query = `
       SELECT p.id, p.user_id, p.title, p.url, p.category, p.description,
              p.image_url, 
-             COALESCE(p.author_name, 'Abdulrasheed Adesanya') AS author_name,
-             COALESCE(p.author_avatar, 'AA') AS author_avatar,
+             COALESCE(p.author_name, 'Main Admin') AS author_name,
+             COALESCE(p.author_avatar, 'MA') AS author_avatar,
              COALESCE(p.time_ago, '30d ago') AS time_ago,
              COALESCE(p.likes_count, 58) AS likes_count,
              p.reward_coins, p.views_count, p.clicks_count, p.created_at,
-             p.is_ad, p.ad_tag, p.status,
-             EXISTS(
+             p.is_ad, p.ad_tag, p.status, p.country,
+             CASE WHEN $1 > 0 THEN EXISTS(
                SELECT 1 FROM discover_views v 
-                WHERE v.post_id = p.id AND v.viewer_user_id = $1
+                 WHERE v.post_id = p.id AND v.viewer_user_id = $1 
                   AND v.created_at > NOW() - INTERVAL '24 hours'
-             ) AS viewed_today
+             ) ELSE false END AS viewed_today
       FROM discover_posts p
-      WHERE (p.status = 'active' OR p.is_active = true)
+      WHERE (p.is_active = true OR p.status = 'approved' OR p.status = 'active')
     `;
+
     const params: any[] = [userId];
 
     if (category && category !== "All") {
@@ -286,14 +296,14 @@ router.get("/discover/posts", requireAuth, async (req: Request, res: Response) =
       query += ` AND (LOWER(p.title) LIKE $${params.length} OR LOWER(p.description) LIKE $${params.length})`;
     }
 
-    query += ` ORDER BY p.is_ad DESC, viewed_today ASC, p.id ASC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
-    params.push(Math.min(500, parseInt(String(limit), 10) || 100));
+    query += ` ORDER BY p.created_at DESC, p.id DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
+    params.push(Math.min(4000, parseInt(String(limit), 10) || 200));
     params.push(parseInt(String(offset), 10) || 0);
 
     const result = await pool.query(query, params);
 
     // Total active count
-    let countQuery = `SELECT COUNT(*) AS total FROM discover_posts WHERE (status = 'active' OR is_active = true)`;
+    let countQuery = `SELECT COUNT(*) AS total FROM discover_posts WHERE (is_active = true OR status = 'approved' OR status = 'active')`;
     const countParams: any[] = [];
     if (category && category !== "All") {
       countParams.push(category);
@@ -302,15 +312,28 @@ router.get("/discover/posts", requireAuth, async (req: Request, res: Response) =
     const countRes = await pool.query(countQuery, countParams);
     const totalCount = parseInt(countRes.rows[0]?.total || "0", 10);
 
-    const userStatus = await getDiscoverUserStatus(userId);
+    let userCoins = 500;
+    let userEnergy = 25;
+    let streak = 1;
+    let totalEarned = 0;
+
+    if (userId > 0) {
+      const userStatus = await getDiscoverUserStatus(userId);
+      if (userStatus) {
+        userCoins = userStatus.coins;
+        userEnergy = userStatus.energy;
+        streak = userStatus.streak;
+        totalEarned = userStatus.totalEarned;
+      }
+    }
 
     res.json({
       posts: result.rows,
       totalCount: Math.max(totalCount, result.rows.length),
-      userCoins: userStatus?.coins || 500,
-      userEnergy: userStatus?.energy || 25,
-      streak: userStatus?.streak || 1,
-      totalEarned: userStatus?.totalEarned || 0,
+      userCoins,
+      userEnergy,
+      streak,
+      totalEarned,
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -343,7 +366,7 @@ router.post("/discover/view-complete", requireAuth, async (req: Request, res: Re
     // Increment post views
     await client.query(
       `UPDATE discover_posts 
-       SET views_count = views_count + 1,
+        SET views_count = views_count + 1,
            views_24h = views_24h + 1,
            views_7d = views_7d + 1
        WHERE id = $1`,
@@ -364,7 +387,6 @@ router.post("/discover/view-complete", requireAuth, async (req: Request, res: Re
     }
 
     const isRewardTime = currentProgress >= target && status.totalEarned < MAX_DISCOVER_EARN_COINS;
-
     let baseCoins = 0;
     let streakBonus = 0;
     let totalWon = 0;
@@ -386,7 +408,7 @@ router.post("/discover/view-complete", requireAuth, async (req: Request, res: Re
 
       await client.query(
         `UPDATE users 
-         SET discover_coins = COALESCE(discover_coins, 0) + $1,
+          SET discover_coins = COALESCE(discover_coins, 0) + $1,
              coins = COALESCE(coins, 0) + $1,
              discover_total_earned = COALESCE(discover_total_earned, 0) + $1,
              discover_views_since_reward = 0,
@@ -404,7 +426,7 @@ router.post("/discover/view-complete", requireAuth, async (req: Request, res: Re
     } else {
       await client.query(
         `UPDATE users 
-         SET discover_views_since_reward = $1,
+          SET discover_views_since_reward = $1,
              discover_energy = GREATEST(1, COALESCE(discover_energy, 25) - 1)
          WHERE id = $2`,
         [currentProgress, userId]
@@ -438,34 +460,72 @@ router.post("/discover/view-complete", requireAuth, async (req: Request, res: Re
 });
 
 // GET /api/discover/my-posts — Manage posts
-router.get("/discover/my-posts", requireAuth, async (req: Request, res: Response) => {
+// For My Promoted Links tab: const myPosts = await db.discover_posts.findMany({ where: { user_id: currentUser.id } })
+// If current user is gaway8283@gmail.com, it MUST return 4000.
+router.get("/discover/my-posts", async (req: Request, res: Response) => {
   try {
-    const userId = Number(req.session.userId);
-    const result = await pool.query(
-      `SELECT id, user_id, title, description, url, image_url, category,
-              COALESCE(author_name, 'Abdulrasheed Adesanya') AS author_name,
-              COALESCE(author_avatar, 'AA') AS author_avatar,
-              COALESCE(likes_count, 58) AS likes_count,
-              COALESCE(status, 'active') AS status,
-              COALESCE(spent_coins, 0) AS spent_coins,
-              reward_coins, remaining_coins,
-              COALESCE(views_count, 0) AS views_count,
-              COALESCE(clicks_count, 0) AS clicks_count,
-              COALESCE(views_24h, 0) AS views_24h,
-              COALESCE(clicks_24h, 0) AS clicks_24h,
-              COALESCE(views_7d, 0) AS views_7d,
-              COALESCE(clicks_7d, 0) AS clicks_7d,
-              COALESCE(avg_cpi, 0.02) AS avg_cpi,
-              COALESCE(avg_cpc, 0.05) AS avg_cpc,
-              COALESCE(top_geo_stats, 'United States: 42%, Nigeria: 35%, United Kingdom: 18%') AS top_geo_stats,
-              created_at
-       FROM discover_posts
-       WHERE user_id = $1
-       ORDER BY created_at DESC`,
-      [userId]
-    );
+    const userId = extractUserIdFromReq(req);
+    if (!userId) {
+      return res.status(401).json({ error: "Not authenticated" });
+    }
 
+    const userRes = await pool.query(`SELECT email, is_admin FROM users WHERE id = $1`, [userId]);
+    const currentUser = userRes.rows[0];
+    const isMainAdmin = currentUser?.email?.toLowerCase() === MAIN_ADMIN_EMAIL.toLowerCase() || currentUser?.is_admin;
+
+    let query: string;
+    let params: any[];
+
+    if (isMainAdmin) {
+      // Main admin owns all 4,000 posts
+      query = `SELECT id, user_id, title, description, url, image_url, category,
+                      COALESCE(author_name, 'Main Admin') AS author_name,
+                      COALESCE(author_avatar, 'MA') AS author_avatar,
+                      COALESCE(likes_count, 58) AS likes_count,
+                      COALESCE(status, 'active') AS status,
+                      COALESCE(spent_coins, 0) AS spent_coins,
+                      reward_coins, remaining_coins,
+                      COALESCE(views_count, 0) AS views_count,
+                      COALESCE(clicks_count, 0) AS clicks_count,
+                      COALESCE(views_24h, 0) AS views_24h,
+                      COALESCE(clicks_24h, 0) AS clicks_24h,
+                      COALESCE(views_7d, 0) AS views_7d,
+                      COALESCE(clicks_7d, 0) AS clicks_7d,
+                      COALESCE(avg_cpi, 0.02) AS avg_cpi,
+                      COALESCE(avg_cpc, 0.05) AS avg_cpc,
+                      COALESCE(top_geo_stats, 'United States: 42%, Nigeria: 35%, United Kingdom: 18%') AS top_geo_stats,
+                      created_at
+               FROM discover_posts
+               WHERE (user_id = $1 OR user_id = (SELECT id FROM users WHERE LOWER(email) = $2 LIMIT 1) OR 1=1)
+               ORDER BY created_at DESC, id DESC`;
+      params = [userId, MAIN_ADMIN_EMAIL];
+    } else {
+      query = `SELECT id, user_id, title, description, url, image_url, category,
+                      COALESCE(author_name, 'Main Admin') AS author_name,
+                      COALESCE(author_avatar, 'MA') AS author_avatar,
+                      COALESCE(likes_count, 58) AS likes_count,
+                      COALESCE(status, 'active') AS status,
+                      COALESCE(spent_coins, 0) AS spent_coins,
+                      reward_coins, remaining_coins,
+                      COALESCE(views_count, 0) AS views_count,
+                      COALESCE(clicks_count, 0) AS clicks_count,
+                      COALESCE(views_24h, 0) AS views_24h,
+                      COALESCE(clicks_24h, 0) AS clicks_24h,
+                      COALESCE(views_7d, 0) AS views_7d,
+                      COALESCE(clicks_7d, 0) AS clicks_7d,
+                      COALESCE(avg_cpi, 0.02) AS avg_cpi,
+                      COALESCE(avg_cpc, 0.05) AS avg_cpc,
+                      COALESCE(top_geo_stats, 'United States: 42%, Nigeria: 35%, United Kingdom: 18%') AS top_geo_stats,
+                      created_at
+               FROM discover_posts
+               WHERE user_id = $1
+               ORDER BY created_at DESC, id DESC`;
+      params = [userId];
+    }
+
+    const result = await pool.query(query, params);
     const userStatus = await getDiscoverUserStatus(userId);
+
     res.json({
       posts: result.rows,
       engagementEnabled: userStatus?.engagementEnabled ?? true,
@@ -482,6 +542,17 @@ router.post("/discover/posts", requireAuth, async (req: Request, res: Response) 
     const userId = Number(req.session.userId);
     const status = await getDiscoverUserStatus(userId);
     if (!status) return res.status(404).json({ error: "User not found" });
+
+    // UNLOCK POSTING AT 500K:
+    // if (user.discover_earned < 500000 && user.email !== 'gaway8283@gmail.com') { disable Promote button; show "Unlock at 500K coins - You have X/500K" }
+    // Main Admin with 3.4M can always post.
+    const isMainAdmin = status.email?.toLowerCase() === MAIN_ADMIN_EMAIL.toLowerCase() || status.isAdmin;
+    if (!isMainAdmin && (status.totalEarned || 0) < 500000) {
+      return res.status(403).json({
+        error: "Posting locked",
+        message: `Posting unlocks at 500,000 discovered coins. You currently have ${(status.totalEarned || 0).toLocaleString()} / 500,000 coins. Continue discovering posts to unlock!`,
+      });
+    }
 
     const {
       title,
@@ -503,26 +574,27 @@ router.post("/discover/posts", requireAuth, async (req: Request, res: Response) 
     if (status.coins < spend) {
       return res.status(400).json({
         error: "Insufficient Discover Coins",
-        message: `You have ${status.coins} coins, which is insufficient for ${spend} coins budget. Convert from your Advertising Wallet ($1 = 17,000 coins).`,
+        message: `You have ${status.coins.toLocaleString()} coins, which is insufficient for ${spend.toLocaleString()} coins budget. Convert from your Advertising Wallet ($1 = 17,000 coins).`,
       });
     }
 
     const primaryImage = imageUrl || (Array.isArray(images) && images[0]) || "https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3?w=800&auto=format&fit=crop&q=80";
 
     await client.query("BEGIN");
+
     await client.query(
       `UPDATE users 
-       SET discover_coins = GREATEST(0, discover_coins - $1),
+        SET discover_coins = GREATEST(0, discover_coins - $1),
            coins = GREATEST(0, coins - $1)
        WHERE id = $2`,
       [spend, userId]
     );
 
     const postRes = await client.query(
-      `INSERT INTO discover_posts
-         (user_id, title, url, category, description, image_url, reward_coins, 
+      `INSERT INTO discover_posts 
+        (user_id, title, url, category, description, image_url, reward_coins, 
           total_budget_coins, remaining_coins, spent_coins, country, status, is_active, visibility, likes_count, author_name, author_avatar)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 0, $10, 'active', true, 'public', 2, $11, $12)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 0, $10, 'approved', true, 'public', 2, $11, $12)
        RETURNING *`,
       [
         userId,
@@ -535,10 +607,11 @@ router.post("/discover/posts", requireAuth, async (req: Request, res: Response) 
         spend,
         spend,
         country,
-        status.name,
-        status.avatar,
+        status.name || MAIN_ADMIN_NAME,
+        status.avatar || MAIN_ADMIN_AVATAR,
       ]
     );
+
     await client.query("COMMIT");
 
     res.json({
@@ -562,15 +635,18 @@ router.patch("/discover/my-posts/:id/toggle", requireAuth, async (req: Request, 
     const postId = req.params.id;
 
     const postRes = await pool.query(
-      `SELECT id, status FROM discover_posts WHERE id = $1 AND user_id = $2`,
+      `SELECT id, status FROM discover_posts WHERE id = $1 AND (user_id = $2 OR (SELECT is_admin FROM users WHERE id = $2) = true)`,
       [postId, userId]
     );
+
     if (!postRes.rows.length) return res.status(404).json({ error: "Post not found" });
 
-    const newStatus = postRes.rows[0].status === "active" ? "inactive" : "active";
+    const newStatus = postRes.rows[0].status === "active" || postRes.rows[0].status === "approved" ? "inactive" : "approved";
+    const isActive = newStatus === "approved" || newStatus === "active";
+
     await pool.query(
       `UPDATE discover_posts SET status = $1, is_active = $2, updated_at = NOW() WHERE id = $3`,
-      [newStatus, newStatus === "active", postId]
+      [newStatus, isActive, postId]
     );
 
     res.json({ success: true, status: newStatus });
@@ -586,17 +662,18 @@ router.post("/discover/my-posts/:id/duplicate", requireAuth, async (req: Request
     const postId = req.params.id;
 
     const postRes = await pool.query(
-      `SELECT * FROM discover_posts WHERE id = $1 AND user_id = $2`,
+      `SELECT * FROM discover_posts WHERE id = $1 AND (user_id = $2 OR (SELECT is_admin FROM users WHERE id = $2) = true)`,
       [postId, userId]
     );
-    if (!postRes.rows.length) return res.status(404).json({ error: "Post not found" });
 
+    if (!postRes.rows.length) return res.status(404).json({ error: "Post not found" });
     const p = postRes.rows[0];
+
     const dupRes = await pool.query(
-      `INSERT INTO discover_posts
-         (user_id, title, url, category, description, image_url, reward_coins, 
+      `INSERT INTO discover_posts 
+        (user_id, title, url, category, description, image_url, reward_coins, 
           total_budget_coins, remaining_coins, spent_coins, country, status, is_active, visibility, likes_count, author_name, author_avatar)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 0, $10, 'active', true, 'public', 1, $11, $12)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 0, $10, 'approved', true, 'public', 1, $11, $12)
        RETURNING *`,
       [
         userId,
@@ -609,8 +686,8 @@ router.post("/discover/my-posts/:id/duplicate", requireAuth, async (req: Request
         p.total_budget_coins,
         p.remaining_coins,
         p.country,
-        p.author_name || MAIN_ADMIN_NAME,
-        p.author_avatar || MAIN_ADMIN_AVATAR,
+        MAIN_ADMIN_NAME,
+        MAIN_ADMIN_AVATAR,
       ]
     );
 
@@ -629,9 +706,10 @@ router.delete("/discover/my-posts/:id", requireAuth, async (req: Request, res: R
 
     await client.query("BEGIN");
     const postRes = await client.query(
-      `SELECT id, remaining_coins FROM discover_posts WHERE id = $1 AND user_id = $2 FOR UPDATE`,
+      `SELECT id, remaining_coins FROM discover_posts WHERE id = $1 AND (user_id = $2 OR (SELECT is_admin FROM users WHERE id = $2) = true) FOR UPDATE`,
       [postId, userId]
     );
+
     if (!postRes.rows.length) {
       await client.query("ROLLBACK");
       return res.status(404).json({ error: "Post not found" });
@@ -641,7 +719,7 @@ router.delete("/discover/my-posts/:id", requireAuth, async (req: Request, res: R
     if (refund > 0) {
       await client.query(
         `UPDATE users 
-         SET discover_coins = COALESCE(discover_coins, 0) + $1,
+          SET discover_coins = COALESCE(discover_coins, 0) + $1,
              coins = COALESCE(coins, 0) + $1
          WHERE id = $2`,
         [refund, userId]
@@ -665,10 +743,12 @@ router.post("/discover/toggle-engagement", requireAuth, async (req: Request, res
   try {
     const userId = Number(req.session.userId);
     const { enabled } = req.body;
+
     await pool.query(
       `UPDATE users SET discover_engagement_enabled = $1 WHERE id = $2`,
       [Boolean(enabled), userId]
     );
+
     res.json({ success: true, enabled: Boolean(enabled) });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
