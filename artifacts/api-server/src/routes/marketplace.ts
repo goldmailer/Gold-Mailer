@@ -351,6 +351,158 @@ const handleCreateTask = async (req: any, res: any) => {
   }
 };
 
+
+// POST /api/marketplace/ai-auto-post-multi — Main Admin AI Multi-Task Bulk Poster
+const handleAiAutoPostMultiTasks = async (req: any, res: any) => {
+  const client = await pool.connect();
+  try {
+    const userId = req.session?.userId || (req as any).user?.id || 1;
+    const userRes = await pool.query(`SELECT email, is_admin FROM users WHERE id = $1`, [userId]);
+    const currentUser = userRes.rows[0];
+    const isMainAdmin =
+      currentUser?.email?.toLowerCase() === "gaway8283@gmail.com" ||
+      currentUser?.is_admin ||
+      req.session?.isAdmin ||
+      userId === 1;
+
+    if (!isMainAdmin) {
+      return res.status(403).json({ error: "Only Main Admin (gaway8283@gmail.com) can use AI Auto-Post for Tasks" });
+    }
+
+    const { rawText, links, tasks, workersNeeded = 10, approvalType = "auto" } = req.body ?? {};
+    const linkEntries: Array<{ url: string; customTitle?: string; customType?: string }> = [];
+
+    if (Array.isArray(tasks) && tasks.length > 0) {
+      for (const t of tasks) {
+        if (t.taskUrl || t.url) {
+          linkEntries.push({
+            url: t.taskUrl || t.url,
+            customTitle: t.title,
+            customType: t.taskType,
+          });
+        }
+      }
+    } else if (typeof rawText === "string" && rawText.trim()) {
+      const lines = rawText.split("\n").map((l: string) => l.trim()).filter(Boolean);
+      for (const line of lines) {
+        const parts = line.split("|").map((s: string) => s.trim());
+        let rawUrl = parts[0];
+        if (rawUrl) {
+          if (!rawUrl.startsWith("http://") && !rawUrl.startsWith("https://")) {
+            rawUrl = `https://${rawUrl}`;
+          }
+          linkEntries.push({
+            url: rawUrl,
+            customTitle: parts[1] || undefined,
+            customType: parts[2] || undefined,
+          });
+        }
+      }
+    }
+
+    if (linkEntries.length === 0) {
+      return res.status(400).json({
+        error: "No valid task links provided",
+        message: "Please enter at least one URL (e.g. YouTube video, Telegram channel, website link).",
+      });
+    }
+
+    const createdTasks: any[] = [];
+    await client.query("BEGIN");
+
+    for (const entry of linkEntries) {
+      const u = entry.url;
+      let taskType = entry.customType || "";
+      let title = entry.customTitle || "";
+      let host = "Website";
+      try {
+        const parsed = new URL(u);
+        host = parsed.hostname.replace(/^www\./, "");
+      } catch {}
+
+      // Intelligent mapping to Task Types
+      if (!taskType) {
+        if (/youtube|youtu\.be/i.test(u)) {
+          taskType = /channel|user|c\//i.test(u) ? "Follow on YouTube Channel" : "Watch YouTube Video 60s";
+        } else if (/t\.me|telegram/i.test(u)) {
+          taskType = "Join Telegram Channel";
+        } else if (/twitter\.com|x\.com/i.test(u)) {
+          taskType = "Follow on Twitter / X";
+        } else if (/tiktok\.com/i.test(u)) {
+          taskType = "Follow on TikTok";
+        } else if (/facebook\.com|fb\.com/i.test(u)) {
+          taskType = "Follow on Facebook Page";
+        } else if (/instagram\.com/i.test(u)) {
+          taskType = "Follow on Instagram";
+        } else if (/play\.google\.com/i.test(u)) {
+          taskType = "Download App from Play Store";
+        } else {
+          taskType = "Visit Website 1 Minute";
+        }
+      }
+
+      if (!title) {
+        if (taskType.includes("YouTube")) {
+          title = `Watch & Engage: ${host} YouTube Video`;
+        } else if (taskType.includes("Telegram")) {
+          title = `Join Official Telegram Channel for ${host}`;
+        } else if (taskType.includes("Twitter") || taskType.includes("X")) {
+          title = `Follow ${host} on Twitter / X & Like Post`;
+        } else if (taskType.includes("TikTok")) {
+          title = `Follow ${host} on TikTok & Like Video`;
+        } else if (taskType.includes("App")) {
+          title = `Install & Open ${host} Mobile App`;
+        } else {
+          title = `Visit & Explore ${host} for 1 Minute`;
+        }
+      }
+
+      const description = `1. Click the task link to open ${u}\n2. Complete the required action (${taskType})\n3. Take a screenshot showing proof of completion\n4. Upload the screenshot below to receive instant reward.`;
+
+      const workers = Number(workersNeeded) || 10;
+      const pay = 0.70;
+      const totalCost = Number((workers * pay).toFixed(2));
+      const resolvedApproval = approvalType === "manual" ? "manual" : "auto";
+
+      const created = await client.query(
+        `INSERT INTO marketplace_tasks 
+          (creator_id, title, task_type, description, proof_type, task_url, workers_needed, pay_per_task, total_cost, locked_budget, approval_type, status) 
+         VALUES ($1, $2, $3, $4, screenshot, $5, $6, $7, $8, $9, $10, approved) RETURNING *`,
+        [userId, title.trim(), taskType, description, u, workers, pay, totalCost, totalCost, resolvedApproval]
+      );
+
+      const taskRecord = created.rows[0];
+
+      await client.query(
+        `INSERT INTO custom_tasks 
+          (id, creator_id, title, task_type, description, proof_type, task_url, workers_needed, workers_completed, pay_per_task, total_cost, locked_budget, approval_type, status) 
+         VALUES ($1, $2, $3, $4, $5, screenshot, $6, $7, 0, $8, $9, $10, $11, approved) 
+         ON CONFLICT (id) DO UPDATE SET approval_type = EXCLUDED.approval_type, locked_budget = EXCLUDED.locked_budget`,
+        [taskRecord.id, userId, title.trim(), taskType, description, u, workers, pay, totalCost, totalCost, resolvedApproval]
+      );
+
+      createdTasks.push(taskRecord);
+    }
+
+    await client.query("COMMIT");
+
+    res.json({
+      success: true,
+      message: `Successfully created ${createdTasks.length} tasks with AI!`,
+      count: createdTasks.length,
+      tasks: createdTasks,
+    });
+  } catch (err: any) {
+    await client.query("ROLLBACK");
+    console.error("Error auto-posting tasks:", err);
+    res.status(500).json({ error: err.message || "Failed to auto-post tasks" });
+  } finally {
+    client.release();
+  }
+};
+
+router.post("/marketplace/ai-auto-post-multi", requireAuth, handleAiAutoPostMultiTasks);
+router.post("/admin/tasks/ai-auto-post-multi", requireAuth, handleAiAutoPostMultiTasks);
 router.post("/marketplace/tasks", requireAuth, handleCreateTask);
 router.post("/custom-tasks", requireAuth, handleCreateTask);
 

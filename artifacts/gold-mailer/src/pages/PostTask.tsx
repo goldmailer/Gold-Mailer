@@ -32,6 +32,7 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { taskTypes, type Wallets } from "@/lib/marketplace";
 import { useLiveCurrency } from "@/lib/currency";
+import { AiAutoPostTaskModal } from "@/components/AiAutoPostTaskModal";
 
 export default function PostTask() {
   const [, setLocation] = useLocation();
@@ -39,6 +40,8 @@ export default function PostTask() {
   const { toast } = useToast();
   const { convert } = useLiveCurrency(user?.country);
 
+  const [isAiAutoPostOpen, setIsAiAutoPostOpen] = useState(false);
+  const isMainAdmin = user?.isAdmin || user?.email?.toLowerCase() === "gaway8283@gmail.com";
   const [form, setForm] = useState({
     title: "",
     taskType: taskTypes[0],
@@ -149,6 +152,16 @@ export default function PostTask() {
                 <BriefcaseBusiness size={14} /> Manage My Tasks (/my-tasks)
               </Button>
             </Link>
+            {isMainAdmin && (
+              <Button
+                type="button"
+                onClick={() => setIsAiAutoPostOpen(true)}
+                className="bg-gradient-to-r from-violet-600 via-fuchsia-600 to-emerald-500 hover:from-violet-500 hover:to-emerald-400 text-white font-extrabold text-xs h-9 px-4 rounded-xl shadow-lg shadow-violet-500/20 flex items-center gap-1.5 cursor-pointer transition-all hover:scale-[1.02]"
+              >
+                <Sparkles size={14} className="text-amber-300 animate-spin" />
+                <span>🤖 IA Auto-Post Multi-Task</span>
+              </Button>
+            )}
           </div>
 
           <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_320px]">
@@ -482,6 +495,18 @@ export default function PostTask() {
             </aside>
           </div>
         </div>
+        <AiAutoPostTaskModal
+          isOpen={isAiAutoPostOpen}
+          onClose={() => setIsAiAutoPostOpen(false)}
+          onSuccess={() => {
+            toast({
+              title: "🚀 Tasks Published!",
+              description: "All multi-link micro-tasks have been created and published to Marketplace.",
+            });
+            setLocation("/my-tasks");
+          }}
+          getAuthHeaders={getAuthHeaders}
+        />
       </main>
     </div>
   );

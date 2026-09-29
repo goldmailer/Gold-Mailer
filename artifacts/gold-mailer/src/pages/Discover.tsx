@@ -646,16 +646,7 @@ export default function Discover() {
             {/* UNLOCK POSTING AT 500K:
                 if (user.discover_earned < 500000 && user.email !== 'gaway8283@gmail.com') { disable Promote button; show "Unlock at 500K coins - You have X/500K" }
                 Main Admin with 3.4M can always post. */}
-            {isMainAdmin && (
-              <Button
-                type="button"
-                onClick={() => setIsAiAutoPostOpen(true)}
-                className="bg-gradient-to-r from-violet-600 via-fuchsia-600 to-emerald-500 hover:from-violet-500 hover:to-emerald-400 text-white font-black text-xs h-10 px-4 rounded-xl shadow-lg shadow-violet-500/20 flex items-center gap-1.5 cursor-pointer transition-all hover:scale-[1.02]"
-              >
-                <Sparkles size={15} className="text-amber-300 animate-spin" />
-                <span>🤖 IA Auto-Post Multi-Task</span>
-              </Button>
-            )}
+            
             {canPost ? (
               <Button
                 onClick={() => setIsPromoteOpen(true)}
@@ -740,7 +731,7 @@ export default function Discover() {
                   : "text-[#888888] hover:text-white hover:bg-[#1a1a1a]"
               }`}
             >
-              Browse Promoted Links ({totalPostsCount ? totalPostsCount.toLocaleString() : "4,000"})
+              Browse Promoted Links
             </button>
             <button
               type="button"
@@ -869,9 +860,7 @@ export default function Discover() {
                           : "10s requirement completed! Ready for next post"}
                       </span>
                     </div>
-                    <div className="text-[11px] text-zinc-400 font-mono">
-                      Post #{currentPostIndex + 1} of {totalPostsCount.toLocaleString()}
-                    </div>
+                    
                   </div>
 
                   {/* Creator Info (Main Admin / MA) */}
@@ -953,10 +942,7 @@ export default function Discover() {
                         <Heart size={14} className="fill-rose-500" />
                         <span>{currentPost.likes_count || 58} Likes</span>
                       </div>
-                      <div className="flex items-center gap-1.5 text-zinc-400">
-                        <Eye size={14} />
-                        <span>{currentPost.views_count || 142} Views</span>
-                      </div>
+                      
                       <div className="hidden sm:flex items-center gap-1.5 text-zinc-400">
                         <Globe size={13} />
                         <span>{currentPost.country || "Worldwide"}</span>
@@ -1018,16 +1004,7 @@ export default function Discover() {
                 </p>
               </div>
 
-              {isMainAdmin && (
-                  <Button
-                    type="button"
-                    onClick={() => setIsAiAutoPostOpen(true)}
-                    className="bg-gradient-to-r from-violet-600 via-fuchsia-600 to-emerald-500 hover:from-violet-500 hover:to-emerald-400 text-white font-black text-xs h-10 px-4 rounded-xl shadow-lg shadow-violet-500/20 flex items-center gap-1.5 cursor-pointer transition-all hover:scale-[1.02]"
-                  >
-                    <Sparkles size={14} className="text-amber-300" />
-                    <span>🤖 IA Auto-Post Multi-Task</span>
-                  </Button>
-                )}
+              
                 {canPost ? (
                 <Button
                   onClick={() => setIsPromoteOpen(true)}
@@ -1654,22 +1631,7 @@ export default function Discover() {
             </div>
           </div>
         )}
-        {/* IA AUTO-POST MULTI-TASK MODAL FOR MAIN ADMIN */}
-        <AiAutoPostModal
-          isOpen={isAiAutoPostOpen}
-          onClose={() => setIsAiAutoPostOpen(false)}
-          onSuccess={() => {
-            fetchPosts();
-            fetchMyPosts();
-            fetchStatus();
-            toast({
-              title: "🚀 Campaigns Published!",
-              description: "All multi-link tasks have been auto-posted to Discover feed under Main Admin.",
-            });
-          }}
-          getAuthHeaders={getAuthHeaders}
-          userCoins={status?.coins ?? 3400000}
-        />
+
       </main>
     </div>
   );
