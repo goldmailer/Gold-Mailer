@@ -207,6 +207,33 @@ pool.query(`
   CREATE INDEX IF NOT EXISTS "IDX_discover_posts_user_id" ON "discover_posts" ("user_id");
   ALTER TABLE "discover_posts" ADD COLUMN IF NOT EXISTS "country" text DEFAULT 'Worldwide / All Countries';
   ALTER TABLE "discover_posts" ADD COLUMN IF NOT EXISTS "boost_coins" integer DEFAULT 50;
+  ALTER TABLE "discover_posts" ADD COLUMN IF NOT EXISTS "image_url" text;
+  ALTER TABLE "discover_posts" ADD COLUMN IF NOT EXISTS "author_name" text DEFAULT 'Ivanho';
+  ALTER TABLE "discover_posts" ADD COLUMN IF NOT EXISTS "author_avatar" text;
+  ALTER TABLE "discover_posts" ADD COLUMN IF NOT EXISTS "time_ago" text DEFAULT '30d ago';
+  ALTER TABLE "discover_posts" ADD COLUMN IF NOT EXISTS "likes_count" integer DEFAULT 2;
+  ALTER TABLE "discover_posts" ADD COLUMN IF NOT EXISTS "spent_coins" integer DEFAULT 0;
+  ALTER TABLE "discover_posts" ADD COLUMN IF NOT EXISTS "is_ad" boolean DEFAULT false;
+  ALTER TABLE "discover_posts" ADD COLUMN IF NOT EXISTS "ad_tag" text;
+  ALTER TABLE "discover_posts" ADD COLUMN IF NOT EXISTS "views_24h" integer DEFAULT 0;
+  ALTER TABLE "discover_posts" ADD COLUMN IF NOT EXISTS "clicks_24h" integer DEFAULT 0;
+  ALTER TABLE "discover_posts" ADD COLUMN IF NOT EXISTS "views_7d" integer DEFAULT 0;
+  ALTER TABLE "discover_posts" ADD COLUMN IF NOT EXISTS "clicks_7d" integer DEFAULT 0;
+  ALTER TABLE "discover_posts" ADD COLUMN IF NOT EXISTS "avg_cpi" numeric(10, 2) DEFAULT '0.02';
+  ALTER TABLE "discover_posts" ADD COLUMN IF NOT EXISTS "avg_cpc" numeric(10, 2) DEFAULT '0.05';
+  ALTER TABLE "discover_posts" ADD COLUMN IF NOT EXISTS "top_geo_stats" text DEFAULT 'United States: 42%, Nigeria: 35%, United Kingdom: 18%';
+
+  ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "discover_coins" integer DEFAULT 500;
+  ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "advertising_wallet" numeric(15, 2) DEFAULT '0';
+  ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "discover_views_since_reward" integer DEFAULT 0;
+  ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "discover_next_reward_target" integer DEFAULT 10;
+  ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "discover_streak" integer DEFAULT 1;
+  ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "discover_energy" integer DEFAULT 25;
+  ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "discover_total_earned" integer DEFAULT 0;
+  ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "discover_claimed_welcome" boolean DEFAULT false;
+  ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "discover_engagement_enabled" boolean DEFAULT true;
+  ALTER TABLE "discover_views" ADD COLUMN IF NOT EXISTS "streak_bonus" integer DEFAULT 0;
+  ALTER TABLE "discover_views" ADD COLUMN IF NOT EXISTS "found_coins" boolean DEFAULT false;
 
   CREATE TABLE IF NOT EXISTS "discover_views" (
     "id" serial PRIMARY KEY,

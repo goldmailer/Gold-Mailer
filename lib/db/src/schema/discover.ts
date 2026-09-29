@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, timestamp, boolean } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, timestamp, boolean, numeric } from "drizzle-orm/pg-core";
 import { usersTable } from "./users";
 
 export const discoverPostsTable = pgTable("discover_posts", {
@@ -8,12 +8,29 @@ export const discoverPostsTable = pgTable("discover_posts", {
   url: text("url").notNull(),
   category: text("category").notNull().default("General"),
   description: text("description"),
+  imageUrl: text("image_url"),
+  authorName: text("author_name").default("Ivanho"),
+  authorAvatar: text("author_avatar"),
+  timeAgo: text("time_ago").default("30d ago"),
+  likesCount: integer("likes_count").notNull().default(2),
   rewardCoins: integer("reward_coins").notNull().default(10),
   totalBudgetCoins: integer("total_budget_coins").notNull().default(100),
   remainingCoins: integer("remaining_coins").notNull().default(100),
+  spentCoins: integer("spent_coins").notNull().default(0),
   viewsCount: integer("views_count").notNull().default(0),
   clicksCount: integer("clicks_count").notNull().default(0),
+  views24h: integer("views_24h").notNull().default(0),
+  clicks24h: integer("clicks_24h").notNull().default(0),
+  views7d: integer("views_7d").notNull().default(0),
+  clicks7d: integer("clicks_7d").notNull().default(0),
+  avgCpi: numeric("avg_cpi", { precision: 10, scale: 2 }).default("0.02"),
+  avgCpc: numeric("avg_cpc", { precision: 10, scale: 2 }).default("0.05"),
+  topGeoStats: text("top_geo_stats").default("United States: 42%, Nigeria: 35%, United Kingdom: 18%"),
+  country: text("country").default("Worldwide / All Countries"),
+  boostCoins: integer("boost_coins").default(0),
   status: text("status").notNull().default("active"),
+  isAd: boolean("is_ad").notNull().default(false),
+  adTag: text("ad_tag"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
@@ -22,7 +39,9 @@ export const discoverViewsTable = pgTable("discover_views", {
   id: serial("id").primaryKey(),
   postId: integer("post_id").notNull().references(() => discoverPostsTable.id, { onDelete: "cascade" }),
   viewerUserId: integer("viewer_user_id").notNull().references(() => usersTable.id, { onDelete: "cascade" }),
-  coinsEarned: integer("coins_earned").notNull().default(10),
+  coinsEarned: integer("coins_earned").notNull().default(0),
+  streakBonus: integer("streak_bonus").notNull().default(0),
+  foundCoins: boolean("found_coins").notNull().default(false),
   durationSeconds: integer("duration_seconds").notNull().default(10),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
