@@ -1,22 +1,25 @@
 import { useEffect } from "react";
 import { useLocation } from "wouter";
+import { isAdBlockedPage, isPopupBlocked, purgeMonetagElements } from "@/lib/adConfig";
 
 /**
- * NavigationLoader: Purges any stray ads when navigating to or residing on any admin page.
+ * NavigationLoader:
+ * Runs on every route transition and purges any stray ads, popunders, or floating overlays:
+ * 1. Survey page: NO ads, NO popunders
+ * 2. Tasks page: NO ads, NO popunders
+ * 3. Link Social Account page: NO ads, NO popunders
+ * 4. Complete Survey page: NO ads, NO popunders
+ * 5. Discovery page: NO popunders or pop-ups (small banners only)
+ * 6. Admin pages: NO ads
  */
 export function NavigationLoader() {
   const [location] = useLocation();
 
   useEffect(() => {
-    const isAdmin =
-      location.toLowerCase().includes("/admin") ||
-      (typeof window !== "undefined" && window.location.pathname.toLowerCase().includes("/admin")) ||
-      (typeof window !== "undefined" && window.location.href.toLowerCase().includes("/admin"));
-
-    if (isAdmin && typeof document !== "undefined") {
-      document.querySelectorAll(
-        'script[src*="quge5.com"], script[src*="5gvci.com"], script[src*="n6wxm.com"], script[src*="tag.min.js"], [data-monetag-tag], [id*="monetag"], [class*="monetag"]'
-      ).forEach((el) => el.remove());
+    if (isAdBlockedPage(location)) {
+      purgeMonetagElements(true);
+    } else if (isPopupBlocked(location)) {
+      purgeMonetagElements(false);
     }
   }, [location]);
 

@@ -2,14 +2,14 @@
  * Global Ad Configuration & Routing Rules
  *
  * Rules:
- * 1. Strictly block ALL ads on these 4 pages (no banner ads, no pop-up ads):
+ * 1. Strictly block ALL ads and popunders on these 4 pages (no banner ads, no pop-up ads, no popunders):
  *    - Survey page (/surveys, /dashboard/surveys, /bitlabs, /dashboard/bitlabs, etc.)
  *    - Tasks page (/tasks, /my-tasks, /post-task, /submissions, etc.)
  *    - Link Social Account page (/social, /socials, /social-accounts, /my-social, /profile, etc.)
  *    - Complete Survey page (/complete-survey, /survey/complete, /surveys/complete, etc.)
  *
  * 2. Discovery page (/discover, /discovery):
- *    - Show ONLY small banner ads, NOT pop-ups.
+ *    - Show ONLY small banner ads, NOT pop-ups, NOT popunders.
  *
  * 3. Everywhere else in the app:
  *    - Show all ad types: small banner ads AND pop-up ads.
@@ -34,7 +34,7 @@ export function isAdminPath(pathOrUrl?: string): boolean {
 }
 
 /**
- * Returns true if the page is one of the 4 pages where ALL ads are completely blocked:
+ * Returns true if the page is one of the 4 pages where ALL ads and popunders are completely blocked:
  * 1. Survey page
  * 2. Tasks page
  * 3. Link Social Account page
@@ -50,23 +50,18 @@ export function isAdBlockedPage(pathOrUrl?: string): boolean {
 
   // 1. Survey page
   if (
-    p.includes("/surveys") ||
-    p.includes("/survey") ||
+    p.includes("survey") ||
     p.includes("bitlabs") ||
-    p.includes("cpx-direct") ||
-    p.includes("theoremreach")
+    p.includes("theoremreach") ||
+    p.includes("cpx")
   ) {
     return true;
   }
 
   // 2. Tasks page
   if (
-    p.includes("/tasks") ||
-    p.includes("/my-tasks") ||
-    p.includes("/post-task") ||
-    p.includes("/submissions") ||
-    p.includes("tasknest.name.ng/tasks") ||
-    p.includes("/task/")
+    p.includes("task") ||
+    p.includes("submission")
   ) {
     return true;
   }
@@ -74,9 +69,9 @@ export function isAdBlockedPage(pathOrUrl?: string): boolean {
   // 3. Link Social Account page (including /profile and /onboarding where social accounts are linked)
   if (
     p.includes("social") ||
-    p.includes("/profile") ||
-    p.includes("/setup-profile") ||
-    p.includes("/onboarding")
+    p.includes("profile") ||
+    p.includes("setup-profile") ||
+    p.includes("onboarding")
   ) {
     return true;
   }
@@ -86,7 +81,7 @@ export function isAdBlockedPage(pathOrUrl?: string): boolean {
     p.includes("complete-survey") ||
     p.includes("completesurvey") ||
     p.includes("complete_survey") ||
-    (p.includes("survey") && p.includes("complete"))
+    (p.includes("complete") && p.includes("survey"))
   ) {
     return true;
   }
@@ -103,9 +98,9 @@ export function isDiscoveryPage(pathOrUrl?: string): boolean {
 }
 
 /**
- * Returns true if pop-up ads are blocked on this page:
+ * Returns true if pop-up ads and popunders are blocked on this page:
  * - Blocked on the 4 completely blocked pages (Survey, Tasks, Link Social Account, Complete Survey)
- * - Blocked on Discovery page (where ONLY small banner ads are allowed, no pop-ups)
+ * - Blocked on Discovery page (where ONLY small banner ads are allowed, no pop-ups, no popunders)
  * - Blocked on Admin
  */
 export function isPopupBlocked(pathOrUrl?: string): boolean {
@@ -123,15 +118,15 @@ export function isSmallBannerAllowed(pathOrUrl?: string): boolean {
 }
 
 /**
- * Actively purge any Monetag script tags, ad iframes, and pop-up overlays from the DOM.
+ * Actively purge any Monetag script tags, ad iframes, and pop-up / popunder overlays from the DOM.
  */
 export function purgeMonetagElements(purgeBanners: boolean = false): void {
   if (typeof document === "undefined") return;
   try {
-    // Purge popunder/popup tags & overlays
+    // 1. Purge popunder/popup tags, scripts, and identifiers
     document
       .querySelectorAll(
-        'script[data-zone="284730"], [data-popunder], [class*="popunder"], [id*="popunder"]'
+        'script[data-zone="284730"], [data-popunder], [class*="popunder"], [id*="popunder"], script[src*="vignette"], script[src*="in-page-push"]'
       )
       .forEach((el) => {
         try {
@@ -139,7 +134,30 @@ export function purgeMonetagElements(purgeBanners: boolean = false): void {
         } catch {}
       });
 
-    // If banners are also blocked, remove ad scripts and reset banner containers
+    // 2. Remove invisible click-jacking / popunder overlays
+    const overlays = document.querySelectorAll(
+      "body > div, body > iframe, html > div, body > a"
+    );
+    for (const el of Array.from(overlays)) {
+      if (!(el instanceof HTMLElement)) continue;
+      if (el.id === "root" || el.closest("#root") || el.getAttribute("role") === "dialog") {
+        continue;
+      }
+      const style = el.style;
+      const comp = window.getComputedStyle(el);
+      const isFixedOrAbs =
+        comp.position === "fixed" || comp.position === "absolute" || style.position === "fixed";
+      const zIdx = Number(comp.zIndex || style.zIndex) || 0;
+      if (isFixedOrAbs && zIdx >= 9999) {
+        el.style.display = "none";
+        el.style.pointerEvents = "none";
+        try {
+          el.remove();
+        } catch {}
+      }
+    }
+
+    // 3. If banners are also blocked, remove ad scripts and reset banner containers
     if (purgeBanners) {
       document
         .querySelectorAll(
@@ -152,7 +170,7 @@ export function purgeMonetagElements(purgeBanners: boolean = false): void {
         });
 
       document
-        .querySelectorAll('.monetag-ad-unit, [data-ad-slot="true"]')
+        .querySelectorAll('.monetag-ad-unit, [data-ad-slot="true"], [data-designated-ad="true"]')
         .forEach((el) => {
           try {
             if (el instanceof HTMLElement) {
@@ -162,7 +180,7 @@ export function purgeMonetagElements(purgeBanners: boolean = false): void {
         });
     }
 
-    // Purge any floating in-app push/popup iframes
+    // 4. Purge any floating in-app push/popup iframes
     const iframes = Array.from(document.querySelectorAll("iframe"));
     iframes.forEach((iframe) => {
       try {
@@ -171,7 +189,12 @@ export function purgeMonetagElements(purgeBanners: boolean = false): void {
         const isFixed = style.position === "fixed" || computed.position === "fixed";
         const zIdx = Number(style.zIndex || computed.zIndex) || 0;
         const srcdoc = iframe.getAttribute("srcdoc") || "";
-        const isAdFrame = (iframe as any).$IG$ === 1 || (isFixed && zIdx >= 10000) || srcdoc.includes("<body") || !iframe.src || iframe.src === "about:blank";
+        const isAdFrame =
+          (iframe as any).$IG$ === 1 ||
+          (isFixed && zIdx >= 10000) ||
+          srcdoc.includes("<body") ||
+          !iframe.src ||
+          iframe.src === "about:blank";
         if (isAdFrame && (purgeBanners || isFixed)) {
           iframe.style.display = "none";
           iframe.remove();

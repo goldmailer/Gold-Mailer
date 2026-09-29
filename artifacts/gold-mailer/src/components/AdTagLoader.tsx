@@ -729,7 +729,7 @@ export function AdTagLoader() {
     return () => {
       isMounted = false;
     };
-  }, [location, isAdmin]);
+  }, [location, adBlocked, popupBlocked]);
 
   return null;
 }
