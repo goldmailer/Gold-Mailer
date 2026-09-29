@@ -2,13 +2,18 @@ import { useState, useMemo } from "react";
 import {
   Sparkles,
   X,
-  Layers,
+  PlusCircle,
+  ExternalLink,
+  CheckCircle2,
+  ChevronDown,
+  Loader2,
   HelpCircle,
   Pencil,
   Zap,
-  CheckCircle2,
-  Loader2,
-  ExternalLink,
+  Users,
+  FileCheck,
+  FileText,
+  Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { taskTypes } from "@/lib/marketplace";
@@ -20,19 +25,15 @@ interface AiAutoPostTaskModalProps {
   getAuthHeaders: () => Record<string, string>;
 }
 
-interface ParsedTaskItem {
+export interface ParsedTaskItem {
   id: string;
   url: string;
   title: string;
   taskType: string;
+  proofType: "screenshot" | "link" | "text";
+  instructions: string;
   workersNeeded: number;
 }
-
-const SAMPLE_TASK_LINKS = `https://www.youtube.com/watch?v=sample123 | Watch & Like YouTube Video | Watch YouTube Video 60s
-https://t.me/cryptoofficialgroup | Join Telegram Group | Join Telegram Group
-https://x.com/tech_insider | Follow on Twitter / X | Follow on Twitter / X
-https://tiktok.com/@growthdaily | Follow on TikTok & Like Video | Follow on TikTok
-https://freecash.com/r/signup2026 | Sign Up on Website & Complete Survey | Sign Up on Website`;
 
 export function AiAutoPostTaskModal({
   isOpen,
@@ -42,12 +43,17 @@ export function AiAutoPostTaskModal({
 }: AiAutoPostTaskModalProps) {
   const [rawText, setRawText] = useState("");
   const [workersNeeded, setWorkersNeeded] = useState(10);
+  const [proofType, setProofType] = useState<"screenshot" | "link" | "text">("screenshot");
+  const [taskType, setTaskType] = useState<string>("auto");
+  const [instructions, setInstructions] = useState<string>(
+    "1. Click the task link to open the destination.\n2. Complete the required action.\n3. Submit required proof for verification.\n4. Reward will be paid upon approval."
+  );
   const [approvalType, setApprovalType] = useState<"auto" | "manual">("auto");
   const [mode, setMode] = useState<"input" | "preview">("input");
   const [previewTasks, setPreviewTasks] = useState<ParsedTaskItem[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
-  const [showGuide, setShowGuide] = useState(true);
+  const [showGuide, setShowGuide] = useState(false);
 
   const detectedUrls = useMemo(() => {
     if (!rawText.trim()) return [];
@@ -59,7 +65,6 @@ export function AiAutoPostTaskModal({
 
   const generatePreview = () => {
     if (detectedUrls.length === 0) return;
-
     const items: ParsedTaskItem[] = [];
     const lines = rawText.split("\n").map((l) => l.trim()).filter(Boolean);
 
@@ -69,14 +74,14 @@ export function AiAutoPostTaskModal({
       if (!u.startsWith("http://") && !u.startsWith("https://")) {
         u = `https://${u}`;
       }
-
       let host = "Website";
       try {
         const parsed = new URL(u);
         host = parsed.hostname.replace(/^www\./, "");
       } catch {}
 
-      let tType = parts[2] || "";
+      // Resolve Task Type
+      let tType = parts[2] || (taskType !== "auto" ? taskType : "");
       if (!tType) {
         if (/youtube|youtu\.be/i.test(u)) {
           tType = /channel|user|c\//i.test(u) ? "Follow on YouTube Channel" : "Watch YouTube Video 60s";
@@ -97,6 +102,7 @@ export function AiAutoPostTaskModal({
         }
       }
 
+      // Resolve Title
       let title = parts[1] || "";
       if (!title) {
         if (tType.includes("YouTube")) {
@@ -110,16 +116,18 @@ export function AiAutoPostTaskModal({
         } else if (tType.includes("App")) {
           title = `Install & Open ${host} Mobile App`;
         } else {
-          title = `Visit & Explore ${host} for 1 Minute`;
+          title = `Visit & Complete Task on ${host}`;
         }
       }
 
       items.push({
-        id: `t-${Date.now()}-${idx}`,
+        id: `task-${idx}-${Date.now()}`,
         url: u,
         title,
         taskType: tType,
-        workersNeeded,
+        proofType,
+        instructions: instructions.trim() || `1. Open ${u}\n2. Complete action\n3. Submit ${proofType} proof.`,
+        workersNeeded: Math.max(1, workersNeeded),
       });
     });
 
@@ -127,209 +135,213 @@ export function AiAutoPostTaskModal({
     setMode("preview");
   };
 
-  const handlePublishAll = async (tasksToPost?: ParsedTaskItem[]) => {
+  const handlePublishAll = async (tasksToPublish?: ParsedTaskItem[]) => {
+    const list = tasksToPublish || previewTasks;
+    if (list.length === 0 && detectedUrls.length === 0) return;
+
     setSubmitting(true);
-    setStatusMessage("Creating micro-tasks in marketplace with AI...");
+    setStatusMessage("Classifying links, allocating budget & publishing tasks with AI...");
 
     try {
       const payload: any = {
         workersNeeded,
+        proofType,
+        instructions,
+        taskType,
         approvalType,
       };
 
-      if (tasksToPost && tasksToPost.length > 0) {
-        payload.tasks = tasksToPost;
+      if (list.length > 0) {
+        payload.tasks = list;
       } else {
         payload.rawText = rawText;
       }
 
       const res = await fetch("/api/marketplace/ai-auto-post-multi", {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
         credentials: "include",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
         body: JSON.stringify(payload),
       });
 
       const data = await res.json();
-
-      if (res.ok) {
-        setStatusMessage(`Successfully created ${data.count || detectedUrls.length} tasks!`);
-        setTimeout(() => {
-          onSuccess();
-          onClose();
-          setRawText("");
-          setPreviewTasks([]);
-          setMode("input");
-          setStatusMessage("");
-        }, 1200);
-      } else {
-        alert(data.error || data.message || "Failed to auto-post tasks");
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to auto-post tasks");
       }
-    } catch (e: any) {
-      alert(`Auto-post error: ${e.message}`);
-    } finally {
+
+      setStatusMessage("Done! Tasks are live on Marketplace.");
+      setTimeout(() => {
+        setSubmitting(false);
+        onSuccess();
+        onClose();
+      }, 700);
+    } catch (err: any) {
       setSubmitting(false);
+      setStatusMessage("");
+      alert(err.message || "Failed to publish tasks. Please check your advertising wallet balance.");
     }
   };
 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 overflow-y-auto animate-in fade-in duration-200">
-      <div className="bg-[#141414] border border-[#2a2a2a] rounded-3xl w-full max-w-4xl p-6 sm:p-7 space-y-5 relative shadow-2xl my-8">
-        <button
-          type="button"
-          onClick={onClose}
-          className="absolute top-5 right-5 p-2 rounded-xl bg-[#202020] text-zinc-400 hover:text-white transition cursor-pointer"
-        >
-          <X size={18} />
-        </button>
-
-        <div className="flex items-center gap-3 border-b border-[#262626] pb-4">
-          <div className="h-12 w-12 rounded-2xl bg-gradient-to-tr from-violet-600 via-fuchsia-600 to-emerald-500 flex items-center justify-center text-white shadow-lg shadow-violet-500/20 shrink-0">
-            <Sparkles size={24} />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-xl sm:text-2xl font-black text-white">
-                IA Auto-Post Multi-Task (Task Marketplace)
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in duration-200">
+      <div className="bg-[#121212] border border-[#2a2a2a] rounded-3xl w-full max-w-2xl p-6 sm:p-7 space-y-5 relative shadow-2xl max-h-[90vh] overflow-y-auto">
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-[#262626] pb-4">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-2xl bg-gradient-to-tr from-violet-600 via-fuchsia-600 to-emerald-500 flex items-center justify-center text-white shadow-lg shadow-violet-500/30">
+              <Sparkles size={20} className="animate-spin text-amber-300" />
+            </div>
+            <div>
+              <h2 className="text-base sm:text-lg font-black text-white flex items-center gap-2">
+                <span>🤖 AI Multi-Task Post (Marketplace)</span>
               </h2>
-              <span className="text-[10px] font-black uppercase bg-violet-500/20 text-violet-300 border border-violet-500/40 px-2 py-0.5 rounded-full">
-                Main Admin Exclusive
-              </span>
+              <p className="text-xs text-zinc-400">
+                Post multiple micro-tasks at once with intelligent link detection & instant worker assignment.
+              </p>
             </div>
-            <p className="text-xs text-[#888888] mt-0.5">
-              Enter multiple task links at once. The AI automatically classifies task types (YouTube, Telegram, TikTok, Twitter/X, Apps, Web) and publishes them for workers to complete!
-            </p>
           </div>
-        </div>
-
-        {/* INSTRUCTIONS / GUIDELINES ("Tell how you want it") */}
-        <div className="bg-[#0e0e0e] border border-violet-500/30 rounded-2xl p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-violet-400 font-bold text-xs">
-              <HelpCircle size={15} />
-              <span>HOW TO ENTER TASK LINKS (Format Guide & Instructions)</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowGuide(!showGuide)}
-              className="text-[11px] text-zinc-400 hover:text-white underline cursor-pointer"
-            >
-              {showGuide ? "Hide" : "Show"}
-            </button>
-          </div>
-
-          {showGuide && (
-            <div className="space-y-2 text-xs text-zinc-300 pt-1">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div className="bg-[#181818] p-3 rounded-xl border border-[#262626] space-y-1">
-                  <span className="font-extrabold text-[#00ff88] block text-[11px] uppercase">
-                    Format 1: Just Paste Task URLs (One per line)
-                  </span>
-                  <p className="text-[11px] text-zinc-400">
-                    Paste 1 to 100 links (YouTube, Telegram, TikTok, Twitter/X, Play Store, Websites). AI auto-detects the platform and creates the micro-job.
-                  </p>
-                  <pre className="text-[10px] bg-black/60 p-2 rounded-lg font-mono text-zinc-400 overflow-x-auto">
-                    https://www.youtube.com/watch?v=xyz{"\n"}
-                    https://t.me/mychannel{"\n"}
-                    https://x.com/profile
-                  </pre>
-                </div>
-
-                <div className="bg-[#181818] p-3 rounded-xl border border-[#262626] space-y-1">
-                  <span className="font-extrabold text-amber-400 block text-[11px] uppercase">
-                    Format 2: Custom Title & Task Type (Optional)
-                  </span>
-                  <p className="text-[11px] text-zinc-400">
-                    Use pipe (|) to customize the worker title or task category:
-                  </p>
-                  <pre className="text-[10px] bg-black/60 p-2 rounded-lg font-mono text-zinc-400 overflow-x-auto">
-                    https://youtube.com/watch?v=123 | Watch 60s & Like | Watch YouTube Video 60s{"\n"}
-                    https://t.me/vipgroup | Join Telegram Group
-                  </pre>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between bg-emerald-950/20 border border-emerald-500/20 p-2.5 rounded-xl text-[11px]">
-                <span className="text-emerald-400 font-semibold">
-                  ⚡ All created tasks are set to Screenshot proof, active in Tasks Marketplace, and pay workers automatically!
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setRawText(SAMPLE_TASK_LINKS)}
-                  className="bg-[#00ff88]/20 hover:bg-[#00ff88]/30 text-[#00ff88] border border-[#00ff88]/40 px-2.5 py-1 rounded-lg font-bold text-[10px] cursor-pointer"
-                >
-                  Load Sample Links
-                </button>
-              </div>
-            </div>
-          )}
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-xl bg-[#1c1c1c] text-zinc-400 hover:text-white transition cursor-pointer"
+          >
+            <X size={18} />
+          </button>
         </div>
 
         {mode === "input" && (
           <div className="space-y-4">
+            {/* Guide Accordion */}
+            <div className="bg-[#181818] border border-[#262626] rounded-2xl p-3.5 text-xs space-y-2">
+              <div
+                className="flex items-center justify-between cursor-pointer font-bold text-zinc-300 hover:text-white"
+                onClick={() => setShowGuide(!showGuide)}
+              >
+                <span className="flex items-center gap-1.5">
+                  <HelpCircle size={15} className="text-violet-400" />
+                  Format Guide: Paste URLs directly (one per line)
+                </span>
+                <ChevronDown size={14} className={`transform transition ${showGuide ? "rotate-180" : ""}`} />
+              </div>
+              {showGuide && (
+                <div className="text-zinc-400 space-y-1.5 pt-1 text-[11px] leading-relaxed border-t border-[#262626]">
+                  <p>Paste multiple links, 1 per line:</p>
+                  <code className="block bg-[#0e0e0e] p-2 rounded-lg text-emerald-400 font-mono text-[10px]">
+                    https://youtube.com/watch?v=xyz | Optional Custom Title | Task Type<br />
+                    https://t.me/mychannel | Join Telegram Channel<br />
+                    https://twitter.com/myaccount<br />
+                    https://example.com/signup
+                  </code>
+                  <p className="text-zinc-500">
+                    The AI automatically detects task types (YouTube, Telegram, TikTok, Twitter/X, Website) and generates titles.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {/* Multi-Link Textarea Input */}
             <div className="space-y-1.5">
-              <div className="flex justify-between items-center text-xs">
-                <label className="font-bold text-zinc-300 flex items-center gap-1.5">
-                  <Layers size={14} className="text-violet-400" />
+              <div className="flex items-center justify-between text-xs">
+                <label className="font-extrabold text-white flex items-center gap-1.5">
+                  <PlusCircle size={14} className="text-emerald-400" />
                   <span>Enter Multi Task Links (One link per line)</span>
                 </label>
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] bg-zinc-800 text-zinc-300 font-mono px-2 py-0.5 rounded-md font-bold">
-                    Detected: {detectedUrls.length} task links
-                  </span>
-                  {rawText && (
-                    <button
-                      type="button"
-                      onClick={() => setRawText("")}
-                      className="text-[11px] text-rose-400 hover:text-rose-300 cursor-pointer"
-                    >
-                      Clear
-                    </button>
-                  )}
-                </div>
+                <span className="text-[11px] font-mono text-zinc-400 bg-[#1e1e1e] px-2 py-0.5 rounded-md">
+                  {detectedUrls.length} link{detectedUrls.length === 1 ? "" : "s"} detected
+                </span>
               </div>
-
               <textarea
-                rows={6}
                 value={rawText}
                 onChange={(e) => setRawText(e.target.value)}
-                placeholder={`Paste your task links here...\nhttps://youtube.com/watch?v=123\nhttps://t.me/mychannel\nhttps://tiktok.com/@myprofile`}
-                className="w-full bg-[#0d0d0d] border border-[#2a2a2a] focus:border-violet-500 rounded-2xl p-3.5 text-xs text-white font-mono placeholder-zinc-600 outline-none leading-relaxed transition"
+                placeholder="https://youtube.com/watch?v=sample&#10;https://t.me/crypto_official&#10;https://twitter.com/cryptogems&#10;https://mysite.com/register"
+                rows={5}
+                className="w-full bg-[#0a0a0a] border border-[#2a2a2a] focus:border-violet-500 rounded-2xl p-3.5 text-xs text-white placeholder-zinc-600 outline-none font-mono leading-relaxed transition"
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* Adapt to: Workers Needed, Proof Required, Task Type */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {/* Workers Needed */}
               <div className="space-y-1">
-                <label className="text-xs font-bold text-zinc-300">Workers Needed per Task</label>
-                <select
+                <label className="text-xs font-bold text-zinc-300 flex items-center gap-1">
+                  <Users size={13} className="text-primary" />
+                  Workers Needed
+                </label>
+                <input
+                  type="number"
+                  min="1"
                   value={workersNeeded}
-                  onChange={(e) => setWorkersNeeded(Number(e.target.value))}
+                  onChange={(e) => setWorkersNeeded(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                  className="w-full bg-[#0d0d0d] border border-[#2a2a2a] rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-violet-500"
+                />
+              </div>
+
+              {/* Proof Required */}
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-zinc-300 flex items-center gap-1">
+                  <FileCheck size={13} className="text-[#00ff88]" />
+                  Proof Required
+                </label>
+                <select
+                  value={proofType}
+                  onChange={(e) => setProofType(e.target.value as any)}
                   className="w-full bg-[#0d0d0d] border border-[#2a2a2a] rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-violet-500"
                 >
-                  <option value={10}>10 Workers</option>
-                  <option value={25}>25 Workers</option>
-                  <option value={50}>50 Workers</option>
-                  <option value={100}>100 Workers</option>
-                  <option value={250}>250 Workers</option>
-                  <option value={500}>500 Workers</option>
+                  <option value="screenshot">Screenshot (AI Vision)</option>
+                  <option value="link">Link (Proof URL)</option>
+                  <option value="text">Text (Username/Details)</option>
                 </select>
               </div>
 
+              {/* Task Type */}
               <div className="space-y-1">
-                <label className="text-xs font-bold text-zinc-300">Task Approval Type</label>
+                <label className="text-xs font-bold text-zinc-300">Task Type</label>
                 <select
-                  value={approvalType}
-                  onChange={(e) => setApprovalType(e.target.value as "auto" | "manual")}
-                  className="w-full bg-[#0d0d0d] border border-[#2a2a2a] rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-violet-500"
+                  value={taskType}
+                  onChange={(e) => setTaskType(e.target.value)}
+                  className="w-full bg-[#0d0d0d] border border-[#2a2a2a] rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-violet-500 truncate"
                 >
-                  <option value="auto">⚡ Auto Approve (AI Screenshot Verification)</option>
-                  <option value="manual">👤 Manual Approve (Review Submissions)</option>
+                  <option value="auto">🤖 Auto-Detect by AI</option>
+                  {taskTypes.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
 
+            {/* Instructions */}
+            <div className="space-y-1">
+              <label className="text-xs font-bold text-zinc-300 flex items-center gap-1">
+                <FileText size={13} className="text-amber-400" />
+                Instructions for Workers
+              </label>
+              <textarea
+                value={instructions}
+                onChange={(e) => setInstructions(e.target.value)}
+                rows={3}
+                placeholder="Give workers clear directions on what to do..."
+                className="w-full bg-[#0d0d0d] border border-[#2a2a2a] rounded-xl p-2.5 text-xs text-white outline-none focus:border-violet-500 resize-none"
+              />
+            </div>
+
+            {/* Task Approval Type */}
+            <div className="space-y-1">
+              <label className="text-xs font-bold text-zinc-300">Approval Type</label>
+              <select
+                value={approvalType}
+                onChange={(e) => setApprovalType(e.target.value as "auto" | "manual")}
+                className="w-full bg-[#0d0d0d] border border-[#2a2a2a] rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-violet-500"
+              >
+                <option value="auto">⚡ Auto Approve (AI Screenshot Verification)</option>
+                <option value="manual">👤 Manual Approve (Review Submissions)</option>
+              </select>
+            </div>
+
+            {/* Action Buttons */}
             <div className="flex flex-col sm:flex-row items-center justify-end gap-3 pt-2">
               <Button
                 type="button"
@@ -339,9 +351,8 @@ export function AiAutoPostTaskModal({
                 className="w-full sm:w-auto border-[#333333] hover:bg-[#202020] text-zinc-300 text-xs font-bold h-11 px-5 rounded-xl cursor-pointer"
               >
                 <Pencil size={14} className="mr-1.5" />
-                Preview & Bulk Edit ({detectedUrls.length})
+                Preview & Adapt Tasks ({detectedUrls.length})
               </Button>
-
               <Button
                 type="button"
                 onClick={() => handlePublishAll()}
@@ -351,12 +362,12 @@ export function AiAutoPostTaskModal({
                 {submitting ? (
                   <>
                     <Loader2 size={16} className="animate-spin" />
-                    <span>Publishing {detectedUrls.length} Tasks with IA...</span>
+                    <span>Publishing {detectedUrls.length} Tasks with AI...</span>
                   </>
                 ) : (
                   <>
                     <Zap size={16} className="text-amber-300" />
-                    <span>🚀 1-Click IA Auto-Post All Tasks ({detectedUrls.length})</span>
+                    <span>🚀 1-Click AI Auto-Post All Tasks ({detectedUrls.length})</span>
                   </>
                 )}
               </Button>
@@ -369,7 +380,7 @@ export function AiAutoPostTaskModal({
             <div className="flex items-center justify-between border-b border-[#262626] pb-2 text-xs">
               <span className="font-extrabold text-white flex items-center gap-2">
                 <CheckCircle2 size={16} className="text-[#00ff88]" />
-                Preview & Edit Tasks ({previewTasks.length})
+                Adapted Tasks Preview ({previewTasks.length})
               </span>
               <button
                 type="button"
@@ -385,9 +396,22 @@ export function AiAutoPostTaskModal({
                 <div key={t.id} className="bg-[#0e0e0e] border border-[#262626] rounded-2xl p-4 space-y-3">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-mono text-zinc-500 font-bold">Task #{idx + 1}</span>
-                    <span className="bg-[#00ff88]/15 text-[#00ff88] px-2 py-0.5 rounded-md font-bold text-[10px]">
-                      {t.taskType}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="bg-[#00ff88]/15 text-[#00ff88] px-2 py-0.5 rounded-md font-bold text-[10px]">
+                        {t.taskType}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const updated = previewTasks.filter((_, i) => i !== idx);
+                          setPreviewTasks(updated);
+                        }}
+                        className="text-zinc-500 hover:text-rose-400 transition p-1"
+                        title="Remove task"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
                   </div>
 
                   <div className="space-y-1">
@@ -404,7 +428,7 @@ export function AiAutoPostTaskModal({
                     />
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
                     <div>
                       <label className="text-[10px] text-zinc-400 font-bold uppercase block mb-1">Target Link</label>
                       <input
@@ -435,6 +459,52 @@ export function AiAutoPostTaskModal({
                           </option>
                         ))}
                       </select>
+                    </div>
+                    <div>
+                      <label className="text-[10px] text-zinc-400 font-bold uppercase block mb-1">Proof Required</label>
+                      <select
+                        value={t.proofType}
+                        onChange={(e) => {
+                          const updated = [...previewTasks];
+                          updated[idx].proofType = e.target.value as any;
+                          setPreviewTasks(updated);
+                        }}
+                        className="w-full bg-[#181818] border border-[#2a2a2a] rounded-lg px-2.5 py-1.5 text-xs text-white focus:border-violet-500 outline-none"
+                      >
+                        <option value="screenshot">Screenshot</option>
+                        <option value="link">Link</option>
+                        <option value="text">Text</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
+                    <div className="sm:col-span-1">
+                      <label className="text-[10px] text-zinc-400 font-bold uppercase block mb-1">Workers Needed</label>
+                      <input
+                        type="number"
+                        min="1"
+                        value={t.workersNeeded}
+                        onChange={(e) => {
+                          const updated = [...previewTasks];
+                          updated[idx].workersNeeded = Math.max(1, parseInt(e.target.value, 10) || 1);
+                          setPreviewTasks(updated);
+                        }}
+                        className="w-full bg-[#181818] border border-[#2a2a2a] rounded-lg px-2.5 py-1.5 text-xs text-white focus:border-violet-500 outline-none"
+                      />
+                    </div>
+                    <div className="sm:col-span-3">
+                      <label className="text-[10px] text-zinc-400 font-bold uppercase block mb-1">Instructions</label>
+                      <input
+                        type="text"
+                        value={t.instructions}
+                        onChange={(e) => {
+                          const updated = [...previewTasks];
+                          updated[idx].instructions = e.target.value;
+                          setPreviewTasks(updated);
+                        }}
+                        className="w-full bg-[#181818] border border-[#2a2a2a] rounded-lg px-2.5 py-1.5 text-xs text-white focus:border-violet-500 outline-none"
+                      />
                     </div>
                   </div>
                 </div>

@@ -352,33 +352,53 @@ const handleCreateTask = async (req: any, res: any) => {
 };
 
 
-// POST /api/marketplace/ai-auto-post-multi — Main Admin AI Multi-Task Bulk Poster
+// POST /api/marketplace/ai-auto-post-multi — AI Multi-Task Bulk Poster for Main Post Tasks Options
 const handleAiAutoPostMultiTasks = async (req: any, res: any) => {
   const client = await pool.connect();
   try {
     const userId = req.session?.userId || (req as any).user?.id || 1;
-    const userRes = await pool.query(`SELECT email, is_admin FROM users WHERE id = $1`, [userId]);
+    const userRes = await pool.query(`SELECT id, email, is_admin, advertising_wallet FROM users WHERE id = $1`, [userId]);
     const currentUser = userRes.rows[0];
     const isMainAdmin =
       currentUser?.email?.toLowerCase() === "gaway8283@gmail.com" ||
       currentUser?.is_admin ||
-      req.session?.isAdmin ||
-      userId === 1;
+      req.session?.isAdmin;
 
-    if (!isMainAdmin) {
-      return res.status(403).json({ error: "Only Main Admin (gaway8283@gmail.com) can use AI Auto-Post for Tasks" });
-    }
+    const {
+      rawText,
+      links,
+      tasks,
+      workersNeeded = 10,
+      proofType: defaultProofType = "screenshot",
+      instructions: defaultInstructions = "",
+      description: defaultDescription = "",
+      taskType: globalTaskType = "auto",
+      approvalType = "auto",
+    } = req.body ?? {};
 
-    const { rawText, links, tasks, workersNeeded = 10, approvalType = "auto" } = req.body ?? {};
-    const linkEntries: Array<{ url: string; customTitle?: string; customType?: string }> = [];
+    const globalInst = String(defaultInstructions || defaultDescription || "").trim();
+    const globalProof = ["screenshot", "link", "text"].includes(defaultProofType) ? defaultProofType : "screenshot";
+
+    const linkEntries: Array<{
+      url: string;
+      customTitle?: string;
+      customType?: string;
+      customProofType?: string;
+      customInstructions?: string;
+      customWorkers?: number;
+    }> = [];
 
     if (Array.isArray(tasks) && tasks.length > 0) {
       for (const t of tasks) {
-        if (t.taskUrl || t.url) {
+        const u = String(t.taskUrl || t.url || "").trim();
+        if (u) {
           linkEntries.push({
-            url: t.taskUrl || t.url,
-            customTitle: t.title,
-            customType: t.taskType,
+            url: u.startsWith("http://") || u.startsWith("https://") ? u : `https://${u}`,
+            customTitle: t.title ? String(t.title).trim() : undefined,
+            customType: t.taskType && t.taskType !== "auto" ? String(t.taskType).trim() : undefined,
+            customProofType: t.proofType && ["screenshot", "link", "text"].includes(t.proofType) ? t.proofType : undefined,
+            customInstructions: t.instructions || t.description ? String(t.instructions || t.description).trim() : undefined,
+            customWorkers: t.workersNeeded ? Number(t.workersNeeded) : undefined,
           });
         }
       }
@@ -407,20 +427,37 @@ const handleAiAutoPostMultiTasks = async (req: any, res: any) => {
       });
     }
 
-    const createdTasks: any[] = [];
-    await client.query("BEGIN");
+    // Pricing lookup
+    const pricing = await pool.query(`SELECT key, value FROM settings WHERE key IN ('task_price', 'task_prices')`);
+    const pricingMap = Object.fromEntries(pricing.rows.map((row: any) => [row.key, row.value]));
+    let priceByType: Record<string, number> = {};
+    try { priceByType = JSON.parse(pricingMap.task_prices ?? "{}"); } catch { priceByType = {}; }
+    const defaultPrice = Number(pricingMap.task_price ?? "0.70") || 0.70;
+
+    // Calculate total batch cost
+    let totalBatchCost = 0;
+    const preparedTasks: Array<{
+      url: string;
+      title: string;
+      taskType: string;
+      proofType: string;
+      description: string;
+      workers: number;
+      pay: number;
+      totalCost: number;
+      approvalType: string;
+    }> = [];
 
     for (const entry of linkEntries) {
       const u = entry.url;
-      let taskType = entry.customType || "";
-      let title = entry.customTitle || "";
       let host = "Website";
       try {
         const parsed = new URL(u);
         host = parsed.hostname.replace(/^www\./, "");
       } catch {}
 
-      // Intelligent mapping to Task Types
+      // Resolve Task Type
+      let taskType = entry.customType || (globalTaskType !== "auto" ? globalTaskType : "");
       if (!taskType) {
         if (/youtube|youtu\.be/i.test(u)) {
           taskType = /channel|user|c\//i.test(u) ? "Follow on YouTube Channel" : "Watch YouTube Video 60s";
@@ -441,6 +478,8 @@ const handleAiAutoPostMultiTasks = async (req: any, res: any) => {
         }
       }
 
+      // Resolve Title
+      let title = entry.customTitle || "";
       if (!title) {
         if (taskType.includes("YouTube")) {
           title = `Watch & Engage: ${host} YouTube Video`;
@@ -457,30 +496,85 @@ const handleAiAutoPostMultiTasks = async (req: any, res: any) => {
         }
       }
 
-      const description = `1. Click the task link to open ${u}\n2. Complete the required action (${taskType})\n3. Take a screenshot showing proof of completion\n4. Upload the screenshot below to receive instant reward.`;
+      // Resolve Proof Type
+      const proofType = entry.customProofType || globalProof;
 
-      const workers = Number(workersNeeded) || 10;
-      const pay = 0.70;
-      const totalCost = Number((workers * pay).toFixed(2));
-      const resolvedApproval = approvalType === "manual" ? "manual" : "auto";
+      // Resolve Instructions
+      let description = entry.customInstructions || globalInst;
+      if (!description) {
+        const proofGuide =
+          proofType === "screenshot"
+            ? "Take a clear screenshot showing proof of completion"
+            : proofType === "link"
+            ? "Submit the direct link URL confirming completion"
+            : "Submit your username / confirmation text";
+        description = `1. Click the task link to open ${u}\n2. Complete the required action (${taskType})\n3. ${proofGuide}\n4. Upload or enter proof to receive instant reward.`;
+      }
 
+      // Workers & Pricing
+      const workers = Math.max(1, entry.customWorkers || Number(workersNeeded) || 10);
+      const pay = Number(priceByType[taskType] ?? defaultPrice) || 0.70;
+      const taskCost = Number((workers * pay).toFixed(2));
+      totalBatchCost = Number((totalBatchCost + taskCost).toFixed(2));
+
+      preparedTasks.push({
+        url: u,
+        title: title.trim(),
+        taskType,
+        proofType,
+        description,
+        workers,
+        pay,
+        totalCost: taskCost,
+        approvalType: approvalType === "manual" ? "manual" : "auto",
+      });
+    }
+
+    // Wallet Verification & Debit
+    await client.query("BEGIN");
+
+    if (isMainAdmin) {
+      const adminBal = await client.query(`SELECT balance FROM admin_balances WHERE id = 1 FOR UPDATE`);
+      if (adminBal.rows[0]) {
+        await client.query(`UPDATE admin_balances SET balance = balance - $1, updated_at = now() WHERE id = 1`, [totalBatchCost]);
+        await client.query(
+          `INSERT INTO admin_wallet_transactions (type, amount, description) VALUES ('task_spend', $1, $2)`,
+          [totalBatchCost, `Funding AI Multi-Task batch (${preparedTasks.length} tasks)`]
+        );
+      }
+    } else {
+      const userWallet = await client.query(`SELECT advertising_wallet FROM users WHERE id = $1 FOR UPDATE`, [userId]);
+      const currentBalance = Number(userWallet.rows[0]?.advertising_wallet || 0);
+      if (currentBalance < totalBatchCost) {
+        await client.query("ROLLBACK");
+        return res.status(402).json({
+          error: "Advertising Wallet balance is too low",
+          required: totalBatchCost,
+          current: currentBalance,
+          shortfall: Number((totalBatchCost - currentBalance).toFixed(2)),
+        });
+      }
+      await client.query(`UPDATE users SET advertising_wallet = advertising_wallet - $1 WHERE id = $2`, [totalBatchCost, userId]);
+    }
+
+    // Insert All Tasks
+    const createdTasks: any[] = [];
+    for (const t of preparedTasks) {
       const created = await client.query(
         `INSERT INTO marketplace_tasks 
-          (creator_id, title, task_type, description, proof_type, task_url, workers_needed, pay_per_task, total_cost, locked_budget, approval_type, status) 
-         VALUES ($1, $2, $3, $4, screenshot, $5, $6, $7, $8, $9, $10, approved) RETURNING *`,
-        [userId, title.trim(), taskType, description, u, workers, pay, totalCost, totalCost, resolvedApproval]
+           (creator_id, title, task_type, description, proof_type, task_url, workers_needed, pay_per_task, total_cost, locked_budget, approval_type, status)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'approved') RETURNING *`,
+        [userId, t.title, t.taskType, t.description, t.proofType, t.url, t.workers, t.pay, t.totalCost, t.totalCost, t.approvalType]
       );
-
       const taskRecord = created.rows[0];
 
       await client.query(
         `INSERT INTO custom_tasks 
-          (id, creator_id, title, task_type, description, proof_type, task_url, workers_needed, workers_completed, pay_per_task, total_cost, locked_budget, approval_type, status) 
-         VALUES ($1, $2, $3, $4, $5, screenshot, $6, $7, 0, $8, $9, $10, $11, approved) 
+           (id, creator_id, title, task_type, description, proof_type, task_url, workers_needed, workers_completed, pay_per_task, total_cost, locked_budget, approval_type, status)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $9, $10, $11, $12, 'approved')
          ON CONFLICT (id) DO UPDATE SET approval_type = EXCLUDED.approval_type, locked_budget = EXCLUDED.locked_budget`,
-        [taskRecord.id, userId, title.trim(), taskType, description, u, workers, pay, totalCost, totalCost, resolvedApproval]
+        [taskRecord.id, userId, t.title, t.taskType, t.description, t.proofType, t.url, t.workers, t.pay, t.totalCost, t.totalCost, t.approvalType]
       );
-
       createdTasks.push(taskRecord);
     }
 
@@ -490,10 +584,11 @@ const handleAiAutoPostMultiTasks = async (req: any, res: any) => {
       success: true,
       message: `Successfully created ${createdTasks.length} tasks with AI!`,
       count: createdTasks.length,
+      totalCost: totalBatchCost,
       tasks: createdTasks,
     });
   } catch (err: any) {
-    await client.query("ROLLBACK");
+    await client.query("ROLLBACK").catch(() => {});
     console.error("Error auto-posting tasks:", err);
     res.status(500).json({ error: err.message || "Failed to auto-post tasks" });
   } finally {

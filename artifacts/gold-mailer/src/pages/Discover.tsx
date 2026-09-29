@@ -35,8 +35,6 @@ import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { DISCOVER_COUNTRIES } from "@/lib/all-countries";
 import { DISCOVER_CATEGORIES, getFilteredFallbackPosts, generateAll4000FallbackPosts } from "@/lib/discover-fallback";
-import { AiAutoPostModal } from "@/components/AiAutoPostModal";
-
 export interface DiscoverPost {
   id: number;
   user_id: number;
@@ -121,7 +119,6 @@ export default function Discover() {
 
   const [status, setStatus] = useState<DiscoverStatus | null>(null);
   const [posts, setPosts] = useState<DiscoverPost[]>(() => getFilteredFallbackPosts("All", ""));
-  const [isAiAutoPostOpen, setIsAiAutoPostOpen] = useState(false);
   const [totalPostsCount, setTotalPostsCount] = useState<number>(4000);
   const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState("All");
@@ -180,6 +177,7 @@ export default function Discover() {
 
   // Welcome 500 Coins Popup State
   const [showWelcomePopup, setShowWelcomePopup] = useState(false);
+  const [isClaimingWelcome, setIsClaimingWelcome] = useState(false);
 
   // Admin and Posting Unlock checks:
   // if (user.discover_earned < 500000 && user.email !== 'gaway8283@gmail.com') { disable Promote button; show "Unlock at 500K coins - You have X/500K" }
@@ -245,7 +243,15 @@ export default function Discover() {
         const data: DiscoverStatus = await res.json();
         setStatus(data);
         setEngagementEnabled(data.engagementEnabled);
-        if (!data.claimedWelcome) {
+        // Free 500 coin in discover: user should only claim ONCE!
+        const userClaimKey = data.userId ? ("discover_claimed_welcome_" + data.userId) : null;
+        const alreadyClaimedLocal =
+          localStorage.getItem("discover_claimed_welcome_500") === "true" ||
+          (userClaimKey ? localStorage.getItem(userClaimKey) === "true" : false);
+
+        if (data.claimedWelcome || alreadyClaimedLocal) {
+          setShowWelcomePopup(false);
+        } else {
           setShowWelcomePopup(true);
         }
         return data;
@@ -1597,41 +1603,74 @@ export default function Discover() {
           </div>
         )}
 
-        {/* WELCOME 500 COINS MODAL */}
+        {/* WELCOME 500 COINS MODAL - USER CAN ONLY CLAIM ONCE */}
         {showWelcomePopup && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200">
             <div className="bg-[#141414] border border-[#262626] rounded-2xl w-full max-w-sm p-6 space-y-4 relative shadow-2xl text-center">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowWelcomePopup(false);
+                  localStorage.setItem("discover_claimed_welcome_500", "true");
+                }}
+                className="absolute top-3.5 right-3.5 text-zinc-500 hover:text-white p-1 rounded-lg transition cursor-pointer"
+                title="Dismiss"
+              >
+                <X size={16} />
+              </button>
               <div className="h-14 w-14 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center mx-auto">
                 <Sparkles size={28} />
               </div>
-
               <div className="space-y-1.5">
                 <h3 className="text-lg font-black text-white">Welcome to Discover!</h3>
                 <p className="text-xs text-zinc-300">
-                  You received <span className="text-amber-400 font-bold">500 Discover Coins</span>. Continue earning from Discover!
+                  Claim your free bonus of <span className="text-amber-400 font-bold">500 Discover Coins</span>.
+                </p>
+                <p className="text-[11px] text-amber-400/90 font-medium bg-amber-500/10 border border-amber-500/20 rounded-lg py-1 px-2 inline-block">
+                  ⚡ One-time reward (Users can only claim once)
                 </p>
               </div>
-
               <Button
+                disabled={isClaimingWelcome}
                 onClick={async () => {
-                  setShowWelcomePopup(false);
+                  setIsClaimingWelcome(true);
                   try {
-                    await fetch("/api/discover/claim-welcome", {
+                    localStorage.setItem("discover_claimed_welcome_500", "true");
+                    if (status?.userId) {
+                      localStorage.setItem("discover_claimed_welcome_" + status.userId, "true");
+                    }
+                    const res = await fetch("/api/discover/claim-welcome", {
                       method: "POST",
                       credentials: "include",
                       headers: getAuthHeaders(),
                     });
-                    fetchStatus();
-                  } catch {}
+                    const resData = await res.json().catch(() => ({}));
+                    if (res.ok) {
+                      toast({
+                        title: "🎉 500 Discover Coins Claimed!",
+                        description: "Your free welcome reward has been added to your balance.",
+                      });
+                    } else if (resData.alreadyClaimed) {
+                      toast({
+                        title: "Already Claimed",
+                        description: "You have already claimed your 500 coin reward.",
+                      });
+                    }
+                    setShowWelcomePopup(false);
+                    await fetchStatus();
+                  } catch (e) {
+                    setShowWelcomePopup(false);
+                  } finally {
+                    setIsClaimingWelcome(false);
+                  }
                 }}
-                className="w-full bg-[#00ff88] text-black hover:bg-[#00dd77] font-bold text-xs h-10 rounded-xl cursor-pointer"
+                className="w-full bg-[#00ff88] text-black hover:bg-[#00dd77] font-black text-xs h-10 rounded-xl cursor-pointer shadow-lg shadow-[#00ff88]/20"
               >
-                Claim & Start Earning
+                {isClaimingWelcome ? "Claiming Coins..." : "Claim 500 Coins Once & Start Earning"}
               </Button>
             </div>
           </div>
         )}
-
       </main>
     </div>
   );

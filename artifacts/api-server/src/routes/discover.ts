@@ -608,34 +608,57 @@ router.post("/discover/seed-4000", async (_req: Request, res: Response) => {
   }
 });
 
-// POST /api/discover/claim-welcome — Give every new user 500 discover coins
+// POST /api/discover/claim-welcome — Give every user free 500 discover coins (claim only once!)
 router.post("/discover/claim-welcome", requireAuth, async (req: Request, res: Response) => {
+  const client = await pool.connect();
   try {
     const userId = extractUserIdFromReq(req) || Number(req.session?.userId);
     if (!userId) return res.status(401).json({ error: "Unauthorized" });
 
-    const status = await getDiscoverUserStatus(userId);
-    if (status?.claimedWelcome) {
-      return res.status(400).json({ error: "Welcome bonus already claimed" });
+    await client.query("BEGIN");
+    const checkRes = await client.query(
+      `SELECT id, discover_claimed_welcome, discover_coins, coins FROM users WHERE id = $1 FOR UPDATE`,
+      [userId]
+    );
+
+    if (checkRes.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "User not found" });
     }
 
-    await pool.query(
+    const u = checkRes.rows[0];
+    if (u.discover_claimed_welcome) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({
+        error: "Free 500 Discover Coins bonus has already been claimed. Each user can only claim once!",
+        alreadyClaimed: true,
+      });
+    }
+
+    const updateRes = await client.query(
       `UPDATE users 
        SET discover_coins = COALESCE(discover_coins, 0) + 500,
            coins = COALESCE(coins, 0) + 500,
            discover_claimed_welcome = true
-       WHERE id = $1`,
+       WHERE id = $1
+       RETURNING discover_coins, coins, discover_claimed_welcome`,
       [userId]
     );
+    await client.query("COMMIT");
 
+    const row = updateRes.rows[0];
     res.json({
       success: true,
-      message: "Claimed 500 Discover Coins!",
+      message: "Successfully claimed 500 Discover Coins! (One-time reward)",
       coinsAdded: 500,
-      newCoins: (status?.coins || 0) + 500,
+      newCoins: row?.discover_coins ?? ((u.discover_coins || 0) + 500),
+      claimedWelcome: true,
     });
   } catch (err: any) {
+    await client.query("ROLLBACK").catch(() => {});
     res.status(500).json({ error: err.message });
+  } finally {
+    client.release();
   }
 });
 
