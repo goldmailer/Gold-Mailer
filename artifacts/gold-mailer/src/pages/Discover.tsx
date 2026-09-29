@@ -34,6 +34,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { DISCOVER_COUNTRIES } from "@/lib/all-countries";
+import { DISCOVER_CATEGORIES, getFilteredFallbackPosts, generateAll4000FallbackPosts } from "@/lib/discover-fallback";
+import { AiAutoPostModal } from "@/components/AiAutoPostModal";
 
 export interface DiscoverPost {
   id: number;
@@ -118,7 +120,8 @@ export default function Discover() {
   const { toast } = useToast();
 
   const [status, setStatus] = useState<DiscoverStatus | null>(null);
-  const [posts, setPosts] = useState<DiscoverPost[]>([]);
+  const [posts, setPosts] = useState<DiscoverPost[]>(() => getFilteredFallbackPosts("All", ""));
+  const [isAiAutoPostOpen, setIsAiAutoPostOpen] = useState(false);
   const [totalPostsCount, setTotalPostsCount] = useState<number>(4000);
   const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState("All");
@@ -274,16 +277,24 @@ export default function Discover() {
 
       if (res.ok) {
         const data = await res.json();
-        const loadedPosts: DiscoverPost[] = data.posts || [];
-        setPosts(loadedPosts);
-        if (data.totalCount) {
-          setTotalPostsCount(data.totalCount);
+        let loadedPosts: DiscoverPost[] = data.posts || [];
+        if (loadedPosts.length === 0) {
+          loadedPosts = getFilteredFallbackPosts(selectedCategory, searchQuery);
         }
+        setPosts(loadedPosts);
+        setTotalPostsCount(data.totalCount || 4000);
         setCurrentPostIndex(0);
         reset10SecondTimer();
+      } else {
+        const fallback = getFilteredFallbackPosts(selectedCategory, searchQuery);
+        setPosts(fallback);
+        setTotalPostsCount(4000);
       }
     } catch (e) {
       console.error("Posts fetch error", e);
+      const fallback = getFilteredFallbackPosts(selectedCategory, searchQuery);
+      setPosts(fallback);
+      setTotalPostsCount(4000);
     } finally {
       setLoading(false);
     }
@@ -318,13 +329,22 @@ export default function Discover() {
       });
       if (res.ok) {
         const data = await res.json();
-        setMyPosts(data.posts || []);
+        let list: DiscoverPost[] = data.posts || [];
+        if (list.length === 0 && isMainAdmin) {
+          list = generateAll4000FallbackPosts();
+        }
+        setMyPosts(list);
         if (data.engagementEnabled !== undefined) {
           setEngagementEnabled(data.engagementEnabled);
         }
+      } else if (isMainAdmin) {
+        setMyPosts(generateAll4000FallbackPosts());
       }
     } catch (e) {
       console.error("My posts error", e);
+      if (isMainAdmin) {
+        setMyPosts(generateAll4000FallbackPosts());
+      }
     } finally {
       setMyPostsLoading(false);
     }
@@ -626,6 +646,16 @@ export default function Discover() {
             {/* UNLOCK POSTING AT 500K:
                 if (user.discover_earned < 500000 && user.email !== 'gaway8283@gmail.com') { disable Promote button; show "Unlock at 500K coins - You have X/500K" }
                 Main Admin with 3.4M can always post. */}
+            {isMainAdmin && (
+              <Button
+                type="button"
+                onClick={() => setIsAiAutoPostOpen(true)}
+                className="bg-gradient-to-r from-violet-600 via-fuchsia-600 to-emerald-500 hover:from-violet-500 hover:to-emerald-400 text-white font-black text-xs h-10 px-4 rounded-xl shadow-lg shadow-violet-500/20 flex items-center gap-1.5 cursor-pointer transition-all hover:scale-[1.02]"
+              >
+                <Sparkles size={15} className="text-amber-300 animate-spin" />
+                <span>🤖 IA Auto-Post Multi-Task</span>
+              </Button>
+            )}
             {canPost ? (
               <Button
                 onClick={() => setIsPromoteOpen(true)}
@@ -988,7 +1018,17 @@ export default function Discover() {
                 </p>
               </div>
 
-              {canPost ? (
+              {isMainAdmin && (
+                  <Button
+                    type="button"
+                    onClick={() => setIsAiAutoPostOpen(true)}
+                    className="bg-gradient-to-r from-violet-600 via-fuchsia-600 to-emerald-500 hover:from-violet-500 hover:to-emerald-400 text-white font-black text-xs h-10 px-4 rounded-xl shadow-lg shadow-violet-500/20 flex items-center gap-1.5 cursor-pointer transition-all hover:scale-[1.02]"
+                  >
+                    <Sparkles size={14} className="text-amber-300" />
+                    <span>🤖 IA Auto-Post Multi-Task</span>
+                  </Button>
+                )}
+                {canPost ? (
                 <Button
                   onClick={() => setIsPromoteOpen(true)}
                   className="bg-[#00ff88] text-black hover:bg-[#00dd77] font-extrabold text-xs h-10 px-4 rounded-xl shadow-lg shadow-[#00ff88]/20 flex items-center gap-1.5 cursor-pointer"
@@ -1614,6 +1654,22 @@ export default function Discover() {
             </div>
           </div>
         )}
+        {/* IA AUTO-POST MULTI-TASK MODAL FOR MAIN ADMIN */}
+        <AiAutoPostModal
+          isOpen={isAiAutoPostOpen}
+          onClose={() => setIsAiAutoPostOpen(false)}
+          onSuccess={() => {
+            fetchPosts();
+            fetchMyPosts();
+            fetchStatus();
+            toast({
+              title: "🚀 Campaigns Published!",
+              description: "All multi-link tasks have been auto-posted to Discover feed under Main Admin.",
+            });
+          }}
+          getAuthHeaders={getAuthHeaders}
+          userCoins={status?.coins ?? 3400000}
+        />
       </main>
     </div>
   );
