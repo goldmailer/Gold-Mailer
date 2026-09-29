@@ -1,5 +1,8 @@
 import { pool } from "@workspace/db";
 
+const MAIN_ADMIN_EMAIL = "gaway8283@gmail.com";
+const MAIN_ADMIN_NAME = "Abdulrasheed Adesanya";
+const MAIN_ADMIN_AVATAR = "AA";
 const ADMIN_COIN_TARGET = 3400000; // 3.4M Discover Coins for Admin
 
 const NICHES = [
@@ -130,12 +133,6 @@ const NICHES = [
   },
 ];
 
-const AUTHORS = [
-  "Ivanho", "CryptoWhale", "Sarah_Marketing", "DevDavid", "AlexYield", 
-  "TechNaija", "Michael_Affiliate", "ElenaWeb3", "LiamPro", "SofiaGrowth",
-  "EmmanuelK", "JessicaDeFi", "LucasTraffic", "VictorOnline", "ChiomaCrypto"
-];
-
 const AD_TEMPLATES = [
   {
     title: "Sponsored: Monetag Push Notification Network - 100% Fill Rate",
@@ -152,119 +149,148 @@ const AD_TEMPLATES = [
 ];
 
 export async function seed4000DiscoverPosts() {
-  console.log("Starting 4,000 Discover Posts Seeding...");
+  console.log("Starting 4,000 Discover Posts Seeding for Admin...");
   const client = await pool.connect();
   try {
-    // 1. Get or create Admin user
-    let adminRes = await client.query(`SELECT id FROM users WHERE is_admin = true LIMIT 1`);
+    // 1. Get or create Main Admin user: gaway8283@gmail.com
+    let adminRes = await client.query(
+      `SELECT id FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1`,
+      [MAIN_ADMIN_EMAIL]
+    );
     let adminId = adminRes.rows[0]?.id;
 
     if (!adminId) {
-      const email = process.env.ADMIN_EMAIL || "admin@tasknest.name.ng";
       const newAdmin = await client.query(
-        `INSERT INTO users (email, password_hash, plain_password, first_name, is_admin, is_verified, profile_complete, discover_coins, coins)
-         VALUES ($1, 'pbkdf2_admin_placeholder', '', 'Admin', true, true, true, $2, $2)
-         ON CONFLICT (email) DO UPDATE SET is_admin = true, discover_coins = $2, coins = $2
+        `INSERT INTO users (email, password_hash, plain_password, first_name, last_name, is_admin, is_verified, profile_complete, discover_coins, coins, country)
+         VALUES ($1, 'pbkdf2_admin_placeholder', '', 'Abdulrasheed', 'Adesanya', true, true, true, $2, $2, 'NG')
          RETURNING id`,
-        [email, ADMIN_COIN_TARGET]
+        [MAIN_ADMIN_EMAIL, ADMIN_COIN_TARGET]
       );
       adminId = newAdmin.rows[0].id;
     } else {
       // Top up admin discover coin balance to 3,400,000 coins (3.4M)
       await client.query(
-        `UPDATE users SET discover_coins = $1, coins = $1 WHERE id = $2`,
+        `UPDATE users 
+         SET discover_coins = $1, 
+             coins = $1, 
+             is_admin = true,
+             first_name = 'Abdulrasheed',
+             last_name = 'Adesanya'
+         WHERE id = $2`,
         [ADMIN_COIN_TARGET, adminId]
       );
     }
-    console.log(`Admin user ID ${adminId} topped up to ${ADMIN_COIN_TARGET.toLocaleString()} Discover Coins!`);
+    console.log(`Main admin (${MAIN_ADMIN_EMAIL}) set with 3,400,000 coins and name ${MAIN_ADMIN_NAME}!`);
 
-    // 2. Check current post count
+    // 2. Count existing discover posts
     const countRes = await client.query(`SELECT COUNT(*) AS total FROM discover_posts`);
     const currentCount = parseInt(countRes.rows[0]?.total || "0", 10);
     console.log(`Current discover posts in database: ${currentCount}`);
 
-    const needed = Math.max(0, 4000 - currentCount);
-    if (needed <= 0) {
-      console.log("Already has 4,000 or more discover posts. Seeding skipped.");
-      return;
+    // If posts already exist, ensure all are assigned to admin and active
+    if (currentCount > 0) {
+      await client.query(
+        `UPDATE discover_posts 
+         SET user_id = $1, 
+             author_name = $2, 
+             author_avatar = $3, 
+             status = 'active',
+             is_active = true,
+             visibility = 'public'`,
+        [adminId, MAIN_ADMIN_NAME, MAIN_ADMIN_AVATAR]
+      );
     }
 
-    console.log(`Generating ${needed} realistic Discover posts...`);
-    const batchSize = 250;
-    let created = 0;
+    const needed = Math.max(0, 4000 - currentCount);
+    if (needed > 0) {
+      console.log(`Generating ${needed} realistic Discover posts assigned to admin...`);
+      const batchSize = 250;
+      let created = 0;
 
-    for (let batch = 0; batch < needed; batch += batchSize) {
-      const currentBatchCount = Math.min(batchSize, needed - batch);
-      const values: any[] = [];
-      const rowsSql: string[] = [];
+      for (let batch = 0; batch < needed; batch += batchSize) {
+        const currentBatchCount = Math.min(batchSize, needed - batch);
+        const values: any[] = [];
+        const rowsSql: string[] = [];
 
-      for (let i = 0; i < currentBatchCount; i++) {
-        const postIdx = currentCount + created + i + 1;
-        const isAd = postIdx % 15 === 0; // Inject Monetag Ad every 15 posts
+        for (let i = 0; i < currentBatchCount; i++) {
+          const postIdx = currentCount + created + i + 1;
+          const isAd = postIdx % 15 === 0;
 
-        const niche = NICHES[(postIdx) % NICHES.length];
-        const author = AUTHORS[(postIdx) % AUTHORS.length];
-        const daysAgo = Math.floor((postIdx * 7) % 60) + 1;
-        const timeAgo = daysAgo === 1 ? "1d ago" : `${daysAgo}d ago`;
+          const niche = NICHES[postIdx % NICHES.length];
+          const daysAgo = Math.floor((postIdx * 7) % 60) + 1;
+          const timeAgo = daysAgo === 1 ? "1d ago" : `${daysAgo}d ago`;
 
-        let title = "";
-        let url = "";
-        let desc = "";
-        let img = "";
-        let likes = Math.floor((postIdx * 13) % 150) + 12;
-        let category = niche.category;
+          let title = "";
+          let url = "";
+          let desc = "";
+          let img = "";
+          let likes = Math.floor((postIdx * 13) % 150) + 12;
+          let category = niche.category;
 
-        if (isAd) {
-          const ad = AD_TEMPLATES[postIdx % AD_TEMPLATES.length];
-          title = ad.title;
-          url = ad.url;
-          desc = ad.description;
-          img = ad.imageUrl;
-          category = "Websites & Blogs";
-        } else {
-          const rawTitle = niche.titles[postIdx % niche.titles.length];
-          title = postIdx > niche.titles.length ? `${rawTitle} #${Math.floor(postIdx / niche.titles.length) + 1}` : rawTitle;
-          url = `${niche.domains[postIdx % niche.domains.length]}?aff=tn_${postIdx}`;
-          desc = `Verified opportunity for active users. High engagement and fast conversion. Target URL: ${url.split('?')[0]}`;
-          img = niche.images[postIdx % niche.images.length];
+          if (isAd) {
+            const ad = AD_TEMPLATES[postIdx % AD_TEMPLATES.length];
+            title = ad.title;
+            url = ad.url;
+            desc = ad.description;
+            img = ad.imageUrl;
+            category = "Websites & Blogs";
+          } else {
+            const rawTitle = niche.titles[postIdx % niche.titles.length];
+            title = postIdx > niche.titles.length ? `${rawTitle} #${Math.floor(postIdx / niche.titles.length) + 1}` : rawTitle;
+            url = `${niche.domains[postIdx % niche.domains.length]}?aff=tn_${postIdx}`;
+            desc = `Verified opportunity for active users. High engagement and fast conversion. Target URL: ${url.split('?')[0]}`;
+            img = niche.images[postIdx % niche.images.length];
+          }
+
+          const paramOffset = values.length;
+          rowsSql.push(`($${paramOffset + 1}, $${paramOffset + 2}, $${paramOffset + 3}, $${paramOffset + 4}, $${paramOffset + 5}, $${paramOffset + 6}, $${paramOffset + 7}, $${paramOffset + 8}, $${paramOffset + 9}, $${paramOffset + 10}, $${paramOffset + 11}, $${paramOffset + 12}, $${paramOffset + 13}, $${paramOffset + 14}, $${paramOffset + 15}, $${paramOffset + 16}, $${paramOffset + 17}, $${paramOffset + 18}, $${paramOffset + 19})`);
+
+          values.push(
+            adminId,
+            title,
+            url,
+            category,
+            desc,
+            img,
+            MAIN_ADMIN_NAME,
+            MAIN_ADMIN_AVATAR,
+            timeAgo,
+            likes,
+            10, // reward_coins
+            1000, // total_budget_coins
+            1000, // remaining_coins
+            150, // spent_coins
+            'active',
+            true, // is_active
+            'public', // visibility
+            isAd,
+            isAd ? 'monetag_in_page_push' : null
+          );
         }
 
-        const paramOffset = values.length;
-        rowsSql.push(`($${paramOffset + 1}, $${paramOffset + 2}, $${paramOffset + 3}, $${paramOffset + 4}, $${paramOffset + 5}, $${paramOffset + 6}, $${paramOffset + 7}, $${paramOffset + 8}, $${paramOffset + 9}, $${paramOffset + 10}, $${paramOffset + 11}, $${paramOffset + 12}, $${paramOffset + 13}, $${paramOffset + 14}, $${paramOffset + 15}, $${paramOffset + 16}, $${paramOffset + 17})`);
+        await client.query(`
+          INSERT INTO discover_posts
+            (user_id, title, url, category, description, image_url, author_name, author_avatar, time_ago, likes_count,
+             reward_coins, total_budget_coins, remaining_coins, spent_coins, status, is_active, visibility, is_ad, ad_tag)
+          VALUES ${rowsSql.join(", ")}
+        `, values);
 
-        values.push(
-          adminId,
-          title,
-          url,
-          category,
-          desc,
-          img,
-          author,
-          timeAgo,
-          likes,
-          10, // reward_coins
-          1000, // total_budget_coins
-          1000, // remaining_coins
-          150, // spent_coins
-          'active',
-          isAd,
-          isAd ? 'monetag_in_page_push' : null,
-          'Worldwide / All Countries'
-        );
+        created += currentBatchCount;
+        console.log(`Seeded ${created} / ${needed} posts...`);
       }
-
-      await client.query(`
-        INSERT INTO discover_posts
-          (user_id, title, url, category, description, image_url, author_name, time_ago, likes_count,
-           reward_coins, total_budget_coins, remaining_coins, spent_coins, status, is_ad, ad_tag, country)
-        VALUES ${rowsSql.join(", ")}
-      `, values);
-
-      created += currentBatchCount;
-      console.log(`Seeded ${created} / ${needed} posts...`);
     }
 
-    console.log("Successfully seeded 4,000 Discover posts assigned to Admin account!");
+    // 3. Push notifications to all users
+    await client.query(`
+      INSERT INTO user_inbox (user_id, title, message, type, is_read, created_at)
+      SELECT u.id, 'New Discover Posts For You!', '4,000 new discover posts added for you to check out and earn coins. Start viewing now!', 'discover', false, NOW()
+      FROM users u
+      WHERE NOT EXISTS (
+        SELECT 1 FROM user_inbox i WHERE i.user_id = u.id AND i.title = 'New Discover Posts For You!'
+      )
+    `);
+
+    console.log("All 4,000 Discover posts are active, assigned to Admin, and notifications pushed!");
   } catch (err) {
     console.error("Error seeding discover posts:", err);
   } finally {

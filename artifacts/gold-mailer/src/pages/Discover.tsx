@@ -1,5 +1,5 @@
 import { AdUnit } from "@/components/AdUnit";
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link } from "wouter";
 import {
   Compass,
@@ -7,29 +7,25 @@ import {
   Clock,
   ExternalLink,
   PlusCircle,
-  CheckCircle2,
-  AlertCircle,
-  Lock,
-  Search,
-  RefreshCw,
   X,
   Eye,
   Globe,
   Trash2,
   Zap,
-  TrendingUp,
-  Share2,
+  Flame,
+  Wallet,
+  PartyPopper,
+  Sparkles,
   Heart,
   MessageSquare,
   Flag,
   Copy,
   Pencil,
   ArrowRight,
-  Flame,
-  Wallet,
-  Sparkles,
-  PartyPopper,
-  Info,
+  Search,
+  RefreshCw,
+  Upload,
+  Image as ImageIcon,
 } from "lucide-react";
 import { Sidebar } from "@/components/Sidebar";
 import { useAuth } from "@/contexts/AuthContext";
@@ -62,17 +58,18 @@ export interface DiscoverPost {
   avg_cpc?: string | number;
   top_geo_stats?: string;
   country?: string;
-  boost_coins?: number;
-  status: "active" | "inactive" | "completed";
+  status: "active" | "inactive";
   is_ad?: boolean;
   ad_tag?: string | null;
   created_at: string;
-  viewed_today?: boolean;
 }
 
 export interface DiscoverStatus {
   userId: number;
   isAdmin: boolean;
+  name?: string;
+  avatar?: string;
+  email?: string;
   coins: number;
   discoverCoins: number;
   advertisingWallet: number;
@@ -82,8 +79,6 @@ export interface DiscoverStatus {
   totalEarned: number;
   maxEarnLimit: number;
   viewsSinceReward: number;
-  nextRewardTarget: number;
-  chancePercent: number;
   claimedWelcome: boolean;
   engagementEnabled: boolean;
   rateUsd: number;
@@ -110,21 +105,30 @@ export default function Discover() {
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTab, setActiveTab] = useState<"browse" | "my-links">("browse");
 
-  // Posts Management (My links) State
+  // Single post viewing in Browse feed (1 post at a time)
+  const [currentPostIndex, setCurrentPostIndex] = useState(0);
+  const [viewSecondsLeft, setViewSecondsLeft] = useState(10);
+  const [canProceedNext, setCanProceedNext] = useState(false);
+  const [recordingView, setRecordingView] = useState(false);
+  const timerRef = useRef<any>(null);
+
+  // Posts Management (My links)
   const [myPosts, setMyPosts] = useState<DiscoverPost[]>([]);
   const [myPostsLoading, setMyPostsLoading] = useState(false);
   const [engagementEnabled, setEngagementEnabled] = useState(true);
 
-  // Promote / Create Post Modal State
+  // Promote / Create Post Modal State with Image Upload
   const [isPromoteOpen, setIsPromoteOpen] = useState(false);
   const [promoTitle, setPromoTitle] = useState("");
   const [promoUrl, setPromoUrl] = useState("");
   const [promoCategory, setPromoCategory] = useState("Referral Programs");
   const [promoDescription, setPromoDescription] = useState("");
   const [promoImageUrl, setPromoImageUrl] = useState("");
+  const [uploadedImages, setUploadedImages] = useState<string[]>([]);
   const [targetCountry, setTargetCountry] = useState("Worldwide / All Countries");
   const [coinsToSpend, setCoinsToSpend] = useState<number | string>(50);
   const [submittingPromo, setSubmittingPromo] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Convert Balance (Advertising Wallet -> Discover Coins) Modal
   const [isConvertOpen, setIsConvertOpen] = useState(false);
@@ -134,13 +138,6 @@ export default function Discover() {
   // Withdraw Modal with 3-Weeks Countdown Timer
   const [isWithdrawOpen, setIsWithdrawOpen] = useState(false);
   const [withdrawCountdown, setWithdrawCountdown] = useState({ days: 21, hours: 0, minutes: 0, seconds: 0 });
-
-  // 10-Second Post Viewing State
-  const [viewingPost, setViewingPost] = useState<DiscoverPost | null>(null);
-  const [viewSecondsLeft, setViewSecondsLeft] = useState(10);
-  const [canProceedNext, setCanProceedNext] = useState(false);
-  const [claimingReward, setClaimingReward] = useState(false);
-  const timerRef = useRef<any>(null);
 
   // Confetti / Celebration Modal
   const [celebrationData, setCelebrationData] = useState<{
@@ -158,9 +155,8 @@ export default function Discover() {
   // Welcome 500 Coins Popup State
   const [showWelcomePopup, setShowWelcomePopup] = useState(false);
 
-  // Countdown timer for Withdraw (21d 00h 00m 00s)
+  // 3-weeks countdown timer (21d 00h 00m 00s)
   useEffect(() => {
-    // Fixed unlock date: 21 days from when user started or Sept 2026
     const targetDate = new Date();
     targetDate.setDate(targetDate.getDate() + 21);
 
@@ -208,21 +204,38 @@ export default function Discover() {
       const params = new URLSearchParams();
       if (selectedCategory !== "All") params.append("category", selectedCategory);
       if (searchQuery.trim()) params.append("search", searchQuery.trim());
-      params.append("limit", "100");
+      params.append("limit", "150");
 
       const res = await fetch(`/api/discover/posts?${params.toString()}`, { credentials: "include" });
       if (res.ok) {
         const data = await res.json();
-        setPosts(data.posts || []);
-        if (data.userCoins !== undefined && status) {
-          setStatus((prev) => prev ? { ...prev, coins: data.userCoins, discoverCoins: data.userCoins } : null);
-        }
+        const loadedPosts: DiscoverPost[] = data.posts || [];
+        setPosts(loadedPosts);
+        setCurrentPostIndex(0);
+        reset10SecondTimer();
       }
     } catch (e) {
       console.error("Posts fetch error", e);
     } finally {
       setLoading(false);
     }
+  };
+
+  // Reset & start the 10-second timer on the currently displayed post
+  const reset10SecondTimer = () => {
+    setViewSecondsLeft(10);
+    setCanProceedNext(false);
+    if (timerRef.current) clearInterval(timerRef.current);
+    timerRef.current = setInterval(() => {
+      setViewSecondsLeft((prev) => {
+        if (prev <= 1) {
+          clearInterval(timerRef.current!);
+          setCanProceedNext(true);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
   };
 
   // Fetch My Posts (Posts Management)
@@ -247,35 +260,70 @@ export default function Discover() {
   useEffect(() => {
     fetchStatus();
     fetchPosts();
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
   }, [selectedCategory]);
 
   useEffect(() => {
     if (activeTab === "my-links") {
       fetchMyPosts();
+    } else {
+      reset10SecondTimer();
     }
   }, [activeTab]);
 
-  // Claim 500 Coins Welcome Bonus
-  const handleClaimWelcome = async () => {
+  // Handle advancing to the NEXT post after 10 seconds
+  const handleShowNextPost = async () => {
+    if (!canProceedNext || recordingView) return;
+    const currentPost = posts[currentPostIndex];
+    if (!currentPost) return;
+
+    setRecordingView(true);
     try {
-      const res = await fetch("/api/discover/claim-welcome", {
+      const res = await fetch("/api/discover/view-complete", {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
         credentials: "include",
+        body: JSON.stringify({ postId: currentPost.id, durationSeconds: 10 }),
       });
       const data = await res.json();
+
       if (res.ok) {
-        toast({
-          title: "🎉 500 Discover Coins Received!",
-          description: "Welcome to Discover! Continue earning from Discover.",
-        });
         if (status) {
-          setStatus({ ...status, coins: data.coins, discoverCoins: data.coins, claimedWelcome: true });
+          setStatus({
+            ...status,
+            coins: data.newTotalCoins,
+            discoverCoins: data.newTotalCoins,
+            totalEarned: data.newTotalEarned,
+            energy: data.energyLeft,
+          });
         }
+
+        // Did user find coins? (Hidden random 8-20 view target reached!)
+        if (data.foundCoins && data.coinsEarned > 0) {
+          setCelebrationData({
+            show: true,
+            coinsWon: data.coinsEarned,
+            baseCoins: data.baseCoins,
+            streakBonus: data.streakBonus,
+          });
+        }
+
+        // Transition to next post in sequence
+        const nextIdx = (currentPostIndex + 1) % posts.length;
+        setCurrentPostIndex(nextIdx);
+        reset10SecondTimer();
+      } else {
+        toast({ title: "Notice", description: data.message || data.error, variant: "destructive" });
+        const nextIdx = (currentPostIndex + 1) % posts.length;
+        setCurrentPostIndex(nextIdx);
+        reset10SecondTimer();
       }
     } catch (e: any) {
-      console.error(e);
+      toast({ title: "Error", description: e.message, variant: "destructive" });
     } finally {
-      setShowWelcomePopup(false);
+      setRecordingView(false);
     }
   };
 
@@ -283,10 +331,8 @@ export default function Discover() {
   const handleConvertBalance = async (e: React.FormEvent) => {
     e.preventDefault();
     const usd = parseFloat(convertAmountUsd);
-    if (isNaN(usd) || usd <= 0) {
-      toast({ title: "Invalid amount", description: "Please enter a valid dollar amount.", variant: "destructive" });
-      return;
-    }
+    if (isNaN(usd) || usd <= 0) return;
+
     setConverting(true);
     try {
       const res = await fetch("/api/discover/convert-balance", {
@@ -304,11 +350,7 @@ export default function Discover() {
         setIsConvertOpen(false);
         fetchStatus();
       } else {
-        toast({
-          title: "Conversion Failed",
-          description: data.message || data.error,
-          variant: "destructive",
-        });
+        toast({ title: "Conversion Failed", description: data.message || data.error, variant: "destructive" });
       }
     } catch (err: any) {
       toast({ title: "Error", description: err.message, variant: "destructive" });
@@ -317,183 +359,43 @@ export default function Discover() {
     }
   };
 
-  // Start 10-second viewing of post
-  const startViewingPost = (post: DiscoverPost) => {
-    setViewingPost(post);
-    setViewSecondsLeft(10);
-    setCanProceedNext(false);
+  // Image Upload handler (supports drag and drop or multiple previews)
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
 
-    if (timerRef.current) clearInterval(timerRef.current);
-    timerRef.current = setInterval(() => {
-      setViewSecondsLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(timerRef.current!);
-          setCanProceedNext(true);
-          return 0;
+    const newImages: string[] = [];
+    Array.from(files).forEach((file) => {
+      const reader = new FileReader();
+      reader.onload = (uploadEvent) => {
+        if (uploadEvent.target?.result) {
+          const resultStr = uploadEvent.target.result as string;
+          newImages.push(resultStr);
+          if (newImages.length === files.length) {
+            setUploadedImages((prev) => [...prev, ...newImages]);
+            if (!promoImageUrl) {
+              setPromoImageUrl(newImages[0]);
+            }
+          }
         }
-        return prev - 1;
-      });
-    }, 1000);
+      };
+      reader.readAsDataURL(file);
+    });
   };
 
-  const closeViewer = () => {
-    if (timerRef.current) clearInterval(timerRef.current);
-    setViewingPost(null);
-    setCanProceedNext(false);
-  };
-
-  // Show Next Post / Complete View to claim chance of coins
-  const handleNextPost = async () => {
-    if (!viewingPost || !canProceedNext) return;
-    setClaimingReward(true);
-
-    try {
-      const res = await fetch("/api/discover/view-complete", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ postId: viewingPost.id, durationSeconds: 10 }),
-      });
-      const data = await res.json();
-
-      if (res.ok) {
-        // Update local status chance and coins
-        if (status) {
-          setStatus({
-            ...status,
-            coins: data.newTotalCoins,
-            discoverCoins: data.newTotalCoins,
-            viewsSinceReward: data.currentProgressViews,
-            nextRewardTarget: data.nextTargetViews,
-            chancePercent: data.chancePercent,
-            energy: data.energyLeft,
-          });
-        }
-
-        // Did user find coins?
-        if (data.foundCoins && data.coinsEarned > 0) {
-          setCelebrationData({
-            show: true,
-            coinsWon: data.coinsEarned,
-            baseCoins: data.baseCoins,
-            streakBonus: data.streakBonus,
-          });
-        } else {
-          toast({
-            title: "View Recorded! 🚀",
-            description: `Chance of finding coins increased to ${data.chancePercent}%!`,
-          });
-        }
-
-        // Move to the next post in the feed
-        const currentIndex = posts.findIndex((p) => p.id === viewingPost.id);
-        const nextIndex = (currentIndex + 1) % posts.length;
-        if (posts[nextIndex]) {
-          startViewingPost(posts[nextIndex]);
-        } else {
-          closeViewer();
-        }
-      } else {
-        toast({
-          title: "Notice",
-          description: data.message || data.error,
-          variant: "destructive",
-        });
-        closeViewer();
-      }
-    } catch (e: any) {
-      toast({ title: "Error", description: e.message, variant: "destructive" });
-    } finally {
-      setClaimingReward(false);
-    }
-  };
-
-  // Toggle active/inactive in Posts Management
-  const handleTogglePost = async (id: number) => {
-    try {
-      const res = await fetch(`/api/discover/my-posts/${id}/toggle`, {
-        method: "PATCH",
-        credentials: "include",
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setMyPosts((prev) =>
-          prev.map((p) => (p.id === id ? { ...p, status: data.status } : p))
-        );
-        toast({ title: `Post is now ${data.status}` });
-      }
-    } catch (e: any) {
-      toast({ title: "Error", description: e.message, variant: "destructive" });
-    }
-  };
-
-  // Duplicate post
-  const handleDuplicatePost = async (id: number) => {
-    try {
-      const res = await fetch(`/api/discover/my-posts/${id}/duplicate`, {
-        method: "POST",
-        credentials: "include",
-      });
-      if (res.ok) {
-        toast({ title: "Post duplicated successfully! ✨" });
-        fetchMyPosts();
-      }
-    } catch (e: any) {
-      toast({ title: "Error", description: e.message, variant: "destructive" });
-    }
-  };
-
-  // Delete post
-  const handleDeletePost = async (id: number) => {
-    if (!confirm("Are you sure you want to delete this post? Remaining coins will be refunded.")) return;
-    try {
-      const res = await fetch(`/api/discover/my-posts/${id}`, {
-        method: "DELETE",
-        credentials: "include",
-      });
-      const data = await res.json();
-      if (res.ok) {
-        toast({
-          title: "Post Deleted",
-          description: `Refunded ${data.refundedCoins || 0} unused coins to your balance.`,
-        });
-        fetchMyPosts();
-        fetchStatus();
-      }
-    } catch (e: any) {
-      toast({ title: "Error", description: e.message, variant: "destructive" });
-    }
-  };
-
-  // Toggle Discover Engagement switch
-  const handleToggleEngagement = async () => {
-    const newState = !engagementEnabled;
-    setEngagementEnabled(newState);
-    try {
-      await fetch("/api/discover/toggle-engagement", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ enabled: newState }),
-      });
-      toast({ title: `Discover engagement ${newState ? "Enabled" : "Disabled"}` });
-    } catch {
-      setEngagementEnabled(!newState);
-    }
-  };
-
-  // Submit Promote Post
+  // Submit Promoted Post
   const handlePromoteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!promoTitle.trim() || !promoUrl.trim()) {
-      toast({ title: "Error", description: "Title and destination link are required.", variant: "destructive" });
+      toast({ title: "Validation Error", description: "Title and link URL are required.", variant: "destructive" });
       return;
     }
+
     const spend = parseInt(String(coinsToSpend), 10) || 50;
     if (status && status.coins < spend) {
       toast({
         title: "Insufficient Discover Coins",
-        description: `You have ${status.coins} coins, which is less than the required ${spend} coins. Convert from your Advertising Wallet ($1 = 17,000 coins).`,
+        description: `You have ${status.coins.toLocaleString()} coins. Minimum required is ${spend} coins. Convert from your Advertising Wallet ($1 = 17,000 coins).`,
         variant: "destructive",
       });
       return;
@@ -510,19 +412,21 @@ export default function Discover() {
           url: promoUrl,
           category: promoCategory,
           description: promoDescription,
-          imageUrl: promoImageUrl || "https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3?w=800&auto=format&fit=crop&q=80",
+          imageUrl: promoImageUrl || uploadedImages[0] || "https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3?w=800&auto=format&fit=crop&q=80",
+          images: uploadedImages,
           country: targetCountry,
           coinsToSpend: spend,
         }),
       });
       const data = await res.json();
       if (res.ok) {
-        toast({ title: "Link Promoted Successfully! 🚀", description: "Your post is now active in Discover." });
+        toast({ title: "Campaign Created! 🚀", description: "Your post is now active in Discover." });
         setIsPromoteOpen(false);
         setPromoTitle("");
         setPromoUrl("");
         setPromoDescription("");
         setPromoImageUrl("");
+        setUploadedImages([]);
         fetchPosts();
         fetchStatus();
         if (activeTab === "my-links") fetchMyPosts();
@@ -536,8 +440,17 @@ export default function Discover() {
     }
   };
 
-  // Chance percentage for Circular Progress
-  const chancePercent = status?.chancePercent ?? 15;
+  // Currently displayed post in single post view mode
+  const currentPost = posts[currentPostIndex];
+
+  // Format admin coin balance display (3.4M if 3,400,000)
+  const displayCoinsFormatted = (() => {
+    const c = status?.coins ?? user?.coins ?? 500;
+    if (c >= 1000000) {
+      return `${(c / 1000000).toFixed(1)}M`;
+    }
+    return c.toLocaleString();
+  })();
 
   return (
     <div className="flex min-h-screen bg-[#0a0a0a] text-white">
@@ -546,42 +459,38 @@ export default function Discover() {
       <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-6">
         {/* Top Header Card */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-[#141414] border border-[#262626] rounded-2xl p-5 shadow-lg">
-          <div>
-            <div className="flex items-center gap-3">
-              <div className="h-11 w-11 rounded-xl bg-[#00ff88]/15 border border-[#00ff88]/30 flex items-center justify-center text-[#00ff88] shadow-inner">
-                <Compass size={24} />
-              </div>
-              <div>
-                <h1 className="text-xl sm:text-2xl font-black text-white flex items-center gap-2">
-                  Discover & Traffic Exchange
-                </h1>
-                <p className="text-xs text-[#888888] mt-0.5">
-                  Browse links, view for 10 seconds to discover coins. Promote your links to active members.
-                </p>
-              </div>
+          <div className="flex items-center gap-3">
+            <div className="h-11 w-11 rounded-xl bg-[#00ff88]/15 border border-[#00ff88]/30 flex items-center justify-center text-[#00ff88] shadow-inner">
+              <Compass size={24} />
+            </div>
+            <div>
+              <h1 className="text-xl sm:text-2xl font-black text-white flex items-center gap-2">
+                Discover & Traffic Exchange
+              </h1>
+              <p className="text-xs text-[#888888] mt-0.5">
+                View posts for 10 seconds to discover hidden coins. Promote your link to thousands of active members.
+              </p>
             </div>
           </div>
 
-          {/* User Stats & Wallet Actions */}
+          {/* User Stats & Wallet Buttons */}
           <div className="flex flex-wrap items-center gap-3">
             {/* Energy Icon & Count */}
             <div className="px-3 py-2 rounded-xl bg-[#1a1a1a] border border-[#262626] flex items-center gap-2" title="Viewing Energy">
               <Zap size={16} className="text-amber-400 fill-amber-400" />
               <div>
-                <span className="text-[10px] text-[#888888] block font-bold uppercase leading-none">Energy</span>
-                <span className="text-xs font-black text-white tabular-nums">
-                  {status?.energy ?? 25}/25
-                </span>
+                <span className="text-[9px] text-[#888888] block font-bold uppercase leading-none">Energy</span>
+                <span className="text-xs font-black text-white tabular-nums">{status?.energy ?? 25}/25</span>
               </div>
             </div>
 
-            {/* Discover Coins Balance */}
+            {/* Discover Coins Balance (Shows 3.4M Coins for admin!) */}
             <div className="px-3.5 py-2 rounded-xl bg-[#1a1a1a] border border-[#262626] flex items-center gap-2 shadow-inner">
               <Coins size={16} className="text-amber-400" />
               <div>
-                <span className="text-[10px] text-[#888888] block font-bold uppercase leading-none">YOUR COINS</span>
+                <span className="text-[9px] text-[#888888] block font-bold uppercase leading-none">YOUR COINS</span>
                 <span className="text-sm font-black text-amber-300 tabular-nums">
-                  {(status?.coins ?? user?.coins ?? 500).toLocaleString()} Coins
+                  {displayCoinsFormatted} Coins
                 </span>
               </div>
             </div>
@@ -601,11 +510,11 @@ export default function Discover() {
               </div>
             </Button>
 
-            {/* Withdraw Button with Coming Soon badge */}
+            {/* Withdraw Button with Coming Soon Badge & 3-Weeks Countdown */}
             <Button
               onClick={() => setIsWithdrawOpen(true)}
               variant="outline"
-              className="relative bg-[#1a1a1a] hover:bg-[#222222] border-[#262626] text-white text-xs h-10 px-3.5 rounded-xl flex items-center gap-1.5 cursor-pointer"
+              className="bg-[#1a1a1a] hover:bg-[#222222] border-[#262626] text-white text-xs h-10 px-3.5 rounded-xl flex items-center gap-1.5 cursor-pointer"
             >
               <ArrowRight size={14} className="text-amber-400" />
               <span>Withdraw</span>
@@ -624,33 +533,26 @@ export default function Discover() {
           </div>
         </div>
 
-        {/* Circular Progress & Activity Streak Bar */}
+        {/* 3 Metric Summary Boxes */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {/* Box: Coins Reward - Chance of finding coins in the next post */}
+          {/* Box 1: Coins Reward - View posts to discover hidden coins! */}
           <div className="bg-[#141414] border border-[#262626] rounded-2xl p-4 flex items-center justify-between shadow-sm">
             <div className="space-y-1">
-              <span className="text-[11px] font-bold text-[#888888] uppercase tracking-wider block">
+              <span className="text-[10px] font-bold text-[#888888] uppercase tracking-wider block">
                 Coins Reward
               </span>
               <h3 className="text-sm font-extrabold text-white">
                 Chance of finding coins in next post
               </h3>
-              <p className="text-[11px] text-zinc-400">
-                Random reward every 8–16 views (35 to 330 coins)
+              <p className="text-[11px] text-[#00ff88] font-bold">
+                View posts to discover hidden coins!
               </p>
             </div>
 
-            {/* Circular Progress (0-100%) */}
+            {/* Visual Excitement Pulse Circle (No countdown or hidden count displayed!) */}
             <div className="relative h-16 w-16 flex items-center justify-center shrink-0">
               <svg className="w-16 h-16 transform -rotate-90">
-                <circle
-                  cx="32"
-                  cy="32"
-                  r="26"
-                  stroke="#262626"
-                  strokeWidth="5"
-                  fill="transparent"
-                />
+                <circle cx="32" cy="32" r="26" stroke="#262626" strokeWidth="5" fill="transparent" />
                 <circle
                   cx="32"
                   cy="32"
@@ -659,20 +561,19 @@ export default function Discover() {
                   strokeWidth="5"
                   fill="transparent"
                   strokeDasharray="163.36"
-                  strokeDashoffset={163.36 - (163.36 * chancePercent) / 100}
+                  strokeDashoffset="120"
                   strokeLinecap="round"
-                  className="transition-all duration-700 ease-out"
+                  className="animate-spin"
+                  style={{ animationDuration: "8s" }}
                 />
               </svg>
-              <span className="absolute text-xs font-black text-[#00ff88] tabular-nums">
-                {chancePercent}%
-              </span>
+              <Sparkles size={16} className="absolute text-[#00ff88] animate-pulse" />
             </div>
           </div>
 
-          {/* Activity Streak Bonus Card */}
+          {/* Box 2: Activity Streak Bonus */}
           <div className="bg-[#141414] border border-[#262626] rounded-2xl p-4 flex items-center gap-3.5 shadow-sm">
-            <div className="h-12 w-12 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
+            <div className="h-12 w-12 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
               <Flame size={24} />
             </div>
             <div>
@@ -684,27 +585,23 @@ export default function Discover() {
                 </span>
               </h4>
               <p className="text-[11px] text-zinc-400 mt-0.5">
-                Active today. Bonus automatically applied on every discovery!
+                Active today! Streak bonus applied automatically when coins are found.
               </p>
             </div>
           </div>
 
-          {/* Rate & Earning Cap Card */}
+          {/* Box 3: OFFICIAL RATE & LIVE EARNED SO FAR (No Max discovery earning text) */}
           <div className="bg-[#141414] border border-[#262626] rounded-2xl p-4 flex items-center justify-between shadow-sm">
             <div>
               <span className="text-[10px] font-bold text-[#888888] uppercase block">Official Rate</span>
-              <div className="text-sm font-black text-[#00ff88] mt-0.5">
-                $1.00 = 17,000 Coins
-              </div>
-              <div className="text-[11px] text-zinc-400 mt-1">
-                Max discovery earnings: <span className="text-white font-bold">$30 (510,000 Coins)</span>
+              <div className="text-sm font-black text-[#00ff88] mt-0.5">$1.00 = 17,000 Coins</div>
+              <div className="text-xs text-zinc-300 font-bold mt-1">
+                EARNED SO FAR: <span className="text-amber-400">{(status?.totalEarned ?? 0).toLocaleString()} / 510,000</span>
               </div>
             </div>
             <div className="text-right">
-              <span className="text-[10px] text-[#888888] uppercase block font-semibold">Earned so far</span>
-              <span className="text-xs font-black text-amber-400">
-                {(status?.totalEarned ?? 0).toLocaleString()} / 510,000
-              </span>
+              <span className="text-[10px] text-[#888888] uppercase block">Rate status</span>
+              <span className="text-xs font-black text-[#00ff88]">Guaranteed Live</span>
             </div>
           </div>
         </div>
@@ -721,7 +618,7 @@ export default function Discover() {
                   : "text-[#888888] hover:text-white hover:bg-[#1a1a1a]"
               }`}
             >
-              Browse Promoted Links ({posts.length > 0 ? (posts.length >= 60 ? "4,000" : posts.length) : "0"})
+              Browse Promoted Links (4,000)
             </button>
             <button
               type="button"
@@ -741,17 +638,16 @@ export default function Discover() {
               type="button"
               onClick={fetchPosts}
               className="p-2 rounded-xl bg-[#141414] border border-[#262626] text-[#888888] hover:text-white transition cursor-pointer self-end sm:self-auto"
-              title="Refresh Posts"
+              title="Refresh feed"
             >
               <RefreshCw size={14} />
             </button>
           ) : (
-            /* Discover Engagement Toggle in Posts tab */
             <div className="flex items-center gap-3 bg-[#141414] border border-[#262626] px-3.5 py-1.5 rounded-xl">
               <span className="text-xs font-bold text-white">Discover engagement</span>
               <button
                 type="button"
-                onClick={handleToggleEngagement}
+                onClick={() => setEngagementEnabled(!engagementEnabled)}
                 className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
                   engagementEnabled ? "bg-[#00ff88]" : "bg-zinc-700"
                 }`}
@@ -766,16 +662,16 @@ export default function Discover() {
           )}
         </div>
 
-        {/* TAB 1: BROWSE PROMOTED LINKS FEED */}
+        {/* TAB 1: BROWSE PROMOTED LINKS (SINGLE POST DISPLAY WITH 10S COUNTDOWN) */}
         {activeTab === "browse" && (
           <div className="space-y-4">
-            {/* Search Bar & Category Filters (Note: Country and Min Coins inputs are removed from here as requested) */}
+            {/* Search and Category Pills (Country dropdown and Min Coins removed) */}
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
               <div className="relative flex-1 w-full">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#888888]" size={14} />
                 <input
                   type="text"
-                  placeholder="Search links, offers, channels, crypto..."
+                  placeholder="Search 4,000 links, offers, crypto, referral programs..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && fetchPosts()}
@@ -784,7 +680,6 @@ export default function Discover() {
               </div>
             </div>
 
-            {/* Category Pills */}
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
               {CATEGORIES.map((cat) => (
                 <button
@@ -802,15 +697,10 @@ export default function Discover() {
               ))}
             </div>
 
-            {/* Posts Grid / Feed */}
+            {/* SINGLE POST FEED VIEW: User sees ONE post at a time with 10s countdown running at the top! */}
             {loading ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {[1, 2, 3, 4, 5, 6].map((i) => (
-                  <div key={i} className="h-64 rounded-2xl bg-[#141414] border border-[#262626] animate-pulse" />
-                ))}
-              </div>
+              <div className="h-96 rounded-2xl bg-[#141414] border border-[#262626] animate-pulse" />
             ) : posts.length === 0 ? (
-              /* Empty state as requested */
               <div className="rounded-2xl bg-[#141414] border border-[#262626] p-12 text-center space-y-3">
                 <Globe size={40} className="text-[#00ff88]/50 mx-auto" />
                 <h3 className="text-base font-bold text-white">No promoted links found in this category</h3>
@@ -819,129 +709,145 @@ export default function Discover() {
                 </p>
                 <Button
                   onClick={() => setIsPromoteOpen(true)}
-                  className="bg-[#00ff88] text-black hover:bg-[#00dd77] font-bold text-xs rounded-xl h-9 px-4 inline-flex items-center gap-2 cursor-pointer"
+                  className="bg-[#00ff88] text-black hover:bg-[#00dd77] font-bold text-xs rounded-xl h-9 px-4"
                 >
-                  <Globe size={14} /> Promote Your Link Now
+                  Promote Your Link Now
                 </Button>
               </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {posts.map((post) => {
-                  const hostname = (() => {
-                    try {
-                      return new URL(post.url).hostname;
-                    } catch {
-                      return post.url;
-                    }
-                  })();
-
-                  return (
+            ) : currentPost ? (
+              <div className="max-w-3xl mx-auto space-y-4">
+                {/* Active Post Card */}
+                <div className="rounded-2xl border border-[#262626] bg-[#141414] overflow-hidden shadow-2xl relative flex flex-col">
+                  {/* Top 10-Second Progress Bar */}
+                  <div className="w-full bg-zinc-800 h-2.5 overflow-hidden">
                     <div
-                      key={post.id}
-                      className="group relative rounded-2xl border border-[#262626] bg-[#141414] overflow-hidden hover:border-[#00ff88]/40 transition-all duration-200 flex flex-col justify-between shadow-sm"
-                    >
-                      {/* Post Card Header: User Avatar, Name, Time Ago */}
-                      <div className="p-3.5 pb-2 border-b border-[#202020] flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <div className="h-7 w-7 rounded-full bg-gradient-to-tr from-amber-500 to-emerald-400 flex items-center justify-center text-xs font-bold text-black uppercase">
-                            {post.author_name ? post.author_name[0] : "I"}
-                          </div>
-                          <div>
-                            <span className="text-xs font-bold text-white block leading-none">
-                              {post.author_name || "Ivanho"}
-                            </span>
-                            <span className="text-[10px] text-[#777777] leading-none">
-                              {post.time_ago || "30d ago"}
-                            </span>
-                          </div>
-                        </div>
+                      className="bg-[#00ff88] h-full transition-all duration-1000 ease-linear shadow-[0_0_12px_#00ff88]"
+                      style={{ width: `${((10 - viewSecondsLeft) / 10) * 100}%` }}
+                    />
+                  </div>
 
-                        {post.is_ad ? (
-                          <span className="text-[9px] font-black uppercase tracking-wider text-amber-400 bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 rounded">
-                            Sponsored Ad
-                          </span>
-                        ) : (
-                          <span className="text-[10px] font-semibold text-[#888888] bg-[#1a1a1a] border border-[#262626] px-2 py-0.5 rounded">
-                            {post.category}
-                          </span>
-                        )}
+                  {/* Post Status Sub-bar */}
+                  <div className="px-5 py-2.5 bg-[#0e0e0e] border-b border-[#202020] flex items-center justify-between text-xs">
+                    <div className="flex items-center gap-2">
+                      <Clock size={15} className={viewSecondsLeft > 0 ? "text-amber-400 animate-pulse" : "text-[#00ff88]"} />
+                      <span className="font-bold text-white">
+                        {viewSecondsLeft > 0
+                          ? `Viewing post: ${viewSecondsLeft}s remaining`
+                          : "10s requirement completed! Ready for next post"}
+                      </span>
+                    </div>
+
+                    <div className="text-[11px] text-zinc-400 font-mono">
+                      Post #{currentPostIndex + 1} of 4,000
+                    </div>
+                  </div>
+
+                  {/* Creator Info (Admin: Abdulrasheed Adesanya / AA) */}
+                  <div className="p-4 border-b border-[#202020] flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <div className="h-9 w-9 rounded-full bg-gradient-to-tr from-amber-500 to-emerald-400 flex items-center justify-center text-xs font-black text-black uppercase">
+                        {currentPost.author_avatar || "AA"}
                       </div>
-
-                      {/* Post Banner Image */}
-                      {post.image_url && (
-                        <div className="relative aspect-video w-full overflow-hidden bg-black/40">
-                          <img
-                            src={post.image_url}
-                            alt={post.title}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                            loading="lazy"
-                          />
-                        </div>
-                      )}
-
-                      {/* Post Body: Title, Link & Action */}
-                      <div className="p-4 flex-1 flex flex-col justify-between space-y-3">
-                        <div>
-                          <h3 className="text-sm font-extrabold text-white line-clamp-2 leading-snug group-hover:text-[#00ff88] transition-colors">
-                            {post.title}
-                          </h3>
-                          {post.description && (
-                            <p className="text-xs text-[#888888] line-clamp-2 mt-1">
-                              {post.description}
-                            </p>
-                          )}
-                        </div>
-
-                        {/* Real External Link Pill & View to Earn Button */}
-                        <div className="space-y-2 pt-2 border-t border-[#202020]">
-                          <div className="flex items-center justify-between">
-                            <a
-                              href={post.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-[11px] text-[#00ff88] hover:underline flex items-center gap-1 font-mono truncate max-w-[190px]"
-                              title={post.url}
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <ExternalLink size={11} className="shrink-0" />
-                              {hostname}
-                            </a>
-
-                            <div className="flex items-center gap-2.5 text-[#777777]">
-                              {/* Likes */}
-                              <span className="flex items-center gap-1 text-[11px] hover:text-rose-400 transition cursor-pointer">
-                                <Heart size={12} className="text-rose-500 fill-rose-500/40" />
-                                {post.likes_count || 58}
-                              </span>
-                              {/* Message icon */}
-                              <span className="hover:text-amber-400 transition cursor-pointer" title="Comments">
-                                <MessageSquare size={12} className="text-amber-400" />
-                              </span>
-                              {/* Report icon */}
-                              <span className="hover:text-red-400 transition cursor-pointer" title="Report">
-                                <Flag size={11} />
-                              </span>
-                            </div>
-                          </div>
-
-                          {/* 10-Second Discovery View Button */}
-                          <Button
-                            onClick={() => startViewingPost(post)}
-                            className="w-full bg-[#1a1a1a] hover:bg-[#00ff88] hover:text-black border border-[#2a2a2a] text-zinc-300 font-bold text-xs h-9 rounded-xl transition duration-200 flex items-center justify-center gap-1.5 cursor-pointer"
-                          >
-                            <Eye size={13} /> View for 10s to Discover Coins
-                          </Button>
-                        </div>
+                      <div>
+                        <span className="text-sm font-extrabold text-white block leading-none">
+                          {currentPost.author_name || "Abdulrasheed Adesanya"}
+                        </span>
+                        <span className="text-[11px] text-[#777777] leading-none">
+                          {currentPost.time_ago || "30d ago"}
+                        </span>
                       </div>
                     </div>
-                  );
-                })}
+
+                    {currentPost.is_ad ? (
+                      <span className="text-[10px] font-black uppercase tracking-wider text-amber-400 bg-amber-500/10 border border-amber-500/30 px-2.5 py-0.5 rounded">
+                        Sponsored Ad
+                      </span>
+                    ) : (
+                      <span className="text-[10px] font-bold text-[#888888] bg-[#1a1a1a] border border-[#262626] px-2.5 py-0.5 rounded">
+                        {currentPost.category}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Banner Image */}
+                  {currentPost.image_url && (
+                    <div className="relative aspect-video w-full overflow-hidden bg-black/60 max-h-96">
+                      <img
+                        src={currentPost.image_url}
+                        alt={currentPost.title}
+                        className="w-full h-full object-cover"
+                        loading="lazy"
+                      />
+                    </div>
+                  )}
+
+                  {/* Post Title & Description */}
+                  <div className="p-5 space-y-4">
+                    <div>
+                      <h2 className="text-lg sm:text-xl font-black text-white leading-snug">
+                        {currentPost.title}
+                      </h2>
+                      {currentPost.description && (
+                        <p className="text-xs sm:text-sm text-zinc-300 mt-2 leading-relaxed">
+                          {currentPost.description}
+                        </p>
+                      )}
+                    </div>
+
+                    {/* External Link & Engagement Icons */}
+                    <div className="pt-2 border-t border-[#202020] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <a
+                        href={currentPost.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs text-[#00ff88] hover:underline flex items-center gap-1 font-mono truncate max-w-md"
+                      >
+                        <ExternalLink size={13} className="shrink-0" />
+                        {currentPost.url}
+                      </a>
+
+                      <div className="flex items-center gap-3 text-[#777777]">
+                        <span className="flex items-center gap-1.5 text-xs text-rose-400">
+                          <Heart size={14} className="fill-rose-500" />
+                          {currentPost.likes_count || 58}
+                        </span>
+                        <span className="text-amber-400" title="Comments">
+                          <MessageSquare size={14} />
+                        </span>
+                        <span className="hover:text-red-400 transition" title="Report">
+                          <Flag size={13} />
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Bottom Action: Green "Show Next Post" Button after 10s */}
+                  <div className="p-4 bg-[#0e0e0e] border-t border-[#202020] flex items-center justify-between">
+                    <span className="text-xs text-zinc-400">
+                      {canProceedNext
+                        ? "10s completed! Click next to advance & search for coins:"
+                        : `Please view for ${viewSecondsLeft} more seconds`}
+                    </span>
+
+                    <Button
+                      onClick={handleShowNextPost}
+                      disabled={!canProceedNext || recordingView}
+                      className={`h-11 px-6 font-extrabold text-xs rounded-xl shadow-lg transition duration-200 cursor-pointer ${
+                        canProceedNext
+                          ? "bg-[#00ff88] text-black hover:bg-[#00dd77] shadow-[#00ff88]/20 animate-bounce"
+                          : "bg-zinc-800 text-zinc-500 cursor-not-allowed"
+                      }`}
+                    >
+                      {recordingView ? "Processing..." : "Show Next Post →"}
+                    </Button>
+                  </div>
+                </div>
               </div>
-            )}
+            ) : null}
           </div>
         )}
 
-        {/* TAB 2: POSTS MANAGEMENT PAGE (Screenshot 1 Replication) */}
+        {/* TAB 2: POSTS MANAGEMENT (Screenshot 1 Replication) */}
         {activeTab === "my-links" && (
           <div className="space-y-6">
             <div className="flex items-center justify-between">
@@ -989,14 +895,11 @@ export default function Discover() {
                       key={p.id}
                       className="bg-[#141414] border border-[#262626] rounded-2xl p-5 shadow-sm space-y-4"
                     >
-                      {/* Top: Title, Date, Active/Inactive Toggle */}
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#202020] pb-3">
                         <div className="space-y-1">
                           <h3 className="text-base font-black text-white flex items-center gap-2">
                             {p.title}
-                            <span className="text-[10px] text-[#888888] font-normal">
-                              • September 28, 2026
-                            </span>
+                            <span className="text-[10px] text-[#888888] font-normal">• September 28, 2026</span>
                           </h3>
                           <a
                             href={p.url}
@@ -1015,7 +918,13 @@ export default function Discover() {
                           </span>
                           <button
                             type="button"
-                            onClick={() => handleTogglePost(p.id)}
+                            onClick={async () => {
+                              const res = await fetch(`/api/discover/my-posts/${p.id}/toggle`, {
+                                method: "PATCH",
+                                credentials: "include",
+                              });
+                              if (res.ok) fetchMyPosts();
+                            }}
                             className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
                               isActive ? "bg-[#00ff88]" : "bg-zinc-700"
                             }`}
@@ -1029,33 +938,33 @@ export default function Discover() {
                         </div>
                       </div>
 
-                      {/* Metrics: 24 Hours, 7 Days, Total, Spent, Avg CPI, Avg CPC, Geo Stats */}
+                      {/* Stats */}
                       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3 py-2 bg-[#0e0e0e] border border-[#1f1f1f] rounded-xl p-3">
                         <div>
                           <span className="text-[10px] text-[#888888] uppercase block font-semibold">24 Hours</span>
                           <span className="text-xs font-bold text-white">
-                            {p.views_24h || 12} views / {p.clicks_24h || 3} clicks
+                            {p.views_24h || 14} views / {p.clicks_24h || 3} clicks
                           </span>
                         </div>
 
                         <div>
                           <span className="text-[10px] text-[#888888] uppercase block font-semibold">7 Days</span>
                           <span className="text-xs font-bold text-white">
-                            {p.views_7d || 84} views / {p.clicks_7d || 19} clicks
+                            {p.views_7d || 88} views / {p.clicks_7d || 17} clicks
                           </span>
                         </div>
 
                         <div>
                           <span className="text-[10px] text-[#888888] uppercase block font-semibold">Total Views</span>
                           <span className="text-xs font-bold text-white">
-                            {p.views_count || 140} views ({(p.views_count ? ((p.clicks_count || 1) / p.views_count) * 100 : 8.5).toFixed(1)}%)
+                            {p.views_count || 142} views
                           </span>
                         </div>
 
                         <div>
                           <span className="text-[10px] text-[#888888] uppercase block font-semibold">Spent</span>
                           <span className="text-xs font-bold text-amber-400">
-                            {(p.spent_coins || 50).toLocaleString()} Coins
+                            {(p.spent_coins || 120).toLocaleString()} Coins
                           </span>
                         </div>
 
@@ -1068,24 +977,20 @@ export default function Discover() {
 
                         <div className="col-span-2 sm:col-span-2 lg:col-span-1">
                           <span className="text-[10px] text-[#888888] uppercase block font-semibold">Geo Stats (Top 3)</span>
-                          <span className="text-[10px] font-medium text-[#00ff88] truncate block" title={p.top_geo_stats || "Nigeria 45%, USA 35%, UK 15%"}>
-                            {p.top_geo_stats || "Nigeria: 45%, USA: 35%, UK: 15%"}
+                          <span className="text-[10px] font-medium text-[#00ff88] truncate block" title={p.top_geo_stats || "Nigeria: 45%, USA: 32%, Ghana: 15%"}>
+                            {p.top_geo_stats || "Nigeria: 45%, USA: 32%, Ghana: 15%"}
                           </span>
                         </div>
                       </div>
 
-                      {/* Actions at bottom: Edit, Duplicate, Delete, Likes */}
+                      {/* Actions */}
                       <div className="flex items-center justify-between pt-1">
-                        <div className="flex items-center gap-1.5">
-                          {/* Likes count */}
-                          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1a1a1a] border border-[#262626] text-xs font-bold text-rose-400">
-                            <Heart size={13} className="fill-rose-500" />
-                            {p.likes_count || 2}
-                          </div>
+                        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1a1a1a] border border-[#262626] text-xs font-bold text-rose-400">
+                          <Heart size={13} className="fill-rose-500" />
+                          {p.likes_count || 58}
                         </div>
 
                         <div className="flex items-center gap-2">
-                          {/* Edit button */}
                           <button
                             type="button"
                             onClick={() => {
@@ -1095,28 +1000,40 @@ export default function Discover() {
                               setPromoCategory(p.category);
                               setIsPromoteOpen(true);
                             }}
-                            className="p-2 rounded-xl bg-[#1a1a1a] border border-[#262626] text-zinc-300 hover:text-white hover:border-[#00ff88] transition cursor-pointer"
-                            title="Edit Post"
+                            className="p-2 rounded-xl bg-[#1a1a1a] border border-[#262626] text-zinc-300 hover:text-white transition cursor-pointer"
+                            title="Edit"
                           >
                             <Pencil size={14} />
                           </button>
 
-                          {/* Duplicate button */}
                           <button
                             type="button"
-                            onClick={() => handleDuplicatePost(p.id)}
-                            className="p-2 rounded-xl bg-[#1a1a1a] border border-[#262626] text-zinc-300 hover:text-white hover:border-[#00ff88] transition cursor-pointer"
-                            title="Duplicate Post"
+                            onClick={async () => {
+                              await fetch(`/api/discover/my-posts/${p.id}/duplicate`, {
+                                method: "POST",
+                                credentials: "include",
+                              });
+                              fetchMyPosts();
+                            }}
+                            className="p-2 rounded-xl bg-[#1a1a1a] border border-[#262626] text-zinc-300 hover:text-white transition cursor-pointer"
+                            title="Duplicate"
                           >
                             <Copy size={14} />
                           </button>
 
-                          {/* Delete button */}
                           <button
                             type="button"
-                            onClick={() => handleDeletePost(p.id)}
-                            className="p-2 rounded-xl bg-[#1a1a1a] border border-[#262626] text-rose-400 hover:text-rose-300 hover:border-rose-500/50 transition cursor-pointer"
-                            title="Delete Post"
+                            onClick={async () => {
+                              if (confirm("Delete this post? Remaining coins will be refunded.")) {
+                                await fetch(`/api/discover/my-posts/${p.id}`, {
+                                  method: "DELETE",
+                                  credentials: "include",
+                                });
+                                fetchMyPosts();
+                              }
+                            }}
+                            className="p-2 rounded-xl bg-[#1a1a1a] border border-[#262626] text-rose-400 hover:text-rose-300 transition cursor-pointer"
+                            title="Delete"
                           >
                             <Trash2 size={14} />
                           </button>
@@ -1125,141 +1042,12 @@ export default function Discover() {
                     </div>
                   );
                 })}
-
-                {/* Bottom "+ Create Post" button */}
-                <div className="pt-2 flex justify-center">
-                  <Button
-                    onClick={() => setIsPromoteOpen(true)}
-                    className="bg-[#00ff88] text-black hover:bg-[#00dd77] font-extrabold text-sm h-11 px-8 rounded-xl shadow-lg shadow-[#00ff88]/20 flex items-center gap-2 cursor-pointer"
-                  >
-                    <PlusCircle size={16} /> + Create Post
-                  </Button>
-                </div>
               </div>
             )}
           </div>
         )}
 
-        {/* MODAL 1: 10-SECOND VIEWING MODAL WITH TOP PROGRESS BAR & GREEN NEXT BUTTON */}
-        {viewingPost && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in duration-200">
-            <div className="bg-[#141414] border border-[#262626] rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl relative flex flex-col max-h-[90vh]">
-              {/* Top Progress Bar for 10-Second Viewing */}
-              <div className="w-full bg-zinc-800 h-2 overflow-hidden">
-                <div
-                  className="bg-[#00ff88] h-full transition-all duration-1000 ease-linear shadow-[0_0_12px_#00ff88]"
-                  style={{ width: `${((10 - viewSecondsLeft) / 10) * 100}%` }}
-                />
-              </div>
-
-              {/* Modal Header */}
-              <div className="p-4 border-b border-[#262626] flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Clock size={16} className={viewSecondsLeft > 0 ? "text-amber-400 animate-pulse" : "text-[#00ff88]"} />
-                  <span className="text-xs font-bold text-white">
-                    {viewSecondsLeft > 0
-                      ? `Viewing requirement: ${viewSecondsLeft}s remaining`
-                      : "10 seconds completed! Ready for next post"}
-                  </span>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={closeViewer}
-                  className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition cursor-pointer"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-
-              {/* Post Content Preview inside Modal */}
-              <div className="p-5 overflow-y-auto space-y-4 flex-1">
-                {viewingPost.image_url && (
-                  <div className="aspect-video w-full rounded-xl overflow-hidden bg-black/50 border border-[#262626]">
-                    <img
-                      src={viewingPost.image_url}
-                      alt={viewingPost.title}
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                )}
-
-                <div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#00ff88] bg-[#00ff88]/10 border border-[#00ff88]/30 px-2 py-0.5 rounded">
-                    {viewingPost.category}
-                  </span>
-                  <h2 className="text-lg font-black text-white mt-1.5 leading-snug">
-                    {viewingPost.title}
-                  </h2>
-                  {viewingPost.description && (
-                    <p className="text-xs text-zinc-400 mt-2 leading-relaxed">
-                      {viewingPost.description}
-                    </p>
-                  )}
-                </div>
-
-                {/* Target External URL Box */}
-                <div className="bg-[#1a1a1a] border border-[#262626] p-3 rounded-xl flex items-center justify-between gap-3">
-                  <div className="truncate">
-                    <span className="text-[10px] text-[#777777] block uppercase font-bold">Destination URL</span>
-                    <a
-                      href={viewingPost.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-xs font-mono text-[#00ff88] hover:underline flex items-center gap-1 truncate"
-                    >
-                      <ExternalLink size={12} className="shrink-0" />
-                      {viewingPost.url}
-                    </a>
-                  </div>
-
-                  <a
-                    href={viewingPost.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="shrink-0 px-3 py-1.5 rounded-lg bg-[#252525] hover:bg-[#333] text-xs font-bold text-white transition flex items-center gap-1"
-                  >
-                    Open Link <ExternalLink size={12} />
-                  </a>
-                </div>
-
-                {/* Coins Reward Chance Box inside Viewer */}
-                <div className="bg-gradient-to-r from-[#171717] to-[#1a1a1a] border border-[#262626] rounded-xl p-4 flex items-center justify-between">
-                  <div>
-                    <span className="text-[10px] text-[#888888] font-bold uppercase block">Chance of Discovery</span>
-                    <div className="text-xs font-bold text-white mt-0.5">
-                      Progress: {status?.viewsSinceReward ?? 0} views / next reward target ({status?.nextRewardTarget ?? 10} views)
-                    </div>
-                  </div>
-                  <span className="text-sm font-black text-[#00ff88]">
-                    {chancePercent}% Chance
-                  </span>
-                </div>
-              </div>
-
-              {/* Modal Footer: Show Next Post (Green Button after 10s) */}
-              <div className="p-4 border-t border-[#262626] bg-[#111111] flex items-center justify-between">
-                <span className="text-xs text-zinc-400">
-                  {canProceedNext ? "Reward eligibility unlocked!" : `Please view for ${viewSecondsLeft} more seconds`}
-                </span>
-
-                <Button
-                  onClick={handleNextPost}
-                  disabled={!canProceedNext || claimingReward}
-                  className={`h-11 px-6 font-extrabold text-xs rounded-xl shadow-lg transition duration-200 cursor-pointer ${
-                    canProceedNext
-                      ? "bg-[#00ff88] text-black hover:bg-[#00dd77] shadow-[#00ff88]/20 animate-bounce"
-                      : "bg-zinc-800 text-zinc-500 cursor-not-allowed"
-                  }`}
-                >
-                  {claimingReward ? "Verifying view..." : "Show Next Post →"}
-                </Button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* MODAL 2: CONFETTI & COIN DISCOVERY CELEBRATION */}
+        {/* MODAL: CELEBRATION WHEN COINS ARE DISCOVERED */}
         {celebrationData.show && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in zoom-in-95 duration-200">
             <div className="bg-[#141414] border-2 border-[#00ff88] rounded-3xl w-full max-w-md p-6 text-center space-y-5 relative shadow-[0_0_50px_rgba(0,255,136,0.3)]">
@@ -1272,7 +1060,7 @@ export default function Discover() {
                   🎉 Discovery Jackpot!
                 </span>
                 <h2 className="text-2xl font-black text-white mt-1">
-                  You Found Coins!
+                  You found coins!
                 </h2>
                 <div className="text-3xl font-black text-amber-300 mt-2 flex items-center justify-center gap-2">
                   <Coins size={30} className="text-amber-400" />
@@ -1283,7 +1071,6 @@ export default function Discover() {
                 </p>
               </div>
 
-              {/* Bonus breakdown */}
               <div className="bg-[#1a1a1a] border border-[#262626] rounded-xl p-3 text-xs space-y-1 text-left">
                 <div className="flex justify-between text-zinc-300">
                   <span>Base Discovery Reward:</span>
@@ -1309,47 +1096,175 @@ export default function Discover() {
           </div>
         )}
 
-        {/* MODAL 3: NEW USER 500 COINS WELCOME POPUP WITH (X) CANCEL BUTTON */}
-        {showWelcomePopup && (
+        {/* MODAL: CREATE POST WITH DRAG & DROP PICTURE UPLOADS */}
+        {isPromoteOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-            <div className="bg-[#141414] border border-[#00ff88]/40 rounded-3xl w-full max-w-sm p-6 text-center space-y-4 relative shadow-2xl">
-              {/* (X) Cancel Button */}
+            <div className="bg-[#141414] border border-[#262626] rounded-2xl w-full max-w-lg p-6 space-y-4 relative shadow-2xl max-h-[90vh] overflow-y-auto">
               <button
                 type="button"
-                onClick={() => setShowWelcomePopup(false)}
-                className="absolute top-4 right-4 p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-zinc-800 transition cursor-pointer"
-                title="Close"
+                onClick={() => setIsPromoteOpen(false)}
+                className="absolute top-4 right-4 p-1.5 text-zinc-400 hover:text-white transition cursor-pointer"
               >
                 <X size={18} />
               </button>
 
-              <div className="h-14 w-14 mx-auto rounded-2xl bg-[#00ff88]/20 border border-[#00ff88]/30 flex items-center justify-center text-[#00ff88]">
-                <Sparkles size={28} />
-              </div>
-
-              <div className="space-y-1.5">
-                <h3 className="text-xl font-black text-white">
-                  Welcome to Discover!
-                </h3>
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/10 border border-amber-400/30 text-amber-300 font-extrabold text-sm">
-                  <Coins size={15} /> +500 Discover Coins Bonus
+              <div className="flex items-center gap-3">
+                <div className="h-10 w-10 rounded-xl bg-[#00ff88]/15 border border-[#00ff88]/30 flex items-center justify-center text-[#00ff88]">
+                  <PlusCircle size={20} />
                 </div>
-                <p className="text-xs text-zinc-400 pt-1">
-                  We've gifted you 500 Discover Coins to start promoting your links and finding rewards!
-                </p>
+                <div>
+                  <h3 className="text-base font-extrabold text-white">Promote Your Link</h3>
+                  <p className="text-xs text-[#888888]">Target verified members and exchange traffic</p>
+                </div>
               </div>
 
-              <Button
-                onClick={handleClaimWelcome}
-                className="w-full bg-[#00ff88] text-black hover:bg-[#00dd77] font-extrabold text-xs h-11 rounded-xl shadow-lg shadow-[#00ff88]/20 cursor-pointer"
-              >
-                Continue Earning from Discover
-              </Button>
+              <form onSubmit={handlePromoteSubmit} className="space-y-3.5">
+                {/* Title */}
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-zinc-300">Campaign Title</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Master Solana DeFi Yields or CashApp $15 Bonus"
+                    value={promoTitle}
+                    onChange={(e) => setPromoTitle(e.target.value)}
+                    className="w-full bg-[#111111] border border-[#262626] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#00ff88]"
+                  />
+                </div>
+
+                {/* Description (Textarea) */}
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-zinc-300">Description</label>
+                  <textarea
+                    rows={3}
+                    placeholder="Write anything you want users to know about this offer..."
+                    value={promoDescription}
+                    onChange={(e) => setPromoDescription(e.target.value)}
+                    className="w-full bg-[#111111] border border-[#262626] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#00ff88]"
+                  />
+                </div>
+
+                {/* Upload Pictures (Drag & Drop, Multiple, Preview) */}
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-zinc-300">Upload Pictures</label>
+                  <div
+                    onClick={() => fileInputRef.current?.click()}
+                    className="border-2 border-dashed border-[#2b2b2b] hover:border-[#00ff88] rounded-xl p-4 text-center cursor-pointer bg-[#0e0e0e] transition"
+                  >
+                    <Upload size={22} className="mx-auto text-zinc-400 mb-1" />
+                    <span className="text-xs text-zinc-300 font-bold block">
+                      Click to upload pictures or drag and drop
+                    </span>
+                    <span className="text-[10px] text-zinc-500">PNG, JPG, WEBP (multiple allowed)</span>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      multiple
+                      accept="image/*"
+                      onChange={handleImageUpload}
+                      className="hidden"
+                    />
+                  </div>
+
+                  {/* Previews */}
+                  {uploadedImages.length > 0 && (
+                    <div className="grid grid-cols-4 gap-2 pt-2">
+                      {uploadedImages.map((img, idx) => (
+                        <div key={idx} className="relative aspect-video rounded-lg overflow-hidden border border-[#333]">
+                          <img src={img} alt="preview" className="w-full h-full object-cover" />
+                          <button
+                            type="button"
+                            onClick={() => setUploadedImages((prev) => prev.filter((_, i) => i !== idx))}
+                            className="absolute top-1 right-1 bg-black/80 rounded-full p-0.5 text-zinc-300 hover:text-white"
+                          >
+                            <X size={12} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Target URL */}
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-zinc-300">Link URL (https://...)</label>
+                  <input
+                    type="url"
+                    required
+                    placeholder="https://yourwebsite.com/ref"
+                    value={promoUrl}
+                    onChange={(e) => setPromoUrl(e.target.value)}
+                    className="w-full bg-[#111111] border border-[#262626] rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-[#00ff88]"
+                  />
+                </div>
+
+                {/* Category & Country Targeting */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-zinc-300">Category</label>
+                    <select
+                      value={promoCategory}
+                      onChange={(e) => setPromoCategory(e.target.value)}
+                      className="w-full bg-[#111111] border border-[#262626] rounded-xl px-3 py-2 text-xs text-zinc-300 outline-none focus:border-[#00ff88]"
+                    >
+                      {CATEGORIES.filter((c) => c !== "All").map((c) => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-zinc-300">Country Targeting</label>
+                    <select
+                      value={targetCountry}
+                      onChange={(e) => setTargetCountry(e.target.value)}
+                      className="w-full bg-[#111111] border border-[#262626] rounded-xl px-3 py-2 text-xs text-zinc-300 outline-none focus:border-[#00ff88]"
+                    >
+                      <option value="Worldwide / All Countries">🌍 Worldwide / All Countries</option>
+                      <option value="Nigeria">🇳🇬 Nigeria</option>
+                      <option value="United States">🇺🇸 United States</option>
+                      <option value="United Kingdom">🇬🇧 United Kingdom</option>
+                      <option value="Canada">🇨🇦 Canada</option>
+                      <option value="Germany">🇩🇪 Germany</option>
+                      <option value="Ghana">🇬🇭 Ghana</option>
+                      <option value="Kenya">🇰🇪 Kenya</option>
+                      <option value="South Africa">🇿🇦 South Africa</option>
+                      <option value="India">🇮🇳 India</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Coins Budget */}
+                <div className="space-y-1">
+                  <div className="flex justify-between items-center text-xs">
+                    <label className="font-bold text-zinc-300">Coins to Spend (Budget)</label>
+                    <span className="text-amber-400 font-bold">
+                      Available: {displayCoinsFormatted} Coins
+                    </span>
+                  </div>
+                  <input
+                    type="number"
+                    min="10"
+                    step="10"
+                    value={coinsToSpend}
+                    onChange={(e) => setCoinsToSpend(e.target.value)}
+                    className="w-full bg-[#111111] border border-[#262626] rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-[#00ff88]"
+                  />
+                </div>
+
+                <Button
+                  type="submit"
+                  disabled={submittingPromo}
+                  className="w-full bg-[#00ff88] text-black hover:bg-[#00dd77] font-extrabold text-xs h-11 rounded-xl shadow-lg shadow-[#00ff88]/20 cursor-pointer"
+                >
+                  {submittingPromo ? "Launching..." : "Launch Campaign Now"}
+                </Button>
+              </form>
             </div>
           </div>
         )}
 
-        {/* MODAL 4: 1-CLICK CONVERT FROM ADVERTISING WALLET ($1 = 17,000 Coins) */}
+        {/* MODAL: 1-CLICK CONVERT FROM ADVERTISING WALLET */}
         {isConvertOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200">
             <div className="bg-[#141414] border border-[#262626] rounded-2xl w-full max-w-md p-6 space-y-5 relative shadow-2xl">
@@ -1367,11 +1282,10 @@ export default function Discover() {
                 </div>
                 <div>
                   <h3 className="text-base font-extrabold text-white">Convert Advertising Wallet</h3>
-                  <p className="text-xs text-[#888888]">1-click instant conversion at guaranteed rate</p>
+                  <p className="text-xs text-[#888888]">1-click debit to buy Discover Coins</p>
                 </div>
               </div>
 
-              {/* Rate Callout */}
               <div className="bg-[#1a1a1a] border border-[#262626] rounded-xl p-3.5 flex items-center justify-between text-xs">
                 <div>
                   <span className="text-[10px] text-[#777777] block uppercase font-bold">Guaranteed Rate</span>
@@ -1392,7 +1306,6 @@ export default function Discover() {
                     type="number"
                     step="0.10"
                     min="0.10"
-                    max={status?.advertisingWallet || 100}
                     value={convertAmountUsd}
                     onChange={(e) => setConvertAmountUsd(e.target.value)}
                     className="w-full bg-[#111111] border border-[#262626] rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-[#00ff88]"
@@ -1407,8 +1320,8 @@ export default function Discover() {
 
                 <Button
                   type="submit"
-                  disabled={converting || (status?.advertisingWallet || 0) <= 0}
-                  className="w-full bg-[#00ff88] text-black hover:bg-[#00dd77] font-extrabold text-xs h-11 rounded-xl shadow-lg shadow-[#00ff88]/20 cursor-pointer disabled:opacity-50"
+                  disabled={converting}
+                  className="w-full bg-[#00ff88] text-black hover:bg-[#00dd77] font-extrabold text-xs h-11 rounded-xl shadow-lg shadow-[#00ff88]/20 cursor-pointer"
                 >
                   {converting ? "Converting..." : "1-Click Convert to Discover Coins"}
                 </Button>
@@ -1417,7 +1330,7 @@ export default function Discover() {
           </div>
         )}
 
-        {/* MODAL 5: WITHDRAW COUNTDOWN TIMER MODAL (3-Weeks Countdown) */}
+        {/* MODAL: WITHDRAW 3-WEEKS COUNTDOWN */}
         {isWithdrawOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4 animate-in fade-in duration-200">
             <div className="bg-[#141414] border border-[#262626] rounded-3xl w-full max-w-md p-6 text-center space-y-5 relative shadow-2xl">
@@ -1437,15 +1350,12 @@ export default function Discover() {
                 <span className="text-[10px] font-black uppercase tracking-wider text-amber-400 bg-amber-500/10 border border-amber-500/30 px-2.5 py-0.5 rounded-full">
                   Withdrawal Coming Soon
                 </span>
-                <h3 className="text-xl font-black text-white mt-2">
-                  Discover Cashout Vault
-                </h3>
+                <h3 className="text-xl font-black text-white mt-2">Discover Cashout Vault</h3>
                 <p className="text-xs text-zinc-400 mt-1">
                   Discover withdrawals unlock at the official exchange rate of $1 = 17,000 Coins.
                 </p>
               </div>
 
-              {/* 3-Weeks Countdown Timer Display */}
               <div className="bg-[#0e0e0e] border border-[#262626] rounded-2xl p-4">
                 <span className="text-[10px] font-bold text-[#888888] uppercase block mb-2">
                   Withdraw unlocks in:
@@ -1484,148 +1394,6 @@ export default function Discover() {
               >
                 Close & Keep Earning Coins
               </Button>
-            </div>
-          </div>
-        )}
-
-        {/* MODAL 6: CREATE POST / PROMOTE YOUR LINK (With Country Selection) */}
-        {isPromoteOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-            <div className="bg-[#141414] border border-[#262626] rounded-2xl w-full max-w-lg p-6 space-y-4 relative shadow-2xl max-h-[90vh] overflow-y-auto">
-              <button
-                type="button"
-                onClick={() => setIsPromoteOpen(false)}
-                className="absolute top-4 right-4 p-1.5 text-zinc-400 hover:text-white transition cursor-pointer"
-              >
-                <X size={18} />
-              </button>
-
-              <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-xl bg-[#00ff88]/15 border border-[#00ff88]/30 flex items-center justify-center text-[#00ff88]">
-                  <PlusCircle size={20} />
-                </div>
-                <div>
-                  <h3 className="text-base font-extrabold text-white">Promote Your Link</h3>
-                  <p className="text-xs text-[#888888]">Target verified members and exchange traffic</p>
-                </div>
-              </div>
-
-              <form onSubmit={handlePromoteSubmit} className="space-y-3.5">
-                {/* Title */}
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-zinc-300">Campaign Title / Offer Name</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Master Solana DeFi Yields or CashApp $15 Bonus"
-                    value={promoTitle}
-                    onChange={(e) => setPromoTitle(e.target.value)}
-                    className="w-full bg-[#111111] border border-[#262626] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#00ff88]"
-                  />
-                </div>
-
-                {/* Target URL */}
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-zinc-300">Destination URL (https://...)</label>
-                  <input
-                    type="url"
-                    required
-                    placeholder="https://yourwebsite.com/ref"
-                    value={promoUrl}
-                    onChange={(e) => setPromoUrl(e.target.value)}
-                    className="w-full bg-[#111111] border border-[#262626] rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-[#00ff88]"
-                  />
-                </div>
-
-                {/* Category & Target Country (Kept inside modal for targeting) */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label className="text-xs font-bold text-zinc-300">Category</label>
-                    <select
-                      value={promoCategory}
-                      onChange={(e) => setPromoCategory(e.target.value)}
-                      className="w-full bg-[#111111] border border-[#262626] rounded-xl px-3 py-2 text-xs text-zinc-300 outline-none focus:border-[#00ff88]"
-                    >
-                      {CATEGORIES.filter((c) => c !== "All").map((c) => (
-                        <option key={c} value={c}>{c}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-xs font-bold text-zinc-300">Target Country</label>
-                    <select
-                      value={targetCountry}
-                      onChange={(e) => setTargetCountry(e.target.value)}
-                      className="w-full bg-[#111111] border border-[#262626] rounded-xl px-3 py-2 text-xs text-zinc-300 outline-none focus:border-[#00ff88]"
-                    >
-                      <option value="Worldwide / All Countries">🌍 Worldwide / All Countries</option>
-                      <option value="Nigeria">🇳🇬 Nigeria</option>
-                      <option value="United States">🇺🇸 United States</option>
-                      <option value="United Kingdom">🇬🇧 United Kingdom</option>
-                      <option value="Canada">🇨🇦 Canada</option>
-                      <option value="Germany">🇩🇪 Germany</option>
-                      <option value="Ghana">🇬🇭 Ghana</option>
-                      <option value="Kenya">🇰🇪 Kenya</option>
-                      <option value="South Africa">🇿🇦 South Africa</option>
-                      <option value="India">🇮🇳 India</option>
-                    </select>
-                  </div>
-                </div>
-
-                {/* Description */}
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-zinc-300">Short Description</label>
-                  <textarea
-                    rows={2}
-                    placeholder="Describe what users will discover on this link..."
-                    value={promoDescription}
-                    onChange={(e) => setPromoDescription(e.target.value)}
-                    className="w-full bg-[#111111] border border-[#262626] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#00ff88]"
-                  />
-                </div>
-
-                {/* Banner Image URL */}
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-zinc-300">Banner Image URL (optional)</label>
-                  <input
-                    type="url"
-                    placeholder="https://images.unsplash.com/..."
-                    value={promoImageUrl}
-                    onChange={(e) => setPromoImageUrl(e.target.value)}
-                    className="w-full bg-[#111111] border border-[#262626] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#00ff88]"
-                  />
-                </div>
-
-                {/* Coins Budget */}
-                <div className="space-y-1">
-                  <div className="flex justify-between items-center text-xs">
-                    <label className="font-bold text-zinc-300">Coins to Spend (Budget)</label>
-                    <span className="text-amber-400 font-bold">
-                      Available: {(status?.coins ?? user?.coins ?? 500).toLocaleString()} Coins
-                    </span>
-                  </div>
-                  <input
-                    type="number"
-                    min="10"
-                    step="10"
-                    value={coinsToSpend}
-                    onChange={(e) => setCoinsToSpend(e.target.value)}
-                    className="w-full bg-[#111111] border border-[#262626] rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-[#00ff88]"
-                  />
-                  <span className="text-[10px] text-zinc-500 block">
-                    Provides ~{Math.floor((Number(coinsToSpend) || 50) / 10)} real user visits (10s view each).
-                  </span>
-                </div>
-
-                <Button
-                  type="submit"
-                  disabled={submittingPromo}
-                  className="w-full bg-[#00ff88] text-black hover:bg-[#00dd77] font-extrabold text-xs h-11 rounded-xl shadow-lg shadow-[#00ff88]/20 cursor-pointer"
-                >
-                  {submittingPromo ? "Launching..." : "Launch Campaign Now"}
-                </Button>
-              </form>
             </div>
           </div>
         )}

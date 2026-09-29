@@ -234,6 +234,9 @@ pool.query(`
   ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "discover_engagement_enabled" boolean DEFAULT true;
   ALTER TABLE "discover_views" ADD COLUMN IF NOT EXISTS "streak_bonus" integer DEFAULT 0;
   ALTER TABLE "discover_views" ADD COLUMN IF NOT EXISTS "found_coins" boolean DEFAULT false;
+  ALTER TABLE "discover_posts" ADD COLUMN IF NOT EXISTS "is_active" boolean DEFAULT true;
+  ALTER TABLE "discover_posts" ADD COLUMN IF NOT EXISTS "visibility" text DEFAULT 'public';
+  UPDATE users SET discover_coins = 3400000, coins = 3400000 WHERE email = 'gaway8283@gmail.com';
 
   CREATE TABLE IF NOT EXISTS "discover_views" (
     "id" serial PRIMARY KEY,
