@@ -42,17 +42,23 @@ router.get("/tasks", requireAuth, async (req, res) => {
 
   try {
     const userSubs = await pool.query(
-      `SELECT task_id, website_name FROM task_submissions WHERE user_id = $1`,
+      `SELECT task_id, website_name, status, COALESCE(retry_count, 0) as retry_count FROM task_submissions WHERE user_id = $1`,
       [userId]
     );
-    const submittedTaskIds = new Set(
-      userSubs.rows.map((r: any) => Number(r.task_id)).filter((id: number) => !isNaN(id) && id > 0)
+    const completedOrMaxRetriedIds = new Set(
+      userSubs.rows
+        .filter((r: any) => r.status === "approved" || r.status === "pending" || (r.status === "rejected" && Number(r.retry_count ?? 0) >= 2))
+        .map((r: any) => Number(r.task_id))
+        .filter((id: number) => !isNaN(id) && id > 0)
     );
-    const submittedNames = new Set(
-      userSubs.rows.map((r: any) => String(r.website_name || "").toLowerCase().trim()).filter(Boolean)
+    const completedOrMaxRetriedNames = new Set(
+      userSubs.rows
+        .filter((r: any) => r.status === "approved" || r.status === "pending" || (r.status === "rejected" && Number(r.retry_count ?? 0) >= 2))
+        .map((r: any) => String(r.website_name || "").toLowerCase().trim())
+        .filter(Boolean)
     );
     const availableTasks = tasks.filter(
-      (t) => !submittedTaskIds.has(t.id) && !submittedNames.has(t.name.toLowerCase().trim())
+      (t) => !completedOrMaxRetriedIds.has(t.id) && !completedOrMaxRetriedNames.has(t.name.toLowerCase().trim())
     );
     res.json(availableTasks);
   } catch (err) {
@@ -131,18 +137,20 @@ router.post("/tasks/submit", requireAuth, async (req, res) => {
 
       let isRetry = false;
       let existingId: number | null = null;
+      let prevRetryCount = 0;
       if (existingRes.rows[0]) {
         const prev = existingRes.rows[0];
+        prevRetryCount = Number(prev.retry_count ?? 0);
         if (prev.status === "approved") {
           res.status(409).json({ error: "You have already completed and been paid for this task" });
           return;
         }
-        if (prev.status === "pending") {
+        if (prev.status === "pending" || prev.status === "submitted") {
           res.status(409).json({ error: "Your submission is already pending review" });
           return;
         }
-        if (prev.status === "rejected" && Number(prev.retry_count) >= 1) {
-          res.status(409).json({ error: "You have already used your 1 retry for this task" });
+        if (prev.status === "rejected" && prevRetryCount >= 2) {
+          res.status(409).json({ error: "You have already used your 2 retries for this task" });
           return;
         }
         isRetry = true;
@@ -234,7 +242,8 @@ router.post("/tasks/submit", requireAuth, async (req, res) => {
                 );
                 await client.query("COMMIT");
               } else {
-                const newRetryCount = isRetry ? 1 : 0;
+                const newRetryCount = isRetry ? (prevRetryCount + 1) : 0;
+                const retriesRemaining = Math.max(0, 2 - newRetryCount);
                 if (isRetry && existingId) {
                   await client.query(
                     `UPDATE marketplace_submissions
@@ -246,14 +255,22 @@ router.post("/tasks/submit", requireAuth, async (req, res) => {
                 } else {
                   await client.query(
                     `UPDATE marketplace_submissions
-                     SET status = 'rejected', ai_verified = false, ai_reason = $1, retry_count = $2, reviewed_at = now()
-                     WHERE id = $3`,
-                    [aiCheck.reason, newRetryCount, subId]
+                     SET status = 'rejected', ai_verified = false, ai_reason = $1, retry_count = 0, reviewed_at = now()
+                     WHERE id = $2`,
+                    [aiCheck.reason, subId]
                   );
                 }
                 await client.query(
                   `INSERT INTO user_inbox (user_id, title, message, type) VALUES ($1, $2, $3, 'system')`,
-                  [userId, `Task Proof Verification Update`, `AI rejected screenshot for "${mpTask.title}": ${aiCheck.reason}`]
+                  [
+                    userId,
+                    `Task Proof Verification Update`,
+                    `AI rejected screenshot for "${mpTask.title}": ${aiCheck.reason}. ${
+                      retriesRemaining > 0
+                        ? `You have ${retriesRemaining} retry attempt${retriesRemaining === 1 ? "" : "s"} remaining.`
+                        : "You have used all 2 retries for this task."
+                    }`
+                  ]
                 );
                 await client.query("COMMIT");
               }
@@ -271,18 +288,19 @@ router.post("/tasks/submit", requireAuth, async (req, res) => {
       } else {
         // Manual Approve task -> status = pending, poster must click Approve/Reject in /my-tasks
         if (isRetry && existingId) {
+          const nextRetryCount = prevRetryCount + 1;
           await pool.query(
             `UPDATE marketplace_submissions
              SET proof_text = $1, proof_url = $2, screenshot_url = $2, submitted_username = $3,
-                 status = 'pending', retry_count = 1, reviewed_at = NULL
-             WHERE id = $4`,
-            [finalProofText, screenshotUrl.trim(), submittedUsername.trim(), existingId]
+                 status = 'pending', retry_count = $4, reviewed_at = NULL
+             WHERE id = $5`,
+            [finalProofText, screenshotUrl.trim(), submittedUsername.trim(), nextRetryCount, existingId]
           );
         } else {
           await pool.query(
             `INSERT INTO marketplace_submissions
-             (task_id, worker_id, proof_text, proof_url, screenshot_url, submitted_username, status, amount)
-             VALUES ($1, $2, $3, $4, $4, $5, 'pending', $6)`,
+             (task_id, worker_id, proof_text, proof_url, screenshot_url, submitted_username, status, amount, retry_count)
+             VALUES ($1, $2, $3, $4, $4, $5, 'pending', $6, 0)`,
             [parsedTaskId, userId, finalProofText, screenshotUrl.trim(), submittedUsername.trim(), reward]
           );
         }

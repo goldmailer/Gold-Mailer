@@ -1,4 +1,5 @@
-import { useState, useRef } from "react";
+import {
+  RotateCcw, useState, useRef } from "react";
 import { Link } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Sidebar } from "@/components/Sidebar";
@@ -32,6 +33,8 @@ type Submission = {
   earnedAmount: number;
   telegramVerified?: string;
   createdAt: string;
+  retryCount?: number;
+  aiReason?: string | null;
 };
 
 function StatusBadge({ status }: { status: string }) {
@@ -364,9 +367,11 @@ export default function Tasks() {
 
   const pendingMap: Record<string, boolean> = {};
   const approvedMap: Record<string, boolean> = {};
+  const maxRetriedMap: Record<string, boolean> = {};
   for (const s of submissions) {
     if (s.status === "pending") pendingMap[s.websiteName] = true;
     if (s.status === "approved") approvedMap[s.websiteName] = true;
+    if (s.status === "rejected" && Number(s.retryCount ?? 0) >= 2) maxRetriedMap[s.websiteName] = true;
   }
 
   const generalTasks = tasks.filter((t) => !t.forNG);
@@ -595,6 +600,33 @@ export default function Tasks() {
                           )}
                         </div>
                       </div>
+                      {s.status === "rejected" && (
+                        <div className="mt-3 pt-2.5 border-t border-[#262626] flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <span className="text-zinc-400">
+                            {Number(s.retryCount ?? 0) >= 2
+                              ? "No retries remaining (all 2 used)"
+                              : `${2 - Number(s.retryCount ?? 0)} of 2 retries remaining`}
+                          </span>
+                          {Number(s.retryCount ?? 0) < 2 && (
+                            <Button
+                              size="sm"
+                              className="h-7 px-3 text-xs bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77] gap-1 cursor-pointer"
+                              onClick={() => {
+                                const t = tasks.find((x) => x.name === s.websiteName) || {
+                                  id: s.taskId || 0,
+                                  name: s.websiteName,
+                                  url: s.websiteUrl || "",
+                                  earn: s.earnedAmount || 0,
+                                  taskType: "Custom",
+                                };
+                                handleStartTask(t as any);
+                              }}
+                            >
+                              <RotateCcw size={12} /> Retry Task ({2 - Number(s.retryCount ?? 0)} Left)
+                            </Button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>

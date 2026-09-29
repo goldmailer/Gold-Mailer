@@ -100,10 +100,12 @@ function StatusBadge({ status }: { status: string }) {
 
 function SubmissionModal({
   task,
+  existingSubmission,
   onClose,
   onSubmittedSuccess,
 }: {
   task: MarketplaceTask;
+  existingSubmission?: UserSubmission | null;
   onClose: () => void;
   onSubmittedSuccess: () => void;
 }) {
@@ -130,12 +132,24 @@ function SubmissionModal({
   // Define secondsLeft variable before using it in tasks page submit proof flow
   const [secondsLeft, setSecondsLeft] = useState<number>(0);
 
+  const isPreviouslyRejected = existingSubmission?.status === "rejected";
+  const prevRetryCount = Number(existingSubmission?.retryCount ?? 0);
+  const initialRetriesLeft = Math.max(0, 2 - prevRetryCount);
+
   // AI rejection state & retry tracking
   const [aiRejection, setAiRejection] = useState<{
     reason: string;
     canRetry: boolean;
     retriesRemaining: number;
-  } | null>(null);
+  } | null>(
+    isPreviouslyRejected
+      ? {
+          reason: existingSubmission?.aiReason || "Previous screenshot proof was rejected.",
+          canRetry: initialRetriesLeft > 0,
+          retriesRemaining: initialRetriesLeft,
+        }
+      : null
+  );
 
   const approvalType = (task.approvalType ?? task.approval_type ?? "auto") === "manual" ? "manual" : "auto";
 
@@ -192,7 +206,7 @@ function SubmissionModal({
         toast({
           title: "AI Check Rejected Screenshot",
           description: data.canRetry
-            ? `${data.reason} (You have 1 retry remaining)`
+            ? `${data.reason} (You have ${data.retriesRemaining ?? 1} retry attempt${Number(data.retriesRemaining) === 1 ? "" : "s"} remaining)`
             : `${data.reason} (No retries remaining)`,
           variant: "destructive",
         });
@@ -256,11 +270,11 @@ function SubmissionModal({
             <p>{aiRejection.reason}</p>
             {aiRejection.canRetry ? (
               <p className="text-[#00ff88] font-bold">
-                You have {aiRejection.retriesRemaining} retry remaining. Please upload a clear, full screenshot.
+                You have {aiRejection.retriesRemaining} retry attempt{aiRejection.retriesRemaining === 1 ? "" : "s"} remaining. Please upload a clear, full screenshot.
               </p>
             ) : (
               <p className="text-zinc-400">
-                You have used all retries for this task.
+                You have used all 2 retries for this task.
               </p>
             )}
           </div>
@@ -377,7 +391,7 @@ function SubmissionModal({
               </span>
             ) : aiRejection?.canRetry ? (
               <>
-                <RotateCcw size={14} /> Retry Submission (1 Left)
+                <RotateCcw size={14} /> Retry Submission ({aiRejection.retriesRemaining} Left)
               </>
             ) : (
               "Submit Proof"
@@ -396,6 +410,7 @@ export default function Marketplace() {
   const [search, setSearch] = useState("");
   const [type, setType] = useState("");
   const [selected, setSelected] = useState<MarketplaceTask | null>(null);
+  const [selectedSubmission, setSelectedSubmission] = useState<UserSubmission | null>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
 
   // Fetch available tasks
@@ -446,8 +461,19 @@ export default function Marketplace() {
   });
 
   // Build set of task IDs already performed by the user
+  // Tasks that are rejected with retries remaining (< 2) can still be retried!
   const performedTaskIds = useMemo(() => {
-    return new Set(userSubmissions.map((s) => s.taskId));
+    return new Set(
+      userSubmissions
+        .filter(
+          (s) =>
+            s.status === "approved" ||
+            s.status === "pending" ||
+            s.status === "submitted" ||
+            (s.status === "rejected" && Number(s.retryCount ?? 0) >= 2)
+        )
+        .map((s) => s.taskId)
+    );
   }, [userSubmissions]);
 
   // Tasks Options: Filter out tasks the user has already performed so they NEVER display in options!
@@ -492,7 +518,9 @@ export default function Marketplace() {
 
     const targetUrl = task.taskUrl || task.url || "https://tasknest.name.ng";
     window.open(targetUrl, "_blank", "noopener,noreferrer");
+    const prev = userSubmissions.find((s) => s.taskId === task.id) || null;
     setSelected(task);
+    setSelectedSubmission(prev);
   };
 
   const grouped = useMemo(
@@ -534,10 +562,15 @@ export default function Marketplace() {
       {selected && (
         <SubmissionModal
           task={selected}
-          onClose={() => setSelected(null)}
+          existingSubmission={selectedSubmission}
+          onClose={() => {
+            setSelected(null);
+            setSelectedSubmission(null);
+          }}
           onSubmittedSuccess={() => {
-            // Once performed, switch directly to history so user sees it in Tasks History
             setActiveTab("history");
+            refetchSubmissions();
+            refetchTasks();
           }}
         />
       )}
@@ -727,13 +760,7 @@ export default function Marketplace() {
                       ))}
                     </div>
 
-                    {groupIndex < grouped.length - 1 && (
-                      <AdUnit
-                        placement="general"
-                        zoneId={import.meta.env.VITE_MONETAG_ZONE_FEED || "284730"}
-                        label="Sponsored task"
-                      />
-                    )}
+
                   </div>
                 ))
               )}
@@ -778,6 +805,44 @@ export default function Marketplace() {
                       </div>
                       <h3 className="text-base font-bold text-white truncate">{sub.title}</h3>
                       <p className="text-xs text-zinc-400 line-clamp-2">{sub.proofText}</p>
+                      {sub.status === "rejected" && (
+                        <div className="mt-2 rounded-xl border border-red-500/20 bg-red-500/10 p-2.5 text-xs text-red-200 space-y-2">
+                          {sub.aiReason && (
+                            <p className="font-medium text-red-300">
+                              Rejection note: {sub.aiReason}
+                            </p>
+                          )}
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-red-500/20">
+                            <span className="font-semibold text-zinc-300">
+                              {Number(sub.retryCount ?? 0) >= 2
+                                ? "No retries remaining (all 2 used)"
+                                : `${2 - Number(sub.retryCount ?? 0)} of 2 retries remaining`}
+                            </span>
+                            {Number(sub.retryCount ?? 0) < 2 && (
+                              <Button
+                                size="sm"
+                                onClick={() => {
+                                  const t = tasks.find((x) => x.id === sub.taskId) || ({
+                                    id: sub.taskId,
+                                    title: sub.title,
+                                    taskType: sub.taskType || "Custom Task",
+                                    payPerTask: sub.amount,
+                                    description: sub.title,
+                                    workersNeeded: 1,
+                                    workersCompleted: 0,
+                                    approvalType: sub.approvalType,
+                                  } as any);
+                                  setSelected(t);
+                                  setSelectedSubmission(sub);
+                                }}
+                                className="h-7 px-3 text-xs bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77] gap-1 cursor-pointer"
+                              >
+                                <RotateCcw size={12} /> Retry Task ({2 - Number(sub.retryCount ?? 0)} Left)
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      )}
                       <p className="text-[11px] text-[#71717a]">
                         Submitted on {new Date(sub.createdAt).toLocaleString()}
                       </p>

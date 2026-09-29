@@ -1,0 +1,182 @@
+/**
+ * Global Ad Configuration & Routing Rules
+ *
+ * Rules:
+ * 1. Strictly block ALL ads on these 4 pages (no banner ads, no pop-up ads):
+ *    - Survey page (/surveys, /dashboard/surveys, /bitlabs, /dashboard/bitlabs, etc.)
+ *    - Tasks page (/tasks, /my-tasks, /post-task, /submissions, etc.)
+ *    - Link Social Account page (/social, /socials, /social-accounts, /my-social, /profile, etc.)
+ *    - Complete Survey page (/complete-survey, /survey/complete, /surveys/complete, etc.)
+ *
+ * 2. Discovery page (/discover, /discovery):
+ *    - Show ONLY small banner ads, NOT pop-ups.
+ *
+ * 3. Everywhere else in the app:
+ *    - Show all ad types: small banner ads AND pop-up ads.
+ */
+
+export function normalizePath(pathOrUrl?: string): string {
+  if (!pathOrUrl) {
+    if (typeof window !== "undefined") {
+      return (window.location.pathname + window.location.search).toLowerCase();
+    }
+    return "";
+  }
+  return pathOrUrl.toLowerCase();
+}
+
+/**
+ * Returns true if the path is an admin route.
+ */
+export function isAdminPath(pathOrUrl?: string): boolean {
+  const p = normalizePath(pathOrUrl);
+  return p.includes("/admin");
+}
+
+/**
+ * Returns true if the page is one of the 4 pages where ALL ads are completely blocked:
+ * 1. Survey page
+ * 2. Tasks page
+ * 3. Link Social Account page
+ * 4. Complete Survey page
+ * (Also excludes /admin pages for platform safety)
+ */
+export function isAdBlockedPage(pathOrUrl?: string): boolean {
+  const p = normalizePath(pathOrUrl);
+
+  if (isAdminPath(p)) {
+    return true;
+  }
+
+  // 1. Survey page
+  if (
+    p.includes("/surveys") ||
+    p.includes("/survey") ||
+    p.includes("bitlabs") ||
+    p.includes("cpx-direct") ||
+    p.includes("theoremreach")
+  ) {
+    return true;
+  }
+
+  // 2. Tasks page
+  if (
+    p.includes("/tasks") ||
+    p.includes("/my-tasks") ||
+    p.includes("/post-task") ||
+    p.includes("/submissions") ||
+    p.includes("tasknest.name.ng/tasks") ||
+    p.includes("/task/")
+  ) {
+    return true;
+  }
+
+  // 3. Link Social Account page (including /profile and /onboarding where social accounts are linked)
+  if (
+    p.includes("social") ||
+    p.includes("/profile") ||
+    p.includes("/setup-profile") ||
+    p.includes("/onboarding")
+  ) {
+    return true;
+  }
+
+  // 4. Complete Survey page
+  if (
+    p.includes("complete-survey") ||
+    p.includes("completesurvey") ||
+    p.includes("complete_survey") ||
+    (p.includes("survey") && p.includes("complete"))
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Returns true if the page is the Discovery page.
+ */
+export function isDiscoveryPage(pathOrUrl?: string): boolean {
+  const p = normalizePath(pathOrUrl);
+  return p.includes("discover");
+}
+
+/**
+ * Returns true if pop-up ads are blocked on this page:
+ * - Blocked on the 4 completely blocked pages (Survey, Tasks, Link Social Account, Complete Survey)
+ * - Blocked on Discovery page (where ONLY small banner ads are allowed, no pop-ups)
+ * - Blocked on Admin
+ */
+export function isPopupBlocked(pathOrUrl?: string): boolean {
+  return isAdBlockedPage(pathOrUrl) || isDiscoveryPage(pathOrUrl);
+}
+
+/**
+ * Returns true if small banner ads are allowed on this page:
+ * - Allowed on Discovery page
+ * - Allowed on all other general pages
+ * - BLOCKED on the 4 completely blocked pages and Admin
+ */
+export function isSmallBannerAllowed(pathOrUrl?: string): boolean {
+  return !isAdBlockedPage(pathOrUrl);
+}
+
+/**
+ * Actively purge any Monetag script tags, ad iframes, and pop-up overlays from the DOM.
+ */
+export function purgeMonetagElements(purgeBanners: boolean = false): void {
+  if (typeof document === "undefined") return;
+  try {
+    // Purge popunder/popup tags & overlays
+    document
+      .querySelectorAll(
+        'script[data-zone="284730"], [data-popunder], [class*="popunder"], [id*="popunder"]'
+      )
+      .forEach((el) => {
+        try {
+          el.remove();
+        } catch {}
+      });
+
+    // If banners are also blocked, remove ad scripts and reset banner containers
+    if (purgeBanners) {
+      document
+        .querySelectorAll(
+          'script[src*="quge5.com"], script[src*="5gvci.com"], script[src*="n6wxm.com"], script[src*="tag.min.js"], [data-monetag-tag]'
+        )
+        .forEach((el) => {
+          try {
+            el.remove();
+          } catch {}
+        });
+
+      document
+        .querySelectorAll('.monetag-ad-unit, [data-ad-slot="true"]')
+        .forEach((el) => {
+          try {
+            if (el instanceof HTMLElement) {
+              el.style.display = "none";
+            }
+          } catch {}
+        });
+    }
+
+    // Purge any floating in-app push/popup iframes
+    const iframes = Array.from(document.querySelectorAll("iframe"));
+    iframes.forEach((iframe) => {
+      try {
+        const style = iframe.style;
+        const computed = window.getComputedStyle(iframe);
+        const isFixed = style.position === "fixed" || computed.position === "fixed";
+        const zIdx = Number(style.zIndex || computed.zIndex) || 0;
+        const srcdoc = iframe.getAttribute("srcdoc") || "";
+        const isAdFrame = (iframe as any).$IG$ === 1 || (isFixed && zIdx >= 10000) || srcdoc.includes("<body") || !iframe.src || iframe.src === "about:blank";
+        if (isAdFrame && (purgeBanners || isFixed)) {
+          iframe.style.display = "none";
+          iframe.remove();
+        }
+      } catch {}
+    });
+  } catch {}
+}

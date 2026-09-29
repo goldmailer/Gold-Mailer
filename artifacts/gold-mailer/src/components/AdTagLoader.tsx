@@ -1,3 +1,4 @@
+import { isAdBlockedPage, isPopupBlocked, purgeMonetagElements } from "@/lib/adConfig";
 import { useEffect } from "react";
 import { useLocation } from "wouter";
 
@@ -241,6 +242,10 @@ export function installMonetagPopupController(): void {
         stack.includes("alwingulla");
 
       if (isAdCall) {
+        const currentPath = typeof window !== "undefined" ? window.location.pathname : "";
+        if (isPopupBlocked(currentPath)) {
+          return null;
+        }
         const now = Date.now();
         const tapped = window.__lastTappedElement || null;
 
@@ -506,6 +511,15 @@ export function installMonetagPopupController(): void {
     // Purge any invisible click-jacking overlays on every tick
     purgeClickjackingOverlays();
 
+    const currentPath = typeof window !== "undefined" ? window.location.pathname : "";
+    if (isPopupBlocked(currentPath)) {
+      state.phase = "idle";
+      state.activeBannerKey = null;
+      window.nsto = true;
+      purgeMonetagElements(false);
+      return;
+    }
+
     const iframes = getMonetagPopupIframes();
 
     // If multiple Monetag popup iframes exist, remove duplicates so only 1 can show
@@ -637,22 +651,17 @@ if (typeof window !== "undefined") {
  */
 export function AdTagLoader() {
   const [location] = useLocation();
-  const isAdmin =
-    location.toLowerCase().includes("/admin") ||
-    (typeof window !== "undefined" &&
-      (window.location.pathname.toLowerCase().includes("/admin") ||
-        window.location.href.toLowerCase().includes("/admin")));
+  const adBlocked = isAdBlockedPage(location);
+  const popupBlocked = isPopupBlocked(location);
 
   useEffect(() => {
-    if (isAdmin) {
-      if (typeof document !== "undefined") {
-        document
-          .querySelectorAll(
-            'script[src*="quge5.com"], script[src*="5gvci.com"], script[src*="n6wxm.com"], script[src*="tag.min.js"], [data-monetag-tag], [id*="monetag"], [class*="monetag"]'
-          )
-          .forEach((el) => el.remove());
-      }
+    if (adBlocked) {
+      purgeMonetagElements(true);
       return;
+    }
+
+    if (popupBlocked) {
+      purgeMonetagElements(false);
     }
 
     installMonetagPopupController();
@@ -661,8 +670,7 @@ export function AdTagLoader() {
     function injectTags(tags: Array<{ tag_slot: string; tag_code: string }>) {
       if (
         !isMounted ||
-        window.location.pathname.toLowerCase().includes("/admin") ||
-        window.location.href.toLowerCase().includes("/admin")
+        isAdBlockedPage(window.location.pathname)
       ) {
         return;
       }

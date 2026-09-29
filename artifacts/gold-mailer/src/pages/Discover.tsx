@@ -1,3 +1,4 @@
+import { AdUnit } from "@/components/AdUnit";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { Link } from "wouter";
 import {
@@ -393,6 +394,11 @@ export default function Discover() {
       <Sidebar />
 
       <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-6">
+        {/* Sponsored Small Banner Ad (Allowed on Discovery Page) */}
+        <div className="w-full">
+          <AdUnit placement="general" zoneId={import.meta.env.VITE_MONETAG_ZONE_DASHBOARD || "284730"} label="Sponsored" />
+        </div>
+
         {/* Top Header */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-[#141414] border border-[#262626] rounded-2xl p-5 shadow-lg">
           <div>

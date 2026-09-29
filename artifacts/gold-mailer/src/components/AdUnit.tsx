@@ -1,3 +1,5 @@
+import { useLocation } from "wouter";
+import { isSmallBannerAllowed, isAdBlockedPage } from "@/lib/adConfig";
 import { installMonetagPopupController } from "./AdTagLoader";
 import { useEffect, useRef, useState } from "react";
 
@@ -85,8 +87,10 @@ export function resetAdsSettingsCache() {
  * Only renders in designated slots, never on arbitrary clicks.
  */
 export function AdUnit({ placement, zoneId, label = "Sponsored", size = "fluid" }: Props) {
-  // STRICT RULE: If on ANY admin page, NEVER render ads.
-  if (isAdminPath()) {
+  const [location] = useLocation();
+
+  // STRICT RULE: Do NOT show ads on Survey page, Tasks page, Link Social Account page, Complete Survey page, or Admin
+  if (isAdminPath() || isAdBlockedPage(location) || !isSmallBannerAllowed(location)) {
     return null;
   }
 
@@ -146,7 +150,7 @@ export function AdUnit({ placement, zoneId, label = "Sponsored", size = "fluid" 
     };
   }, [checked, enabled, placement, effectiveZone]);
 
-  if (isAdminPath() || !checked || !enabled || !effectiveZone) return null;
+  if (isAdminPath() || isAdBlockedPage(location) || !isSmallBannerAllowed(location) || !checked || !enabled || !effectiveZone) return null;
 
   const sizeClass =
     size === "leaderboard"

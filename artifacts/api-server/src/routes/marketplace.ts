@@ -418,21 +418,23 @@ router.post("/marketplace/tasks/:id/submit", requireAuth, async (req, res) => {
 
     let isRetry = false;
     let existingId: number | null = null;
+    let prevRetryCount = 0;
     if (existing.rows[0]) {
       const prev = existing.rows[0];
+      prevRetryCount = Number(prev.retry_count ?? 0);
       if (prev.status === "approved") {
         await client.query("ROLLBACK");
         res.status(409).json({ error: "You have already completed and been paid for this task" });
         return;
       }
-      if (prev.status === "pending") {
+      if (prev.status === "pending" || prev.status === "submitted") {
         await client.query("ROLLBACK");
         res.status(409).json({ error: "Your submission is already pending review" });
         return;
       }
-      if (prev.status === "rejected" && Number(prev.retry_count) >= 1) {
+      if (prev.status === "rejected" && prevRetryCount >= 2) {
         await client.query("ROLLBACK");
-        res.status(409).json({ error: "You have already used your 1 retry for this task" });
+        res.status(409).json({ error: "You have already used your 2 retries for this task" });
         return;
       }
       isRetry = true;
@@ -524,7 +526,8 @@ router.post("/marketplace/tasks/:id/submit", requireAuth, async (req, res) => {
               );
               await bgClient.query("COMMIT");
             } else {
-              const newRetryCount = isRetry ? 1 : 0;
+              const newRetryCount = isRetry ? (prevRetryCount + 1) : 0;
+              const retriesRemaining = Math.max(0, 2 - newRetryCount);
               if (isRetry && existingId) {
                 await bgClient.query(
                   `UPDATE marketplace_submissions
@@ -535,14 +538,22 @@ router.post("/marketplace/tasks/:id/submit", requireAuth, async (req, res) => {
               } else {
                 await bgClient.query(
                   `UPDATE marketplace_submissions
-                   SET status = 'rejected', ai_verified = false, ai_reason = $1, retry_count = $2, reviewed_at = now()
-                   WHERE id = $3`,
-                  [aiCheck.reason, newRetryCount, subId]
+                   SET status = 'rejected', ai_verified = false, ai_reason = $1, retry_count = 0, reviewed_at = now()
+                   WHERE id = $2`,
+                  [aiCheck.reason, subId]
                 );
               }
               await bgClient.query(
                 `INSERT INTO user_inbox (user_id, title, message, type) VALUES ($1, $2, $3, 'system')`,
-                [workerUserId, `Task Proof Verification Update`, `AI rejected screenshot for "${task.title}": ${aiCheck.reason}`]
+                [
+                  workerUserId,
+                  `Task Proof Verification Update`,
+                  `AI rejected screenshot for "${task.title}": ${aiCheck.reason}. ${
+                    retriesRemaining > 0
+                      ? `You have ${retriesRemaining} retry attempt${retriesRemaining === 1 ? "" : "s"} remaining.`
+                      : "You have used all 2 retries for this task."
+                  }`
+                ]
               );
               await bgClient.query("COMMIT");
             }
@@ -562,18 +573,19 @@ router.post("/marketplace/tasks/:id/submit", requireAuth, async (req, res) => {
     // Manual Approve tasks: status = pending, poster must click Approve/Reject in /my-tasks
     let createdRow: any;
     if (isRetry && existingId) {
+      const nextRetryCount = prevRetryCount + 1;
       const updated = await client.query(
         `UPDATE marketplace_submissions
          SET proof_text = $1, proof_url = $2, screenshot_url = $2, submitted_username = $3,
-             status = 'pending', retry_count = 1, reviewed_at = NULL
-         WHERE id = $4 RETURNING *`,
-        [proofText, screenshotUrl, submittedUsername || null, existingId]
+             status = 'pending', retry_count = $4, reviewed_at = NULL
+         WHERE id = $5 RETURNING *`,
+        [proofText, screenshotUrl, submittedUsername || null, nextRetryCount, existingId]
       );
       createdRow = updated.rows[0];
     } else {
       const created = await client.query(
-        `INSERT INTO marketplace_submissions (task_id, worker_id, proof_text, proof_url, screenshot_url, submitted_username, status, amount)
-         VALUES ($1, $2, $3, $4, $4, $5, 'pending', $6) RETURNING *`,
+        `INSERT INTO marketplace_submissions (task_id, worker_id, proof_text, proof_url, screenshot_url, submitted_username, status, amount, retry_count)
+         VALUES ($1, $2, $3, $4, $4, $5, 'pending', $6, 0) RETURNING *`,
         [taskId, req.session.userId, proofText, screenshotUrl, submittedUsername || null, reward],
       );
       createdRow = created.rows[0];
@@ -728,6 +740,20 @@ const handlePosterReviewSubmission = async (req: any, res: any) => {
       await client.query(
         `INSERT INTO user_inbox (user_id, title, message, type) VALUES ($1, $2, $3, 'reward')`,
         [row.worker_id, `You earned $${reward.toFixed(2)}!`, `Your proof for "${row.title}" was approved by the poster and +$${reward.toFixed(2)} has been added to your balance.`]
+      );
+    } else if (decision === "rejected") {
+      const retriesLeft = Math.max(0, 2 - Number(row.retry_count ?? 0));
+      await client.query(
+        `INSERT INTO user_inbox (user_id, title, message, type) VALUES ($1, $2, $3, 'system')`,
+        [
+          row.worker_id,
+          `Task Submission Rejected: ${row.title}`,
+          `Your proof for "${row.title}" was rejected by the task creator. ${
+            retriesLeft > 0
+              ? `You have ${retriesLeft} retry attempt${retriesLeft === 1 ? "" : "s"} remaining.`
+              : "You have used all 2 retries for this task."
+          }`
+        ]
       );
     }
 

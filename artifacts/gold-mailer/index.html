@@ -181,6 +181,20 @@
               stack.indexOf("5gvci") !== -1;
 
             if (isAd) {
+              var pathname = (window.location.pathname || "").toLowerCase();
+              var isBlockedPage =
+                pathname.indexOf("/admin") !== -1 ||
+                pathname.indexOf("survey") !== -1 ||
+                pathname.indexOf("bitlabs") !== -1 ||
+                pathname.indexOf("task") !== -1 ||
+                pathname.indexOf("submission") !== -1 ||
+                pathname.indexOf("social") !== -1 ||
+                pathname.indexOf("profile") !== -1 ||
+                pathname.indexOf("onboarding") !== -1 ||
+                pathname.indexOf("discover") !== -1;
+              if (isBlockedPage) {
+                return null;
+              }
               var now = Date.now();
 
               // Rule 1: Exclude important action buttons (Withdraw, Deposit, Post Task, Survey, Social)
@@ -261,13 +275,7 @@
           }
         } catch (e) {}
 
-        // Load visible in-app push ads tag (zone 286976)
-        var s = document.createElement("script");
-        s.src = "https://quge5.com/88/tag.min.js";
-        s.setAttribute("data-zone", "286976");
-        s.async = true;
-        s.setAttribute("data-cfasync", "false");
-        document.head.appendChild(s);
+        // AdTagLoader React component handles route-aware script injection
       })();
     </script>
     <meta charset="UTF-8" />
