@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 import { ALL_COUNTRIES } from "@/lib/countries";
 import { taskTypes, TASK_PRICING_OPTIONS } from "@/lib/marketplace";
 import { useToast } from "@/hooks/use-toast";
-import { Trash2, Plus, Check, X, ArrowLeft, ArrowRight, Settings, Users, List, Pencil, ToggleLeft, ToggleRight, MessageSquare, Send, ShieldCheck, ClipboardList, Eye, Clock, Phone, DollarSign, Tv, Bell, Mail, Zap } from "lucide-react";
+import { Trash2, Plus, Check, X, ArrowLeft, ArrowRight, Settings, Users, List, Pencil, ToggleLeft, ToggleRight, MessageSquare, Send, ShieldCheck, ClipboardList, Eye, Clock, Phone, DollarSign, Tv, Bell, Mail, Zap, BellRing, Loader2 } from "lucide-react";
 import { Link } from "wouter";
 import { resetAdsSettingsCache, resetMasterAdsCache } from "@/components/AdUnit";
 import { getLiveUsdToNgnRate, convertUsdToLocal } from "@/lib/currency";
@@ -324,6 +324,35 @@ export default function Admin() {
     } finally {
       setIsPushingReminders(false);
       setPushingUserId(null);
+    }
+  };
+
+  const [isPushingTaskReminders, setIsPushingTaskReminders] = useState(false);
+  const handlePushTaskReminders = async () => {
+    if (!confirm("Send push notification reminders to all users for undone/available tasks?")) return;
+    setIsPushingTaskReminders(true);
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      const res = await fetch("/api/admin/tasks/push-reminder", {
+        method: "POST",
+        credentials: "include",
+        headers,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || "Failed to push task reminders");
+      toast({
+        title: data.success ? "🔔 Task Push Reminders Sent!" : "Notice",
+        description: data.message || `Sent reminders to ${data.count} users for ${data.tasksCount} task(s).`,
+      });
+    } catch (err: any) {
+      toast({
+        title: "Push Failed",
+        description: err.message || "Failed to send task reminders.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsPushingTaskReminders(false);
     }
   };
 
@@ -2083,6 +2112,38 @@ export default function Admin() {
         {/* ── TASKS TAB ── */}
         {tab === "tasks" && (
           <div>
+            {/* Push Notification Button to Remind Users of Undone Tasks */}
+            <div className="flex items-center justify-between flex-wrap gap-3 bg-gradient-to-r from-violet-950/40 via-purple-950/30 to-emerald-950/40 border border-violet-500/30 p-4 rounded-2xl mb-6 shadow-lg">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-violet-600/20 border border-violet-500/30 flex items-center justify-center text-violet-400 shrink-0">
+                  <BellRing size={20} className="text-amber-400" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-white">Push Notification: Remind Users of Undone Tasks</h3>
+                  <p className="text-xs text-zinc-300">
+                    Send instant push alerts & inbox reminders to all users for available tasks that have not been done.
+                  </p>
+                </div>
+              </div>
+              <Button
+                disabled={isPushingTaskReminders}
+                onClick={handlePushTaskReminders}
+                className="bg-gradient-to-r from-violet-600 via-fuchsia-600 to-emerald-500 hover:from-violet-500 hover:to-emerald-400 text-white font-extrabold text-xs h-10 px-4 rounded-xl shadow-lg shadow-violet-500/25 flex items-center gap-2 cursor-pointer transition-all hover:scale-[1.02]"
+              >
+                {isPushingTaskReminders ? (
+                  <>
+                    <Loader2 size={15} className="animate-spin" />
+                    <span>Pushing Task Reminders...</span>
+                  </>
+                ) : (
+                  <>
+                    <BellRing size={15} />
+                    <span>Send Push Reminder (Undone Tasks)</span>
+                  </>
+                )}
+              </Button>
+            </div>
+
             <h2 className="font-bold text-lg mb-1">Task Submissions ({(taskSubmissions as any[]).length})</h2>
             <p className="text-sm text-muted-foreground mb-6">Review task proof submissions. Approving credits $0.70 to the user.</p>
 
@@ -2215,6 +2276,35 @@ export default function Admin() {
                 </Button>
               </div>
             </div>
+            <div className="flex items-center justify-between flex-wrap gap-3 bg-gradient-to-r from-violet-950/40 via-purple-950/30 to-emerald-950/40 border border-violet-500/30 p-4 rounded-2xl shadow-lg">
+              <div>
+                <h3 className="text-sm font-black text-white flex items-center gap-2">
+                  <BellRing size={16} className="text-amber-400" />
+                  <span>Push Notification Reminder</span>
+                </h3>
+                <p className="text-xs text-zinc-300">
+                  Notify all users about open advertiser tasks that have not been completed yet.
+                </p>
+              </div>
+              <Button
+                disabled={isPushingTaskReminders}
+                onClick={handlePushTaskReminders}
+                className="bg-gradient-to-r from-violet-600 via-fuchsia-600 to-emerald-500 hover:from-violet-500 hover:to-emerald-400 text-white font-extrabold text-xs h-9 px-4 rounded-xl shadow-lg shadow-violet-500/25 flex items-center gap-2 cursor-pointer transition-all hover:scale-[1.02]"
+              >
+                {isPushingTaskReminders ? (
+                  <>
+                    <Loader2 size={14} className="animate-spin" />
+                    <span>Pushing Reminders...</span>
+                  </>
+                ) : (
+                  <>
+                    <BellRing size={14} />
+                    <span>Send Task Reminder to Users</span>
+                  </>
+                )}
+              </Button>
+            </div>
+
             <section className="rounded-2xl border border-border bg-card p-5">
               <h3 className="font-bold">Advertiser tasks</h3>
               <div className="mt-4 space-y-3">

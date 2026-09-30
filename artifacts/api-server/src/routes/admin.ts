@@ -1097,6 +1097,86 @@ router.post("/admin/users/push-verification-reminder", requireAdmin, async (req,
     res.status(500).json({ error: err?.message || "Failed to push verification notifications." });
   }
 });
+// POST /admin/tasks/push-reminder — push notifications to users to remind them to do undone tasks
+router.post("/admin/tasks/push-reminder", requireAdmin, async (_req, res) => {
+  try {
+    // 1. Find all active marketplace tasks with remaining workers needed
+    const activeTasks = await pool.query(
+      `SELECT id, title, task_type, pay_per_task, workers_needed, workers_completed
+       FROM marketplace_tasks
+       WHERE status = 'approved' AND workers_completed < workers_needed
+       ORDER BY created_at DESC
+       LIMIT 50`
+    );
+
+    if (activeTasks.rows.length === 0) {
+      return res.json({
+        success: false,
+        count: 0,
+        tasksCount: 0,
+        message: "No active tasks with open worker slots found to remind users about.",
+      });
+    }
+
+    const tasksCount = activeTasks.rows.length;
+    const totalSlots = activeTasks.rows.reduce(
+      (sum: number, t: any) => sum + (t.workers_needed - t.workers_completed),
+      0
+    );
+    const totalEarnings = activeTasks.rows.reduce(
+      (sum: number, t: any) => sum + Number(t.pay_per_task || 0.70),
+      0
+    );
+
+    // 2. Find eligible active users
+    const eligibleUsers = await pool.query(
+      `SELECT id, email, first_name FROM users WHERE is_banned = false`
+    );
+
+    if (eligibleUsers.rows.length === 0) {
+      return res.json({
+        success: false,
+        count: 0,
+        tasksCount,
+        message: "No active users found to notify.",
+      });
+    }
+
+    const title = `⏰ Reminder: ${tasksCount} Tasks Waiting For You!`;
+    const message = `There are ${tasksCount} available tasks with ${totalSlots} open slots paying up to ${totalEarnings.toFixed(2)}. Complete them now to boost your earnings!`;
+
+    // 3. Insert push notification into user_inbox for all active users
+    await pool.query(
+      `INSERT INTO user_inbox (user_id, title, message, type, is_read, created_at)
+       SELECT id, $1, $2, 'task_reminder', false, now()
+       FROM users
+       WHERE is_banned = false`,
+      [title, message]
+    );
+
+    // 4. Send email notification reminder to top active users if mailer is configured
+    try {
+      const { sendInboxNotificationEmail } = await import("../lib/email");
+      for (const u of eligibleUsers.rows.slice(0, 50)) {
+        if (u.email) {
+          sendInboxNotificationEmail(u.email, u.first_name || "Member", title, message).catch(() => {});
+        }
+      }
+    } catch {}
+
+    res.json({
+      success: true,
+      count: eligibleUsers.rows.length,
+      tasksCount,
+      totalSlots,
+      totalEarnings,
+      message: `Push notification reminder sent to ${eligibleUsers.rows.length} user(s) for ${tasksCount} available task(s)!`,
+    });
+  } catch (err: any) {
+    console.error("Error pushing task reminders:", err);
+    res.status(500).json({ error: err?.message || "Failed to push task reminders." });
+  }
+});
 
 export default router;
 

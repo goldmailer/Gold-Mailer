@@ -12,11 +12,15 @@ import {
   Info,
   Mail,
   ChevronRight,
+  Zap,
+  BellRing,
 } from "lucide-react";
 import {
   getNotifications,
   markAllRead,
   type Notification as LocalNotification,
+  requestBrowserPushPermission,
+  getBrowserPushPermission,
 } from "@/hooks/useNotifications";
 import { useAuth } from "@/contexts/AuthContext";
 import { Link } from "wouter";
@@ -44,6 +48,8 @@ const TYPE_CONFIG: Record<
   deposit_declined: { icon: XCircle, color: "text-red-400", bg: "bg-red-400/10 border-red-400/20" },
   withdrawal_approved: { icon: ArrowUpCircle, color: "text-green-400", bg: "bg-green-400/10 border-green-400/20" },
   withdrawal_declined: { icon: XCircle, color: "text-red-400", bg: "bg-red-400/10 border-red-400/20" },
+  new_task: { icon: Zap, color: "text-[#00ff88]", bg: "bg-[#00ff88]/10 border-[#00ff88]/20" },
+  task_reminder: { icon: BellRing, color: "text-amber-400", bg: "bg-amber-400/10 border-amber-400/20" },
 };
 
 function timeAgo(ts: number) {
@@ -61,6 +67,7 @@ export function NotificationBell() {
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const [notifications, setNotifications] = useState<CombinedNotification[]>([]);
+  const [pushPerm, setPushPerm] = useState<string>(() => getBrowserPushPermission());
   const [unreadCount, setUnreadCount] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -83,7 +90,7 @@ export function NotificationBell() {
             body: m.message || "",
             timestamp: m.createdAt ? new Date(m.createdAt).getTime() : Date.now(),
             read: Boolean(m.isRead),
-            link: m.type === "verify_email" || m.type === "reminder" ? "/verify-email" : undefined,
+            link: m.type === "verify_email" || m.type === "reminder" ? "/verify-email" : (m.type === "new_task" || m.type === "task_reminder") ? "/tasks" : undefined,
           });
         }
       }
@@ -202,6 +209,27 @@ export function NotificationBell() {
           </div>
 
           <div className="max-h-96 overflow-y-auto divide-y divide-[#222222]">
+            {/* Browser Push Notification Opt-in Banner */}
+            {pushPerm === "default" && (
+              <div className="p-3 bg-gradient-to-r from-violet-950/50 to-purple-950/40 border-b border-violet-500/20 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <BellRing size={15} className="text-violet-400 shrink-0" />
+                  <p className="text-[11px] text-zinc-300">
+                    Get browser push alerts when new tasks are posted
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const res = await requestBrowserPushPermission();
+                    setPushPerm(res);
+                  }}
+                  className="px-2.5 py-1 text-[10px] bg-violet-600 hover:bg-violet-500 text-white font-black rounded-lg transition shrink-0 cursor-pointer shadow-sm"
+                >
+                  Enable Push
+                </button>
+              </div>
+            )}
             {/* Unverified Account Alert Banner */}
             {user && !user.isVerified && (
               <Link href="/verify-email" onClick={() => setOpen(false)}>

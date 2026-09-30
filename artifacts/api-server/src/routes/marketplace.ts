@@ -321,9 +321,20 @@ const handleCreateTask = async (req: any, res: any) => {
     await client.query("COMMIT");
     res.status(201).json(publicTask(taskRecord));
 
-    // Asynchronously notify users about the newly posted task via email
+    // Asynchronously notify users about the newly posted task via inbox push notification & email
     (async () => {
       try {
+        const notifTitle = `⚡ New Task Available: ${taskRecord.title}`;
+        const notifMessage = `A new ${taskRecord.task_type} task paying ${Number(taskRecord.pay_per_task).toFixed(2)} is available! Complete it now to earn rewards.`;
+        await pool.query(
+          `INSERT INTO user_inbox (user_id, title, message, type, is_read, created_at)
+           SELECT id, $1, $2, 'new_task', false, now()
+           FROM users
+           WHERE is_banned = false AND id != $3
+           LIMIT 1000`,
+          [notifTitle, notifMessage, req.session.userId]
+        );
+
         const usersResult = await pool.query(
           `SELECT email, first_name FROM users WHERE is_verified = true AND is_banned = false AND email IS NOT NULL LIMIT 500`
         );
@@ -579,6 +590,49 @@ const handleAiAutoPostMultiTasks = async (req: any, res: any) => {
     }
 
     await client.query("COMMIT");
+
+    // Asynchronously notify users about newly posted tasks via inbox push notification and email broadcast
+    (async () => {
+      try {
+        if (createdTasks.length > 0) {
+          const count = createdTasks.length;
+          const first = createdTasks[0];
+          const notifTitle = count === 1
+            ? `⚡ New Task Available: ${first.title}`
+            : `⚡ ${count} New Tasks Available!`;
+          const notifMessage = count === 1
+            ? `A new ${first.task_type} task paying ${Number(first.pay_per_task || 0.70).toFixed(2)} is live on Marketplace. Complete it now!`
+            : `${count} new tasks paying up to ${Number(first.pay_per_task || 0.70).toFixed(2)} each have been posted. Complete them now to earn rewards!`;
+
+          await pool.query(
+            `INSERT INTO user_inbox (user_id, title, message, type, is_read, created_at)
+             SELECT id, $1, $2, 'new_task', false, now()
+             FROM users
+             WHERE is_banned = false AND id != $3
+             LIMIT 1000`,
+            [notifTitle, notifMessage, userId]
+          );
+
+          const usersResult = await pool.query(
+            `SELECT email, first_name FROM users WHERE is_verified = true AND is_banned = false AND email IS NOT NULL LIMIT 500`
+          );
+          if (usersResult.rows.length > 0) {
+            sendNewTaskBroadcastEmail(
+              usersResult.rows.map((r: any) => ({ email: r.email, firstName: r.first_name })),
+              {
+                id: first.id,
+                title: count === 1 ? first.title : `${count} New Tasks Available to Earn`,
+                taskType: first.task_type,
+                payPerTask: Number(first.pay_per_task || 0.70),
+                description: notifMessage,
+              }
+            ).catch(() => {});
+          }
+        }
+      } catch (err) {
+        console.error("Error creating AI batch task inbox push notification:", err);
+      }
+    })();
 
     res.json({
       success: true,
