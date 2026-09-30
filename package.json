@@ -1,29 +1,42 @@
 {
-  "name": "goldmailer",
-  "version": "0.0.0",
-  "license": "MIT",
+  "name": "react-example",
   "private": true,
+  "version": "0.0.0",
+  "type": "module",
   "scripts": {
-    "build": "pnpm --filter @workspace/gold-mailer run build && pnpm --filter @workspace/api-server run build",
-    "start": "node artifacts/api-server/dist/index.mjs",
-    "dev": "PORT=3000 BASE_PATH=/ pnpm --filter @workspace/gold-mailer run dev --host 0.0.0.0 --port 3000",
-    "dev:api": "PORT=8080 pnpm --filter @workspace/api-server run dev",
-    "dev:web": "PORT=3000 BASE_PATH=/ pnpm --filter @workspace/gold-mailer run dev --host 0.0.0.0 --port 3000",
-    "typecheck": "tsc --build && pnpm -r --filter \"./artifacts/**\" --if-present run typecheck",
-    "db:push": "pnpm --filter @workspace/db run push"
+    "dev": "tsx server.ts",
+    "build": "vite build",
+    "start": "tsx server.ts",
+    "test:security": "tsx test_security.ts",
+    "preview": "vite preview",
+    "clean": "rm -rf dist server.js",
+    "lint": "tsc --noEmit"
   },
   "dependencies": {
-    "@google/generative-ai": "^0.24.1",
-    "@modelcontextprotocol/sdk": "1.31.0",
-    "drizzle-orm": "^0.45.2"
+    "@google/genai": "^2.4.0",
+    "@tailwindcss/vite": "^4.3.3",
+    "@vitejs/plugin-react": "^6.1.1",
+    "dotenv": "^17.2.3",
+    "express": "^4.21.2",
+    "lucide-react": "^0.546.0",
+    "motion": "^12.23.24",
+    "pg": "^8.23.1",
+    "react": "^19.0.1",
+    "react-dom": "^19.0.1",
+    "sanitize-html": "^2.17.7",
+    "vite": "^8.3.0"
   },
   "devDependencies": {
-    "pnpm": "^12.6.0",
-    "prettier": "^3.8.1",
-    "typescript": "~5.9.2"
-  },
-  "engines": {
-    "node": ">=20.0.0",
-    "pnpm": ">=9.0.0"
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.14.0",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@types/sanitize-html": "^2.16.2",
+    "autoprefixer": "^10.4.21",
+    "esbuild": "^0.25.0",
+    "tailwindcss": "^4.3.3",
+    "tsx": "^4.21.0",
+    "typescript": "^7.0.2"
   }
 }

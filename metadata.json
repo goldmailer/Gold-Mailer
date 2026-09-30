@@ -1,0 +1,6 @@
+{
+  "name": "GoldMailer",
+  "description": "GoldMailer task marketplace and reward advertising platform with AI multi-task auto posting and verified discovery rewards.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
