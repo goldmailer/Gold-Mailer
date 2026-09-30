@@ -1,41 +1,41 @@
 services:
   - type: web
-    name: goldmailer
+    name: tasknest
     env: node
     plan: free
     region: oregon
-    buildCommand: 'pnpm install --no-frozen-lockfile --unsafe-perm && pnpm --filter @workspace/db run push && pnpm build'
-    startCommand: 'pnpm start'
+    buildCommand: 'npm install --include=dev && npm run build'
+    startCommand: 'npm start'
     envVars:
       - key: NODE_VERSION
         value: '20'
+      - key: PORT
+        value: '10000'
+      - key: NODE_ENV
+        value: 'production'
       - key: DATABASE_URL
         fromDatabase:
-          name: goldmailer-db
+          name: tasknest-db
           property: connectionString
-      - key: SESSION_SECRET
-        generateValue: true
-      - key: BITLABS_TOKEN
-        value: '81fdaa8f-fd8c-41e7-9010-459713b88e45'
-      - key: BITLABS_APP_TOKEN
-        value: '81fdaa8f-fd8c-41e7-9010-459713b88e45'
-      - key: VITE_BITLABS_TOKEN
-        value: '81fdaa8f-fd8c-41e7-9010-459713b88e45'
-      - key: PRIME_APP_ID
-        value: 25617
-      - key: PRIME_API_KEY
-        value: 7538106903cd8f07c19ee71196d0
-      - key: VITE_PRIME_API_KEY
-        value: 7538106903cd8f07c19ee71196d0
-      - key: PRIME_SECRET_KEY
-        value: 8679996ef2bdb9e999db504d0274dee2c150a1f4
-      - key: WHISPER360_API_KEY
-        value: 'w360_live_9829a2f2d0fdf646_dVeBjf2Tmp0QAHvOUzFYx2ZUPnHmQtAx'
-      - key: WHISPER360_API_URL
-        value: 'https://api.whisper360.io/v1/messages'
+      - key: NOWPAYMENTS_API_KEY
+        sync: false
+      - key: NOWPAYMENTS_IPN_SECRET
+        sync: false
+      - key: CPX_HASH_SECRET
+        sync: false
+      - key: BITLABS_SECRET
+        sync: false
+      - key: PROXYCHECK_API_KEY
+        sync: false
+      - key: MANUAL_NG_BANK_NAME
+        value: 'Moniepoint MFB'
+      - key: MANUAL_NG_ACCOUNT_NUMBER
+        value: '6512348901'
+      - key: MANUAL_NG_ACCOUNT_NAME
+        value: 'TaskNest Global NG'
 databases:
-  - name: goldmailer-db
-    databaseName: goldmailer
-    user: goldmailer
+  - name: tasknest-db
+    databaseName: tasknest
+    user: tasknest
     plan: free
     region: oregon

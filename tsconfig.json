@@ -4,7 +4,7 @@
     "experimentalDecorators": true,
     "useDefineForClassFields": false,
     "module": "ESNext",
-    "types": ["vite/client"],
+    "types": ["vite/client", "node"],
     "lib": [
       "ES2022",
       "DOM",
@@ -18,10 +18,32 @@
     "jsx": "react-jsx",
     "paths": {
       "@/*": [
+        "./src/*",
         "./*"
       ]
     },
     "allowImportingTsExtensions": true,
     "noEmit": true
-  }
+  },
+  "include": [
+    "src/**/*",
+    "lib/db.ts",
+    "lib/manual-payments.ts",
+    "lib/nowpayments.ts",
+    "lib/security.ts",
+    "lib/gemini.js",
+    "server.ts",
+    "test_security.ts",
+    "vite.config.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "artifacts",
+    "lib/db/**/*",
+    "lib/api-client-react/**/*",
+    "lib/api-spec/**/*",
+    "lib/api-zod/**/*",
+    "scripts/**/*"
+  ]
 }
