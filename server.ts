@@ -5,6 +5,7 @@
  */
 
 import express, { Request, Response, NextFunction } from "express";
+import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { query } from "./lib/db";
@@ -544,13 +545,26 @@ app.get("/api/auth/me", async (req: Request, res: Response) => {
 // ====================================================================
 
 async function startServer() {
-  if (process.env.NODE_ENV !== "production") {
-    const { createServer } = await import("vite");
-    const vite = await createServer({
-      server: { middlewareMode: true },
-      appType: "spa",
-    });
-    app.use(vite.middlewares);
+  const distExists = fs.existsSync(path.resolve(__dirname, "dist", "index.html"));
+  const isProd = process.env.NODE_ENV === "production" || distExists;
+
+  if (!isProd) {
+    try {
+      const { createServer } = await import("vite");
+      const vite = await createServer({
+        server: { middlewareMode: true },
+        appType: "spa",
+      });
+      app.use(vite.middlewares);
+    } catch (e) {
+      console.warn("[Vite Dev Server Warning]: Falling back to static assets:", e);
+      if (distExists) {
+        app.use(express.static(path.resolve(__dirname, "dist")));
+        app.get("*", (_req, res) => {
+          res.sendFile(path.resolve(__dirname, "dist", "index.html"));
+        });
+      }
+    }
   } else {
     app.use(express.static(path.resolve(__dirname, "dist")));
     app.get("*", (_req, res) => {
