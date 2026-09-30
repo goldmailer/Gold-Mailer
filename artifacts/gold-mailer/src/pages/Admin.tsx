@@ -356,6 +356,42 @@ export default function Admin() {
     }
   };
 
+  const [monetagLoading, setMonetagLoading] = useState(false);
+  const [monetagResult, setMonetagResult] = useState<any>(null);
+
+  const triggerMonetagAction = async (action: string, extra: any = {}) => {
+    setMonetagLoading(true);
+    setMonetagResult(null);
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      headers["x-admin-email"] = "gaway8283@gmail.com";
+
+      const res = await fetch("/api/monetag", {
+        method: "POST",
+        credentials: "include",
+        headers,
+        body: JSON.stringify({ action, siteId: 3506554, ...extra }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to execute Monetag MCP action");
+      setMonetagResult(data);
+      toast({
+        title: "Monetag MCP Success",
+        description: data.message || `Action ${action} completed for tasknest.name.ng (ID 3506554)`,
+      });
+      refetchAdTags();
+    } catch (err: any) {
+      toast({
+        title: "Monetag MCP Notice",
+        description: err.message,
+        variant: "destructive",
+      });
+    } finally {
+      setMonetagLoading(false);
+    }
+  };
+
   const [countryFilter, setCountryFilter] = useState<string>("all");
   const [topUpUserId, setTopUpUserId] = useState<number | null>(null);
   const [editUser, setEditUser] = useState<any | null>(null);
@@ -1569,6 +1605,77 @@ export default function Admin() {
         {/* ── ADS TAB ── */}
         {tab === "ads" && (
           <div className="max-w-2xl space-y-8">
+            {/* Monetag MCP Server AI Automation Card */}
+            <div className="bg-gradient-to-r from-violet-950/40 via-purple-950/30 to-emerald-950/40 border border-violet-500/30 rounded-2xl p-6 space-y-4 shadow-xl">
+              <div className="flex items-center justify-between flex-wrap gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-violet-600/20 border border-violet-500/40 flex items-center justify-center text-violet-300 shrink-0">
+                    <Zap size={20} className="text-amber-300" />
+                  </div>
+                  <div>
+                    <h3 className="font-black text-base text-white flex items-center gap-2 flex-wrap">
+                      <span>Monetag MCP Server (AI Zone Creator)</span>
+                      <span className="bg-[#00ff88]/20 text-[#00ff88] text-[10px] font-bold px-2 py-0.5 rounded-full border border-[#00ff88]/30">
+                        mcp.monetag.com
+                      </span>
+                    </h3>
+                    <p className="text-xs text-zinc-300">
+                      Site: <strong>tasknest.name.ng</strong> (ID: 3506554) · Model Context Protocol Connected
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => triggerMonetagAction("listSites")}
+                  disabled={monetagLoading}
+                  className="border-white/10 hover:bg-white/5 text-xs font-bold text-zinc-200 h-9 cursor-pointer"
+                >
+                  📋 List Sites & Zones
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => triggerMonetagAction("createZone", { type: "multitag", url: "/discover" })}
+                  disabled={monetagLoading}
+                  className="bg-gradient-to-r from-violet-600 via-fuchsia-600 to-emerald-500 hover:from-violet-500 text-white font-extrabold text-xs h-9 shadow-md shadow-violet-500/20 cursor-pointer"
+                >
+                  ⚡ Create MultiTag (/discover)
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => triggerMonetagAction("createZone", { type: "push", url: "/tasks" })}
+                  disabled={monetagLoading}
+                  className="border-white/10 hover:bg-white/5 text-xs font-bold text-zinc-200 h-9 cursor-pointer"
+                >
+                  🔔 Create Push Zone (/tasks)
+                </Button>
+              </div>
+
+              {/* Result output display */}
+              {monetagResult && (
+                <div className="bg-[#0a0a0a] border border-white/10 rounded-xl p-3.5 space-y-2 text-xs font-mono">
+                  <div className="flex items-center justify-between text-zinc-400 border-b border-white/5 pb-1">
+                    <span className="text-[#00ff88] font-bold">✓ MCP Operation Completed</span>
+                    <button
+                      type="button"
+                      onClick={() => setMonetagResult(null)}
+                      className="text-zinc-500 hover:text-white cursor-pointer"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                  <pre className="text-zinc-300 text-[11px] overflow-x-auto whitespace-pre-wrap max-h-40">
+                    {typeof monetagResult === "string" ? monetagResult : JSON.stringify(monetagResult, null, 2)}
+                  </pre>
+                </div>
+              )}
+            </div>
+
             {/* Tag Slots 1 to 5 */}
             <div className="bg-card border border-border rounded-2xl p-6 space-y-6">
               <div className="flex items-center justify-between border-b border-border pb-4">

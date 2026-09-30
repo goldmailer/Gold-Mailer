@@ -1,3 +1,4 @@
+import monetagRouter from "./monetag";
 import emailSettingsRouter from "./email-settings";
 import webhooksRouter from "./webhooks";
 import postbacksRouter from "./postbacks";
@@ -43,6 +44,7 @@ router.use(currencyRouter);
 router.use(discoverRouter);
 router.use("/api", discoverRouter);
 
+router.use(monetagRouter);
 router.use(webhooksRouter);
 
 export default router;
