@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 import { ALL_COUNTRIES } from "@/lib/countries";
 import { taskTypes, TASK_PRICING_OPTIONS } from "@/lib/marketplace";
 import { useToast } from "@/hooks/use-toast";
-import { Trash2, Plus, Check, X, ArrowLeft, ArrowRight, Settings, Users, List, Pencil, ToggleLeft, ToggleRight, MessageSquare, Send, ShieldCheck, ClipboardList, Eye, Clock, Phone, DollarSign, Tv, Bell, Mail, Zap, BellRing, Loader2 } from "lucide-react";
+import { Trash2, Plus, Check, X, ArrowLeft, ArrowRight, Settings, Users, List, Pencil, ToggleLeft, ToggleRight, MessageSquare, Send, ShieldCheck, ClipboardList, Eye, Clock, Phone, DollarSign, Tv, Bell, Mail, Zap, BellRing, Loader2, Menu, BarChart3, TrendingUp, TrendingDown, Wallet, Landmark, CreditCard, RefreshCw } from "lucide-react";
 import { Link } from "wouter";
 import { resetAdsSettingsCache, resetMasterAdsCache } from "@/components/AdUnit";
 import { getLiveUsdToNgnRate, convertUsdToLocal } from "@/lib/currency";
@@ -204,9 +204,10 @@ export default function Admin() {
   const token = typeof window !== 'undefined' ? (localStorage.getItem('token') || localStorage.getItem('authToken') || localStorage.getItem('access_token') || localStorage.getItem('adminToken') || sessionStorage.getItem('token')) : null;
   console.log('Using token:', token ? 'found' : 'NOT FOUND');
 
-  const getInitialTab = (): "users" | "transactions" | "settings" | "support" | "kyc" | "tasks" | "marketplace" | "sms" | "ads" | "email" => {
+  const getInitialTab = (): "analysis" | "users" | "transactions" | "settings" | "support" | "kyc" | "tasks" | "marketplace" | "sms" | "ads" | "email" => {
     if (typeof window === "undefined") return "users";
     const path = window.location.pathname.toLowerCase();
+    if (path.includes("/admin/analysis")) return "analysis";
     if (path.includes("/admin/email")) return "email";
     if (path.includes("/admin/ads")) return "ads";
     if (path.includes("/admin/payouts") || path.includes("/admin/marketplace")) return "marketplace";
@@ -221,6 +222,8 @@ export default function Admin() {
 
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [optionsDrawerOpen, setOptionsDrawerOpen] = useState(false);
+  const [analysisFilter, setAnalysisFilter] = useState<"all" | "payin" | "payout" | "pending">("all");
   const [whisperTestPhone, setWhisperTestPhone] = useState("");
   const [whisperTestMsg, setWhisperTestMsg] = useState("Hello from GoldMailer Whisper360 WhatsApp test!");
   const [whisperSending, setWhisperSending] = useState(false);
@@ -247,7 +250,7 @@ export default function Admin() {
     }
   };
   
-  const [tab, setTab] = useState<"users" | "transactions" | "settings" | "support" | "kyc" | "tasks" | "marketplace" | "sms" | "ads">(getInitialTab);
+  const [tab, setTab] = useState<"analysis" | "users" | "transactions" | "settings" | "support" | "kyc" | "tasks" | "marketplace" | "sms" | "ads" | "email">(getInitialTab);
     const [isPushingReminders, setIsPushingReminders] = useState(false);
   const [pushingUserId, setPushingUserId] = useState<number | null>(null);
   const [clearingUserId, setClearingUserId] = useState<number | null>(null);
@@ -1203,10 +1206,12 @@ export default function Admin() {
   };
 
   const tabs = [
+    { key: "analysis", label: "Profit & Cashflow Analysis", icon: BarChart3 },
     { key: "users", label: "Users", icon: Users },
     { key: "transactions", label: "Transactions", icon: List },
     { key: "tasks", label: "Task Submissions", icon: ClipboardList, badge: pendingTasksCount },
     { key: "marketplace", label: "Marketplace", icon: DollarSign },
+    { key: "kyc", label: "KYC Verification", icon: ShieldCheck, badge: pendingKycCount },
     { key: "ads", label: "Ads", icon: Tv },
     { key: "settings", label: "Settings", icon: Settings },
     { key: "support", label: "Support", icon: MessageSquare, badge: totalUnread },
@@ -1214,10 +1219,188 @@ export default function Admin() {
     { key: "email", label: "Email Provider", icon: Mail },
   ] as const;
 
+  const { data: financialAnalysis, refetch: refetchFinancialAnalysis, isFetching: analysisFetching } = useQuery({
+    queryKey: ["admin-financial-analysis"],
+    queryFn: async () => {
+      try {
+        const headers: Record<string, string> = {};
+        if (token) headers["Authorization"] = `Bearer ${token}`;
+        const res = await fetch("/api/admin/financial-analysis", { credentials: "include", headers });
+        if (!res.ok) return null;
+        return await res.json();
+      } catch {
+        return null;
+      }
+    },
+    refetchInterval: 15000,
+  });
+
+  const payInStats = financialAnalysis?.payIn ?? {
+    approvedUsd: 0,
+    pendingUsd: 0,
+    declinedUsd: 0,
+    approvedCount: 0,
+    pendingCount: 0,
+    declinedCount: 0,
+    manualBankUsd: 0,
+    cryptoUsd: 0,
+    recent: [],
+  };
+  const payOutStats = financialAnalysis?.payOut ?? {
+    approvedGrossUsd: 0,
+    approvedNetUsd: 0,
+    pendingGrossUsd: 0,
+    pendingNetUsd: 0,
+    declinedUsd: 0,
+    approvedCount: 0,
+    pendingCount: 0,
+    declinedCount: 0,
+    manualBankNetUsd: 0,
+    cryptoNetUsd: 0,
+    recent: [],
+  };
+  const profitStats = financialAnalysis?.profit ?? {
+    netCashflowUsd: 0,
+    totalCommissionProfitUsd: 0,
+    depositFeeProfitUsd: 0,
+    withdrawalFeeProfitUsd: 0,
+    adminWalletBalanceUsd: 0,
+    profitMarginPercent: 0,
+  };
+  const platformStats = financialAnalysis?.platform ?? {
+    totalUsers: allUsers.length,
+    userEarningWalletsUsd: 0,
+    userAdWalletsUsd: 0,
+    totalTasksCount: 0,
+    totalTaskVolumeUsd: 0,
+    lockedTaskBudgetUsd: 0,
+  };
+  const dailyTrend: Array<{ date: string; payIn: number; payOut: number; profit: number; netFlow: number }> =
+    Array.isArray(financialAnalysis?.dailyTrend) ? financialAnalysis.dailyTrend : [];
+
+  const totalActionBadges = (pendingTasksCount || 0) + (pendingKycCount || 0) + (totalUnread || 0) + (payInStats.pendingCount || 0) + (payOutStats.pendingCount || 0);
+  const activeTabObj = tabs.find(t => t.key === tab) ?? tabs[0];
+  const ActiveTabIcon = activeTabObj.icon;
+
   return (
     <div className="min-h-screen bg-background">
       {topUpUserId !== null && <TopUpModal userId={topUpUserId} onClose={() => setTopUpUserId(null)} />}
       {editUser !== null && <EditUserModal user={editUser} onClose={() => setEditUser(null)} />}
+
+      {/* 3-Line Slide-Out Admin Options Drawer */}
+      {optionsDrawerOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex justify-end transition-opacity"
+          onClick={() => setOptionsDrawerOpen(false)}
+        >
+          <div
+            className="w-80 max-w-[88vw] h-full bg-[#0d1017] border-l border-border shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-right duration-200"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="p-4 border-b border-border flex items-center justify-between bg-card/50">
+              <div className="flex items-center gap-2.5">
+                <img src="/favicon.svg" alt="Task Nest" className="w-6 h-6 rounded-md" />
+                <div>
+                  <h2 className="font-bold text-sm text-white">Admin Options</h2>
+                  <p className="text-[11px] text-muted-foreground">Navigation & Controls</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOptionsDrawerOpen(false)}
+                className="p-2 rounded-lg text-muted-foreground hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                aria-label="Close options menu"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-3 space-y-5">
+              {/* Section 1: Admin Sections */}
+              <div>
+                <p className="px-3 mb-2 text-[11px] font-semibold text-muted-foreground tracking-wider">
+                  Dashboard Sections
+                </p>
+                <div className="space-y-1">
+                  {tabs.map(({ key, label, icon: Icon, ...rest }) => {
+                    const isActive = tab === key;
+                    const badge = (rest as any).badge || 0;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => {
+                          setTab(key);
+                          setOptionsDrawerOpen(false);
+                        }}
+                        className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer ${
+                          isActive
+                            ? "bg-primary text-black font-bold shadow-sm"
+                            : "text-zinc-300 hover:text-white hover:bg-white/5"
+                        }`}
+                      >
+                        <Icon size={16} className={isActive ? "text-black" : "text-primary"} />
+                        <span className="truncate">{label}</span>
+                        {badge > 0 && (
+                          <span
+                            className={`ml-auto px-2 py-0.5 rounded-md text-[11px] font-mono font-bold tabular-nums ${
+                              isActive ? "bg-black/20 text-black" : "bg-red-500/20 text-red-400"
+                            }`}
+                          >
+                            {badge}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Section 2: Dedicated Payment & Payout Pages */}
+              <div className="pt-2 border-t border-border">
+                <p className="px-3 mb-2 text-[11px] font-semibold text-muted-foreground tracking-wider">
+                  Payment & Payout Gateways
+                </p>
+                <div className="space-y-1.5">
+                  <Link href="/admin/payments/manual">
+                    <button
+                      type="button"
+                      onClick={() => setOptionsDrawerOpen(false)}
+                      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-zinc-300 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
+                    >
+                      <Landmark size={16} className="text-primary" />
+                      <span>Manual Bank Account (NG)</span>
+                      <ArrowRight size={14} className="ml-auto text-muted-foreground" />
+                    </button>
+                  </Link>
+                  <Link href="/admin/withdrawals/manual">
+                    <button
+                      type="button"
+                      onClick={() => setOptionsDrawerOpen(false)}
+                      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-zinc-300 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
+                    >
+                      <CreditCard size={16} className="text-amber-400" />
+                      <span>Manual Withdrawals Queue</span>
+                      {payOutStats.pendingCount > 0 && (
+                        <span className="ml-auto px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-amber-500/20 text-amber-300 tabular-nums">
+                          {payOutStats.pendingCount}
+                        </span>
+                      )}
+                    </button>
+                  </Link>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-3 border-t border-border bg-card/30 flex items-center justify-between text-xs text-muted-foreground">
+              <span>TaskNest Admin</span>
+              <Link href="/">
+                <span className="text-primary hover:underline cursor-pointer">Return to Site →</span>
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
 
             {/* Task Proof Screenshot Modal */}
       {proofImagePreview && (
@@ -1268,57 +1451,512 @@ export default function Admin() {
         </div>
       )}
 
-      {/* Header */}
-      <div className="border-b border-border bg-card/30">
-        <div className="max-w-6xl mx-auto px-4 py-4 flex items-center gap-4">
+      {/* Header with 3-Line Slide-Out Options Bar */}
+      <div className="border-b border-border bg-card/40 sticky top-0 z-30 backdrop-blur-md">
+        <div className="max-w-6xl mx-auto px-4 py-3.5 flex items-center gap-3">
           <Link href="/">
-            <button className="p-2 rounded-lg hover:bg-accent transition-colors text-muted-foreground hover:text-foreground">
+            <button className="p-2 rounded-lg hover:bg-accent transition-colors text-muted-foreground hover:text-foreground cursor-pointer">
               <ArrowLeft size={18} />
             </button>
           </Link>
           <div>
-            <div className="flex items-center gap-2"><img src="/favicon.svg" alt="Task Nest" className="w-6 h-6 rounded-md" /><h1 className="font-black text-xl text-white">Task <span className="text-primary">Nest</span></h1></div>
-            <p className="text-xs text-muted-foreground">Admin Panel</p>
-          </div>
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            <Link href="/admin/payments/manual">
-              <button className="px-3 py-1.5 rounded-lg bg-primary/15 border border-primary/30 text-primary hover:bg-primary/25 text-xs font-bold transition-colors cursor-pointer">
-                Manual Bank Account
-              </button>
-            </Link>
-            <Link href="/admin/withdrawals/manual">
-              <button className="px-3 py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-400 hover:bg-amber-500/25 text-xs font-bold transition-colors cursor-pointer">
-                Manual Withdrawals (NG)
-              </button>
-            </Link>
-            <div className="flex items-center gap-1 px-3 py-1.5 bg-primary/10 border border-primary/30 rounded-full">
-              <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-              <span className="text-primary text-xs font-medium">Admin Access</span>
+            <div className="flex items-center gap-2">
+              <img src="/favicon.svg" alt="Task Nest" className="w-6 h-6 rounded-md" />
+              <h1 className="font-black text-lg sm:text-xl text-white">
+                Task <span className="text-primary">Nest</span>
+              </h1>
+              <span className="text-xs text-muted-foreground hidden sm:inline">· Admin Panel</span>
             </div>
           </div>
-        </div>
-      </div>
 
-      {/* Tabs */}
-      <div className="border-b border-border bg-background sticky top-0 z-10">
-        <div className="max-w-6xl mx-auto px-4 flex gap-1 py-2 overflow-x-auto">
-          {tabs.map(({ key, label, icon: Icon, ...rest }) => (
-            <button key={key} onClick={() => setTab(key)}
-              className={`relative flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors shrink-0 ${tab === key ? "bg-primary/15 text-primary" : "text-muted-foreground hover:text-foreground hover:bg-accent"}`}>
-              <Icon size={14} />
-              {label}
-              {(rest as any).badge > 0 && (
-                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-red-500 text-white text-[10px] flex items-center justify-center font-bold">
-                  {(rest as any).badge}
+          {/* Active Section Indicator */}
+          <div className="hidden md:flex items-center gap-2 ml-4 pl-4 border-l border-border text-sm text-foreground font-medium">
+            <ActiveTabIcon size={15} className="text-primary" />
+            <span>{activeTabObj.label}</span>
+          </div>
+
+          <div className="ml-auto flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setTab(tab === "analysis" ? "users" : "analysis")}
+              className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer border ${
+                tab === "analysis"
+                  ? "bg-primary text-black border-primary"
+                  : "bg-primary/10 border-primary/30 text-primary hover:bg-primary/20"
+              }`}
+            >
+              <BarChart3 size={15} />
+              <span>{tab === "analysis" ? "Viewing Profit Analysis" : "Profit & Cashflow"}</span>
+            </button>
+
+            {/* 3-Line Slide-Out Options Bar Button */}
+            <button
+              type="button"
+              onClick={() => setOptionsDrawerOpen(true)}
+              className="relative flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-border text-white text-xs font-bold transition-colors cursor-pointer"
+              aria-label="Open Admin Options Menu"
+            >
+              <Menu size={18} className="text-primary" />
+              <span>Options</span>
+              {totalActionBadges > 0 && (
+                <span className="px-1.5 py-0.5 rounded-md bg-red-500 text-white text-[10px] font-mono font-bold tabular-nums">
+                  {totalActionBadges}
                 </span>
               )}
             </button>
-          ))}
+          </div>
         </div>
       </div>
 
-      <main className="max-w-6xl mx-auto px-4 py-8">
+      <main className="max-w-6xl mx-auto px-4 py-6">
         <AdminErrorBoundary>
+
+        {/* Live Executive Pay-In, Pay-Out & Profit Summary Strip (Always visible at top of Admin) */}
+        <div className="mb-6 bg-card/60 border border-border rounded-2xl p-4 sm:p-5">
+          <div className="flex items-center justify-between flex-wrap gap-3 mb-4">
+            <div>
+              <h2 className="text-sm font-bold text-white flex items-center gap-2">
+                <BarChart3 size={16} className="text-primary" />
+                <span>Pay-In, Pay-Out & Profit Overview</span>
+              </h2>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Real-time inflows, payouts, and platform commission profit across Crypto & Nigeria Bank Transfer
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => refetchFinancialAnalysis()}
+                className="p-2 rounded-lg bg-white/5 hover:bg-white/10 border border-border text-muted-foreground hover:text-white transition-colors cursor-pointer"
+                title="Refresh financial metrics"
+              >
+                <RefreshCw size={14} className={analysisFetching ? "animate-spin text-primary" : ""} />
+              </button>
+              {tab !== "analysis" ? (
+                <button
+                  type="button"
+                  onClick={() => setTab("analysis")}
+                  className="px-3 py-1.5 rounded-lg bg-primary text-black font-bold text-xs hover:opacity-90 transition-opacity cursor-pointer"
+                >
+                  Open Full Analysis →
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setTab("users")}
+                  className="px-3 py-1.5 rounded-lg bg-white/10 text-white font-semibold text-xs hover:bg-white/15 transition-colors cursor-pointer"
+                >
+                  Back to Users
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {/* Total Pay-In */}
+            <div
+              onClick={() => { setTab("analysis"); setAnalysisFilter("payin"); }}
+              className="p-3.5 rounded-xl bg-background/80 border border-border hover:border-emerald-500/40 transition-colors cursor-pointer"
+            >
+              <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
+                <span>Total Pay-In (Deposits)</span>
+                <TrendingUp size={14} className="text-emerald-400" />
+              </div>
+              <p className="text-lg sm:text-xl font-black font-mono tabular-nums text-emerald-400">
+                {fmt(payInStats.approvedUsd)}
+              </p>
+              <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground mt-1 font-mono tabular-nums">
+                <span>{payInStats.approvedCount} approved</span>
+                <span>·</span>
+                <span className="text-amber-400">{payInStats.pendingCount} pending ({fmt(payInStats.pendingUsd)})</span>
+              </div>
+            </div>
+
+            {/* Total Pay-Out */}
+            <div
+              onClick={() => { setTab("analysis"); setAnalysisFilter("payout"); }}
+              className="p-3.5 rounded-xl bg-background/80 border border-border hover:border-amber-500/40 transition-colors cursor-pointer"
+            >
+              <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
+                <span>Total Pay-Out (Paid)</span>
+                <TrendingDown size={14} className="text-amber-400" />
+              </div>
+              <p className="text-lg sm:text-xl font-black font-mono tabular-nums text-amber-400">
+                {fmt(payOutStats.approvedNetUsd)}
+              </p>
+              <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground mt-1 font-mono tabular-nums">
+                <span>{payOutStats.approvedCount} paid</span>
+                <span>·</span>
+                <span className="text-yellow-400">{payOutStats.pendingCount} pending ({fmt(payOutStats.pendingNetUsd)})</span>
+              </div>
+            </div>
+
+            {/* Commission Profit */}
+            <div
+              onClick={() => { setTab("analysis"); setAnalysisFilter("all"); }}
+              className="p-3.5 rounded-xl bg-background/80 border border-border hover:border-primary/40 transition-colors cursor-pointer"
+            >
+              <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
+                <span>Commission Profit</span>
+                <DollarSign size={14} className="text-primary" />
+              </div>
+              <p className="text-lg sm:text-xl font-black font-mono tabular-nums text-primary">
+                {fmt(profitStats.totalCommissionProfitUsd)}
+              </p>
+              <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground mt-1 font-mono tabular-nums">
+                <span>In: {fmt(profitStats.depositFeeProfitUsd)}</span>
+                <span>·</span>
+                <span>Out (30%): {fmt(profitStats.withdrawalFeeProfitUsd)}</span>
+              </div>
+            </div>
+
+            {/* Net Cashflow Profit */}
+            <div
+              onClick={() => { setTab("analysis"); setAnalysisFilter("all"); }}
+              className="p-3.5 rounded-xl bg-background/80 border border-border hover:border-sky-500/40 transition-colors cursor-pointer"
+            >
+              <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
+                <span>Net Cashflow (In − Out)</span>
+                <Wallet size={14} className="text-sky-400" />
+              </div>
+              <p className={`text-lg sm:text-xl font-black font-mono tabular-nums ${profitStats.netCashflowUsd >= 0 ? "text-sky-400" : "text-red-400"}`}>
+                {profitStats.netCashflowUsd >= 0 ? "+" : ""}{fmt(profitStats.netCashflowUsd)}
+              </p>
+              <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground mt-1 font-mono tabular-nums">
+                <span>Admin Wallet: {fmt(profitStats.adminWalletBalanceUsd)}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* ── PROFIT, PAY-IN & PAY-OUT ANALYSIS TAB ── */}
+        {tab === "analysis" && (
+          <div className="space-y-6">
+            {/* Detailed Channel & Profit Breakdown */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              {/* Pay-In Breakdown Card */}
+              <div className="bg-card border border-border rounded-2xl p-5 space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="font-bold text-base text-white">Pay-In Breakdown</h3>
+                    <p className="text-xs text-muted-foreground">All user deposits & advertiser funding</p>
+                  </div>
+                  <TrendingUp size={18} className="text-emerald-400" />
+                </div>
+                <div className="space-y-2.5 pt-2 border-t border-border text-sm">
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">Approved Pay-In</span>
+                    <span className="font-mono font-bold text-emerald-400 tabular-nums">
+                      {fmt(payInStats.approvedUsd)} ({payInStats.approvedCount})
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">Nigeria Bank Transfers</span>
+                    <span className="font-mono font-semibold text-white tabular-nums">
+                      {fmt(payInStats.manualBankUsd)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">Crypto (NOWPayments)</span>
+                    <span className="font-mono font-semibold text-white tabular-nums">
+                      {fmt(payInStats.cryptoUsd)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between pt-2 border-t border-border/60">
+                    <span className="text-amber-400">Pending Approval</span>
+                    <span className="font-mono font-bold text-amber-400 tabular-nums">
+                      {fmt(payInStats.pendingUsd)} ({payInStats.pendingCount})
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">Declined / Cancelled</span>
+                    <span className="font-mono text-muted-foreground tabular-nums">
+                      {fmt(payInStats.declinedUsd)} ({payInStats.declinedCount})
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Pay-Out Breakdown Card */}
+              <div className="bg-card border border-border rounded-2xl p-5 space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="font-bold text-base text-white">Pay-Out Breakdown</h3>
+                    <p className="text-xs text-muted-foreground">All worker withdrawals & net payouts</p>
+                  </div>
+                  <TrendingDown size={18} className="text-amber-400" />
+                </div>
+                <div className="space-y-2.5 pt-2 border-t border-border text-sm">
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">Gross Requested (Approved)</span>
+                    <span className="font-mono font-semibold text-zinc-300 tabular-nums">
+                      {fmt(payOutStats.approvedGrossUsd)} ({payOutStats.approvedCount})
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">Net Paid to Users (70%)</span>
+                    <span className="font-mono font-bold text-amber-400 tabular-nums">
+                      {fmt(payOutStats.approvedNetUsd)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">Nigeria Bank Payouts</span>
+                    <span className="font-mono font-semibold text-white tabular-nums">
+                      {fmt(payOutStats.manualBankNetUsd)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">Crypto Payouts</span>
+                    <span className="font-mono font-semibold text-white tabular-nums">
+                      {fmt(payOutStats.cryptoNetUsd)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between pt-2 border-t border-border/60">
+                    <span className="text-yellow-400">Pending Withdrawals (Net)</span>
+                    <span className="font-mono font-bold text-yellow-400 tabular-nums">
+                      {fmt(payOutStats.pendingNetUsd)} ({payOutStats.pendingCount})
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Profit & Platform Economics Card */}
+              <div className="bg-card border border-border rounded-2xl p-5 space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="font-bold text-base text-white">Profit & Reserve Analysis</h3>
+                    <p className="text-xs text-muted-foreground">Platform fees, margin & wallet liabilities</p>
+                  </div>
+                  <DollarSign size={18} className="text-primary" />
+                </div>
+                <div className="space-y-2.5 pt-2 border-t border-border text-sm">
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">Total Commission Profit</span>
+                    <span className="font-mono font-bold text-primary tabular-nums">
+                      {fmt(profitStats.totalCommissionProfitUsd)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">30% Withdrawal Fee Profit</span>
+                    <span className="font-mono font-semibold text-emerald-400 tabular-nums">
+                      +{fmt(profitStats.withdrawalFeeProfitUsd)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">Deposit Fee Profit</span>
+                    <span className="font-mono font-semibold text-emerald-400 tabular-nums">
+                      +{fmt(profitStats.depositFeeProfitUsd)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between pt-2 border-t border-border/60">
+                    <span className="text-muted-foreground">User Earning Wallets</span>
+                    <span className="font-mono font-semibold text-white tabular-nums">
+                      {fmt(platformStats.userEarningWalletsUsd)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">Locked Task Escrow</span>
+                    <span className="font-mono font-semibold text-white tabular-nums">
+                      {fmt(platformStats.lockedTaskBudgetUsd)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* 14-Day Daily Pay-In, Pay-Out & Profit Trend */}
+            {dailyTrend.length > 0 && (
+              <div className="bg-card border border-border rounded-2xl p-5">
+                <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
+                  <div>
+                    <h3 className="font-bold text-base text-white">14-Day Pay-In vs. Pay-Out & Profit History</h3>
+                    <p className="text-xs text-muted-foreground">Daily approved deposits, net withdrawals paid, and commission profit</p>
+                  </div>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs sm:text-sm text-left">
+                    <thead>
+                      <tr className="border-b border-border text-muted-foreground">
+                        <th className="py-2.5 pr-4 font-medium">Date</th>
+                        <th className="py-2.5 px-4 font-medium text-right">Pay-In (Deposits)</th>
+                        <th className="py-2.5 px-4 font-medium text-right">Pay-Out (Net Paid)</th>
+                        <th className="py-2.5 px-4 font-medium text-right">Commission Profit</th>
+                        <th className="py-2.5 pl-4 font-medium text-right">Net Cashflow</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border/50 font-mono tabular-nums">
+                      {dailyTrend.slice().reverse().slice(0, 10).map((row) => (
+                        <tr key={row.date} className="hover:bg-white/5">
+                          <td className="py-2.5 pr-4 text-zinc-300">{row.date}</td>
+                          <td className="py-2.5 px-4 text-right text-emerald-400">+{fmt(row.payIn)}</td>
+                          <td className="py-2.5 px-4 text-right text-amber-400">-{fmt(row.payOut)}</td>
+                          <td className="py-2.5 px-4 text-right text-primary font-bold">+{fmt(row.profit)}</td>
+                          <td className={`py-2.5 pl-4 text-right font-bold ${row.netFlow >= 0 ? "text-sky-400" : "text-red-400"}`}>
+                            {row.netFlow >= 0 ? "+" : ""}{fmt(row.netFlow)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {/* Complete Pay-In & Pay-Out Ledger */}
+            <div className="bg-card border border-border rounded-2xl p-5">
+              <div className="flex items-center justify-between flex-wrap gap-3 mb-4">
+                <div>
+                  <h3 className="font-bold text-base text-white">All Pay-In & Pay-Out Ledger</h3>
+                  <p className="text-xs text-muted-foreground">
+                    Inspect every deposit and withdrawal with gross amount, platform fee profit, and net settlement
+                  </p>
+                </div>
+                <div className="flex items-center gap-1 p-1 bg-background rounded-xl border border-border">
+                  {([
+                    { key: "all", label: "All" },
+                    { key: "payin", label: `Pay-In (${payInStats.recent.length})` },
+                    { key: "payout", label: `Pay-Out (${payOutStats.recent.length})` },
+                    { key: "pending", label: `Pending (${payInStats.pendingCount + payOutStats.pendingCount})` },
+                  ] as const).map((item) => (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => setAnalysisFilter(item.key)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                        analysisFilter === item.key
+                          ? "bg-primary text-black font-bold"
+                          : "text-muted-foreground hover:text-white"
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {(() => {
+                const combinedLedger = [
+                  ...payInStats.recent.map((r: any) => ({
+                    ...r,
+                    direction: "PAY-IN" as const,
+                    gross: Number(r.amount || 0),
+                    profitFee: Number(r.fee || 0),
+                    net: Number(r.netCredited || r.amount || 0),
+                    detail: `${r.bankOrCoin || ""} · Ref: ${r.reference || "—"}`,
+                  })),
+                  ...payOutStats.recent.map((r: any) => ({
+                    ...r,
+                    direction: "PAY-OUT" as const,
+                    gross: Number(r.grossAmount || 0),
+                    profitFee: Number(r.fee || 0),
+                    net: Number(r.netPayout || 0),
+                    detail: `${r.bankOrCoin || ""} · ${r.destination || "—"}`,
+                  })),
+                ]
+                  .filter((item) => {
+                    if (analysisFilter === "payin") return item.direction === "PAY-IN";
+                    if (analysisFilter === "payout") return item.direction === "PAY-OUT";
+                    if (analysisFilter === "pending") return item.status === "pending";
+                    return true;
+                  })
+                  .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+                if (combinedLedger.length === 0) {
+                  return (
+                    <div className="text-center py-10 text-sm text-muted-foreground">
+                      No matching Pay-In or Pay-Out records found.
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs sm:text-sm text-left">
+                      <thead>
+                        <tr className="border-b border-border text-muted-foreground">
+                          <th className="py-2.5 pr-3 font-medium">Type</th>
+                          <th className="py-2.5 px-3 font-medium">User</th>
+                          <th className="py-2.5 px-3 font-medium">Channel & Details</th>
+                          <th className="py-2.5 px-3 font-medium text-right">Gross</th>
+                          <th className="py-2.5 px-3 font-medium text-right">Profit Fee</th>
+                          <th className="py-2.5 px-3 font-medium text-right">Net</th>
+                          <th className="py-2.5 px-3 font-medium">Status</th>
+                          <th className="py-2.5 pl-3 font-medium text-right">Date / Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border/50">
+                        {combinedLedger.map((entry) => (
+                          <tr key={`${entry.direction}-${entry.id}`} className="hover:bg-white/5">
+                            <td className="py-3 pr-3 font-mono font-bold whitespace-nowrap">
+                              <span className={entry.direction === "PAY-IN" ? "text-emerald-400" : "text-amber-400"}>
+                                {entry.direction}
+                              </span>
+                            </td>
+                            <td className="py-3 px-3">
+                              <p className="font-medium text-white truncate max-w-[160px]">{entry.userName}</p>
+                              <p className="text-[11px] text-muted-foreground truncate max-w-[160px]">{entry.userEmail}</p>
+                            </td>
+                            <td className="py-3 px-3">
+                              <p className="text-zinc-200 font-medium">{entry.source}</p>
+                              <p className="text-[11px] text-muted-foreground truncate max-w-[220px]">{entry.detail}</p>
+                            </td>
+                            <td className="py-3 px-3 text-right font-mono tabular-nums text-white font-semibold">
+                              {fmt(entry.gross)}
+                            </td>
+                            <td className="py-3 px-3 text-right font-mono tabular-nums text-primary font-bold">
+                              +{fmt(entry.profitFee)}
+                            </td>
+                            <td className="py-3 px-3 text-right font-mono tabular-nums text-zinc-200">
+                              {fmt(entry.net)}
+                            </td>
+                            <td className="py-3 px-3">
+                              <StatusBadge status={entry.status} />
+                            </td>
+                            <td className="py-3 pl-3 text-right whitespace-nowrap">
+                              {entry.status === "pending" && String(entry.id).startsWith("TX-") ? (
+                                <div className="inline-flex items-center gap-1.5">
+                                  <Button
+                                    size="sm"
+                                    className="h-7 px-2.5 bg-green-600 hover:bg-green-700 text-white text-xs"
+                                    onClick={() =>
+                                      approveTx.mutate(
+                                        { id: entry.rawId },
+                                        { onSuccess: () => refetchFinancialAnalysis() }
+                                      )
+                                    }
+                                  >
+                                    Approve
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="destructive"
+                                    className="h-7 px-2.5 text-xs"
+                                    onClick={() =>
+                                      declineTx.mutate(
+                                        { id: entry.rawId },
+                                        { onSuccess: () => refetchFinancialAnalysis() }
+                                      )
+                                    }
+                                  >
+                                    Decline
+                                  </Button>
+                                </div>
+                              ) : (
+                                <span className="text-xs text-muted-foreground font-mono">
+                                  {entry.createdAt ? new Date(entry.createdAt).toLocaleDateString() : "—"}
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              })()}
+            </div>
+          </div>
+        )}
 
         {/* ── USERS TAB ── */}
         {tab === "users" && (

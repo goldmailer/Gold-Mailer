@@ -903,6 +903,356 @@ router.get("/admin/users/balance-summary", requireAdmin, async (_req, res) => {
   });
 });
 
+// GET /admin/financial-analysis — Complete Pay-In, Pay-Out, and Profit Analysis
+router.get("/admin/financial-analysis", requireAdmin, async (_req, res) => {
+  try {
+    const [
+      txRes,
+      mpDepositsRes,
+      mpPayoutsRes,
+      manualWithdrawalsRes,
+      adminEarningsRes,
+      adminBalRes,
+      userWalletsRes,
+      tasksStatsRes,
+    ] = await Promise.all([
+      pool.query(`
+        SELECT t.*, u.email AS user_email, u.first_name, u.last_name, u.country
+        FROM transactions t
+        LEFT JOIN users u ON u.id = t.user_id
+        ORDER BY t.created_at DESC
+      `).catch(() => ({ rows: [] })),
+      pool.query(`
+        SELECT d.*, u.email AS user_email, u.first_name, u.last_name
+        FROM marketplace_deposits d
+        LEFT JOIN users u ON u.id = d.user_id
+        ORDER BY d.created_at DESC
+      `).catch(() => ({ rows: [] })),
+      pool.query(`
+        SELECT p.*, u.email AS user_email, u.first_name, u.last_name
+        FROM marketplace_payouts p
+        LEFT JOIN users u ON u.id = p.user_id
+        ORDER BY p.created_at DESC
+      `).catch(() => ({ rows: [] })),
+      pool.query(`
+        SELECT mw.*, u.email AS user_email, u.first_name, u.last_name
+        FROM manual_withdrawals mw
+        LEFT JOIN users u ON u.id = mw.user_id
+        ORDER BY mw.created_at DESC
+      `).catch(() => ({ rows: [] })),
+      pool.query(`
+        SELECT type, COALESCE(SUM(total_amount), 0) AS gross, COALESCE(SUM(admin_cut), 0) AS profit, COALESCE(SUM(user_gets), 0) AS net, COUNT(*)::int AS count
+        FROM admin_earnings
+        GROUP BY type
+      `).catch(() => ({ rows: [] })),
+      pool.query(`SELECT balance FROM admin_balances WHERE id = 1`).catch(() => ({ rows: [] })),
+      pool.query(`
+        SELECT
+          COUNT(*)::int AS total_users,
+          COALESCE(SUM(CASE WHEN is_admin = false THEN balance ELSE 0 END), 0) AS user_earning_wallets,
+          COALESCE(SUM(CASE WHEN is_admin = false THEN COALESCE(advertising_wallet, 0) ELSE 0 END), 0) AS user_ad_wallets
+        FROM users
+      `).catch(() => ({ rows: [] })),
+      pool.query(`
+        SELECT
+          COUNT(*)::int AS total_tasks,
+          COALESCE(SUM(total_cost), 0) AS total_task_volume,
+          COALESCE(SUM(COALESCE(locked_budget, 0)), 0) AS locked_task_budget
+        FROM marketplace_tasks
+      `).catch(() => ({ rows: [] })),
+    ]);
+
+    const txs = txRes.rows || [];
+    const mpDeposits = mpDepositsRes.rows || [];
+    const mpPayouts = mpPayoutsRes.rows || [];
+    const manualWithdrawals = manualWithdrawalsRes.rows || [];
+
+    // 1. Pay-In (Deposits) Calculation
+    let approvedPayInUsd = 0;
+    let pendingPayInUsd = 0;
+    let declinedPayInUsd = 0;
+    let approvedPayInCount = 0;
+    let pendingPayInCount = 0;
+    let declinedPayInCount = 0;
+    let manualBankPayInUsd = 0;
+    let cryptoPayInUsd = 0;
+    let depositFeeProfitUsd = 0;
+
+    const allPayIns: any[] = [];
+
+    for (const t of txs) {
+      if (t.type === "deposit") {
+        const amt = Number(t.amount || 0);
+        const st = String(t.status || "pending").toLowerCase();
+        const isCrypto = /crypto|nowpayments|usdt|btc|eth|ltc|trx/i.test(String(t.bank_name || t.notes || ""));
+        const feeRate = isCrypto ? 0.03 : 0.10;
+        const fee = Number((amt * feeRate).toFixed(2));
+
+        if (st === "approved" || st === "completed" || st === "confirmed") {
+          approvedPayInUsd += amt;
+          approvedPayInCount++;
+          depositFeeProfitUsd += fee;
+          if (isCrypto) cryptoPayInUsd += amt;
+          else manualBankPayInUsd += amt;
+        } else if (st === "pending") {
+          pendingPayInUsd += amt;
+          pendingPayInCount++;
+        } else {
+          declinedPayInUsd += amt;
+          declinedPayInCount++;
+        }
+
+        allPayIns.push({
+          id: `TX-${t.id}`,
+          rawId: t.id,
+          source: isCrypto ? "Crypto (NOWPayments)" : "Manual Bank Transfer",
+          userEmail: t.user_email || `User #${t.user_id}`,
+          userName: [t.first_name, t.last_name].filter(Boolean).join(" ") || t.account_name || t.user_email || `User #${t.user_id}`,
+          amount: amt,
+          fee,
+          netCredited: Number((amt - fee).toFixed(2)),
+          status: st === "completed" || st === "confirmed" ? "approved" : st,
+          reference: t.transaction_id || t.account_number || "—",
+          bankOrCoin: t.bank_name || "Bank Transfer",
+          createdAt: t.created_at,
+        });
+      }
+    }
+
+    // Include confirmed NOWPayments invoices from marketplace_deposits if not already in transactions
+    for (const d of mpDeposits) {
+      const amt = Number(d.amount || 0);
+      const st = String(d.status || "pending").toLowerCase();
+      const fee = Number(d.admin_cut || (amt * 0.03));
+      const net = Number(d.user_amount || (amt - fee));
+      if (st === "confirmed" || st === "finished" || st === "approved") {
+        approvedPayInUsd += amt;
+        approvedPayInCount++;
+        cryptoPayInUsd += amt;
+        depositFeeProfitUsd += fee;
+      } else if (st === "pending" || st === "waiting") {
+        pendingPayInUsd += amt;
+        pendingPayInCount++;
+      } else {
+        declinedPayInUsd += amt;
+        declinedPayInCount++;
+      }
+      allPayIns.push({
+        id: `INV-${d.id}`,
+        rawId: d.id,
+        source: `NOWPayments (${String(d.currency || "USDT").toUpperCase()})`,
+        userEmail: d.user_email || `User #${d.user_id}`,
+        userName: [d.first_name, d.last_name].filter(Boolean).join(" ") || d.user_email || `User #${d.user_id}`,
+        amount: amt,
+        fee,
+        netCredited: net,
+        status: st === "confirmed" || st === "finished" ? "approved" : st,
+        reference: d.invoice_id || d.payment_id || "—",
+        bankOrCoin: String(d.currency || "CRYPTO").toUpperCase(),
+        createdAt: d.created_at,
+      });
+    }
+
+    // 2. Pay-Out (Withdrawals) Calculation
+    let approvedPayOutGrossUsd = 0;
+    let approvedPayOutNetUsd = 0;
+    let pendingPayOutGrossUsd = 0;
+    let pendingPayOutNetUsd = 0;
+    let declinedPayOutUsd = 0;
+    let approvedPayOutCount = 0;
+    let pendingPayOutCount = 0;
+    let declinedPayOutCount = 0;
+    let manualBankPayOutUsd = 0;
+    let cryptoPayOutUsd = 0;
+    let withdrawalFeeProfitUsd = 0;
+
+    const allPayOuts: any[] = [];
+
+    for (const t of txs) {
+      if (t.type === "withdrawal") {
+        const gross = Number(t.amount || 0);
+        const fee = Number((gross * 0.30).toFixed(2));
+        const net = Number((gross - fee).toFixed(2));
+        const st = String(t.status || "pending").toLowerCase();
+        const isCrypto = /crypto|nowpayments|usdt|btc|eth|ltc|trx/i.test(String(t.bank_name || t.notes || ""));
+
+        if (st === "approved" || st === "completed" || st === "paid") {
+          approvedPayOutGrossUsd += gross;
+          approvedPayOutNetUsd += net;
+          approvedPayOutCount++;
+          withdrawalFeeProfitUsd += fee;
+          if (isCrypto) cryptoPayOutUsd += net;
+          else manualBankPayOutUsd += net;
+        } else if (st === "pending") {
+          pendingPayOutGrossUsd += gross;
+          pendingPayOutNetUsd += net;
+          pendingPayOutCount++;
+        } else {
+          declinedPayOutUsd += gross;
+          declinedPayOutCount++;
+        }
+
+        allPayOuts.push({
+          id: `TX-${t.id}`,
+          rawId: t.id,
+          source: isCrypto ? "Crypto Payout" : "Nigeria Bank Transfer",
+          userEmail: t.user_email || `User #${t.user_id}`,
+          userName: [t.first_name, t.last_name].filter(Boolean).join(" ") || t.account_name || t.user_email || `User #${t.user_id}`,
+          grossAmount: gross,
+          fee,
+          netPayout: net,
+          status: st === "completed" || st === "paid" ? "approved" : st,
+          bankOrCoin: t.bank_name || "Bank Transfer",
+          destination: t.account_number ? `${t.account_number} (${t.account_name || ""})` : "—",
+          createdAt: t.created_at,
+        });
+      }
+    }
+
+    // Also check manual_withdrawals rows that may not be mirrored or have extra info
+    for (const mw of manualWithdrawals) {
+      const alreadyInTx = allPayOuts.some(
+        (p) =>
+          Math.abs(p.grossAmount - Number(mw.amount || 0)) < 0.01 &&
+          p.destination.includes(String(mw.account_number || ""))
+      );
+      if (!alreadyInTx) {
+        const gross = Number(mw.amount || 0);
+        const fee = Number((gross * 0.30).toFixed(2));
+        const net = Number((gross - fee).toFixed(2));
+        const st = String(mw.status || "pending").toLowerCase();
+        if (st === "approved" || st === "paid") {
+          approvedPayOutGrossUsd += gross;
+          approvedPayOutNetUsd += net;
+          approvedPayOutCount++;
+          withdrawalFeeProfitUsd += fee;
+          manualBankPayOutUsd += net;
+        } else if (st === "pending") {
+          pendingPayOutGrossUsd += gross;
+          pendingPayOutNetUsd += net;
+          pendingPayOutCount++;
+        } else {
+          declinedPayOutUsd += gross;
+          declinedPayOutCount++;
+        }
+        allPayOuts.push({
+          id: `MW-${mw.id}`,
+          rawId: mw.id,
+          source: "Nigeria Bank Transfer",
+          userEmail: mw.user_email || `User #${mw.user_id}`,
+          userName: mw.account_name || [mw.first_name, mw.last_name].filter(Boolean).join(" ") || `User #${mw.user_id}`,
+          grossAmount: gross,
+          fee,
+          netPayout: net,
+          status: st,
+          bankOrCoin: mw.bank_name || "NG Bank",
+          destination: `${mw.account_number || ""} (${mw.account_name || ""})`,
+          createdAt: mw.created_at,
+        });
+      }
+    }
+
+    // Sort Pay-Ins and Pay-Outs newest first
+    allPayIns.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    allPayOuts.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+    // 3. Recorded Admin Commission & Profit Summary
+    let recordedAdminEarningsProfit = 0;
+    for (const row of adminEarningsRes.rows || []) {
+      recordedAdminEarningsProfit += Number(row.profit || 0);
+    }
+
+    const calculatedCommissionProfit = Number((depositFeeProfitUsd + withdrawalFeeProfitUsd).toFixed(2));
+    const totalCommissionProfit = Math.max(calculatedCommissionProfit, Number(recordedAdminEarningsProfit.toFixed(2)));
+    const netCashflowProfit = Number((approvedPayInUsd - approvedPayOutNetUsd).toFixed(2));
+    const adminWalletBalance = Number(adminBalRes.rows[0]?.balance ?? 0);
+
+    // 4. Daily Trend (Last 14 Days)
+    const dailyMap: Record<string, { date: string; payIn: number; payOut: number; profit: number; netFlow: number }> = {};
+    for (let i = 13; i >= 0; i--) {
+      const d = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
+      dailyMap[d] = { date: d, payIn: 0, payOut: 0, profit: 0, netFlow: 0 };
+    }
+
+    for (const item of allPayIns) {
+      if (item.status === "approved" && item.createdAt) {
+        const d = new Date(item.createdAt).toISOString().slice(0, 10);
+        if (dailyMap[d]) {
+          dailyMap[d].payIn = Number((dailyMap[d].payIn + item.amount).toFixed(2));
+          dailyMap[d].profit = Number((dailyMap[d].profit + item.fee).toFixed(2));
+          dailyMap[d].netFlow = Number((dailyMap[d].payIn - dailyMap[d].payOut).toFixed(2));
+        }
+      }
+    }
+
+    for (const item of allPayOuts) {
+      if (item.status === "approved" && item.createdAt) {
+        const d = new Date(item.createdAt).toISOString().slice(0, 10);
+        if (dailyMap[d]) {
+          dailyMap[d].payOut = Number((dailyMap[d].payOut + item.netPayout).toFixed(2));
+          dailyMap[d].profit = Number((dailyMap[d].profit + item.fee).toFixed(2));
+          dailyMap[d].netFlow = Number((dailyMap[d].payIn - dailyMap[d].payOut).toFixed(2));
+        }
+      }
+    }
+
+    const walletRow = userWalletsRes.rows[0] || {};
+    const taskRow = tasksStatsRes.rows[0] || {};
+
+    res.json({
+      payIn: {
+        approvedUsd: Number(approvedPayInUsd.toFixed(2)),
+        pendingUsd: Number(pendingPayInUsd.toFixed(2)),
+        declinedUsd: Number(declinedPayInUsd.toFixed(2)),
+        approvedCount: approvedPayInCount,
+        pendingCount: pendingPayInCount,
+        declinedCount: declinedPayInCount,
+        manualBankUsd: Number(manualBankPayInUsd.toFixed(2)),
+        cryptoUsd: Number(cryptoPayInUsd.toFixed(2)),
+        recent: allPayIns.slice(0, 100),
+      },
+      payOut: {
+        approvedGrossUsd: Number(approvedPayOutGrossUsd.toFixed(2)),
+        approvedNetUsd: Number(approvedPayOutNetUsd.toFixed(2)),
+        pendingGrossUsd: Number(pendingPayOutGrossUsd.toFixed(2)),
+        pendingNetUsd: Number(pendingPayOutNetUsd.toFixed(2)),
+        declinedUsd: Number(declinedPayOutUsd.toFixed(2)),
+        approvedCount: approvedPayOutCount,
+        pendingCount: pendingPayOutCount,
+        declinedCount: declinedPayOutCount,
+        manualBankNetUsd: Number(manualBankPayOutUsd.toFixed(2)),
+        cryptoNetUsd: Number(cryptoPayOutUsd.toFixed(2)),
+        recent: allPayOuts.slice(0, 100),
+      },
+      profit: {
+        netCashflowUsd: netCashflowProfit,
+        totalCommissionProfitUsd: totalCommissionProfit,
+        depositFeeProfitUsd: Number(depositFeeProfitUsd.toFixed(2)),
+        withdrawalFeeProfitUsd: Number(withdrawalFeeProfitUsd.toFixed(2)),
+        adminWalletBalanceUsd: Number(adminWalletBalance.toFixed(2)),
+        profitMarginPercent:
+          approvedPayInUsd > 0
+            ? Number(((netCashflowProfit / approvedPayInUsd) * 100).toFixed(1))
+            : totalCommissionProfit > 0
+            ? 100
+            : 0,
+      },
+      platform: {
+        totalUsers: Number(walletRow.total_users || 0),
+        userEarningWalletsUsd: Number(Number(walletRow.user_earning_wallets || 0).toFixed(2)),
+        userAdWalletsUsd: Number(Number(walletRow.user_ad_wallets || 0).toFixed(2)),
+        totalTasksCount: Number(taskRow.total_tasks || 0),
+        totalTaskVolumeUsd: Number(Number(taskRow.total_task_volume || 0).toFixed(2)),
+        lockedTaskBudgetUsd: Number(Number(taskRow.locked_task_budget || 0).toFixed(2)),
+      },
+      dailyTrend: Object.values(dailyMap),
+    });
+  } catch (err: any) {
+    console.error("[Financial Analysis Error]:", err);
+    res.status(500).json({ error: err?.message || "Failed to load financial analysis" });
+  }
+});
+
 // POST /admin/approve-payout/:id
 router.post("/admin/approve-payout/:id", async (req, res) => {
   const authHeader = req.headers.authorization;
