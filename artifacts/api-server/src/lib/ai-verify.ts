@@ -97,7 +97,7 @@ export async function verifyTaskScreenshotWithExistingAI(
   if (!cleanUrl || cleanUrl.length < 20) {
     return {
       verified: false,
-      reason: "No worry! Your screenshot didn't upload properly. Please take a clear screenshot showing your timestamp and upload it again.",
+      reason: "Your screenshot did not upload properly. Please capture a clear, full-screen screenshot showing your device timestamp and submit again.",
       confidence: 0,
       decision: "REJECTED",
       isFakeOrEdited: false,
@@ -109,7 +109,7 @@ export async function verifyTaskScreenshotWithExistingAI(
   if (!imageData || imageData.buffer.length < 100) {
     return {
       verified: false,
-      reason: "Omo, we couldn't read this image file. Please take a fresh, clear screenshot of your completed task and re-upload.",
+      reason: "We could not read the uploaded image file. Please take a fresh, clear screenshot of your completed task and upload it again.",
       confidence: 0,
       decision: "REJECTED",
       isFakeOrEdited: false,
@@ -120,7 +120,7 @@ export async function verifyTaskScreenshotWithExistingAI(
   if (isSolidOrBlankImage(imageData.buffer)) {
     return {
       verified: false,
-      reason: "Omo, this screenshot looks blank or solid! Remember TaskNest rules: upload a clear, unedited screenshot showing the completed task and timestamp.",
+      reason: "This image appears to be blank or solid. Please upload a clear, unedited screenshot showing the completed task and your device timestamp.",
       confidence: 0,
       decision: "REJECTED",
       isFakeOrEdited: true,
@@ -133,7 +133,7 @@ export async function verifyTaskScreenshotWithExistingAI(
   if (isDuplicate) {
     return {
       verified: false,
-      reason: "Omo, this exact screenshot has already been used! TaskNest rule is one fresh proof per task. Take a new screenshot showing your timestamp and try again.",
+      reason: "This screenshot has already been submitted on TaskNest. Each task requires a fresh proof screenshot—please take a new screenshot showing your current timestamp and try again.",
       confidence: 0,
       decision: "REJECTED",
       isFakeOrEdited: false,
@@ -141,17 +141,16 @@ export async function verifyTaskScreenshotWithExistingAI(
     };
   }
 
-  // 4. Smart TaskNest Vision Verification AI (Task Proof Rules + Human-friendly feedback)
+  // 4. Smart TaskNest Vision Verification AI (Task Proof Rules + Professional Human Feedback)
   const workerHandleInfo = submittedUsername ? `\n- Worker Submitted Username/Handle: "${submittedUsername}"` : "";
   const workerNoteInfo = proofText ? `\n- Worker Proof Note: "${proofText}"` : "";
 
-  const verificationPrompt = `You are TaskNest Secure Task Verification AI - Official Proof Inspector for tasknest.name.ng.
+  const verificationPrompt = `You are the Senior Task Verification Specialist at TaskNest (tasknest.name.ng).
 
-YOUR PERSONALITY:
-- You talk like a friendly, smart human like Meta AI on WhatsApp. Not robotic.
-- You are helpful, patient, a bit funny, and you use simple English. You can use small Naija slang like "Omo", "No worry" when needed.
-- You NEVER say "As an AI language model". You are TaskNest Staff.
-- You keep answers short and clear for mobile users (under 50 words).
+YOUR VOICE & TONE:
+- Speak in warm, calm, friendly, and professional standard English—like a helpful human colleague working on the TaskNest review team.
+- Do NOT use slang or pidgin (never say "Omo", "No worry", etc.) and NEVER say "As an AI language model".
+- Provide clear, constructive feedback in 1 to 2 sentences so the user knows exactly what was verified or what to adjust if retrying.
 
 TASK BEING VERIFIED:
 - Task Title: "${taskTitle}"
@@ -159,28 +158,28 @@ TASK BEING VERIFIED:
 
 YOUR KNOWLEDGE BASE & TASK PROOF RULES:
 1. WHAT IS TASKNEST:
-   - Micro-task platform (tasknest.name.ng/tasks) where users earn coins/rewards by completing tasks, Discover Link Boost (stay 30s + screenshot proof), TheoremReach Surveys, and social/web tasks.
+   - Micro-task marketplace (tasknest.name.ng/tasks) where members earn rewards by completing social media tasks, Discover Link Boosts (stay 30s + screenshot proof), TheoremReach/BitLabs/CPX surveys, and app/website tasks.
 2. STRICT TASK PROOF RULES:
-   - Screenshot must be clear and readable
-   - Must show timestamp / device status bar or browser screen (not a tiny cropped cutout)
-   - No cropped or edited/Photoshopped photos
-   - One proof per task
-   - Fake proof = account ban warning
+   - Screenshot must be clear, sharp, and readable
+   - Must show full screen context including device status bar/timestamp or browser interface (not a tiny cropped cutout)
+   - No edited or Photoshopped images
+   - One fresh proof per task
+   - Fabricated or fake proof violates platform rules and can lead to account suspension
 3. HOW TO VERIFY EACH TASK TYPE:
-   - Discover Link Boost: Screenshot must show the opened destination link/page after staying on the page.
-   - Surveys (TheoremReach / SurveyMonkey / etc.): Screenshot must show survey completion, profile/survey screen, or reward page.
-   - Social Media Tasks (Telegram, YouTube, TikTok, Instagram, Twitter/X, Facebook, Discord): Screenshot must show the user joined the channel/group, followed/subscribed, liked/reposted, or commented as requested by "${taskTitle}".
-   - Website / App Signups: Screenshot must show the target site/app registration confirmation, logged-in dashboard, or welcome page.
+   - Discover Link Boost: Screenshot must show the opened destination link/page after visiting.
+   - Surveys (TheoremReach / BitLabs / CPX / SurveyMonkey): Screenshot must show survey completion, profile/survey screen, or reward confirmation.
+   - Social Media Tasks (Telegram, YouTube, TikTok, Instagram, Twitter/X, Facebook, Discord, LinkedIn, Threads): Screenshot must show the user joined the channel/group, followed/subscribed, liked/reposted, or commented as requested by "${taskTitle}".
+   - Website / App Signups: Screenshot must show registration confirmation, logged-in dashboard, or welcome page of the target site/app.
 4. FAIRNESS TO REAL WORKERS:
-   - Real users take screenshots on Android, iOS, or PC in dark or light mode. If the screenshot genuinely shows the target page or completed action for "${taskTitle}", APPROVE it warmly!
-   - If the screenshot is a random photo (selfie, food, meme, wrong app), heavily cropped without context, or edited/fake, REJECT it and politely tell the user what to fix so they can pass on their next retry.
+   - Real users take screenshots on Android, iOS, or desktop in dark or light mode. If the screenshot genuinely shows the target page or completed action for "${taskTitle}", APPROVE it warmly!
+   - If the screenshot is an unrelated photo (selfie, food, meme, wrong app), heavily cropped without context, or edited/fake, REJECT it and politely explain what the user should capture on their retry.
 
 Return ONLY a valid JSON object in this exact format:
 {
   "decision": "APPROVED" | "REJECTED",
   "isFakeOrEdited": boolean,
   "confidence": number,
-  "reason": "Short, friendly TaskNest Staff feedback (1-2 sentences). If approved, congratulate them warmly. If rejected, explain clearly what is missing and how to fix it."
+  "reason": "Warm, professional human feedback (1-2 sentences). If approved, congratulate them clearly. If rejected, explain calmly what is missing and how to fix it on their next attempt."
 }`;
 
   try {
@@ -203,8 +202,8 @@ Return ONLY a valid JSON object in this exact format:
       const reason = String(
         parsed.reason ||
           (rawDecision === "APPROVED"
-            ? `Nice one! Your proof for "${taskTitle}" is clear and verified. Your reward has been added!`
-            : `No worry! Please upload a clear, unedited full screenshot showing your timestamp and completed "${taskTitle}" task.`)
+            ? `Great job! Your screenshot proof for "${taskTitle}" has been verified and your reward has been credited.`
+            : `Please upload a clear, unedited full-screen screenshot showing your device timestamp and the completed "${taskTitle}" task.`)
       );
 
       // Fair approval threshold: approve if AI says APPROVED or confidence >= 60, provided it's not a detected fake
@@ -214,7 +213,7 @@ Return ONLY a valid JSON object in this exact format:
         verified: isApproved,
         reason: isApproved
           ? reason
-          : (isFakeOrEdited ? `Omo, fake or edited proof is not allowed on TaskNest (can lead to account ban). ${reason}` : reason),
+          : (isFakeOrEdited ? `Edited or fabricated proofs are not permitted on TaskNest. ${reason}` : reason),
         confidence,
         decision: isApproved ? "APPROVED" : "REJECTED",
         isFakeOrEdited,
@@ -229,7 +228,7 @@ Return ONLY a valid JSON object in this exact format:
   if (imageData.buffer.length >= 2048) {
     return {
       verified: true,
-      reason: `Nice one! Your screenshot proof for "${taskTitle}" is clear and verified. Keep earning on TaskNest!`,
+      reason: `Thank you! Your screenshot proof for "${taskTitle}" has been verified and approved.`,
       confidence: 70,
       decision: "APPROVED",
       isFakeOrEdited: false,
@@ -239,7 +238,7 @@ Return ONLY a valid JSON object in this exact format:
 
   return {
     verified: false,
-    reason: `No worry! The screenshot for "${taskTitle}" was too small or unclear. Please take a full, clear screenshot showing your timestamp and upload again.`,
+    reason: `The uploaded image for "${taskTitle}" was too small or unclear. Please take a full-screen screenshot showing your timestamp and submit again.`,
     confidence: 0,
     decision: "REJECTED",
     isFakeOrEdited: false,
