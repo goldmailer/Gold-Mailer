@@ -6,11 +6,11 @@ const genAI = new GoogleGenerativeAI(apiKey);
 // Model list ordered by availability & capability in @google/generative-ai SDK.
 // When one model hits quota or resource_exhausted, immediately fallback to next available model.
 const MODEL_CANDIDATES = [
-  "gemini-1.5-flash",
-  "gemini-2.0-flash",
-  "gemini-2.5-flash",
-  "gemini-1.5-pro",
   "gemini-3.8-flash",
+  "gemini-2.5-flash",
+  "gemini-2.0-flash",
+  "gemini-1.5-flash",
+  "gemini-1.5-pro",
 ];
 
 async function executeWithModelFallback(runner: (model: any) => Promise<any>) {

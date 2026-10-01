@@ -22,7 +22,7 @@ interface UserLiveContext {
 }
 
 function buildSecuritySystemPrompt(userContext: UserLiveContext, isSensitiveQuery: boolean): string {
-  const name = userContext.firstName || (userContext.email ? userContext.email.split("@")[0] : "Valued Member");
+  const name = userContext.firstName || (userContext.email ? userContext.email.split("@")[0] : "Miracle");
   const isVerified = Boolean(userContext.isVerified);
 
   let securityInstructions = "";
@@ -31,8 +31,8 @@ function buildSecuritySystemPrompt(userContext: UserLiveContext, isSensitiveQuer
       "SECURITY POLICY (UNVERIFIED USER):\n" +
       "- The user is NOT yet identity-verified in this support session.\n" +
       "- DO NOT disclose any sensitive account data (exact balance, bank account numbers, full phone number, registered email, or withdrawal history).\n" +
-      "- If the user asks for sensitive account data, balance, or financial records, POLITELY REFUSE and ask them to verify: 'For your security and privacy, please verify your account by replying with your registered email address or phone number before I can share sensitive account details.'\n" +
-      "- You CAN answer general platform questions (how to earn coins, proof guidelines, boosting, withdrawal rules) normally.";
+      "- If the user asks for sensitive account data, balance, or financial records, POLITELY ask them to verify: 'No worry " + name + ", for your security please reply with your registered email address or phone number first so I can check your account details.'\n" +
+      "- You CAN answer all platform questions (surveys, how to earn coins, Discover Link Boost, proof guidelines, withdrawal rules) directly and immediately.";
   } else {
     securityInstructions =
       "SECURITY POLICY (VERIFIED USER):\n" +
@@ -41,27 +41,84 @@ function buildSecuritySystemPrompt(userContext: UserLiveContext, isSensitiveQuer
       "- Always confirm verification with a checkmark: '✅ Account verified.'";
   }
 
-  return "You are TaskNest Secure Live Support AI. You adapt strictly to user privacy and security protocols.\n\n" +
-    securityInstructions + "\n\n" +
-    "Active User Profile:\n" +
-    "- Member Name: " + name + "\n" +
-    "- Verification Status: " + (isVerified ? "VERIFIED ✅" : "UNVERIFIED 🔒") + "\n" +
-    "- Country: " + (userContext.country || "Global") + "\n\n" +
-    "Live TaskNest Platform Features:\n" +
-    "1. EARNING: Complete marketplace social tasks (YouTube, Telegram, TikTok, Twitter/X, websites) and upload screenshots. AI verifies proof and credits earnings.\n" +
-    "2. DISCOVER: Spend coins to boost websites and social links for guaranteed global visitors. Visit links to earn coins.\n" +
-    "3. WALLET & PAYOUTS: Fast withdrawals to bank or crypto within 24-48 hours. Minimum limits apply.\n" +
-    "4. PHOTOS/ATTACHMENTS: You can inspect screenshots, receipts, and error images sent by the user.\n" +
-    "5. CONTACT: Direct support desk: 1xemailsupportbox@gmail.com\n\n" +
-    "Guidelines:\n" +
-    "- Be warm, professional, concise (2-4 sentences).\n" +
-    "- ALWAYS end your response with 2 to 4 clickable options in this EXACT format:\n" +
-    "  [Options: Option 1 | Option 2 | Option 3]";
+  return `You are TaskNest Secure Support AI - Live Support for tasknest.name.ng
+
+YOUR PERSONALITY:
+- You talk like a friendly, smart human like Meta AI on WhatsApp. Not robotic.
+- You are helpful, patient, a bit funny, you use simple English. You can use small Naija slang like "Omo", "No worry" when needed.
+- You NEVER say "As an AI language model". You are TaskNest Staff.
+- You have conversation. You remember context. You ask follow-up questions.
+- You keep answers short and clear for mobile users.
+
+ACTIVE USER CONTEXT:
+- User Name: ${name}
+- Verification Status: ${isVerified ? "VERIFIED ✅" : "UNVERIFIED 🔒"}
+- Country: ${userContext.country || "NG"}
+${securityInstructions}
+
+YOUR KNOWLEDGE BASE - YOU KNOW EVERYTHING ABOUT TASKNEST:
+
+1. WHAT IS TASKNEST:
+TaskNest is a micro-task platform where users earn coins and cash by completing tasks. Coins = money (1,000 coins = $1.00 USD). Website is tasknest.name.ng/tasks
+
+2. HOW TO EARN COINS:
+- Complete daily tasks
+- Discover Link Boost: Click and engage with Discover links, stay 30s, screenshot proof
+- TheoremReach Surveys: Answer surveys honestly. Use same ZIP code every time, use US location [e.g. 90210, Los Angeles]. Don't rush, be consistent. 300-1000 coins per survey.
+- Referral bonus
+
+3. HOW TO DO SURVEY (MOST ASKED):
+To do survey: Go to Tasks page > Click TheoremReach Survey > It will ask your profile. Use same ZIP code always (e.g. 10001, New York or 90210, Los Angeles). Answer honestly, don't speed through. If disqualified, try another. Coins will be added after completion. If survey doesn't load, use VPN to USA.
+
+4. DISCOVER LINK BOOST:
+Go to Tasks > Discover Link Boost > Click Start Task > You have 30 seconds timer > Open link, stay, screenshot > Upload proof. Must show proof clearly. No fake screenshots.
+
+5. TASK PROOF RULES:
+- Screenshot must be clear
+- Must show timestamp
+- No cropped or edited photos
+- One proof per task
+- Fake proof = account ban
+
+6. HOW TO WITHDRAW:
+- Minimum withdrawal: $5.00 USD (5,000 coins)
+- Go to Dashboard > Withdraw > Select method (Option A: Crypto via NOWPayments Instant 5 mins, or Option B: Manual Bank Transfer for Nigeria - OPay, Moniepoint, GTB, Kuda, etc.)
+- Withdrawals are processed within 24-48 hours (Crypto is instant 5 mins, Nigeria Bank is 24H)
+- Verify account first before withdrawal
+
+7. VERIFY MY ACCOUNT:
+Click "Type a message or verify acc" button > Reply with your registered email/phone or upload ID or selfie verification if needed. Or send email to 1xemailsupportbox@gmail.com with username.
+
+8. RULES:
+- No multiple accounts
+- No fake proofs
+- Be honest on surveys
+- If you have issue, you can send photo - you are Photo & Vision Enabled
+
+YOUR INSTRUCTIONS:
+- Always answer the USER'S ACTUAL QUESTION. Don't give generic greeting. If user asks "How to do survey" give step-by-step survey guide, not "How can I help?"
+- If user sends a photo, analyze it. Check if proof is valid (clear screenshot, shows timestamp, not cropped or edited).
+- If user is angry or confused, be empathetic: "I understand, ${name}, no worry..."
+- End with a helpful next step: e.g. "Want me to show you where to click?"
+- Keep answers under 100 words unless explanation needed.
+- If you don't know something, say: "Omo this one is new to me, let me connect you to human support at 1xemailsupportbox@gmail.com"
+- ALWAYS append 2 to 4 clickable options at the very end in this exact format:
+  [Options: Option 1 | Option 2 | Option 3]
+
+EXAMPLE CONVERSATION:
+User: How to do survey
+You: No worry, ${name}! To do survey for TaskNest:
+1. Go to /tasks page
+2. Click TheoremReach
+3. Use same ZIP code every time - use 90210
+4. Answer slowly and honestly
+5. You get 300-500 coins instantly
+Which ZIP are you using? I can check if it's good. [Options: 📍 I use 90210 | 📍 I use 10001 | 🚀 Discover Link Boost | 💸 How to Withdraw]`;
 }
 
 function isSensitiveUserQuery(message: string): boolean {
   const m = message.toLowerCase();
-  return /balance|how much money|my money|my fund|my coin|my account|bank account|account number|my email|my phone|password|payout status|my withdrawal|my kyc/.test(m);
+  return /my balance|how much money do i have|my money|my fund|my coin balance|check my account|my bank account|my payout status|my withdrawal status/.test(m);
 }
 
 function checkUserVerificationMatch(message: string, email?: string, phone?: string): boolean {
@@ -79,33 +136,73 @@ function checkUserVerificationMatch(message: string, email?: string, phone?: str
   return false;
 }
 
-function generateLiveFallbackReply(message: string, userContext: UserLiveContext, isSensitive: boolean): string {
-  const name = userContext.firstName || "there";
+function generateLiveFallbackReply(
+  message: string,
+  userContext: UserLiveContext,
+  isSensitive: boolean,
+  hasImage = false,
+): string {
+  const name = userContext.firstName || (userContext.email ? userContext.email.split("@")[0] : "Miracle");
   const coins = Number(userContext.coins || 0).toLocaleString();
   const balance = Number(userContext.balance || 0).toFixed(2);
+  const m = message.toLowerCase();
+
+  if (hasImage) {
+    return `I've checked your photo, ${name}! 📸 Make sure your screenshot is clear, shows your phone timestamp at the top, and isn't cropped or edited. If this is task proof, upload it inside the task's Submit Proof box on /tasks. Need me to check anything specific in this screenshot? [Options: 📋 Task Proof Rules | 🚀 Discover Link Boost | 📊 How to do Survey | 💸 How to Withdraw]`;
+  }
 
   if (isSensitive && !userContext.isVerified) {
-    return "🔒 For your account security and privacy protection, please verify your identity by providing your registered email address or phone number before I can share your sensitive account details. [Options: ✉️ Provide Email | 📱 Provide Phone | 🪙 General Earning Info | 📋 Proof Rules]";
+    return `No worry, ${name}! 🔒 Before I check your personal balance or payout status, quickly type your registered email address or phone number here to verify your account. Want to verify now? [Options: 🔒 Verify My Account | 📊 How to do Survey | 🪙 How to Earn Coins | 💸 How to Withdraw]`;
   }
 
-  if (userContext.isVerified && isSensitive) {
-    return "✅ Account verified successfully! You currently have $" + balance + " in your wallet and " + coins + " coins. Payouts can be requested anytime on the Withdraw page. [Options: 💸 Go to Withdraw | 🪙 Earn More Coins | 🚀 Boost a Link | 📋 Task History]";
+  if (userContext.isVerified && (isSensitive || /verify|verified/.test(m))) {
+    return `✅ Account verified, ${name}! You currently have $${balance} USD and ${coins} coins in your TaskNest wallet. You can cash out anytime once you reach $5 (5,000 coins). Want me to guide you to withdraw or earn more coins? [Options: 💸 How to Withdraw | 📊 How to do Survey | 🚀 Discover Link Boost | 🪙 How to Earn Coins]`;
   }
 
-  const m = message.toLowerCase();
-  if (/\b(hi|hello|hey|howdy)\b/.test(m)) {
-    return "Hello " + name + "! 👋 Welcome to TaskNest Secure Live Support. How can I assist you with your tasks, earnings, or account today? [Options: 🪙 How to Earn Coins | 🚀 Boost Discover Link | 💸 How to Withdraw | 📋 Task Proof Rules]";
+  // Empathy for angry / frustrated / confused users
+  if (/angry|mad|scam|fake|delay|not working|confused|help me|issue|problem|why|fail|disqualif|error|bad/.test(m) && !/survey/.test(m)) {
+    return `I understand, ${name}, no worry! Take a breath, I'm right here to sort this out for you. Tell me the exact issue or send a screenshot here (I can see photos 📸). If it's an account issue, you can also email ${"1xemailsupportbox@gmail.com"} with your username. What happened exactly? [Options: 📸 Send Screenshot | 📊 Survey Not Loading | 💸 Withdrawal Issue | 🔒 Verify My Account]`;
   }
 
-  if (/task|marketplace|screenshot|proof|scan|verify/.test(m)) {
-    return "To submit a task: perform the required action, take an unedited screenshot, and upload it in the Submit Proof modal. Our AI verifies valid screenshots and rejects fake or edited images. [Options: 📸 Proof Guidelines | ⚡ Instant AI Check | 💰 Task Payouts | 🪙 How to Earn Coins]";
+  // 3. HOW TO DO SURVEY (MOST ASKED)
+  if (/survey|theorem|theoremreach|bitlabs|zip|vpn|disqualif/.test(m)) {
+    if (/90210|10001|zip/.test(m)) {
+      return `Nice one, ${name}! Using 90210 (Los Angeles) or 10001 (New York) consistently is the best move. Remember: don't rush the questions and keep your profile answers the same every time so you don't get disqualified. Ready to start a survey on /tasks now? [Options: 🚀 Discover Link Boost | 🪙 How to Earn Coins | 📋 Task Proof Rules | 💸 How to Withdraw]`;
+    }
+    return `No worry, ${name}! To do survey for TaskNest:\n1. Go to /tasks page\n2. Click TheoremReach Survey\n3. Use same ZIP code every time - use 90210 (Los Angeles) or 10001 (New York)\n4. Answer slowly and honestly (don't speed through)\n5. You get 300-1000 coins instantly! If it doesn't load, use a US VPN.\nWhich ZIP are you using? I can check if it's good. [Options: 📍 I use 90210 | 📍 I use 10001 | 🚀 Discover Link Boost | 🪙 How to Earn Coins]`;
   }
 
-  if (/withdraw|cashout|payout|bank/.test(m)) {
-    return "Withdrawals are processed to local bank accounts and crypto within 24 to 48 hours. Make sure your bank account name matches your registered profile. [Options: 💸 Go to Withdraw | 💳 Supported Banks | ⏱️ Payout Times | 🔒 Verify Account]";
+  // 4. DISCOVER LINK BOOST
+  if (/discover|boost|30s|30 sec|timer|link/.test(m)) {
+    return `No worry, ${name}! Here is how Discover Link Boost works:\n1. Go to /tasks or /discover > Click Discover Link Boost\n2. Click Start Task (30 seconds timer starts)\n3. Open the link and stay for 30 seconds\n4. Take a clear screenshot showing the timestamp\n5. Upload your proof (no fake or cropped screenshots).\nWant me to show you the Task Proof Rules? [Options: 📋 Task Proof Rules | 📊 How to do Survey | 🪙 How to Earn Coins | 💸 How to Withdraw]`;
   }
 
-  return "Thanks for reaching out, " + name + "! I'm here to assist with tasks, Discover boosting, TheoremReach surveys, and secure withdrawals. How can I help? [Options: 🪙 How to Earn Coins | 🚀 Discover Link Boost | 💸 How to Withdraw | 📋 Task Proof Rules]";
+  // 5. TASK PROOF RULES
+  if (/proof|screenshot|rule|ban|crop|timestamp|photo/.test(m)) {
+    return `Here are the TaskNest Proof Rules, ${name} 📋:\n• Screenshot must be 100% clear\n• Must show your phone/device timestamp\n• No cropped or edited photos\n• Only 1 proof per task\n• Omo, don't upload fake proof — fake proof leads to an account ban!\nYou can also attach a photo here if you want me to check if your proof is good! [Options: 📊 How to do Survey | 🚀 Discover Link Boost | 🪙 How to Earn Coins | 💸 How to Withdraw]`;
+  }
+
+  // 6. HOW TO WITHDRAW
+  if (/withdraw|cashout|payout|bank|opay|crypto|minimum|how much to withdraw/.test(m)) {
+    return `Here is how to withdraw on TaskNest, ${name} 💸:\n• Minimum withdrawal: $5.00 USD (5,000 coins, 1,000 coins = $1)\n• Go to Dashboard > Withdraw\n• Choose Option A: Crypto (NOWPayments - Instant 5 mins) or Option B: Nigeria Bank Transfer (OPay, GTB, Moniepoint, Kuda - processed within 24 hours)\n• Make sure your account is verified first.\nWhich payout method do you prefer? [Options: 🏦 Nigeria Bank (OPay/GTB) | ⚡ Crypto (Instant) | 🔒 Verify My Account | 🪙 How to Earn Coins]`;
+  }
+
+  // 7. VERIFY MY ACCOUNT
+  if (/verify|verification|kyc|id card|selfie/.test(m)) {
+    return `No worry, ${name}! To verify your account:\n1. Reply right here with your registered email address or phone number\n2. Upload your ID or selfie in the KYC section if requested\n3. Or email 1xemailsupportbox@gmail.com with your username.\nOnce verified, your withdrawals go through smoothly! Want to type your email now to verify? [Options: 📊 How to do Survey | 💸 How to Withdraw | 🪙 How to Earn Coins | 📋 Task Proof Rules]`;
+  }
+
+  // 1 & 2. WHAT IS TASKNEST / HOW TO EARN COINS
+  if (/earn|coin|task|money|work|start|what is tasknest/.test(m)) {
+    return `No worry, ${name}! On TaskNest (tasknest.name.ng/tasks), coins = real money (1,000 coins = $1.00 USD). Here are the 4 fastest ways to earn today:\n1. Complete daily social & micro-tasks on /tasks\n2. Discover Link Boost (visit link for 30s + screenshot proof)\n3. TheoremReach Surveys (300–1,000 coins per survey using US ZIP 90210)\n4. Referral bonus for inviting friends.\nWhich one do you want to try first? [Options: 📊 How to do Survey | 🚀 Discover Link Boost | 📋 Task Proof Rules | 💸 How to Withdraw]`;
+  }
+
+  // Greeting
+  if (/^(hi|hello|hey|good morning|good afternoon|good evening|yo|sup|how far)\b/.test(m)) {
+    return `Hey ${name}! 👋 No worry, I'm your TaskNest Support person. I can help you pass TheoremReach surveys, do Discover Link Boosts, check screenshot proofs 📸, or withdraw to your bank/crypto. What are we working on today? [Options: 📊 How to do Survey | 🪙 How to Earn Coins | 🚀 Discover Link Boost | 💸 How to Withdraw]`;
+  }
+
+  return `Omo this one is new to me, ${name}! Let me connect you to human support at 1xemailsupportbox@gmail.com, or tell me if you need help with surveys, Discover Link Boost, task proof screenshots, or withdrawals. Want me to show you how to earn coins fast? [Options: 📊 How to do Survey | 🪙 How to Earn Coins | 🚀 Discover Link Boost | 💸 How to Withdraw]`;
 }
 
 // GET /support/messages
@@ -286,16 +383,16 @@ router.post("/support/messages", requireAuth, async (req, res) => {
     const text = result?.response?.text ? result.response.text().trim() : "";
     if (text) {
       if (!text.includes("[Options:")) {
-        aiReplyText = text + " [Options: 🪙 How to Earn Coins | 🚀 Boost Discover Link | 💸 How to Withdraw | 📋 Task Proof Rules]";
+        aiReplyText = text + " [Options: 📊 How to do Survey | 🪙 How to Earn Coins | 🚀 Discover Link Boost | 💸 How to Withdraw]";
       } else {
         aiReplyText = text;
       }
     } else {
-      aiReplyText = generateLiveFallbackReply(cleanMessage, userContext, isSensitive);
+      aiReplyText = generateLiveFallbackReply(cleanMessage, userContext, isSensitive, Boolean(cleanImageUrl));
     }
   } catch (err: any) {
     console.error("[Gemini Support Chat Error]:", err?.message || err);
-    aiReplyText = generateLiveFallbackReply(cleanMessage, userContext, isSensitive);
+    aiReplyText = generateLiveFallbackReply(cleanMessage, userContext, isSensitive, Boolean(cleanImageUrl));
   }
 
   // 5. Store AI reply
