@@ -55,3 +55,4 @@ allowBuilds:
   '@swc/core': true
   msw: true
   unrs-resolver: true
+minimumReleaseAge: 0

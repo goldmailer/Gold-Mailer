@@ -5,7 +5,6 @@
  * direct links generation, and automated injection into website ad placements.
  */
 
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { pool } from "@workspace/db";
 
 export interface MonetagSite {
