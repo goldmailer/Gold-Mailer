@@ -9,6 +9,14 @@ const MIN_WITHDRAWAL_USD = 5;
 const DEPOSIT_COMMISSION_RATE = 0.03; // 3% deposit fee (e.g. $0.15 on $5.00)
 const WITHDRAW_COMMISSION_RATE = 0.30; // 30% commission on every withdrawal to admin balance
 
+// Shared runtime fallback store for manual payment settings
+export const runtimeManualPaymentSettings = {
+  bank_name: process.env.MANUAL_NG_BANK_NAME || "Sterling",
+  account_number: process.env.MANUAL_NG_ACCOUNT_NUMBER || "5294935765",
+  account_name: process.env.MANUAL_NG_ACCOUNT_NAME || "MFY/korapay-SPO-CHECKOUT",
+  updated_at: new Date().toISOString(),
+};
+
 // POST /transactions/deposit
 router.post("/transactions/deposit", requireAuth, async (req, res) => {
   const { amount, transactionId: rawTxId, txId, proofImage } = req.body;
@@ -56,7 +64,6 @@ router.post("/transactions/deposit", requireAuth, async (req, res) => {
     console.error("[Whisper360] Could not trigger deposit notification:", err);
   }
 
-
   res.status(201).json({
     id: t.id,
     type: t.type,
@@ -73,17 +80,21 @@ router.post("/transactions/deposit", requireAuth, async (req, res) => {
   });
 });
 
-// POST /transactions/withdraw
-router.post("/transactions/withdraw", requireAuth, async (req, res) => {
-  const { amount, bankName, accountNumber, accountName } = req.body;
-  if (!amount || !bankName || !accountNumber || !accountName) {
+// POST /transactions/withdraw & POST /withdraw/manual (Nigeria Manual Bank Withdrawal)
+const handleManualWithdraw = async (req: any, res: any) => {
+  const { amount, bankName, bank_name, accountNumber, account_number, accountName, account_name } = req.body;
+  const resolvedBank = bankName || bank_name;
+  const resolvedAcctNum = accountNumber || account_number;
+  const resolvedAcctName = accountName || account_name;
+
+  if (!amount || !resolvedBank || !resolvedAcctNum || !resolvedAcctName) {
     res.status(400).json({ error: "All withdrawal fields are required" });
     return;
   }
 
   const withdrawAmountUsd = parseFloat(amount);
   if (!Number.isFinite(withdrawAmountUsd) || withdrawAmountUsd < MIN_WITHDRAWAL_USD) {
-    res.status(400).json({ error: "Minimum withdrawal amount is $" + MIN_WITHDRAWAL_USD.toFixed(2) + " USD." });
+    res.status(400).json({ error: "Minimum withdrawal for manual bank is $" + MIN_WITHDRAWAL_USD.toFixed(2) + " USD." });
     return;
   }
 
@@ -95,6 +106,25 @@ router.post("/transactions/withdraw", requireAuth, async (req, res) => {
   let t: any;
   try {
     await client.query("BEGIN");
+
+    // Security check: User can have only 1 pending manual withdrawal at a time
+    const pendingManual = await client.query(
+      `SELECT id FROM manual_withdrawals WHERE user_id = $1 AND status = 'pending' LIMIT 1`,
+      [userId]
+    ).catch(() => ({ rows: [] }));
+    const pendingTx = await client.query(
+      `SELECT id FROM transactions WHERE user_id = $1 AND type = 'withdrawal' AND status = 'pending' LIMIT 1`,
+      [userId]
+    ).catch(() => ({ rows: [] }));
+
+    if (pendingManual.rows.length > 0 || pendingTx.rows.length > 0) {
+      await client.query("ROLLBACK");
+      res.status(409).json({
+        error: "You already have a pending manual withdrawal. Only 1 pending manual withdrawal is allowed at a time.",
+      });
+      return;
+    }
+
     const userRes = await client.query(`SELECT id, balance, first_name, last_name FROM users WHERE id = $1 FOR UPDATE`, [userId]);
     if (!userRes.rows[0]) {
       await client.query("ROLLBACK");
@@ -103,7 +133,7 @@ router.post("/transactions/withdraw", requireAuth, async (req, res) => {
     }
     const registeredName = `${userRes.rows[0].first_name || ""} ${userRes.rows[0].last_name || ""}`.trim();
     if (registeredName) {
-      const normAcct = String(accountName).trim().toLowerCase().replace(/\s+/g, " ");
+      const normAcct = String(resolvedAcctName).trim().toLowerCase().replace(/\s+/g, " ");
       const normReg = registeredName.toLowerCase().replace(/\s+/g, " ");
       const regWords = normReg.split(" ").filter(Boolean);
       const acctWords = normAcct.split(" ").filter(Boolean);
@@ -124,15 +154,22 @@ router.post("/transactions/withdraw", requireAuth, async (req, res) => {
       return;
     }
 
-    // Deduct withdrawal amount from user balance
+    // Deduct withdrawal amount from user balance immediately
     await client.query(`UPDATE users SET balance = balance - $1 WHERE id = $2`, [withdrawAmountUsd, userId]);
+
+    // Insert into manual_withdrawals
+    await client.query(
+      `INSERT INTO manual_withdrawals (user_id, bank_name, account_number, account_name, amount, status, created_at)
+       VALUES ($1, $2, $3, $4, $5, 'pending', now())`,
+      [userId, resolvedBank, resolvedAcctNum, resolvedAcctName, withdrawAmountUsd.toFixed(2)]
+    ).catch(() => {});
 
     const notes = `User payout: $${netPayout.toFixed(2)} after 30% administrator commission ($${commission.toFixed(2)} fee). [COMMISSION_APPLIED]`;
     const txRes = await client.query(
       `INSERT INTO transactions (user_id, type, amount, bank_name, account_number, account_name, notes, status)
        VALUES ($1, 'withdrawal', $2, $3, $4, $5, $6, 'pending')
        RETURNING *`,
-      [userId, withdrawAmountUsd.toFixed(2), bankName, accountNumber, accountName, notes],
+      [userId, withdrawAmountUsd.toFixed(2), resolvedBank, resolvedAcctNum, resolvedAcctName, notes],
     );
     t = txRes.rows[0];
 
@@ -148,7 +185,7 @@ router.post("/transactions/withdraw", requireAuth, async (req, res) => {
       [commission, `Administrator commission (30% withdrawal fee) from withdrawal #${t.id}`],
     );
 
-        await client.query("COMMIT");
+    await client.query("COMMIT");
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;
@@ -163,12 +200,12 @@ router.post("/transactions/withdraw", requireAuth, async (req, res) => {
       sendWithdrawalNotificationWhatsApp(userRow[0].phone, {
         firstName: userRow[0].firstName || undefined,
         amount: withdrawAmountUsd,
-        bankName,
-        accountNumber,
+        bankName: resolvedBank,
+        accountNumber: resolvedAcctNum,
         status: "requested",
         netAmount: netPayout,
         currencySymbol: "$",
-        countryHint: userRow[0].country || "US",
+        countryHint: userRow[0].country || "NG",
       }).catch(err => console.error("[Whisper360] Withdrawal WhatsApp error:", err));
     }
   } catch (err) {
@@ -177,19 +214,23 @@ router.post("/transactions/withdraw", requireAuth, async (req, res) => {
 
   res.status(201).json({
     id: t.id,
-    type: t.type,
-    amount: parseFloat(t.amount),
+    type: t.type || "withdrawal",
+    amount: parseFloat(t.amount || String(withdrawAmountUsd)),
     netAmount: netPayout,
     commission,
-    status: t.status,
+    status: t.status || "pending",
     transactionId: null,
-    bankName: t.bank_name,
-    accountNumber: t.account_number,
-    accountName: t.account_name,
+    bankName: t.bank_name || resolvedBank,
+    accountNumber: t.account_number || resolvedAcctNum,
+    accountName: t.account_name || resolvedAcctName,
     notes: t.notes,
-    createdAt: new Date(t.created_at).toISOString(),
+    message: "Request received. You will be credited within 24 hours. Contact support if delay.",
+    createdAt: t.created_at ? new Date(t.created_at).toISOString() : new Date().toISOString(),
   });
-});
+};
+
+router.post("/transactions/withdraw", requireAuth, handleManualWithdraw);
+router.post("/withdraw/manual", requireAuth, handleManualWithdraw);
 
 // GET /transactions
 router.get("/transactions", requireAuth, async (req, res) => {
@@ -208,34 +249,80 @@ router.get("/transactions", requireAuth, async (req, res) => {
   })));
 });
 
+// Helper to resolve current manual bank account from DB -> settings -> env -> runtime fallback
+export async function getActiveManualBankSettings() {
+  try {
+    const manualRes = await pool.query(`SELECT * FROM manual_payment_settings ORDER BY id ASC LIMIT 1`);
+    if (manualRes.rows && manualRes.rows[0] && manualRes.rows[0].bank_name) {
+      return {
+        bank_name: manualRes.rows[0].bank_name,
+        account_number: manualRes.rows[0].account_number,
+        account_name: manualRes.rows[0].account_name,
+        bankName: manualRes.rows[0].bank_name,
+        accountNumber: manualRes.rows[0].account_number,
+        accountName: manualRes.rows[0].account_name,
+        updated_at: manualRes.rows[0].updated_at || new Date().toISOString(),
+      };
+    }
+  } catch {}
+
+  try {
+    const existing = await db.select().from(settingsTable).where(eq(settingsTable.key, "deposit_account")).limit(1);
+    if (existing.length > 0) {
+      const parsed = JSON.parse(existing[0].value);
+      const ng = parsed?.NG || parsed;
+      if (ng?.bankName && ng?.accountNumber) {
+        return {
+          bank_name: ng.bankName,
+          account_number: ng.accountNumber,
+          account_name: ng.accountName || runtimeManualPaymentSettings.account_name,
+          bankName: ng.bankName,
+          accountNumber: ng.accountNumber,
+          accountName: ng.accountName || runtimeManualPaymentSettings.account_name,
+          updated_at: existing[0].updatedAt?.toISOString() || new Date().toISOString(),
+        };
+      }
+    }
+  } catch {}
+
+  return {
+    bank_name: process.env.MANUAL_NG_BANK_NAME || runtimeManualPaymentSettings.bank_name,
+    account_number: process.env.MANUAL_NG_ACCOUNT_NUMBER || runtimeManualPaymentSettings.account_number,
+    account_name: process.env.MANUAL_NG_ACCOUNT_NAME || runtimeManualPaymentSettings.account_name,
+    bankName: process.env.MANUAL_NG_BANK_NAME || runtimeManualPaymentSettings.bank_name,
+    accountNumber: process.env.MANUAL_NG_ACCOUNT_NUMBER || runtimeManualPaymentSettings.account_number,
+    accountName: process.env.MANUAL_NG_ACCOUNT_NAME || runtimeManualPaymentSettings.account_name,
+    updated_at: runtimeManualPaymentSettings.updated_at,
+  };
+}
+
+// GET /payments/manual/settings — public/authenticated endpoint for Deposit page
+router.get("/payments/manual/settings", async (_req, res) => {
+  const settings = await getActiveManualBankSettings();
+  res.json(settings);
+});
+
 // GET /settings/deposit-account
 router.get("/settings/deposit-account", async (_req, res) => {
+  const activeNg = await getActiveManualBankSettings();
   const defaultNgBank = {
     type: "bank",
-    bankName: "Sterling",
-    accountNumber: "5294935765",
+    bankName: activeNg.bank_name,
+    accountNumber: activeNg.account_number,
     routingNumber: "",
-    accountName: "MFY/korapay-SPO-CHECKOUT",
+    accountName: activeNg.account_name,
   };
-  const row = await db.select().from(settingsTable).limit(1);
+  const row = await db.select().from(settingsTable).where(eq(settingsTable.key, "deposit_account")).limit(1);
   if (row.length === 0) {
     res.json({ accounts: { NG: defaultNgBank } });
     return;
   }
-  const d = row[0] as any;
-  if (d.accounts) {
-    res.json({ accounts: { ...d.accounts, NG: d.accounts.NG || defaultNgBank } });
-    return;
+  try {
+    const d = JSON.parse(row[0].value);
+    res.json({ accounts: { ...d, NG: defaultNgBank } });
+  } catch {
+    res.json({ accounts: { NG: defaultNgBank } });
   }
-  if (d.US || d.NG || Object.keys(d).some(k => k.length === 2 || k === "DEFAULT")) {
-    res.json({ accounts: { ...d, NG: d.NG || defaultNgBank } });
-    return;
-  }
-  const accounts: Record<string, any> = { NG: defaultNgBank };
-  if (d.bankName && d.accountNumber) {
-    accounts["NG"] = { type: "bank", bankName: d.bankName, accountNumber: d.accountNumber, routingNumber: d.routingNumber, accountName: d.accountName };
-  }
-  res.json({ accounts });
 });
 
 export default router;

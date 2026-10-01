@@ -6,6 +6,9 @@ import { AdUnit } from "@/components/AdUnit";
 import { PopunderAd } from "@/components/PopunderAd";
 import { EarthGlobe } from "@/components/EarthGlobe";
 import { categories } from "@/lib/marketplace";
+import TrustpilotMini from "@/components/TrustpilotMini";
+import TrustpilotCarousel from "@/components/TrustpilotCarousel";
+import ReviewCollector from "@/components/ReviewCollector";
 
 const TRUST_BADGES = [
   {
@@ -116,6 +119,10 @@ export default function MarketplaceHome() {
               <p className="mt-6 max-w-xl text-base leading-relaxed text-[#888888] sm:text-xl">
                 Join thousands earning daily on TaskNest.
               </p>
+
+              <div className="mt-4 max-w-md">
+                <TrustpilotMini theme="dark" height="24px" />
+              </div>
 
               {/* Hero Action Buttons: [Start Earning Free] [Watch How It Works] */}
               <div className="mt-8 flex flex-wrap items-center gap-3.5">
@@ -342,7 +349,8 @@ export default function MarketplaceHome() {
 
         {/* Bottom Ad & Trust Badges Recap */}
         <section className="px-5 pb-20 lg:px-8 bg-[#0a0a0a]">
-          <div className="mx-auto max-w-7xl">
+          <div className="mx-auto max-w-7xl space-y-6">
+            <ReviewCollector />
             <AdUnit
               placement="general"
               zoneId={import.meta.env.VITE_MONETAG_ZONE_FOOTER || "284731"}

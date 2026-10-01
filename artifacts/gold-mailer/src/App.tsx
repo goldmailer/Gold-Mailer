@@ -52,6 +52,10 @@ import Inbox from "@/pages/Inbox";
 import NotFound from "@/pages/not-found";
 import { Privacy, Terms } from "@/pages/Legal";
 import About from "@/pages/About";
+import Ebook from "@/pages/Ebook";
+import AdminManualPayment from "@/pages/AdminManualPayment";
+import AdminManualWithdrawals from "@/pages/AdminManualWithdrawals";
+import RatePopup from "@/components/RatePopup";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -187,7 +191,16 @@ function Router() {
       <Route path="/deposit">
         <ProtectedRoute><Deposit /></ProtectedRoute>
       </Route>
+      <Route path="/deposit/manual">
+        <ProtectedRoute><Deposit /></ProtectedRoute>
+      </Route>
+      <Route path="/app/deposit/manual">
+        <ProtectedRoute><Deposit /></ProtectedRoute>
+      </Route>
       <Route path="/withdraw">
+        <ProtectedRoute><Withdraw /></ProtectedRoute>
+      </Route>
+      <Route path="/app/withdraw">
         <ProtectedRoute><Withdraw /></ProtectedRoute>
       </Route>
       <Route path="/transactions">
@@ -227,9 +240,22 @@ function Router() {
       <Route path="/privacy" component={Privacy} />
       <Route path="/terms" component={Terms} />
       <Route path="/about" component={About} />
+      <Route path="/ebook" component={Ebook} />
       <Route path="/admin-login" component={AdminLogin} />
       <Route path="/admin/email">
         <AdminRoute><AdminEmail /></AdminRoute>
+      </Route>
+      <Route path="/admin/payments/manual">
+        <AdminRoute><AdminManualPayment /></AdminRoute>
+      </Route>
+      <Route path="/app/admin/payments/manual">
+        <AdminRoute><AdminManualPayment /></AdminRoute>
+      </Route>
+      <Route path="/admin/withdrawals/manual">
+        <AdminRoute><AdminManualWithdrawals /></AdminRoute>
+      </Route>
+      <Route path="/app/admin/withdrawals/manual">
+        <AdminRoute><AdminManualWithdrawals /></AdminRoute>
       </Route>
       <Route path="/admin">
         <AdminRoute><Admin /></AdminRoute>
@@ -257,6 +283,7 @@ function App() {
             <NotificationPollerMount />
             <AdTagLoader />
             <PopunderAd />
+            <RatePopup />
             <NavigationLoader />
             <Router />
           </WouterRouter>

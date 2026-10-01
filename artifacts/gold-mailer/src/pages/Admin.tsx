@@ -1280,9 +1280,21 @@ export default function Admin() {
             <div className="flex items-center gap-2"><img src="/favicon.svg" alt="Task Nest" className="w-6 h-6 rounded-md" /><h1 className="font-black text-xl text-white">Task <span className="text-primary">Nest</span></h1></div>
             <p className="text-xs text-muted-foreground">Admin Panel</p>
           </div>
-          <div className="ml-auto flex items-center gap-1 px-3 py-1.5 bg-primary/10 border border-primary/30 rounded-full">
-            <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-            <span className="text-primary text-xs font-medium">Admin Access</span>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <Link href="/admin/payments/manual">
+              <button className="px-3 py-1.5 rounded-lg bg-primary/15 border border-primary/30 text-primary hover:bg-primary/25 text-xs font-bold transition-colors cursor-pointer">
+                Manual Bank Account
+              </button>
+            </Link>
+            <Link href="/admin/withdrawals/manual">
+              <button className="px-3 py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-400 hover:bg-amber-500/25 text-xs font-bold transition-colors cursor-pointer">
+                Manual Withdrawals (NG)
+              </button>
+            </Link>
+            <div className="flex items-center gap-1 px-3 py-1.5 bg-primary/10 border border-primary/30 rounded-full">
+              <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
+              <span className="text-primary text-xs font-medium">Admin Access</span>
+            </div>
           </div>
         </div>
       </div>

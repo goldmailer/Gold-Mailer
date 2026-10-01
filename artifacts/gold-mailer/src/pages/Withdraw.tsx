@@ -1,3 +1,15 @@
+import { useState, useEffect } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useSubmitWithdrawal, getGetTransactionsQueryKey, getGetMeQueryKey } from "@workspace/api-client-react";
+import { useAuth } from "@/contexts/AuthContext";
+import { Sidebar } from "@/components/Sidebar";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useToast } from "@/hooks/use-toast";
+import { ArrowUpRight, Banknote, Check, ShieldCheck, Wallet, WalletCards, Zap, Clock } from "lucide-react";
+import { useLiveCurrency } from "@/lib/currency";
+import { AdUnit } from "@/components/AdUnit";
 
 function checkNameMatch(bankAccountName: string, profileName: string): "match" | "partial" | "mismatch" {
   if (!bankAccountName.trim() || !profileName.trim()) return "mismatch";
@@ -12,61 +24,76 @@ function checkNameMatch(bankAccountName: string, profileName: string): "match" |
   if (someIn) return "partial";
   return "mismatch";
 }
-import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useSubmitWithdrawal, getGetTransactionsQueryKey, getGetMeQueryKey } from "@workspace/api-client-react";
-import { useAuth } from "@/contexts/AuthContext";
-import { Sidebar } from "@/components/Sidebar";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useToast } from "@/hooks/use-toast";
-import { ArrowUpRight, Banknote, Check, CreditCard, ShieldCheck, Wallet, WalletCards } from "lucide-react";
-import { useLiveCurrency } from "@/lib/currency";
-import { AdUnit } from "@/components/AdUnit";
 
 const MIN_WITHDRAWAL_USD = 5;
 
-const BANKS_BY_COUNTRY: Record<string, string[]> = {
-  NG: [
-    "Access Bank", "Citibank Nigeria", "Ecobank Nigeria", "Fidelity Bank",
-    "First Bank of Nigeria", "First City Monument Bank (FCMB)", "Globus Bank",
-    "Guaranty Trust Bank (GTBank)", "Heritage Bank", "Jaiz Bank", "Keystone Bank",
-    "Kuda Bank", "Moniepoint MFB", "OPay", "PalmPay", "Parallex Bank",
-    "Polaris Bank", "PremiumTrust Bank", "Providus Bank", "Stanbic IBTC Bank",
-    "Standard Chartered Bank", "Sterling Bank", "SunTrust Bank", "TajBank",
-    "Titan Trust Bank", "Union Bank of Nigeria", "United Bank for Africa (UBA)",
-    "Unity Bank", "VFD Microfinance Bank", "Wema Bank", "Zenith Bank",
-  ],
-};
+const NIGERIA_BANKS: string[] = [
+  "Guaranty Trust Bank (GTBank)",
+  "Access Bank",
+  "First Bank of Nigeria",
+  "OPay",
+  "Kuda Bank",
+  "Moniepoint MFB",
+  "PalmPay",
+  "United Bank for Africa (UBA)",
+  "Zenith Bank",
+  "Fidelity Bank",
+  "First City Monument Bank (FCMB)",
+  "Union Bank of Nigeria",
+  "Sterling Bank",
+  "Stanbic IBTC Bank",
+  "Wema Bank",
+  "Polaris Bank",
+  "Ecobank Nigeria",
+  "Keystone Bank",
+  "Heritage Bank",
+  "Jaiz Bank",
+  "Providus Bank",
+  "Globus Bank",
+  "PremiumTrust Bank",
+  "Parallex Bank",
+  "Standard Chartered Bank",
+  "Citibank Nigeria",
+  "SunTrust Bank",
+  "TajBank",
+  "Titan Trust Bank",
+  "Unity Bank",
+  "VFD Microfinance Bank",
+];
 
 export default function Withdraw() {
   const { user } = useAuth();
   const profileName = [user?.firstName, user?.lastName].filter(Boolean).join(" ");
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const [method, setMethod] = useState<"bank" | "stripe" | "crypto">("bank");
+
+  const userIsNigeria =
+    !user?.country ||
+    user?.country?.toUpperCase() === "NG" ||
+    Boolean(user?.phone && user.phone.trim().startsWith("+234"));
+
+  const [selectedCountry, setSelectedCountry] = useState<string>(userIsNigeria ? "NG" : (user?.country || "GLOBAL"));
+  const isNigeria = userIsNigeria || selectedCountry === "NG";
+
+  const [method, setMethod] = useState<"crypto" | "bank">(isNigeria ? "bank" : "crypto");
   const [amount, setAmount] = useState("");
   const [bankForm, setBankForm] = useState({ bankName: "", accountNumber: "", accountName: "" });
-  const [customBank, setCustomBank] = useState("");
 
-  // Stripe payout state
-  const [stripePayoutType, setStripePayoutType] = useState("stripe_connect");
-  const [stripeDestination, setStripeDestination] = useState("");
-  const [stripeAccountHolder, setStripeAccountHolder] = useState("");
-  const [stripeLoading, setStripeLoading] = useState(false);
-
-  // Crypto payout state
+  // Crypto payout state (NOWPayments)
   const [cryptoCurrency, setCryptoCurrency] = useState("usdttrc20");
   const [cryptoAddress, setCryptoAddress] = useState("");
   const [cryptoLoading, setCryptoLoading] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [successType, setSuccessType] = useState<"crypto" | "bank">("bank");
 
-  const country = user?.country ?? "NG";
-  const bankList = BANKS_BY_COUNTRY[country] ?? [];
+  useEffect(() => {
+    if (!isNigeria && method === "bank") {
+      setMethod("crypto");
+    }
+  }, [isNigeria, method]);
 
   // Unified Task Earning Wallet in USD with live exchange rate conversion for all countries
-  const { convert: convertCurrency, formatDual } = useLiveCurrency(user?.country);
+  const { convert: convertCurrency } = useLiveCurrency(isNigeria ? "NG" : user?.country);
   const balanceUsd = Number(user?.balance ?? 0);
   const balanceConv = convertCurrency(balanceUsd);
   const availableText = balanceConv.currencyCode !== "USD"
@@ -75,15 +102,19 @@ export default function Withdraw() {
   const enteredUsd = parseFloat(amount) || 0;
   const withdrawCommissionUsd = Number((enteredUsd * 0.30).toFixed(2));
   const netPayoutUsd = Number((enteredUsd - withdrawCommissionUsd).toFixed(2));
-  const enteredConv = convertCurrency(enteredUsd);
   const netPayoutConv = convertCurrency(netPayoutUsd);
 
   const mutation = useSubmitWithdrawal({
     mutation: {
       onSuccess: () => {
+        setSuccessType("bank");
         setSuccess(true);
         queryClient.invalidateQueries({ queryKey: getGetTransactionsQueryKey() });
         queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
+        toast({
+          title: "Request received",
+          description: "Request received. You will be credited within 24 hours. Contact support if delay.",
+        });
       },
       onError: (err: any) =>
         toast({
@@ -92,32 +123,6 @@ export default function Withdraw() {
           variant: "destructive",
         }),
     },
-  });
-
-  const stripeMutation = useMutation({
-    mutationFn: async () => {
-      const response = await fetch("/api/payments/stripe/withdraw", {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          amount: Number(enteredUsd.toFixed(2)),
-          payoutType: stripePayoutType,
-          destination: stripeDestination.trim(),
-          accountHolderName: stripeAccountHolder.trim(),
-        }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Failed to request Stripe payout");
-      return data;
-    },
-    onSuccess: () => {
-      setSuccess(true);
-      queryClient.invalidateQueries({ queryKey: getGetTransactionsQueryKey() });
-      queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
-    },
-    onError: (error: any) =>
-      toast({ title: "Stripe payout failed", description: error.message, variant: "destructive" }),
   });
 
   const cryptoMutation = useMutation({
@@ -137,6 +142,7 @@ export default function Withdraw() {
       return data;
     },
     onSuccess: () => {
+      setSuccessType("crypto");
       setSuccess(true);
       queryClient.invalidateQueries({ queryKey: getGetTransactionsQueryKey() });
       queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
@@ -149,7 +155,7 @@ export default function Withdraw() {
     if (!Number.isFinite(enteredUsd) || enteredUsd < MIN_WITHDRAWAL_USD) {
       toast({
         title: "Minimum withdrawal is $" + MIN_WITHDRAWAL_USD.toFixed(2),
-        description: "Please enter at least $" + MIN_WITHDRAWAL_USD.toFixed(2) + " USD.",
+        description: "Minimum withdrawal for manual bank is $5.00 USD.",
         variant: "destructive",
       });
       return;
@@ -162,9 +168,16 @@ export default function Withdraw() {
       });
       return;
     }
-    const resolvedBank = bankList.length > 0 ? bankForm.bankName : customBank;
-    if (!resolvedBank || !bankForm.accountNumber || !bankForm.accountName) {
+    if (!bankForm.bankName || !bankForm.accountNumber || !bankForm.accountName) {
       toast({ title: "Complete all bank fields", variant: "destructive" });
+      return;
+    }
+    if (bankForm.accountNumber.replace(/\D/g, "").length !== 10) {
+      toast({
+        title: "Invalid account number",
+        description: "Nigeria bank account number must be 10 digits.",
+        variant: "destructive",
+      });
       return;
     }
     if (profileName && checkNameMatch(bankForm.accountName, profileName) === "mismatch") {
@@ -175,25 +188,20 @@ export default function Withdraw() {
       });
       return;
     }
-    {
-      mutation.mutate({
-        data: {
-          amount: Number(enteredUsd.toFixed(2)),
-          bankName: resolvedBank,
-          accountNumber: bankForm.accountNumber,
-          accountName: bankForm.accountName,
-        },
-      });
-    }
+    mutation.mutate({
+      data: {
+        amount: Number(enteredUsd.toFixed(2)),
+        bankName: bankForm.bankName,
+        accountNumber: bankForm.accountNumber.replace(/\D/g, ""),
+        accountName: bankForm.accountName.trim(),
+      },
+    });
   };
 
   const reset = () => {
     setSuccess(false);
     setAmount("");
     setBankForm({ bankName: "", accountNumber: "", accountName: "" });
-    setCustomBank("");
-    setStripeDestination("");
-    setStripeAccountHolder("");
     setCryptoAddress("");
   };
 
@@ -206,9 +214,11 @@ export default function Withdraw() {
             <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500/15">
               <Check size={32} className="text-emerald-300" />
             </div>
-            <h2 className="mb-2 text-2xl font-black">Withdrawal submitted</h2>
+            <h2 className="mb-2 text-2xl font-black">Withdrawal Request Received</h2>
             <p className="mb-6 text-muted-foreground">
-              Your request is pending approval. Approved funds are sent via your selected payout gateway.
+              {successType === "bank"
+                ? "Request received. You will be credited within 24 hours. Contact support if delay."
+                : "Your NOWPayments crypto withdrawal has been submitted for automatic processing (Instant - 5 mins)."}
             </p>
             <Button className="bg-primary text-primary-foreground" onClick={reset}>
               New withdrawal
@@ -228,7 +238,9 @@ export default function Withdraw() {
             <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">Wallet transfers</p>
             <h1 className="mt-2 text-3xl font-black">Withdraw funds</h1>
             <p className="mt-2 text-sm text-muted-foreground">
-              Choose Bank Transfer, Stripe Payout, or Crypto to receive your task earnings.
+              {isNigeria
+                ? "Choose Option A: Crypto Withdrawal (NOWPayments - Instant 5 mins) or Option B: Bank Transfer (Nigeria Manual 24H)."
+                : "Withdraw your earnings via Option A: Crypto Withdrawal (NOWPayments - Instant 5 mins)."}
             </p>
           </div>
           <div className="flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-2 text-xs font-semibold text-emerald-300">
@@ -238,9 +250,28 @@ export default function Withdraw() {
 
         {/* Single Unified Task Earning Wallet in USD with Naira Display Conversion */}
         <div className="mb-6 rounded-2xl border border-primary/25 bg-primary/5 p-5">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            <Wallet size={15} className="text-primary" />
-            <span>Task Earning Wallet</span>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <Wallet size={15} className="text-primary" />
+              <span>Task Earning Wallet</span>
+            </div>
+            {!userIsNigeria && (
+              <div className="flex items-center gap-2 text-xs">
+                <span className="text-muted-foreground">Region:</span>
+                <select
+                  value={selectedCountry}
+                  onChange={(e) => {
+                    setSelectedCountry(e.target.value);
+                    if (e.target.value === "NG") setMethod("bank");
+                    else setMethod("crypto");
+                  }}
+                  className="rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-semibold outline-none"
+                >
+                  <option value="GLOBAL">Global (Outside Nigeria)</option>
+                  <option value="NG">Nigeria (NG)</option>
+                </select>
+              </div>
+            )}
           </div>
           <p className="mt-2 text-2xl sm:text-3xl font-black text-primary" data-testid="withdraw-available-balance">
             {availableText}
@@ -264,24 +295,44 @@ export default function Withdraw() {
               </div>
             </div>
 
-            <div className="mb-6 grid grid-cols-3 gap-2">
-              {([
-                ["bank", "Bank transfer", Banknote],
-                ["stripe", "Stripe", CreditCard],
-                ["crypto", "Crypto", WalletCards],
-              ] as const).map(([value, label, Icon]) => (
+            <div className={`mb-6 grid gap-3 ${isNigeria ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1"}`}>
+              <button
+                type="button"
+                onClick={() => setMethod("crypto")}
+                className={
+                  "rounded-2xl border p-3.5 text-left transition-colors cursor-pointer " +
+                  (method === "crypto" ? "border-primary bg-primary/10" : "border-border hover:border-primary/40")
+                }
+              >
+                <div className="flex items-center justify-between mb-2">
+                  <WalletCards size={18} className="text-primary" />
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
+                    <Zap size={10} /> Instant - 5 mins
+                  </span>
+                </div>
+                <p className="text-xs font-bold">Option A: Crypto Withdrawal (NOWPayments)</p>
+                <p className="text-[11px] text-muted-foreground mt-0.5">Automatic · All countries</p>
+              </button>
+
+              {isNigeria && (
                 <button
-                  key={value}
-                  onClick={() => setMethod(value)}
+                  type="button"
+                  onClick={() => setMethod("bank")}
                   className={
-                    "rounded-2xl border p-3 text-left transition-colors cursor-pointer " +
-                    (method === value ? "border-primary bg-primary/10" : "border-border hover:border-primary/40")
+                    "rounded-2xl border p-3.5 text-left transition-colors cursor-pointer " +
+                    (method === "bank" ? "border-primary bg-primary/10" : "border-border hover:border-primary/40")
                   }
                 >
-                  <Icon size={17} className="mb-2 text-primary" />
-                  <p className="text-xs font-bold">{label}</p>
+                  <div className="flex items-center justify-between mb-2">
+                    <Banknote size={18} className="text-primary" />
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-400">
+                      <Clock size={10} /> Manual 24H
+                    </span>
+                  </div>
+                  <p className="text-xs font-bold">Option B: Bank Transfer Withdrawal (Nigeria Only)</p>
+                  <p className="text-[11px] text-muted-foreground mt-0.5">Direct Naira Bank Payout · Min $5</p>
                 </button>
-              ))}
+              )}
             </div>
 
             {/* Unified Amount (USD) Input + Live Naira Converter + 30% Administrator Commission Breakdown */}
@@ -289,11 +340,11 @@ export default function Withdraw() {
               <label className="mb-2 block text-sm font-bold">Amount (USD)</label>
               <Input
                 type="number"
-                min="1"
+                min="5"
                 step="0.01"
                 value={amount}
                 onChange={(event) => setAmount(event.target.value)}
-                placeholder="Enter amount in USD (e.g. 10)"
+                placeholder="Enter amount in USD (min $5)"
               />
               {enteredUsd > 0 && (
                 <div className="mt-2.5 rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs space-y-1">
@@ -321,90 +372,18 @@ export default function Withdraw() {
               </p>
               {enteredUsd > balanceUsd && (
                 <p className="mt-1 text-xs font-semibold text-destructive">
-                  Amount exceeds your available balance ($
-                  {balanceUsd.toFixed(2)} USD).
+                  Amount exceeds your available balance (${balanceUsd.toFixed(2)} USD).
                 </p>
               )}
             </div>
 
-            {method === "stripe" ? (
-              <div className="space-y-4">
-                <div className="rounded-2xl border border-indigo-400/25 bg-indigo-500/10 p-4">
-                  <p className="font-semibold flex items-center gap-2">
-                    <CreditCard size={16} className="text-primary" /> Stripe Payout (Connect / Instant Card / Bank)
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Withdraw your earnings directly via Stripe Connect, Instant Debit Card, or Global Bank Account (ACH/IBAN). Minimum withdrawal is $5.00 USD.
-                  </p>
-                </div>
-
-                <div>
-                  <label className="mb-2 block text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                    Stripe Payout Method
-                  </label>
-                  <select
-                    value={stripePayoutType}
-                    onChange={(event) => setStripePayoutType(event.target.value)}
-                    className="w-full h-10 rounded-lg border border-border bg-background px-3 text-sm outline-none"
-                  >
-                    <option value="stripe_connect">Stripe Connect Account / Email</option>
-                    <option value="instant_card">Instant Debit Card Payout</option>
-                    <option value="bank_account">Global Bank Account (ACH / IBAN / SEPA)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-2 block text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                    {stripePayoutType === "stripe_connect"
-                      ? "Stripe Connect Account ID (acct_...) or Stripe Email"
-                      : stripePayoutType === "instant_card"
-                      ? "Debit Card Number or Stripe Card Token"
-                      : "IBAN / Routing + Account Number"}
-                  </label>
-                  <Input
-                    value={stripeDestination}
-                    onChange={(event) => setStripeDestination(event.target.value)}
-                    placeholder={
-                      stripePayoutType === "stripe_connect"
-                        ? "e.g. acct_1Pxyz... or email@domain.com"
-                        : stripePayoutType === "instant_card"
-                        ? "Enter card token or recipient debit card"
-                        : "Enter IBAN or Routing + Account Number"
-                    }
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-2 block text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                    Recipient Full Name
-                  </label>
-                  <Input
-                    value={stripeAccountHolder}
-                    onChange={(event) => setStripeAccountHolder(event.target.value)}
-                    placeholder="Account or card holder full name"
-                  />
-                </div>
-
-                <Button
-                  className="w-full bg-primary font-bold text-primary-foreground"
-                  disabled={
-                    stripeLoading ||
-                    enteredUsd < MIN_WITHDRAWAL_USD ||
-                    enteredUsd > balanceUsd ||
-                    !stripeDestination.trim()
-                  }
-                  onClick={() => {
-                    setStripeLoading(true);
-                    stripeMutation.mutate(undefined, { onSettled: () => setStripeLoading(false) });
-                  }}
-                >
-                  {stripeLoading ? "Requesting Stripe payout..." : "Request Stripe payout"}
-                </Button>
-              </div>
-            ) : method === "crypto" ? (
+            {method === "crypto" ? (
               <div className="space-y-4">
                 <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4">
-                  <p className="font-semibold">NowPayments crypto payout</p>
+                  <div className="flex items-center justify-between">
+                    <p className="font-semibold">NowPayments Crypto Payout</p>
+                    <span className="text-xs font-bold text-emerald-400">Instant - 5 mins</span>
+                  </div>
                   <p className="mt-1 text-xs text-muted-foreground">
                     Withdraw directly in USDT, BTC, ETH, or LTC. Minimum withdrawal is $5.00 USD.
                   </p>
@@ -427,7 +406,7 @@ export default function Withdraw() {
                 <Input
                   value={cryptoAddress}
                   onChange={(event) => setCryptoAddress(event.target.value)}
-                  placeholder="Destination wallet address"
+                  placeholder="Destination crypto wallet address"
                 />
                 <Button
                   className="w-full bg-primary font-bold text-primary-foreground"
@@ -442,42 +421,38 @@ export default function Withdraw() {
                     cryptoMutation.mutate(undefined, { onSettled: () => setCryptoLoading(false) });
                   }}
                 >
-                  {cryptoLoading ? "Requesting payout..." : "Request crypto payout"}
+                  {cryptoLoading ? "Processing instant payout..." : "Request Crypto Payout (Instant - 5 mins)"}
                 </Button>
               </div>
             ) : (
               <div className="space-y-4">
                 <div className="space-y-4 rounded-2xl border border-border bg-background/40 p-4">
-                  <h3 className="text-sm font-bold">Bank details</h3>
-                  {bankList.length ? (
-                    <Select
-                      value={bankForm.bankName}
-                      onValueChange={(value) => setBankForm({ ...bankForm, bankName: value })}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select your bank" />
-                      </SelectTrigger>
-                      <SelectContent className="max-h-64">
-                        {bankList.map((bank) => (
-                          <SelectItem key={bank} value={bank}>
-                            {bank}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  ) : (
-                    <Input
-                      value={customBank}
-                      onChange={(event) => setCustomBank(event.target.value)}
-                      placeholder="Enter your bank name"
-                    />
-                  )}
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-bold">Nigeria Bank Details</h3>
+                    <span className="text-[11px] font-semibold text-amber-400">Manual 24H Payout</span>
+                  </div>
+                  <Select
+                    value={bankForm.bankName}
+                    onValueChange={(value) => setBankForm({ ...bankForm, bankName: value })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select your Nigeria bank (GTB, Access, OPay, Kuda...)" />
+                    </SelectTrigger>
+                    <SelectContent className="max-h-64">
+                      {NIGERIA_BANKS.map((bank) => (
+                        <SelectItem key={bank} value={bank}>
+                          {bank}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                   <Input
                     value={bankForm.accountNumber}
+                    maxLength={10}
                     onChange={(event) =>
-                      setBankForm({ ...bankForm, accountNumber: event.target.value.slice(0, 30) })
+                      setBankForm({ ...bankForm, accountNumber: event.target.value.replace(/\D/g, "").slice(0, 10) })
                     }
-                    placeholder="Account number"
+                    placeholder="10-digit Account Number"
                   />
                   <div>
                     <div className="flex items-center justify-between mb-1">
@@ -495,7 +470,7 @@ export default function Withdraw() {
                     <Input
                       value={bankForm.accountName}
                       onChange={(event) => setBankForm({ ...bankForm, accountName: event.target.value })}
-                      placeholder={profileName || "Account holder name"}
+                      placeholder={profileName || "Account holder full name"}
                     />
                     {profileName && bankForm.accountName && (
                       <div className="mt-1.5 text-xs">
@@ -517,7 +492,7 @@ export default function Withdraw() {
                   onClick={submitManual}
                   disabled={mutation.isPending || !amount || enteredUsd < MIN_WITHDRAWAL_USD || enteredUsd > balanceUsd}
                 >
-                  {mutation.isPending ? "Submitting..." : "Submit withdrawal request"}
+                  {mutation.isPending ? "Submitting..." : "Submit Manual Bank Withdrawal ($5 Min)"}
                 </Button>
               </div>
             )}
@@ -534,9 +509,9 @@ export default function Withdraw() {
               <ul className="mt-5 space-y-4 text-sm text-muted-foreground">
                 <li>Make sure the recipient name matches your account.</li>
                 <li>Every withdrawal has a 30% administrator commission fee deducted automatically.</li>
-                <li>Stripe, Bank transfer, and Crypto payouts are supported.</li>
-                <li>Minimum withdrawal is $5.00 USD (no deposit required).</li>
-                <li>Follow status updates in Transactions.</li>
+                <li>Option A: NOWPayments Crypto (Instant - 5 mins) is available globally.</li>
+                <li>Option B: Manual Bank Transfer (24H) is available for Nigeria users.</li>
+                <li>Minimum withdrawal is $5.00 USD (only 1 pending manual withdrawal at a time).</li>
               </ul>
             </div>
           </aside>

@@ -2,6 +2,8 @@ import { useEffect } from "react";
 import { Link } from "wouter";
 import { ArrowRight, CheckCircle2, Mail, ShieldCheck, Sparkles, Users, WalletCards } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import TrustpilotCarousel from "@/components/TrustpilotCarousel";
+import ReviewCollector from "@/components/ReviewCollector";
 
 const principles = [
   { icon: ShieldCheck, title: "Clear processes", copy: "Every task includes instructions, proof requirements, and a review status so you always know what happens next." },
@@ -58,6 +60,10 @@ export default function About() {
           <div className="mx-auto max-w-7xl">
             <div className="max-w-2xl"><p className="text-sm font-bold uppercase tracking-[0.18em] text-primary">Why people trust us</p><h2 className="mt-3 text-3xl font-black sm:text-4xl">Designed around clarity and accountability.</h2><p className="mt-4 leading-relaxed text-muted-foreground">Trust is earned through consistent details: honest task descriptions, visible statuses, secure account access, and support when something needs attention.</p></div>
             <div className="mt-10 grid gap-4 md:grid-cols-3">{principles.map(({ icon: Icon, title, copy }) => <article key={title} className="rounded-2xl border border-white/5 bg-card p-6"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/15 text-primary"><Icon size={20} /></span><h3 className="mt-5 font-bold">{title}</h3><p className="mt-2 text-sm leading-relaxed text-muted-foreground">{copy}</p></article>)}</div>
+            <div className="mt-8 space-y-4">
+              <TrustpilotCarousel />
+              <ReviewCollector />
+            </div>
           </div>
         </section>
 

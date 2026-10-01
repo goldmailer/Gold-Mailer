@@ -7,6 +7,34 @@ import { db, usersTable, transactionsTable, settingsTable, stakesTable } from "@
 import { pool } from "@workspace/db";
 import { eq, ne, sql } from "drizzle-orm";
 import { requireAdmin } from "../lib/auth-middleware";
+import { runtimeManualPaymentSettings } from "./transactions";
+
+function persistManualNgEnv(bankName: string, accountNumber: string, accountName: string) {
+  process.env.MANUAL_NG_BANK_NAME = bankName;
+  process.env.MANUAL_NG_ACCOUNT_NUMBER = accountNumber;
+  process.env.MANUAL_NG_ACCOUNT_NAME = accountName;
+  runtimeManualPaymentSettings.bank_name = bankName;
+  runtimeManualPaymentSettings.account_number = accountNumber;
+  runtimeManualPaymentSettings.account_name = accountName;
+  runtimeManualPaymentSettings.updated_at = new Date().toISOString();
+
+  try {
+    const envPath = path.resolve(process.cwd(), ".env");
+    let content = fs.existsSync(envPath) ? fs.readFileSync(envPath, "utf-8") : "";
+    const upsert = (key: string, val: string) => {
+      const reg = new RegExp(`^${key}=.*$`, "m");
+      if (reg.test(content)) {
+        content = content.replace(reg, `${key}="${val}"`);
+      } else {
+        content = content.trimEnd() + `\n${key}="${val}"\n`;
+      }
+    };
+    upsert("MANUAL_NG_BANK_NAME", bankName);
+    upsert("MANUAL_NG_ACCOUNT_NUMBER", accountNumber);
+    upsert("MANUAL_NG_ACCOUNT_NAME", accountName);
+    fs.writeFileSync(envPath, content, "utf-8");
+  } catch {}
+}
 
 const router = Router();
 
@@ -565,6 +593,16 @@ router.put("/admin/deposit-account", requireAdmin, async (req, res) => {
   // Update specific country
   accounts[countryCode] = { type: "bank", bankName, accountNumber, routingNumber: routingNumber || null, accountName };
 
+  if (String(countryCode).toUpperCase() === "NG") {
+    persistManualNgEnv(bankName, accountNumber, accountName);
+    await pool.query(
+      `INSERT INTO manual_payment_settings (id, bank_name, account_number, account_name, updated_at)
+       VALUES (1, $1, $2, $3, now())
+       ON CONFLICT (id) DO UPDATE SET bank_name = $1, account_number = $2, account_name = $3, updated_at = now()`,
+      [bankName, accountNumber, accountName]
+    ).catch(() => {});
+  }
+
   const value = JSON.stringify(accounts);
   if (existing.length > 0) {
     await db.update(settingsTable).set({ value, updatedAt: new Date() }).where(eq(settingsTable.key, "deposit_account"));
@@ -572,6 +610,162 @@ router.put("/admin/deposit-account", requireAdmin, async (req, res) => {
     await db.insert(settingsTable).values({ key: "deposit_account", value });
   }
   res.json({ accounts });
+});
+
+// PUT & POST /admin/payments/manual — Update Nigeria manual bank account in DB + .env
+const handleUpdateManualBank = async (req: any, res: any) => {
+  const bankName = String(req.body?.bank_name || req.body?.bankName || "").trim();
+  const accountNumber = String(req.body?.account_number || req.body?.accountNumber || "").trim();
+  const accountName = String(req.body?.account_name || req.body?.accountName || "").trim();
+
+  if (!bankName || !accountNumber || !accountName) {
+    res.status(400).json({ error: "bank_name, account_number, and account_name are required" });
+    return;
+  }
+
+  persistManualNgEnv(bankName, accountNumber, accountName);
+
+  try {
+    await pool.query(
+      `INSERT INTO manual_payment_settings (id, bank_name, account_number, account_name, updated_at)
+       VALUES (1, $1, $2, $3, now())
+       ON CONFLICT (id) DO UPDATE SET bank_name = $1, account_number = $2, account_name = $3, updated_at = now()`,
+      [bankName, accountNumber, accountName]
+    );
+  } catch {}
+
+  try {
+    const existing = await db.select().from(settingsTable).where(eq(settingsTable.key, "deposit_account")).limit(1);
+    let accounts: Record<string, any> = {};
+    if (existing.length > 0) {
+      try { accounts = JSON.parse(existing[0].value) || {}; } catch {}
+    }
+    accounts["NG"] = { type: "bank", bankName, accountNumber, routingNumber: null, accountName };
+    const value = JSON.stringify(accounts);
+    if (existing.length > 0) {
+      await db.update(settingsTable).set({ value, updatedAt: new Date() }).where(eq(settingsTable.key, "deposit_account"));
+    } else {
+      await db.insert(settingsTable).values({ key: "deposit_account", value });
+    }
+  } catch {}
+
+  res.json({
+    success: true,
+    bank_name: bankName,
+    account_number: accountNumber,
+    account_name: accountName,
+    updated_at: new Date().toISOString(),
+  });
+};
+
+router.put("/admin/payments/manual", requireAdmin, handleUpdateManualBank);
+router.post("/admin/payments/manual", requireAdmin, handleUpdateManualBank);
+
+// GET /admin/withdrawals/manual — list manual bank withdrawals for admin review
+router.get("/admin/withdrawals/manual", requireAdmin, async (_req, res) => {
+  try {
+    const mwRes = await pool.query(`
+      SELECT mw.*, u.email AS user_email
+      FROM manual_withdrawals mw
+      LEFT JOIN users u ON u.id = mw.user_id
+      ORDER BY mw.created_at DESC
+    `);
+    if (mwRes.rows && mwRes.rows.length > 0) {
+      res.json({ withdrawals: mwRes.rows });
+      return;
+    }
+  } catch {}
+
+  try {
+    const txRes = await pool.query(`
+      SELECT t.id, t.user_id, u.email AS user_email, t.bank_name, t.account_number, t.account_name, t.amount, t.status, t.created_at
+      FROM transactions t
+      LEFT JOIN users u ON u.id = t.user_id
+      WHERE t.type = 'withdrawal' AND t.bank_name IS NOT NULL AND t.bank_name NOT ILIKE 'Crypto%'
+      ORDER BY t.created_at DESC
+    `);
+    res.json({ withdrawals: txRes.rows || [] });
+  } catch {
+    res.json({ withdrawals: [] });
+  }
+});
+
+// POST /admin/withdrawals/manual/:id/approve — Approve & Mark Paid
+router.post("/admin/withdrawals/manual/:id/approve", requireAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const mwRes = await client.query(`SELECT * FROM manual_withdrawals WHERE id = $1 FOR UPDATE`, [id]).catch(() => ({ rows: [] }));
+    if (mwRes.rows[0]) {
+      const row = mwRes.rows[0];
+      await client.query(`UPDATE manual_withdrawals SET status = 'paid', paid_at = now() WHERE id = $1`, [id]);
+      await client.query(
+        `UPDATE transactions SET status = 'approved' WHERE user_id = $1 AND type = 'withdrawal' AND status = 'pending' AND account_number = $2`,
+        [row.user_id, row.account_number]
+      ).catch(() => {});
+    } else {
+      await client.query(`UPDATE transactions SET status = 'approved' WHERE id = $1`, [id]);
+    }
+    await client.query("COMMIT");
+    res.json({ success: true, status: "paid", message: `Manual withdrawal #${id} marked as paid.` });
+  } catch (err: any) {
+    await client.query("ROLLBACK");
+    res.status(500).json({ error: err?.message || "Failed to approve manual withdrawal" });
+  } finally {
+    client.release();
+  }
+});
+
+// POST /admin/withdrawals/manual/:id/reject — Reject & Refund Balance
+router.post("/admin/withdrawals/manual/:id/reject", requireAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const mwRes = await client.query(`SELECT * FROM manual_withdrawals WHERE id = $1 FOR UPDATE`, [id]).catch(() => ({ rows: [] }));
+    if (mwRes.rows[0]) {
+      const row = mwRes.rows[0];
+      if (row.status !== "pending") {
+        await client.query("ROLLBACK");
+        res.status(409).json({ error: "Only pending withdrawals can be rejected" });
+        return;
+      }
+      const amount = Number(row.amount || 0);
+      const commission = Number((amount * 0.30).toFixed(2));
+      await client.query(`UPDATE manual_withdrawals SET status = 'rejected' WHERE id = $1`, [id]);
+      await client.query(`UPDATE users SET balance = balance + $1 WHERE id = $2`, [amount, row.user_id]);
+      await client.query(`UPDATE admin_balances SET balance = GREATEST(0, balance - $1), updated_at = now() WHERE id = 1`, [commission]).catch(() => {});
+      await client.query(`UPDATE users SET balance = GREATEST(0, balance - $1) WHERE is_admin = true AND id != $2`, [commission, row.user_id]).catch(() => {});
+      await client.query(
+        `UPDATE transactions SET status = 'declined' WHERE user_id = $1 AND type = 'withdrawal' AND status = 'pending' AND account_number = $2`,
+        [row.user_id, row.account_number]
+      ).catch(() => {});
+    } else {
+      const txRes = await client.query(`SELECT * FROM transactions WHERE id = $1 FOR UPDATE`, [id]);
+      if (!txRes.rows[0]) {
+        await client.query("ROLLBACK");
+        res.status(404).json({ error: "Withdrawal not found" });
+        return;
+      }
+      const tx = txRes.rows[0];
+      if (tx.status === "pending" && tx.type === "withdrawal") {
+        const amount = Number(tx.amount || 0);
+        const commission = Number((amount * 0.30).toFixed(2));
+        await client.query(`UPDATE users SET balance = balance + $1 WHERE id = $2`, [amount, tx.user_id]);
+        await client.query(`UPDATE admin_balances SET balance = GREATEST(0, balance - $1), updated_at = now() WHERE id = 1`, [commission]).catch(() => {});
+        await client.query(`UPDATE users SET balance = GREATEST(0, balance - $1) WHERE is_admin = true AND id != $2`, [commission, tx.user_id]).catch(() => {});
+      }
+      await client.query(`UPDATE transactions SET status = 'declined' WHERE id = $1`, [id]);
+    }
+    await client.query("COMMIT");
+    res.json({ success: true, status: "rejected", message: `Manual withdrawal #${id} rejected and balance refunded.` });
+  } catch (err: any) {
+    await client.query("ROLLBACK");
+    res.status(500).json({ error: err?.message || "Failed to reject manual withdrawal" });
+  } finally {
+    client.release();
+  }
 });
 
 // DELETE /admin/deposit-account/:countryCode

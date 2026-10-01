@@ -490,6 +490,32 @@ pool.query(`
    INSERT INTO "email_settings" (id, active_provider, sender_email, sender_name, fallback_enabled)
    VALUES (1, 'brevo', 'noreply@tasknest.name.ng', 'TaskNest', true)
    ON CONFLICT (id) DO NOTHING;
+
+   CREATE TABLE IF NOT EXISTS "manual_payment_settings" (
+     "id" serial PRIMARY KEY,
+     "bank_name" text NOT NULL DEFAULT 'Sterling',
+     "account_number" text NOT NULL DEFAULT '5294935765',
+     "account_name" text NOT NULL DEFAULT 'MFY/korapay-SPO-CHECKOUT',
+     "instructions" text DEFAULT 'Transfer exact amount and upload transaction reference for instant review.',
+     "is_active" boolean NOT NULL DEFAULT true,
+     "updated_at" timestamp NOT NULL DEFAULT now()
+   );
+   INSERT INTO "manual_payment_settings" ("id", "bank_name", "account_number", "account_name")
+   VALUES (1, 'Sterling', '5294935765', 'MFY/korapay-SPO-CHECKOUT')
+   ON CONFLICT ("id") DO NOTHING;
+
+   CREATE TABLE IF NOT EXISTS "manual_withdrawals" (
+     "id" serial PRIMARY KEY,
+     "user_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+     "bank_name" text NOT NULL,
+     "account_number" text NOT NULL,
+     "account_name" text NOT NULL,
+     "amount" numeric(15,2) NOT NULL,
+     "status" text NOT NULL DEFAULT 'pending',
+     "created_at" timestamp NOT NULL DEFAULT now(),
+     "paid_at" timestamp
+   );
+   CREATE INDEX IF NOT EXISTS "IDX_manual_withdrawals_user_status" ON "manual_withdrawals" ("user_id", "status");
 `)
   .then(() => pool.query(`
     DO $$
