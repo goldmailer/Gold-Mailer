@@ -257,64 +257,15 @@ const handleFetchLiveSurveys = async (req: any, res: any) => {
       url: string;
     }> = [];
 
-    // 1. PRIME SURVEYS (TheoremReach) - Auto-pass User ID, Email, Hash
-    const primeCards = [
-      {
-        id: "prime-860",
-        title: "Consumer Habits & Shopping Research",
-        category: "Consumer Research",
-        reward: "$0.86",
-        coins: 860,
-        time: "12 mins",
-        durationMinutes: 12,
-        provider: "Prime Surveys" as const,
-        rating: 4.9,
-        url: primeOfferwallUrl,
-      },
-      {
-        id: "prime-260",
-        title: "Daily Quick Opinion Profiler",
-        category: "Quick Profiler",
-        reward: "$0.26",
-        coins: 260,
-        time: "5 mins",
-        durationMinutes: 5,
-        provider: "Prime Surveys" as const,
-        rating: 4.8,
-        url: primeOfferwallUrl,
-      },
-      {
-        id: "prime-540",
-        title: "Media Streaming & Entertainment Study",
-        category: "Media & Tech",
-        reward: "$0.54",
-        coins: 540,
-        time: "9 mins",
-        durationMinutes: 9,
-        provider: "Prime Surveys" as const,
-        rating: 4.9,
-        url: primeOfferwallUrl,
-      },
-      {
-        id: "prime-1200",
-        title: "Technology & Daily Apps In-Depth Study",
-        category: "Technology",
-        reward: "$1.20",
-        coins: 1200,
-        time: "16 mins",
-        durationMinutes: 16,
-        provider: "Prime Surveys" as const,
-        rating: 5.0,
-        url: primeOfferwallUrl,
-      },
-    ];
-    mergedSurveys.push(...primeCards);
-
-    // 2. CPX RESEARCH
-    const cpxList = cpx?.surveys || cpx?.data || (Array.isArray(cpx) ? cpx : []);
+    // 1. CPX RESEARCH (Real Live API Data Only)
+    const cpxList =
+      cpx?.status === "error" || cpx?.error
+        ? []
+        : cpx?.surveys || cpx?.data || (Array.isArray(cpx) ? cpx : []);
     if (Array.isArray(cpxList) && cpxList.length > 0) {
       for (const [idx, s] of cpxList.entries()) {
-        const rawP = parseFloat(String(s.payout_publisher_usd || s.payout || s.cpi || "0.75"));
+        const rawP = parseFloat(String(s.payout_publisher_usd || s.payout || s.cpi || "0"));
+        if (!rawP || rawP <= 0) continue;
         const payoutUsd = rawP > 10 ? rawP / 700 : rawP;
         const coins = Math.max(100, Math.round(payoutUsd * 1000));
         const loi = s.loi || s.durationMinutes || s.time || 12;
@@ -339,68 +290,19 @@ const handleFetchLiveSurveys = async (req: any, res: any) => {
           url: directSurveyUrl,
         });
       }
-    } else {
-      // Verified direct CPX routers with coins like 860 Coin, 260 Coin
-      mergedSurveys.push(
-        {
-          id: "cpx-860",
-          title: "CPX Global Market Research Router",
-          category: "Market Research",
-          reward: "$0.86",
-          coins: 860,
-          time: "11 mins",
-          durationMinutes: 11,
-          provider: "CPX" as const,
-          rating: 4.9,
-          url: cpxOfferwallUrl,
-        },
-        {
-          id: "cpx-260",
-          title: "CPX Quick Mobile Profiler",
-          category: "Quick Poll",
-          reward: "$0.26",
-          coins: 260,
-          time: "4 mins",
-          durationMinutes: 4,
-          provider: "CPX" as const,
-          rating: 4.8,
-          url: cpxOfferwallUrl,
-        },
-        {
-          id: "cpx-740",
-          title: "CPX Consumer Brands Feedback",
-          category: "Consumer Products",
-          reward: "$0.74",
-          coins: 740,
-          time: "10 mins",
-          durationMinutes: 10,
-          provider: "CPX" as const,
-          rating: 4.9,
-          url: cpxOfferwallUrl,
-        },
-        {
-          id: "cpx-1100",
-          title: "CPX High Payout Demographics Study",
-          category: "Global Demographics",
-          reward: "$1.10",
-          coins: 1100,
-          time: "15 mins",
-          durationMinutes: 15,
-          provider: "CPX" as const,
-          rating: 5.0,
-          url: cpxOfferwallUrl,
-        }
-      );
     }
 
-    // 3. BITLABS
+    // 2. BITLABS (Real Live API Data Only - No Mock Cards)
     const bitlabsList =
-      bitlabs?.data?.surveys ||
-      bitlabs?.surveys ||
-      (Array.isArray(bitlabs?.data) ? bitlabs.data : Array.isArray(bitlabs) ? bitlabs : []);
+      !bitlabs || bitlabs?.status === "error" || bitlabs?.error
+        ? []
+        : bitlabs?.data?.surveys ||
+          bitlabs?.surveys ||
+          (Array.isArray(bitlabs?.data) ? bitlabs.data : Array.isArray(bitlabs) ? bitlabs : []);
     if (Array.isArray(bitlabsList) && bitlabsList.length > 0) {
       for (const [idx, s] of bitlabsList.entries()) {
-        const rawVal = parseFloat(String(s.cpi ?? s.value ?? s.reward ?? "0.50")) || 0.50;
+        const rawVal = parseFloat(String(s.cpi ?? s.value ?? s.reward ?? "0")) || 0;
+        if (rawVal <= 0) continue;
         const payoutUsd = rawVal > 10 ? rawVal / 700 : rawVal;
         const coins = Math.max(100, Math.round(payoutUsd * 1000));
         const loi = s.loi || s.time || 10;
@@ -425,58 +327,6 @@ const handleFetchLiveSurveys = async (req: any, res: any) => {
             bitlabsOfferwallUrl,
         });
       }
-    } else {
-      // Verified direct BitLabs cards
-      mergedSurveys.push(
-        {
-          id: "bl-750",
-          title: "BitLabs Lifestyle & Daily Routine Study",
-          category: "Lifestyle",
-          reward: "$0.75",
-          coins: 750,
-          time: "10 mins",
-          durationMinutes: 10,
-          provider: "BitLabs" as const,
-          rating: 4.8,
-          url: bitlabsOfferwallUrl,
-        },
-        {
-          id: "bl-350",
-          title: "BitLabs Quick Product Assessment",
-          category: "Quick Poll",
-          reward: "$0.35",
-          coins: 350,
-          time: "6 mins",
-          durationMinutes: 6,
-          provider: "BitLabs" as const,
-          rating: 4.7,
-          url: bitlabsOfferwallUrl,
-        },
-        {
-          id: "bl-920",
-          title: "BitLabs Verified Tech Hardware Study",
-          category: "Technology",
-          reward: "$0.92",
-          coins: 920,
-          time: "13 mins",
-          durationMinutes: 13,
-          provider: "BitLabs" as const,
-          rating: 4.9,
-          url: bitlabsOfferwallUrl,
-        },
-        {
-          id: "bl-260",
-          title: "BitLabs Instant Verification Survey",
-          category: "General Profiler",
-          reward: "$0.26",
-          coins: 260,
-          time: "4 mins",
-          durationMinutes: 4,
-          provider: "BitLabs" as const,
-          rating: 4.8,
-          url: bitlabsOfferwallUrl,
-        }
-      );
     }
 
     return res.json(mergedSurveys);

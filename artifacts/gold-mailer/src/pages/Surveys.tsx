@@ -75,18 +75,25 @@ export default function Surveys() {
     return "1";
   }, [user]);
 
+  const bitlabsRealCount = surveys.filter((s) => s.provider === "BitLabs").length;
+  const cpxRealCount = surveys.filter((s) => s.provider === "CPX").length;
+  const primeRealCount = surveys.filter((s) => s.provider === "Prime Surveys").length;
+
   // Define ONLY 3 Survey Providers: BitLabs, CPX Research, Prime
   const providers: ProviderInfo[] = [
     {
       id: "bitlabs",
       name: "BitLabs",
-      badge: "Top Rated",
+      badge: bitlabsRealCount > 0 ? "Top Rated" : "Under Review",
       color: "#00d2ff",
       iconBg: "bg-[#00d2ff]/10 text-[#00d2ff] border-[#00d2ff]/30",
-      availableCount: "15+ Available",
+      availableCount: bitlabsRealCount > 0 ? `${bitlabsRealCount} Available` : "Under review - coming soon",
       rewardRange: "$0.25 - $2.50",
       avgTime: "5 - 15 mins",
-      description: "Leading global router with instant qualifications and automated credit upon completion.",
+      description:
+        bitlabsRealCount > 0
+          ? "Leading global router with instant qualifications and automated credit upon completion."
+          : "BitLabs is under review - coming soon",
       getUrl: (uid) =>
         `https://web.bitlabs.ai/?token=${import.meta.env.VITE_BITLABS_TOKEN || "81fdaa8f-fd8c-41e7-9010-459713b88e45"}&uid=${uid}`,
     },
@@ -96,7 +103,7 @@ export default function Surveys() {
       badge: "Highest Payouts",
       color: "#ff8800",
       iconBg: "bg-[#ff8800]/10 text-[#ff8800] border-[#ff8800]/30",
-      availableCount: "18+ Available",
+      availableCount: `${cpxRealCount} Available`,
       rewardRange: "$0.30 - $3.00",
       avgTime: "8 - 20 mins",
       description: "Huge inventory of global market surveys with high completion approval and partial compensation.",
@@ -108,7 +115,7 @@ export default function Surveys() {
       badge: "TheoremReach",
       color: "#a855f7",
       iconBg: "bg-[#a855f7]/10 text-[#a855f7] border-[#a855f7]/30",
-      availableCount: "12+ Available",
+      availableCount: `${primeRealCount} Available`,
       rewardRange: "$0.50 - $3.00",
       avgTime: "5 - 15 mins",
       description: "High paying surveys $0.50-$3",
@@ -135,6 +142,10 @@ export default function Surveys() {
       const res = await fetch(`/api/surveys/fetch-live?userId=${encodeURIComponent(realUserId)}`, {
         headers: { Accept: "application/json" },
       });
+      if (!res.ok) {
+        setSurveys([]);
+        return;
+      }
       const data = await res.json();
       const list: SurveyItem[] = Array.isArray(data)
         ? data.map((s: any) => ({
@@ -147,45 +158,9 @@ export default function Surveys() {
           }))
         : [];
 
-      // Add Prime Surveys featured card if list is short
-      if (list.length < 3) {
-        list.push({
-          id: "prime_feat_1",
-          title: "Prime Consumer Opinion & Market Research Study",
-          reward: "$1.75",
-          time: "10 mins",
-          provider: "Prime Surveys",
-          url: getPrimeOfferwallUrl(realUserId),
-        });
-      }
       setSurveys(list);
     } catch {
-      setSurveys([
-        {
-          id: "bl_feat_1",
-          title: "Everyday Consumer Habits & Shopping Study",
-          reward: "$0.75",
-          time: "8 mins",
-          provider: "BitLabs",
-          url: providers[0].getUrl(realUserId),
-        },
-        {
-          id: "cpx_feat_1",
-          title: "Technology & Streaming Services Insights",
-          reward: "$1.20",
-          time: "12 mins",
-          provider: "CPX",
-          url: providers[1].getUrl(realUserId),
-        },
-        {
-          id: "prime_feat_1",
-          title: "Prime Consumer Opinion & Market Research Study",
-          reward: "$1.75",
-          time: "10 mins",
-          provider: "Prime Surveys",
-          url: getPrimeOfferwallUrl(realUserId),
-        },
-      ]);
+      setSurveys([]);
     } finally {
       setLoading(false);
     }
@@ -320,22 +295,30 @@ export default function Surveys() {
                 </div>
 
                 <div className="grid grid-cols-4 gap-1.5 pt-1">
-                  <Button
-                    size="sm"
-                    onClick={() => handleStartSurvey(provider)}
-                    className="col-span-3 bg-[#00ff88] text-black hover:bg-[#00dd77] font-bold rounded-lg text-xs h-8 cursor-pointer shadow-sm"
-                  >
-                    Start Survey
-                  </Button>
-                  <a
-                    href={provider.getUrl(realUserId)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="col-span-1 border border-white/10 bg-white/5 hover:bg-white/10 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white transition-colors h-8"
-                    title={`Open ${provider.name} in new tab`}
-                  >
-                    <ExternalLink size={13} />
-                  </a>
+                  {provider.id === "bitlabs" && bitlabsRealCount === 0 ? (
+                    <div className="col-span-4 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-center text-[11px] font-semibold text-zinc-400">
+                      BitLabs is under review - coming soon
+                    </div>
+                  ) : (
+                    <>
+                      <Button
+                        size="sm"
+                        onClick={() => handleStartSurvey(provider)}
+                        className="col-span-3 bg-[#00ff88] text-black hover:bg-[#00dd77] font-bold rounded-lg text-xs h-8 cursor-pointer shadow-sm"
+                      >
+                        Start Survey
+                      </Button>
+                      <a
+                        href={provider.getUrl(realUserId)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="col-span-1 border border-white/10 bg-white/5 hover:bg-white/10 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white transition-colors h-8"
+                        title={`Open ${provider.name} in new tab`}
+                      >
+                        <ExternalLink size={13} />
+                      </a>
+                    </>
+                  )}
                 </div>
               </div>
             ))}
@@ -357,8 +340,13 @@ export default function Surveys() {
           {loading ? (
             <div className="rounded-2xl border border-white/10 bg-[#141414] p-12 text-center">
               <RefreshCw size={28} className="animate-spin text-[#00ff88] mx-auto mb-3" />
-              <p className="text-sm text-zinc-300 font-semibold">Matching best surveys from 3 partners...</p>
-              <p className="text-xs text-zinc-500 mt-1">Checking BitLabs, CPX Research & Prime Surveys</p>
+              <p className="text-sm text-zinc-300 font-semibold">Matching best surveys from partners...</p>
+              <p className="text-xs text-zinc-500 mt-1">Checking live survey routers</p>
+            </div>
+          ) : surveys.length === 0 ? (
+            <div className="rounded-2xl border border-white/10 bg-[#141414] p-10 text-center space-y-2">
+              <p className="text-sm font-bold text-white">No surveys available right now, check back later</p>
+              <p className="text-xs text-zinc-400">BitLabs is under review - coming soon</p>
             </div>
           ) : (
             <div className="space-y-3">

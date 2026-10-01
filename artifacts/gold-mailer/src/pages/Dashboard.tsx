@@ -459,31 +459,41 @@ export default function Dashboard() {
     window.open(`https://api.whatsapp.com/send?text=${text}`, "_blank");
   };
 
+  const displayedBitlabsOffers: SurveyCardItem[] = bitlabsOffers;
+  const isBitlabsLive = displayedBitlabsOffers.length > 0;
+
   const surveyProviders = [
-    {
-      id: "bitlabs",
-      name: "BitLabs",
-      badge: "Instant Credit",
-      color: "#00d2ff",
-      iconBg: "bg-[#00d2ff]/10 text-[#00d2ff] border-[#00d2ff]/30",
-      availableCount: "15+ Surveys",
-      rewardRange: "$0.25 - $2.50",
-      avgTime: "5 - 15m",
-      description: "Instant qualifications & auto balance credit",
-      getUrl: (uid: string) => surveyConfig?.offerwalls?.bitlabs ||
-        `https://web.bitlabs.ai?token=${encodeURIComponent(bitlabsToken)}&uid=${encodeURIComponent(uid)}&email=${encodeURIComponent(user?.email || '')}`,
-    },
+    ...(isBitlabsLive
+      ? [
+          {
+            id: "bitlabs",
+            name: "BitLabs",
+            badge: "Instant Credit",
+            color: "#00d2ff",
+            iconBg: "bg-[#00d2ff]/10 text-[#00d2ff] border-[#00d2ff]/30",
+            availableCount: `${displayedBitlabsOffers.length} Surveys`,
+            rewardRange: "$0.25 - $2.50",
+            avgTime: "5 - 15m",
+            description: "Instant qualifications & auto balance credit",
+            getUrl: (uid: string) =>
+              surveyConfig?.offerwalls?.bitlabs ||
+              `https://web.bitlabs.ai?token=${encodeURIComponent(bitlabsToken)}&uid=${encodeURIComponent(uid)}&email=${encodeURIComponent(user?.email || "")}`,
+          },
+        ]
+      : []),
     {
       id: "cpx",
       name: "CPX Research",
       badge: "Top Payouts",
       color: "#ff8800",
       iconBg: "bg-[#ff8800]/10 text-[#ff8800] border-[#ff8800]/30",
-      availableCount: "18+ Surveys",
+      availableCount: `${cpxSurveys.length} Surveys`,
       rewardRange: "$0.30 - $3.00",
       avgTime: "8 - 20m",
       description: "Global router with partial compensation",
-      getUrl: (uid: string) => surveyConfig?.offerwalls?.cpx || `/api/surveys/cpx-direct?userId=${uid}&email=${encodeURIComponent(user?.email || '')}`,
+      getUrl: (uid: string) =>
+        surveyConfig?.offerwalls?.cpx ||
+        `/api/surveys/cpx-direct?userId=${uid}&email=${encodeURIComponent(user?.email || "")}`,
     },
     {
       id: "prime",
@@ -491,19 +501,23 @@ export default function Dashboard() {
       badge: "TheoremReach",
       color: "#a855f7",
       iconBg: "bg-[#a855f7]/10 text-[#a855f7] border-[#a855f7]/30",
-      availableCount: "12+ Surveys",
+      availableCount: `${primeSurveys.length} Surveys`,
       rewardRange: "$0.50 - $3.00",
       avgTime: "5 - 15m",
       description: "TheoremReach profiler & high paying studies",
-      getUrl: (uid: string) => surveyConfig?.offerwalls?.prime || getPrimeOfferwallUrl(uid) + (user?.email ? '&email=' + encodeURIComponent(user.email) : ''),
+      getUrl: (uid: string) =>
+        surveyConfig?.offerwalls?.prime ||
+        getPrimeOfferwallUrl(uid) + (user?.email ? "&email=" + encodeURIComponent(user.email) : ""),
     },
   ];
+
+  const cpxProvider = surveyProviders.find((p) => p.id === "cpx")!;
+  const primeProvider = surveyProviders.find((p) => p.id === "prime")!;
+  const bitlabsProvider = surveyProviders.find((p) => p.id === "bitlabs");
 
   const handleOpenSurvey = (href: string) => {
     window.open(href, "_blank", "noopener,noreferrer");
   };
-
-  const displayedBitlabsOffers: SurveyCardItem[] = bitlabsOffers;
 
   // Real database deposit analytics
   const depositTransactions = useMemo(() => {
@@ -1222,10 +1236,17 @@ export default function Dashboard() {
           {/* Tabbed individual live survey feeds */}
           <div className="pt-3 border-t border-[#262626]">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-              <span className="text-xs font-bold text-white uppercase tracking-wider">
-                Direct Survey Opportunities
-              </span>
-              {/* 3 Tabs: [CPX Surveys] [BitLabs Offers] [Prime Surveys] */}
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-bold text-white uppercase tracking-wider">
+                  Direct Survey Opportunities
+                </span>
+                {!isBitlabsLive && (
+                  <span className="text-[11px] font-semibold text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2.5 py-0.5 rounded-full">
+                    BitLabs is under review - coming soon
+                  </span>
+                )}
+              </div>
+              {/* Provider Filter Pills: Dynamic counts, hide BitLabs pill if not live */}
               <div className="flex items-center gap-1.5 bg-[#141414] p-1 rounded-xl border border-[#262626] w-fit">
                 <button
                   type="button"
@@ -1238,17 +1259,19 @@ export default function Dashboard() {
                 >
                   CPX ({cpxSurveys.length})
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setSurveyTab("bitlabs")}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                    surveyTab === "bitlabs"
-                      ? "bg-[#00ff88] text-black"
-                      : "text-[#888888] hover:text-white"
-                  }`}
-                >
-                  BitLabs ({displayedBitlabsOffers.length})
-                </button>
+                {isBitlabsLive && (
+                  <button
+                    type="button"
+                    onClick={() => setSurveyTab("bitlabs")}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                      surveyTab === "bitlabs"
+                        ? "bg-[#00ff88] text-black"
+                        : "text-[#888888] hover:text-white"
+                    }`}
+                  >
+                    BitLabs ({displayedBitlabsOffers.length})
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setSurveyTab("prime")}
@@ -1258,7 +1281,7 @@ export default function Dashboard() {
                       : "text-[#888888] hover:text-white"
                   }`}
                 >
-                  Prime Surveys ({primeSurveys.length || 1})
+                  Prime Surveys ({primeSurveys.length})
                 </button>
               </div>
             </div>
@@ -1275,14 +1298,14 @@ export default function Dashboard() {
                 ) : cpxSurveys.length === 0 ? (
                   <div className="rounded-2xl bg-[#141414] border border-[#262626] p-6 text-center space-y-3">
                     <p className="text-sm font-bold text-white">
-                      No activity yet
+                      No surveys available right now, check back later
                     </p>
                     <p className="text-xs text-[#888888] max-w-md mx-auto">
-                      No real surveys currently found in database. Check back soon or visit the CPX portal.
+                      BitLabs is under review - coming soon
                     </p>
                     <Button
                       size="sm"
-                      onClick={() => handleStartProviderSurvey(surveyProviders[1])}
+                      onClick={() => handleStartProviderSurvey(cpxProvider)}
                       className="px-4 py-2 rounded-xl bg-[#00ff88] text-black font-extrabold text-xs hover:bg-[#00dd77] transition-all cursor-pointer h-8 shadow-sm"
                     >
                       Open CPX Research
@@ -1339,20 +1362,13 @@ export default function Dashboard() {
                     ))}
                   </div>
                 ) : displayedBitlabsOffers.length === 0 ? (
-                  <div className="rounded-2xl bg-[#141414] border border-[#262626] p-6 text-center space-y-3">
+                  <div className="rounded-2xl bg-[#141414] border border-[#262626] p-6 text-center space-y-2">
                     <p className="text-sm font-bold text-white">
-                      No activity yet
+                      BitLabs is under review - coming soon
                     </p>
                     <p className="text-xs text-[#888888] max-w-md mx-auto">
-                      No real BitLabs surveys currently found in database. Check back soon or open the BitLabs portal.
+                      No surveys available right now, check back later
                     </p>
-                    <Button
-                      size="sm"
-                      onClick={() => handleStartProviderSurvey(surveyProviders[0])}
-                      className="px-4 py-2 rounded-xl bg-[#00ff88] text-black font-extrabold text-xs hover:bg-[#00dd77] transition-all cursor-pointer h-8 shadow-sm"
-                    >
-                      Open BitLabs
-                    </Button>
                   </div>
                 ) : (
                   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -1404,11 +1420,31 @@ export default function Dashboard() {
                       <div key={i} className="h-28 rounded-2xl bg-[#141414] border border-[#262626] animate-pulse" />
                     ))}
                   </div>
+                ) : primeSurveys.length === 0 ? (
+                  <div className="rounded-2xl bg-[#141414] border border-[#262626] p-6 text-center space-y-3">
+                    <p className="text-sm font-bold text-white">
+                      No surveys available right now, check back later
+                    </p>
+                    <p className="text-xs text-[#888888] max-w-md mx-auto">
+                      Launch the Prime Surveys (TheoremReach) offerwall to check if new studies are available for your profile.
+                    </p>
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <Button
+                        size="sm"
+                        onClick={() => handleOpenSurvey(primeProvider.getUrl(String(user?.id || 1)))}
+                        className="px-4 py-2 rounded-xl bg-[#00ff88] text-black font-extrabold text-xs hover:bg-[#00dd77] transition-all cursor-pointer h-8 shadow-sm"
+                      >
+                        Launch Prime Offerwall
+                      </Button>
+                    </div>
+                  </div>
                 ) : (
-                  <div className="space-y-3">
-                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                      {/* Main Prime Surveys Card matching top card design (green border, PR logo, Payout $0.50 - $3.00, TIME 5-15m, Start Survey button opening TheoremReach in new tab) */}
-                      <div className="group rounded-xl border border-[#00ff88]/50 bg-[#141414] p-3.5 hover:border-[#00ff88] transition-all duration-200 flex flex-col justify-between shadow-sm">
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {primeSurveys.map((survey) => (
+                      <div
+                        key={survey.id}
+                        className="group rounded-xl border border-[#00ff88]/40 bg-[#141414] p-3.5 hover:border-[#00ff88] transition-all duration-200 flex flex-col justify-between shadow-sm"
+                      >
                         <div>
                           <div className="flex items-start justify-between gap-2 mb-2">
                             <div className="flex items-center gap-2.5 min-w-0">
@@ -1417,10 +1453,10 @@ export default function Dashboard() {
                               </div>
                               <div className="min-w-0">
                                 <h3 className="font-bold text-white text-xs sm:text-sm truncate group-hover:text-[#00ff88] transition-colors">
-                                  Prime Surveys
+                                  {survey.title}
                                 </h3>
                                 <span className="text-[10px] text-[#888888] font-medium block">
-                                  12+ Surveys
+                                  {survey.category}
                                 </span>
                               </div>
                             </div>
@@ -1428,20 +1464,17 @@ export default function Dashboard() {
                               TheoremReach
                             </span>
                           </div>
-                          <p className="text-[11px] text-[#888888] mb-2.5 line-clamp-1 leading-snug">
-                            TheoremReach profiler &amp; high paying studies
-                          </p>
                           <div className="flex items-center justify-between text-[11px] border-t border-[#222222] pt-2 mb-2.5">
                             <div>
                               <span className="text-[9px] uppercase font-bold text-[#666666] block">Payout</span>
                               <span className="font-extrabold text-[#00ff88] text-xs tabular-nums">
-                                $0.50 - $3.00
+                                +${Number(survey.payoutUsd).toFixed(2)}
                               </span>
                             </div>
                             <div className="text-right">
                               <span className="text-[9px] uppercase font-bold text-[#666666] block">Time</span>
                               <span className="text-zinc-300 font-semibold text-xs">
-                                5 - 15m
+                                {survey.durationMinutes ? `${survey.durationMinutes}m` : "5 - 15m"}
                               </span>
                             </div>
                           </div>
@@ -1449,104 +1482,23 @@ export default function Dashboard() {
                         <div className="grid grid-cols-4 gap-1.5 pt-1">
                           <Button
                             size="sm"
-                            onClick={() => handleOpenSurvey(surveyProviders[2].getUrl(String(user?.id || 1)))}
+                            onClick={() => handleOpenSurvey(survey.href || primeProvider.getUrl(String(user?.id || 1)))}
                             className="col-span-3 bg-[#00ff88] text-black hover:bg-[#00dd77] font-bold rounded-lg text-xs h-8 cursor-pointer shadow-sm"
                           >
                             Start Survey
                           </Button>
                           <a
-                            href={surveyProviders[2].getUrl(String(user?.id || 1))}
+                            href={survey.href || primeProvider.getUrl(String(user?.id || 1))}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="col-span-1 border border-white/10 bg-white/5 hover:bg-white/10 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white transition-colors h-8"
-                            title="Open Prime Surveys in new tab"
+                            title="Open Prime Survey in new tab"
                           >
                             <ExternalLink size={13} />
                           </a>
                         </div>
                       </div>
-
-                      {/* Individual Prime Survey Cards */}
-                      {primeSurveys.map((survey) => (
-                        <div
-                          key={survey.id}
-                          className="group rounded-xl border border-[#00ff88]/40 bg-[#141414] p-3.5 hover:border-[#00ff88] transition-all duration-200 flex flex-col justify-between shadow-sm"
-                        >
-                          <div>
-                            <div className="flex items-start justify-between gap-2 mb-2">
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                <div className="h-8 w-8 rounded-xl border flex items-center justify-center font-black text-xs shrink-0 shadow-inner bg-[#a855f7]/10 text-[#a855f7] border-[#a855f7]/30">
-                                  PR
-                                </div>
-                                <div className="min-w-0">
-                                  <h3 className="font-bold text-white text-xs sm:text-sm truncate group-hover:text-[#00ff88] transition-colors">
-                                    {survey.title}
-                                  </h3>
-                                  <span className="text-[10px] text-[#888888] font-medium block">
-                                    {survey.category}
-                                  </span>
-                                </div>
-                              </div>
-                              <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[9px] font-bold text-zinc-300 shrink-0">
-                                TheoremReach
-                              </span>
-                            </div>
-                            <p className="text-[11px] text-[#888888] mb-2.5 line-clamp-1 leading-snug">
-                              Prime Surveys • $0.50 - $3.00 • 5 - 15m
-                            </p>
-                            <div className="flex items-center justify-between text-[11px] border-t border-[#222222] pt-2 mb-2.5">
-                              <div>
-                                <span className="text-[9px] uppercase font-bold text-[#666666] block">Payout</span>
-                                <span className="font-extrabold text-[#00ff88] text-xs tabular-nums">
-                                  +${Number(survey.payoutUsd).toFixed(2)} ($0.50 - $3.00)
-                                </span>
-                              </div>
-                              <div className="text-right">
-                                <span className="text-[9px] uppercase font-bold text-[#666666] block">Time</span>
-                                <span className="text-zinc-300 font-semibold text-xs">
-                                  {survey.durationMinutes ? `${survey.durationMinutes}m` : "5 - 15m"}
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-                          <div className="grid grid-cols-4 gap-1.5 pt-1">
-                            <Button
-                              size="sm"
-                              onClick={() => handleOpenSurvey(survey.href || surveyProviders[2].getUrl(String(user?.id || 1)))}
-                              className="col-span-3 bg-[#00ff88] text-black hover:bg-[#00dd77] font-bold rounded-lg text-xs h-8 cursor-pointer shadow-sm"
-                            >
-                              Start Survey
-                            </Button>
-                            <a
-                              href={survey.href || surveyProviders[2].getUrl(String(user?.id || 1))}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="col-span-1 border border-white/10 bg-white/5 hover:bg-white/10 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white transition-colors h-8"
-                              title="Open Prime Survey in new tab"
-                            >
-                              <ExternalLink size={13} />
-                            </a>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-
-                    {primeSurveys.length === 0 && (
-                      <div className="rounded-xl bg-[#141414] border border-[#00ff88]/30 p-5 text-center space-y-3">
-                        <p className="text-xs sm:text-sm font-bold text-white">
-                          No surveys for you right now, check back later
-                        </p>
-                        <div className="flex flex-wrap items-center justify-center gap-2">
-                          <Button
-                            size="sm"
-                            onClick={() => handleOpenSurvey(surveyProviders[2].getUrl(String(user?.id || 1)))}
-                            className="px-4 py-2 rounded-lg bg-[#00ff88] text-black font-extrabold text-xs hover:bg-[#00dd77] transition-all cursor-pointer h-8 shadow-sm"
-                          >
-                            Launch Prime Offerwall
-                          </Button>
-                        </div>
-                      </div>
-                    )}
+                    ))}
                   </div>
                 )}
               </div>
