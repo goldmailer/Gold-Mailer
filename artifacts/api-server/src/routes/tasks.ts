@@ -194,7 +194,14 @@ router.post("/tasks/submit", requireAuth, async (req, res) => {
         // Run AI scan in background
         setImmediate(async () => {
           try {
-            const aiCheck = await verifyTaskScreenshotWithExistingAI(mpTask.title, mpTask.description, screenshotUrl.trim(), subId ?? undefined);
+            const aiCheck = await verifyTaskScreenshotWithExistingAI(
+              mpTask.title,
+              mpTask.description,
+              screenshotUrl.trim(),
+              subId ?? undefined,
+              submittedUsername.trim(),
+              finalProofText
+            );
             const client = await pool.connect();
             try {
               await client.query("BEGIN");
@@ -372,9 +379,55 @@ router.post("/tasks/submit", requireAuth, async (req, res) => {
   res.json({
     success: true,
     autoApproved: false,
-    message: "Proof submitted successfully. Awaiting review.",
+    status: "submitted",
+    message: "Proof submitted successfully! TaskNest AI is verifying your screenshot in the background.",
     submission: inserted[0],
   });
+
+  // Run TaskNest AI Screenshot Verification in background for standard tasks too
+  const subRow = inserted[0];
+  if (subRow?.id) {
+    setImmediate(async () => {
+      try {
+        const aiCheck = await verifyTaskScreenshotWithExistingAI(
+          cleanName,
+          cleanUrl || cleanName,
+          screenshotUrl.trim(),
+          subRow.id,
+          submittedUsername.trim(),
+          proofText.trim()
+        );
+        if (aiCheck.verified) {
+          await pool.query(
+            `UPDATE task_submissions SET status = 'approved', screenshot_hash = $1 WHERE id = $2`,
+            [aiCheck.imageHash ?? null, subRow.id]
+          ).catch(() => {
+            return pool.query(`UPDATE task_submissions SET status = 'approved' WHERE id = $1`, [subRow.id]);
+          });
+          await pool.query(`UPDATE users SET balance = balance + $1 WHERE id = $2`, [reward, userId]);
+          await pool.query(
+            `INSERT INTO transactions (user_id, type, amount, status, notes) VALUES ($1, 'task_earning', $2, 'completed', $3)`,
+            [userId, reward, `AI Verified Task: ${cleanName}`]
+          ).catch(() => {});
+          await pool.query(
+            `INSERT INTO user_inbox (user_id, title, message, type) VALUES ($1, $2, $3, 'reward')`,
+            [userId, `You earned $${reward.toFixed(2)}!`, `${aiCheck.reason} (+$${reward.toFixed(2)} credited to your balance)`]
+          ).catch(() => {});
+        } else {
+          await pool.query(
+            `UPDATE task_submissions SET status = 'rejected' WHERE id = $1`,
+            [subRow.id]
+          ).catch(() => {});
+          await pool.query(
+            `INSERT INTO user_inbox (user_id, title, message, type) VALUES ($1, $2, $3, 'system')`,
+            [userId, `Task Proof Update: ${cleanName}`, aiCheck.reason]
+          ).catch(() => {});
+        }
+      } catch (err) {
+        console.error("[Standard Task AI Verify Error]:", err);
+      }
+    });
+  }
 });
 
 // GET /admin/tasks — admin views all task submissions

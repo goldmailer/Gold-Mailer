@@ -780,7 +780,14 @@ router.post("/marketplace/tasks/:id/submit", requireAuth, async (req, res) => {
       const workerUserId = req.session.userId;
       setImmediate(async () => {
         try {
-          const aiCheck = await verifyTaskScreenshotWithExistingAI(task.title, task.description, screenshotUrl, subId ?? undefined);
+          const aiCheck = await verifyTaskScreenshotWithExistingAI(
+            task.title,
+            task.description,
+            screenshotUrl,
+            subId ?? undefined,
+            submittedUsername,
+            proofText
+          );
           const bgClient = await pool.connect();
           try {
             await bgClient.query("BEGIN");
