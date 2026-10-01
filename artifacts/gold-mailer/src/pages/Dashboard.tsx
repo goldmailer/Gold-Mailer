@@ -180,13 +180,7 @@ export default function Dashboard() {
   }) => {
     const uid = String(user?.id || 1);
     const url = provider.getUrl(uid);
-    setModalUrl(url);
-    setActiveModalProvider({
-      id: provider.id,
-      name: provider.name,
-      iconBg: provider.iconBg,
-    });
-    setIframeLoading(true);
+    window.open(url, "_blank", "noopener,noreferrer");
   };
 
   const closeModal = () => {
@@ -1264,7 +1258,7 @@ export default function Dashboard() {
                       : "text-[#888888] hover:text-white"
                   }`}
                 >
-                  Prime Surveys
+                  Prime Surveys ({primeSurveys.length || 1})
                 </button>
               </div>
             </div>
@@ -1403,31 +1397,158 @@ export default function Dashboard() {
 
             {/* Prime Surveys Tab Content */}
             {surveyTab === "prime" && (
-              <div className="rounded-xl bg-[#141414] border border-[#262626] p-6 text-center space-y-3">
-                <div className="w-9 h-9 rounded-xl bg-[#a855f7]/10 border border-[#a855f7]/30 text-[#a855f7] flex items-center justify-center font-black text-xs mx-auto">
-                  PR
-                </div>
-                <h3 className="text-sm font-bold text-white">Prime Surveys (TheoremReach)</h3>
-                <p className="text-xs text-[#888888] max-w-md mx-auto">
-                  High-converting market research and profiling studies paying $0.50 - $3.00 directly to your balance.
-                </p>
-                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                  <Button
-                    size="sm"
-                    onClick={() => handleStartProviderSurvey(surveyProviders[2])}
-                    className="px-4 py-2 rounded-lg bg-[#00ff88] text-black font-extrabold text-xs hover:bg-[#00dd77] transition-all cursor-pointer h-8 shadow-sm"
-                  >
-                    Launch Prime Offerwall
-                  </Button>
-                  <a
-                    href={surveyProviders[2].getUrl(String(user?.id || 1))}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-zinc-300 hover:text-white font-semibold text-xs h-8 transition-all"
-                  >
-                    New Tab <ExternalLink size={12} />
-                  </a>
-                </div>
+              <div>
+                {surveysLoading ? (
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {[1, 2, 3].map((i) => (
+                      <div key={i} className="h-28 rounded-2xl bg-[#141414] border border-[#262626] animate-pulse" />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      {/* Main Prime Surveys Card matching top card design (green border, PR logo, Payout $0.50 - $3.00, TIME 5-15m, Start Survey button opening TheoremReach in new tab) */}
+                      <div className="group rounded-xl border border-[#00ff88]/50 bg-[#141414] p-3.5 hover:border-[#00ff88] transition-all duration-200 flex flex-col justify-between shadow-sm">
+                        <div>
+                          <div className="flex items-start justify-between gap-2 mb-2">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <div className="h-8 w-8 rounded-xl border flex items-center justify-center font-black text-xs shrink-0 shadow-inner bg-[#a855f7]/10 text-[#a855f7] border-[#a855f7]/30">
+                                PR
+                              </div>
+                              <div className="min-w-0">
+                                <h3 className="font-bold text-white text-xs sm:text-sm truncate group-hover:text-[#00ff88] transition-colors">
+                                  Prime Surveys
+                                </h3>
+                                <span className="text-[10px] text-[#888888] font-medium block">
+                                  12+ Surveys
+                                </span>
+                              </div>
+                            </div>
+                            <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[9px] font-bold text-zinc-300 shrink-0">
+                              TheoremReach
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-[#888888] mb-2.5 line-clamp-1 leading-snug">
+                            TheoremReach profiler &amp; high paying studies
+                          </p>
+                          <div className="flex items-center justify-between text-[11px] border-t border-[#222222] pt-2 mb-2.5">
+                            <div>
+                              <span className="text-[9px] uppercase font-bold text-[#666666] block">Payout</span>
+                              <span className="font-extrabold text-[#00ff88] text-xs tabular-nums">
+                                $0.50 - $3.00
+                              </span>
+                            </div>
+                            <div className="text-right">
+                              <span className="text-[9px] uppercase font-bold text-[#666666] block">Time</span>
+                              <span className="text-zinc-300 font-semibold text-xs">
+                                5 - 15m
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-4 gap-1.5 pt-1">
+                          <Button
+                            size="sm"
+                            onClick={() => handleOpenSurvey(surveyProviders[2].getUrl(String(user?.id || 1)))}
+                            className="col-span-3 bg-[#00ff88] text-black hover:bg-[#00dd77] font-bold rounded-lg text-xs h-8 cursor-pointer shadow-sm"
+                          >
+                            Start Survey
+                          </Button>
+                          <a
+                            href={surveyProviders[2].getUrl(String(user?.id || 1))}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="col-span-1 border border-white/10 bg-white/5 hover:bg-white/10 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white transition-colors h-8"
+                            title="Open Prime Surveys in new tab"
+                          >
+                            <ExternalLink size={13} />
+                          </a>
+                        </div>
+                      </div>
+
+                      {/* Individual Prime Survey Cards */}
+                      {primeSurveys.map((survey) => (
+                        <div
+                          key={survey.id}
+                          className="group rounded-xl border border-[#00ff88]/40 bg-[#141414] p-3.5 hover:border-[#00ff88] transition-all duration-200 flex flex-col justify-between shadow-sm"
+                        >
+                          <div>
+                            <div className="flex items-start justify-between gap-2 mb-2">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <div className="h-8 w-8 rounded-xl border flex items-center justify-center font-black text-xs shrink-0 shadow-inner bg-[#a855f7]/10 text-[#a855f7] border-[#a855f7]/30">
+                                  PR
+                                </div>
+                                <div className="min-w-0">
+                                  <h3 className="font-bold text-white text-xs sm:text-sm truncate group-hover:text-[#00ff88] transition-colors">
+                                    {survey.title}
+                                  </h3>
+                                  <span className="text-[10px] text-[#888888] font-medium block">
+                                    {survey.category}
+                                  </span>
+                                </div>
+                              </div>
+                              <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[9px] font-bold text-zinc-300 shrink-0">
+                                TheoremReach
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-[#888888] mb-2.5 line-clamp-1 leading-snug">
+                              Prime Surveys • $0.50 - $3.00 • 5 - 15m
+                            </p>
+                            <div className="flex items-center justify-between text-[11px] border-t border-[#222222] pt-2 mb-2.5">
+                              <div>
+                                <span className="text-[9px] uppercase font-bold text-[#666666] block">Payout</span>
+                                <span className="font-extrabold text-[#00ff88] text-xs tabular-nums">
+                                  +${Number(survey.payoutUsd).toFixed(2)} ($0.50 - $3.00)
+                                </span>
+                              </div>
+                              <div className="text-right">
+                                <span className="text-[9px] uppercase font-bold text-[#666666] block">Time</span>
+                                <span className="text-zinc-300 font-semibold text-xs">
+                                  {survey.durationMinutes ? `${survey.durationMinutes}m` : "5 - 15m"}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                          <div className="grid grid-cols-4 gap-1.5 pt-1">
+                            <Button
+                              size="sm"
+                              onClick={() => handleOpenSurvey(survey.href || surveyProviders[2].getUrl(String(user?.id || 1)))}
+                              className="col-span-3 bg-[#00ff88] text-black hover:bg-[#00dd77] font-bold rounded-lg text-xs h-8 cursor-pointer shadow-sm"
+                            >
+                              Start Survey
+                            </Button>
+                            <a
+                              href={survey.href || surveyProviders[2].getUrl(String(user?.id || 1))}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="col-span-1 border border-white/10 bg-white/5 hover:bg-white/10 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white transition-colors h-8"
+                              title="Open Prime Survey in new tab"
+                            >
+                              <ExternalLink size={13} />
+                            </a>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {primeSurveys.length === 0 && (
+                      <div className="rounded-xl bg-[#141414] border border-[#00ff88]/30 p-5 text-center space-y-3">
+                        <p className="text-xs sm:text-sm font-bold text-white">
+                          No surveys for you right now, check back later
+                        </p>
+                        <div className="flex flex-wrap items-center justify-center gap-2">
+                          <Button
+                            size="sm"
+                            onClick={() => handleOpenSurvey(surveyProviders[2].getUrl(String(user?.id || 1)))}
+                            className="px-4 py-2 rounded-lg bg-[#00ff88] text-black font-extrabold text-xs hover:bg-[#00dd77] transition-all cursor-pointer h-8 shadow-sm"
+                          >
+                            Launch Prime Offerwall
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>
