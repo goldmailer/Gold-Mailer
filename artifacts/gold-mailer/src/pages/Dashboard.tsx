@@ -1118,7 +1118,7 @@ export default function Dashboard() {
                 <Layers size={18} className="text-[#00ff88]" />
                 <h2 className="text-lg sm:text-xl font-black text-white">Available Surveys</h2>
                 <span className="text-[10px] font-bold bg-[#00ff88]/10 text-[#00ff88] border border-[#00ff88]/30 px-2 py-0.5 rounded-full">
-                  3 Active Providers
+                  {surveyProviders.length} Active Providers
                 </span>
               </div>
               <p className="text-xs text-[#888888] mt-0.5">
@@ -1135,6 +1135,22 @@ export default function Dashboard() {
 
           {/* MOBILE: Small App-Sized Grid (3 columns on mobile, matching requested app icon look) */}
           <div className="grid grid-cols-3 sm:hidden gap-2.5 mb-4">
+            {!isBitlabsLive && (
+              <div className="flex flex-col items-center justify-center p-3 rounded-2xl bg-[#141414] border border-[#262626] opacity-75 text-center relative overflow-hidden">
+                <span className="text-[8px] font-black uppercase text-amber-400 bg-amber-500/10 border border-amber-500/20 px-1.5 py-0.5 rounded-full mb-1.5 line-clamp-1">
+                  Under Review
+                </span>
+                <div className="w-12 h-12 rounded-2xl border flex items-center justify-center font-black text-sm mb-1.5 bg-[#00d2ff]/10 text-[#00d2ff] border-[#00d2ff]/30">
+                  BI
+                </div>
+                <span className="font-extrabold text-white text-[11px] leading-tight truncate w-full">
+                  BitLabs
+                </span>
+                <span className="text-[9px] font-semibold text-amber-400 mt-0.5">
+                  Coming soon
+                </span>
+              </div>
+            )}
             {surveyProviders.map((provider) => (
               <button
                 key={provider.id}
@@ -1167,6 +1183,38 @@ export default function Dashboard() {
 
           {/* TABLET / DESKTOP: Extended Responsive Provider Cards */}
           <div className="hidden sm:grid sm:grid-cols-3 gap-3 mb-5">
+            {!isBitlabsLive && (
+              <div className="rounded-xl border border-[#262626] bg-[#141414] p-3.5 flex flex-col justify-between shadow-sm opacity-80">
+                <div>
+                  <div className="flex items-start justify-between gap-2 mb-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="h-8 w-8 rounded-xl border flex items-center justify-center font-black text-xs shrink-0 shadow-inner bg-[#00d2ff]/10 text-[#00d2ff] border-[#00d2ff]/30">
+                        BI
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="font-bold text-white text-xs sm:text-sm truncate">
+                          BitLabs
+                        </h3>
+                        <span className="text-[10px] text-amber-400 font-medium block">
+                          Under Review
+                        </span>
+                      </div>
+                    </div>
+                    <span className="rounded-full border border-amber-500/20 bg-amber-500/10 px-2 py-0.5 text-[9px] font-bold text-amber-400 shrink-0">
+                      Coming Soon
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#888888] mb-2.5 leading-snug">
+                    BitLabs is under review - coming soon
+                  </p>
+                </div>
+                <div className="pt-2 border-t border-[#222222] text-center">
+                  <span className="inline-flex w-full items-center justify-center rounded-lg bg-white/5 border border-white/10 text-zinc-400 font-semibold text-xs h-8">
+                    BitLabs is under review - coming soon
+                  </span>
+                </div>
+              </div>
+            )}
             {surveyProviders.map((provider) => (
               <div
                 key={provider.id}
