@@ -176,7 +176,7 @@ export default function Dashboard() {
     const dynamicId = encodeURIComponent(String(user?.id ?? "").trim());
     const dynamicEmail = encodeURIComponent(String(user?.email ?? "").trim());
     const dynamicTxId = Date.now().toString();
-    const url = `https://theoremreach.com/offerwall/entry/direct?api_key=7538106903cd8f07c19ee71196d0&user_id=${dynamicId}&email=${dynamicEmail}&tx_id=${dynamicTxId}`;
+    const url = `https://theoremreach.com/respondent_entry/direct?api_key=7538106903cd8f07c19ee71196d0&user_id=${dynamicId}&email=${dynamicEmail}&tx_id=${dynamicTxId}`;
     window.open(url, "_blank", "noopener,noreferrer");
   };
 

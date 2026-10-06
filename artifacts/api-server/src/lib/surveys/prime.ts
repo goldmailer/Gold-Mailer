@@ -8,7 +8,7 @@ export function getPrimeOfferwallUrl(userId?: string | number, email: string = "
   const dynamicId = encodeURIComponent(String(userId ?? '').trim());
   const dynamicEmail = encodeURIComponent(String(email ?? '').trim());
   const dynamicTxId = Date.now().toString();
-  return `https://theoremreach.com/offerwall/entry/direct?api_key=${apiKey}&user_id=${dynamicId}&email=${dynamicEmail}&tx_id=${dynamicTxId}`;
+  return `https://theoremreach.com/respondent_entry/direct?api_key=${apiKey}&user_id=${dynamicId}&email=${dynamicEmail}&tx_id=${dynamicTxId}`;
 }
 
 export function verifyPrimeHash(urlWithoutHash: string, secret: string) {
