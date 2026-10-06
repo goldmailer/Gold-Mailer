@@ -20,14 +20,15 @@ export const getCpxRedirectUrl = (userId: string, email: string = "") => {
 };
 
 // Auto-authenticated Prime Surveys (TheoremReach) redirect / direct URL
-export const getPrimeRedirectUrl = (userId: string, email: string = "") => {
+export const getPrimeRedirectUrl = (userId: string | number, email: string = "") => {
   const apiKey =
     process.env.PRIME_API_KEY ||
     process.env.THEOREMREACH_API_KEY ||
     "7538106903cd8f07c19ee71196d0";
-  const cleanUid = encodeURIComponent(String(userId || "1").trim());
-  const emailParam = email ? `&email=${encodeURIComponent(email)}` : "";
-  return `https://theoremreach.com/respondent_entry/direct?api_key=${apiKey}&user_id=${cleanUid}&apiKey=${apiKey}&userId=${cleanUid}${emailParam}&tx_id=${cleanUid}&subId_1=${cleanUid}`;
+  const dynamicId = encodeURIComponent(String(userId ?? "").trim());
+  const dynamicEmail = encodeURIComponent(String(email ?? "").trim());
+  const dynamicTxId = Date.now().toString();
+  return `https://theoremreach.com/offerwall/entry/direct?api_key=${apiKey}&user_id=${dynamicId}&email=${dynamicEmail}&tx_id=${dynamicTxId}`;
 };
 
 // Auto-authenticated BitLabs redirect / direct URL

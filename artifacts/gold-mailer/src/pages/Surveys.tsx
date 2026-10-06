@@ -115,16 +115,21 @@ export default function Surveys() {
       badge: "TheoremReach",
       color: "#a855f7",
       iconBg: "bg-[#a855f7]/10 text-[#a855f7] border-[#a855f7]/30",
-      availableCount: `${primeRealCount} Available`,
-      rewardRange: "$0.50 - $3.00",
-      avgTime: "5 - 15 mins",
-      description: "High paying surveys $0.50-$3",
-      getUrl: (uid) => getPrimeOfferwallUrl(uid),
+      availableCount: "Available",
+      rewardRange: "$3.00",
+      avgTime: "Up to 15m",
+      description: "Click Launch to check available surveys",
+      getUrl: (uid) => getPrimeOfferwallUrl(user?.id ?? uid, user?.email || ""),
     },
   ];
 
   const handleStartSurvey = (provider: ProviderInfo) => {
     const uid = (user as any)?.uid || (user as any)?.id || realUserId;
+    if (provider.id === "prime") {
+      const url = getPrimeOfferwallUrl(user?.id ?? uid, user?.email || "");
+      window.open(url, "_blank", "noopener,noreferrer");
+      return;
+    }
     const url = provider.getUrl(String(uid));
     setModalUrl(url);
     setActiveModalProvider(provider);
