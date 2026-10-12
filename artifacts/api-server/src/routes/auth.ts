@@ -440,12 +440,15 @@ router.get("/auth/goldmailer/url", (req, res) => {
 
 // POST /auth/goldmailer/callback — Handle OAuth callback or direct Goldmailer authentication
 
+const oauthCodesStore = new Map<string, { email: string; createdAt: number }>();
+
 // POST /api/auth/goldmailer-create-or-login — Auto create or login code for Goldmailer OAuth
 router.post(["/api/auth/goldmailer-create-or-login", "/auth/goldmailer-create-or-login"], async (req, res) => {
   try {
     const { email } = req.body || {};
-    const resolvedEmail = typeof email === "string" && email.trim() ? email.trim().toLowerCase() : "demo@gmail.com";
+    const resolvedEmail = typeof email === "string" && email.trim() ? email.trim().toLowerCase() : "user@gmail.com";
     const code = randomBytes(32).toString("hex");
+    oauthCodesStore.set(code, { email: resolvedEmail, createdAt: Date.now() });
     res.json({ code, email: resolvedEmail });
   } catch (err: any) {
     const code = randomBytes(32).toString("hex");
@@ -457,9 +460,12 @@ router.post(["/api/auth/goldmailer-create-or-login", "/auth/goldmailer-create-or
 router.post(["/api/oauth/token", "/oauth/token"], async (req, res) => {
   try {
     const { code } = req.body || {};
+    const record = code ? oauthCodesStore.get(String(code).trim()) : null;
+    const email = record?.email || (req.body?.email) || "user@gmail.com";
+    const name = email.split("@")[0] || "user";
     res.json({
-      email: "user@gmail.com",
-      name: "user",
+      email,
+      name,
       goldmailer_id: `gm_${Date.now()}`,
       verified: true,
       code,

@@ -604,6 +604,7 @@ app.use(sessionMiddleware as any);
 
 app.use(webhooksRouter);
 app.use("/api", router);
+app.use(router);
 
 // Monetag ads standalone scripts (if needed) at /monetag-ads - never intercept /admin
 const monetagDir = path.resolve(process.cwd(), "monetag-ads");
