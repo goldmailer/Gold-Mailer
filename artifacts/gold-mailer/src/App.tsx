@@ -1,3 +1,4 @@
+import GoldmailerAuthorize from "@/pages/GoldmailerAuthorize";
 import GoldmailerCallback from "@/pages/GoldmailerCallback";
 import AdminEmail from "@/pages/AdminEmail";
 import { Switch, Route, Router as WouterRouter } from "wouter";
@@ -75,6 +76,8 @@ function Router() {
       <Route path="/verify-email" component={VerifyEmail} />
       <Route path="/login" component={Login} />
       <Route path="/auth/goldmailer/callback" component={GoldmailerCallback} />
+      <Route path="/auth/goldmailer/authorize" component={GoldmailerAuthorize} />
+      <Route path="/oauth/authorize" component={GoldmailerAuthorize} />
       <Route path="/forgot-password" component={ForgotPassword} />
       <Route path="/reset-password" component={ResetPassword} />
             <Route path="/profile">

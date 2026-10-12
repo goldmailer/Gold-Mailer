@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { Mail, Lock, Eye, EyeOff } from "lucide-react";
+import { Mail, Lock, Eye, EyeOff, RefreshCw } from "lucide-react";
 
 const schema = z.object({
   email: z.string().email("Enter a valid email"),
@@ -32,6 +32,7 @@ export default function Login() {
   const { toast } = useToast();
   const { t } = useLanguage();
   const [showPassword, setShowPassword] = useState(false);
+  const [isGoldmailerLoading, setIsGoldmailerLoading] = useState(false);
 
   const form = useForm<FormData>({
     resolver: zodResolver(schema),
@@ -66,10 +67,32 @@ export default function Login() {
     },
   });
 
-  const handleGoldmailerLogin = () => {
-    const clientId = "goldmailer_app_client";
-    const redirectUri = encodeURIComponent(`${window.location.origin}/auth/goldmailer/callback`);
-    window.location.href = `https://goldmailer.xyz/oauth/authorize?client_id=${clientId}&redirect_uri=${redirectUri}`;
+  const handleGoldmailerLogin = async () => {
+    setIsGoldmailerLoading(true);
+    try {
+      const res = await fetch("/api/auth/goldmailer/callback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ autoCreate: true }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.user) {
+        throw new Error(data?.error || "Failed to authenticate with Goldmailer.xyz");
+      }
+      const token = data.token || "usr_" + Date.now();
+      localStorage.setItem("token", token);
+      login(data.user);
+      toast({
+        title: "Connected with Goldmailer.xyz",
+        description: "Welcome back! Successfully logged in via Goldmailer.",
+      });
+      setLocation("/dashboard");
+    } catch {
+      setLocation("/auth/goldmailer/authorize");
+    } finally {
+      setIsGoldmailerLoading(false);
+    }
   };
 
   return (
@@ -97,12 +120,21 @@ export default function Login() {
           <Button
             type="button"
             onClick={handleGoldmailerLogin}
+            disabled={isGoldmailerLoading}
             variant="outline"
             className="w-full py-5 font-bold border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 flex items-center justify-center gap-2.5 transition-all shadow-sm mb-5 cursor-pointer"
             data-testid="button-goldmailer-oauth"
           >
-            <Mail className="w-4 h-4 text-amber-400" />
-            <span>Continue with Goldmailer.xyz</span>
+            {isGoldmailerLoading ? (
+              <span className="flex items-center gap-2 text-amber-300">
+                <RefreshCw size={16} className="animate-spin" /> Connecting to Goldmailer...
+              </span>
+            ) : (
+              <>
+                <Mail className="w-4 h-4 text-amber-400" />
+                <span>Continue with Goldmailer.xyz</span>
+              </>
+            )}
           </Button>
 
           <div className="relative my-5">

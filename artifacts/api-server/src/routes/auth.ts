@@ -344,6 +344,12 @@ router.post("/auth/login", async (req, res) => {
 // ============================================================================
 
 // GET /auth/goldmailer/url — Returns authorize URL
+// GET /oauth/authorize — Handles OAuth authorize request gracefully
+router.get(["/oauth/authorize", "/api/oauth/authorize"], (req, res) => {
+  const query = new URLSearchParams(req.query as any).toString();
+  res.redirect(`/auth/goldmailer/authorize?${query}`);
+});
+
 router.get("/auth/goldmailer/url", (req, res) => {
   const clientId = process.env.GOLDMAILER_CLIENT_ID || "goldmailer_app_client";
   const redirectUri = `${req.protocol}://${req.get("host")}/auth/goldmailer/callback`;

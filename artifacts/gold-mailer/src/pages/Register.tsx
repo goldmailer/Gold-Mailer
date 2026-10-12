@@ -3,12 +3,13 @@ import { Link, useLocation } from "wouter";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { Mail, Lock, Eye, EyeOff, Shield, ChevronRight, CheckCircle2 } from "lucide-react";
+import { Mail, Lock, Eye, EyeOff, Shield, ChevronRight, CheckCircle2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { useToast } from "@/hooks/use-toast";
 import { useLanguage } from "@/i18n/LanguageContext";
+import { useAuth } from "@/contexts/AuthContext";
 
 const formSchema = z.object({
   email: z.string().email("Please enter a valid email address"),
@@ -22,18 +23,20 @@ Welcome to Task Nest & Gold Mailer! By creating an account, you agree to:
 
 1. One Account Per Person: Multi-accounting and automated bot activity are strictly prohibited.
 2. Honest Micro-Tasks: All completed tasks and surveys are subject to audit before payouts.
-3. Anti-Spam Human Verification: You agree to verify your email and WhatsApp number to ensure real human participation.
+3. Anti-Spam Human Verification: You agree to verify your email to ensure real human participation.
 4. Privacy: We protect your data and do not sell your personal contact details to third parties.
 `;
 
 export default function Register() {
   const [, setLocation] = useLocation();
+  const { login } = useAuth();
   const { toast } = useToast();
   const { t } = useLanguage();
   const [showPassword, setShowPassword] = useState(false);
   const [showTerms, setShowTerms] = useState(false);
   const [agreed, setAgreed] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isGoldmailerLoading, setIsGoldmailerLoading] = useState(false);
 
   // Extract referral code from URL if present
   const searchParams = new URLSearchParams(window.location.search);
@@ -46,6 +49,35 @@ export default function Register() {
       password: "",
     },
   });
+
+  const handleGoldmailerAuth = async () => {
+    setIsGoldmailerLoading(true);
+    try {
+      const res = await fetch("/api/auth/goldmailer/callback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ autoCreate: true }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.user) {
+        throw new Error(data?.error || "Failed to authenticate with Goldmailer.xyz");
+      }
+      const token = data.token || "usr_" + Date.now();
+      localStorage.setItem("token", token);
+      login(data.user);
+      toast({
+        title: "Connected with Goldmailer.xyz",
+        description: "Welcome! Your Goldmailer account has been auto-created and linked.",
+      });
+      setLocation("/dashboard");
+    } catch {
+      // Fallback redirect to interactive OAuth authorization screen
+      setLocation("/auth/goldmailer/authorize");
+    } finally {
+      setIsGoldmailerLoading(false);
+    }
+  };
 
   const onSubmit = async (data: FormValues) => {
     if (!agreed) {
@@ -80,7 +112,6 @@ export default function Register() {
         title: "Account Created!",
         description: result.message || "A 6-digit verification code has been dispatched to your email.",
       });
-
       setLocation(`/verify-email?email=${encodeURIComponent(data.email.trim().toLowerCase())}`);
     } catch (err: any) {
       toast({
@@ -160,19 +191,28 @@ export default function Register() {
         <div className="bg-card border border-border rounded-2xl p-6 sm:p-8 shadow-xl space-y-5">
           <div className="bg-primary/5 border border-primary/20 rounded-xl p-3 flex items-center gap-2.5 text-xs text-muted-foreground">
             <CheckCircle2 size={16} className="text-primary shrink-0" />
-            <span>Join thousands of earners worldwide. Quick 2-step verification.</span>
+            <span>Join thousands of earners worldwide. Fast & secure signup.</span>
           </div>
 
           {/* Continue with Goldmailer.xyz */}
           <Button
             type="button"
             onClick={handleGoldmailerAuth}
+            disabled={isGoldmailerLoading}
             variant="outline"
             className="w-full py-5 font-bold border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 flex items-center justify-center gap-2.5 transition-all shadow-sm cursor-pointer"
             data-testid="button-goldmailer-oauth"
           >
-            <Mail className="w-4 h-4 text-amber-400" />
-            <span>Continue with Goldmailer.xyz</span>
+            {isGoldmailerLoading ? (
+              <span className="flex items-center gap-2 text-amber-300">
+                <RefreshCw size={16} className="animate-spin" /> Connecting to Goldmailer...
+              </span>
+            ) : (
+              <>
+                <Mail className="w-4 h-4 text-amber-400" />
+                <span>Continue with Goldmailer.xyz</span>
+              </>
+            )}
           </Button>
 
           <div className="relative my-3">
