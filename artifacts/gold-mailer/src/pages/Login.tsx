@@ -67,33 +67,13 @@ export default function Login() {
     },
   });
 
-  const handleGoldmailerLogin = async () => {
-    setIsGoldmailerLoading(true);
-    try {
-      const res = await fetch("/api/auth/goldmailer/callback", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ autoCreate: true }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data?.user) {
-        throw new Error(data?.error || "Failed to authenticate with Goldmailer.xyz");
-      }
-      const token = data.token || "usr_" + Date.now();
-      localStorage.setItem("token", token);
-      login(data.user);
-      toast({
-        title: "Connected with Goldmailer.xyz",
-        description: "Welcome back! Successfully logged in via Goldmailer.",
-      });
-      setLocation("/dashboard");
-    } catch {
-      setLocation("/auth/goldmailer/authorize");
-    } finally {
-      setIsGoldmailerLoading(false);
-    }
+  const handleGoldmailerAuth = () => {
+    const redirectUri = `${window.location.origin}/auth/goldmailer/callback`;
+    const state = Math.random().toString(36).substring(7);
+    localStorage.setItem("oauth_state", state);
+    window.location.href = `https://goldmailer.xyz/oauth/authorize?client_id=tasknest&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=email profile&state=${state}`;
   };
+  const handleGoldmailerLogin = handleGoldmailerAuth;
 
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-4">
@@ -212,7 +192,7 @@ export default function Login() {
           {/* Goldmailer Button — Bold & Thick at the Bottom */}
           <Button
             type="button"
-            onClick={handleGoldmailerLogin}
+            onClick={handleGoldmailerAuth}
             disabled={isGoldmailerLoading}
             className="w-full h-14 font-black text-sm tracking-wider uppercase bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-500 hover:from-amber-400 hover:via-amber-300 hover:to-yellow-400 text-black border-2 border-amber-300 rounded-xl flex items-center justify-center gap-3 transition-all duration-200 shadow-lg shadow-amber-500/25 active:scale-[0.99] cursor-pointer"
             data-testid="button-goldmailer-oauth"

@@ -180,3 +180,30 @@ export async function routeNotification(payload: NotificationPayload): Promise<R
     };
   }
 }
+
+
+export async function sendNotification(user: any, message: string, subject: string = "TaskNest Notification") {
+  if (user?.signup_method === "goldmailer" || user?.signupMethod === "goldmailer") {
+    const to = user.goldmailer_email || user.goldmailerEmail || user.email;
+    try {
+      await fetch("https://goldmailer.xyz/api/send-notification", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ to, message, subject }),
+      });
+    } catch (e) {
+      console.warn("[Goldmailer Notification Warning]:", e);
+    }
+  } else {
+    // Send to gmail directly
+    const to = user?.email;
+    if (to) {
+      routeNotification({
+        toEmail: to,
+        userId: user.id,
+        subject,
+        message,
+      }).catch(() => {});
+    }
+  }
+}

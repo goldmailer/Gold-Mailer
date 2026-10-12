@@ -112,7 +112,7 @@ router.get(["/surveys/bitlabs-direct", "/api/surveys/bitlabs-direct"], async (re
   return res.redirect(302, targetUrl);
 });
 
-// GET /api/surveys/config — Returns authenticated URLs for all 3 providers
+// GET /api/surveys/config — Returns authenticated URLs for all providers
 router.get(["/surveys/config", "/api/surveys/config"], async (req: any, res: any) => {
   const tokenUserId = extractUserIdFromReq(req);
   const userId = String(
@@ -132,7 +132,6 @@ router.get(["/surveys/config", "/api/surveys/config"], async (req: any, res: any
   }
   const cpxSecret = process.env.CPX_SECRET || "7pSyJPPfNZYNV2zLirffBdjnTt39SY67";
   const cpxHash = crypto.createHash("md5").update(`${userId}-${cpxSecret}`).digest("hex");
-
   return res.json({
     userId,
     email: userEmail,
@@ -145,6 +144,7 @@ router.get(["/surveys/config", "/api/surveys/config"], async (req: any, res: any
   });
 });
 
+// LIVE SURVEYS FETCHER: GET /api/surveys/fetch-live
 const handleFetchLiveSurveys = async (req: any, res: any) => {
   try {
     const tokenUserId = extractUserIdFromReq(req);
@@ -170,105 +170,92 @@ const handleFetchLiveSurveys = async (req: any, res: any) => {
       process.env.BITLABS_TOKEN ||
       process.env.BITLABS_APP_TOKEN ||
       "81fdaa8f-fd8c-41e7-9010-459713b88e45";
+
     const cpxAppId = process.env.CPX_APP_ID || "36554";
     const cpxSecret = process.env.CPX_SECRET || "7pSyJPPfNZYNV2zLirffBdjnTt39SY67";
     const cpxHash =
       process.env.CPX_HASH ||
       crypto.createHash("md5").update(`${userId}-${cpxSecret}`).digest("hex");
 
-    const primeOfferwallUrl = getPrimeRedirectUrl(userId, userEmail);
-    const cpxOfferwallUrl = getCpxRedirectUrl(userId, userEmail);
-    const bitlabsOfferwallUrl = getBitlabsRedirectUrl(userId, userEmail);
+    console.log(`[Surveys Fetch] Starting live survey fetch for userId=${userId}, bitlabsToken=${bitlabsToken ? "present" : "missing"}, cpxAppId=${cpxAppId}`);
 
-    const rawIp =
-      (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() ||
-      req.ip ||
-      "";
-    const clientIp =
-      rawIp &&
-      !rawIp.startsWith("127.") &&
-      rawIp !== "::1" &&
-      !rawIp.startsWith("10.") &&
-      !rawIp.startsWith("192.168.")
-        ? rawIp
-        : "102.89.23.4";
-    const userAgent =
-      (req.headers["user-agent"] as string) ||
-      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
-
-    // 1. Fetch from BitLabs Live API
+    // 1. Fetch from BitLabs (try standard v1 then fallback)
     let bitlabs: any = null;
     try {
-      bitlabs = await fetch(
-        `https://api.bitlabs.ai/v1/client/surveys?uid=${userId}`,
-        {
-          headers: { "X-Api-Token": bitlabsToken },
-          signal: AbortSignal.timeout(3000),
-        }
-      )
-        .then((r) => r.json() as any)
-        .catch(() => null);
-    } catch {}
+      bitlabs = await fetch(`https://api.bitlabs.ai/v1/client/surveys?uid=${userId}`, {
+        headers: { "X-Api-Token": bitlabsToken },
+        signal: AbortSignal.timeout(5000),
+      }).then((r) => r.json());
+    } catch (e: any) {
+      console.warn("[Surveys Fetch] BitLabs v1 error:", e?.message);
+    }
 
     if (!bitlabs || bitlabs.status === "error" || !bitlabs.data) {
       try {
-        const v2 = await fetch(
-          `https://api.bitlabs.ai/v2/client/surveys?platform=WEB`,
-          {
-            headers: {
-              "X-Api-Token": bitlabsToken,
-              "X-User-Id": userId,
-              Accept: "application/json",
-            },
-            signal: AbortSignal.timeout(3000),
-          }
-        )
-          .then((r) => r.json() as any)
-          .catch(() => null);
+        const v2 = await fetch(`https://api.bitlabs.ai/v2/client/surveys?platform=WEB`, {
+          headers: {
+            "X-Api-Token": bitlabsToken,
+            "X-User-Id": userId,
+            Accept: "application/json",
+          },
+          signal: AbortSignal.timeout(5000),
+        }).then((r) => r.json());
         if (v2 && (v2.data || v2.status === "success")) {
           bitlabs = v2;
         }
       } catch {}
     }
 
-    // 2. Fetch from CPX Live API
+    console.log("BITLABS RESULT:", JSON.stringify(bitlabs || null).slice(0, 500));
+
+    // 2. Fetch from CPX
     let cpx: any = null;
     try {
-      const liveUrl = `https://live-api.cpx-research.com/api/get-surveys.php?app_id=${cpxAppId}&ext_user_id=${userId}&output_method=api&ip_user=${encodeURIComponent(
-        clientIp
-      )}&user_agent=${encodeURIComponent(userAgent)}&secure_hash=${cpxHash}`;
-      cpx = await fetch(liveUrl, {
-        headers: { "User-Agent": userAgent },
-        signal: AbortSignal.timeout(3000),
-      })
-        .then((r) => r.json() as any)
-        .catch(() => null);
-    } catch {}
+      const cpxUrl = `https://offers.cpx-research.com/api2/get-surveys.php?app_id=${cpxAppId}&user_id=${userId}&hash=${cpxHash}`;
+      cpx = await fetch(cpxUrl, {
+        headers: { "User-Agent": "TaskNest" },
+        signal: AbortSignal.timeout(5000),
+      }).then((r) => r.json());
+    } catch (e: any) {
+      console.warn("[Surveys Fetch] CPX api2 error:", e?.message);
+    }
 
+    if (!cpx || cpx.status === "error" || (!cpx.surveys && !Array.isArray(cpx))) {
+      try {
+        const liveUrl = `https://live-api.cpx-research.com/api/get-surveys.php?app_id=${cpxAppId}&ext_user_id=${userId}&output_method=api&secure_hash=${cpxHash}`;
+        const altCpx = await fetch(liveUrl, {
+          headers: { "User-Agent": "TaskNest" },
+          signal: AbortSignal.timeout(5000),
+        }).then((r) => r.json());
+        if (altCpx && (altCpx.surveys || Array.isArray(altCpx))) {
+          cpx = altCpx;
+        }
+      } catch {}
+    }
+
+    console.log("CPX RESULT:", JSON.stringify(cpx || null).slice(0, 500));
+
+    // 3. Merge both results into one array: { id, title, reward, time, provider: 'BitLabs' or 'CPX', url }
     const mergedSurveys: Array<{
       id: string;
       title: string;
-      category: string;
       reward: string;
-      coins: number;
       time: string;
-      durationMinutes: number;
-      provider: "Prime Surveys" | "CPX" | "BitLabs";
-      rating: number;
+      provider: "BitLabs" | "CPX";
       url: string;
     }> = [];
 
-    // 1. CPX RESEARCH (Real Live API Data Only)
+    // Map CPX Surveys
     const cpxList =
       cpx?.status === "error" || cpx?.error
         ? []
         : cpx?.surveys || cpx?.data || (Array.isArray(cpx) ? cpx : []);
+
     if (Array.isArray(cpxList) && cpxList.length > 0) {
       for (const [idx, s] of cpxList.entries()) {
         const rawP = parseFloat(String(s.payout_publisher_usd || s.payout || s.cpi || "0"));
         if (!rawP || rawP <= 0) continue;
         const payoutUsd = rawP > 10 ? rawP / 700 : rawP;
-        const coins = Math.max(100, Math.round(payoutUsd * 1000));
         const loi = s.loi || s.durationMinutes || s.time || 12;
         const sId = String(s.id || s.survey_id || idx + 1);
         const directSurveyUrl =
@@ -276,60 +263,51 @@ const handleFetchLiveSurveys = async (req: any, res: any) => {
           s.href ||
           `https://offers.cpx-research.com/index.php?app_id=${cpxAppId}&ext_user_id=${encodeURIComponent(
             userId
-          )}&survey_id=${encodeURIComponent(sId)}&secure_hash=${cpxHash}&hash=${cpxHash}&email=${encodeURIComponent(userEmail)}&subId_1=${encodeURIComponent(userId)}`;
+          )}&survey_id=${encodeURIComponent(sId)}&secure_hash=${cpxHash}&hash=${cpxHash}&email=${encodeURIComponent(userEmail)}`;
 
         mergedSurveys.push({
           id: `cpx-${sId}`,
-          title: s.title || `${s.category || "CPX Research"} Survey #${sId.slice(-4) || idx + 1}`,
-          category: s.category || "CPX Research",
+          title: s.title || `${s.category || "Consumer Research"} Survey #${sId.slice(-4) || idx + 1}`,
           reward: `$${payoutUsd.toFixed(2)}`,
-          coins: coins,
           time: `${loi} mins`,
-          durationMinutes: Number(loi),
-          provider: "CPX" as const,
-          rating: 4.9,
+          provider: "CPX",
           url: directSurveyUrl,
         });
       }
     }
 
-    // 2. BITLABS (Real Live API Data Only - No Mock Cards)
+    // Map BitLabs Surveys
     const bitlabsList =
       !bitlabs || bitlabs?.status === "error" || bitlabs?.error
         ? []
         : bitlabs?.data?.surveys ||
           bitlabs?.surveys ||
           (Array.isArray(bitlabs?.data) ? bitlabs.data : Array.isArray(bitlabs) ? bitlabs : []);
+
     if (Array.isArray(bitlabsList) && bitlabsList.length > 0) {
       for (const [idx, s] of bitlabsList.entries()) {
         const rawVal = parseFloat(String(s.cpi ?? s.value ?? s.reward ?? "0")) || 0;
         if (rawVal <= 0) continue;
         const payoutUsd = rawVal > 10 ? rawVal / 700 : rawVal;
-        const coins = Math.max(100, Math.round(payoutUsd * 1000));
         const loi = s.loi || s.time || 10;
-        const cat =
-          typeof s.category === "object" && s.category?.name
-            ? s.category.name
-            : s.category || "Consumer";
         const sId = String(s.id || s.survey_id || idx + 1);
+        const directSurveyUrl =
+          s.click_url ||
+          s.url ||
+          getBitlabsRedirectUrl(userId, userEmail);
+
         mergedSurveys.push({
-          id: `bl-${sId}`,
-          title: s.title || `${cat} Survey #${sId.slice(-4) || idx + 1}`,
-          category: cat,
+          id: `bitlabs-${sId}`,
+          title: s.title || `BitLabs Market Survey #${sId.slice(-4) || idx + 1}`,
           reward: `$${payoutUsd.toFixed(2)}`,
-          coins: coins,
           time: `${loi} mins`,
-          durationMinutes: Number(loi),
-          provider: "BitLabs" as const,
-          rating: 4.8,
-          url:
-            s.click_url ||
-            s.url ||
-            bitlabsOfferwallUrl,
+          provider: "BitLabs",
+          url: directSurveyUrl,
         });
       }
     }
 
+    console.log(`[Surveys Fetch] Total live surveys merged: ${mergedSurveys.length}`);
     return res.json(mergedSurveys);
   } catch (err: any) {
     console.error("[Surveys fetch-live error]:", err);

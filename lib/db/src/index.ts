@@ -26,13 +26,16 @@ export const pool = new Pool({
 export const db = drizzle(pool, { schema });
 
 // Auto-migrate newly added columns for Goldmailer integration
+// Auto-migrate newly added columns for Goldmailer integration & TaskNest
 export async function ensureUsersSchema(): Promise<void> {
   try {
     await pool.query(`
-      ALTER TABLE users ADD COLUMN IF NOT EXISTS signup_method VARCHAR(64) DEFAULT 'email';
-      ALTER TABLE users ADD COLUMN IF NOT EXISTS goldmailer_id VARCHAR(255);
-      ALTER TABLE users ADD COLUMN IF NOT EXISTS goldmailer_email VARCHAR(255);
-      ALTER TABLE users ADD COLUMN IF NOT EXISTS has_goldmailer_account BOOLEAN DEFAULT false;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS goldmailer_email TEXT;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS has_goldmailer_account BOOLEAN DEFAULT FALSE;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS goldmailer_id TEXT;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS signup_method TEXT DEFAULT email;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS discover_coins INT DEFAULT 0;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS advertising_wallet INT DEFAULT 0;
     `);
     console.log("[DB Migration] Users table columns validated.");
   } catch (err: any) {

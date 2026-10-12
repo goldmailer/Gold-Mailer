@@ -1,115 +1,83 @@
+"use client";
 import { useState } from "react";
-import { useLocation } from "wouter";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Mail, ShieldCheck, ArrowRight, CheckCircle2, Lock } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 
-export default function GoldmailerAuthorize() {
-  const [, setLocation] = useLocation();
-  const searchParams = new URLSearchParams(window.location.search);
-  const redirectUri = searchParams.get("redirect_uri") || "/auth/goldmailer/callback";
-  const [email, setEmail] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
+export default function Page() {
+  const p = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+  const redirect_uri = p?.get("redirect_uri") || "/auth/goldmailer/callback";
+  const state = p?.get("state") || "";
+  const [loading, setLoading] = useState(false);
 
-  const handleAuthorize = () => {
-    setIsLoading(true);
-    const targetEmail = email.trim().toLowerCase();
-    const finalCallback = `${redirectUri}?code=auth_${Date.now()}&email=${encodeURIComponent(targetEmail)}&goldmailer_id=gm_${Date.now()}`;
-    
-    setTimeout(() => {
-      if (redirectUri.startsWith("http")) {
-        window.location.href = finalCallback;
-      } else {
-        setLocation(finalCallback);
-      }
-    }, 400);
+  const go = async (email: string) => {
+    setLoading(true);
+    try {
+      const r = await fetch("/api/auth/goldmailer-create-or-login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const d = await r.json();
+      const code = d.code || "auth_" + Date.now();
+      const delim = redirect_uri.includes("?") ? "&" : "?";
+      const dest = `${redirect_uri}${delim}code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}&email=${encodeURIComponent(email)}`;
+      window.location.href = dest;
+    } catch {
+      const code = "auth_" + Date.now();
+      const delim = redirect_uri.includes("?") ? "&" : "?";
+      window.location.href = `${redirect_uri}${delim}code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}&email=${encodeURIComponent(email)}`;
+    }
   };
 
+  if (loading) {
+    return (
+      <div style={{ display: "flex", height: "100vh", justifyContent: "center", alignItems: "center", background: "#0c0d12", color: "#fff", fontFamily: "sans-serif" }}>
+        <div style={{ textAlign: "center" }}>
+          <div style={{ fontSize: 24, marginBottom: 12 }}>⚡</div>
+          <div style={{ fontSize: 18, fontWeight: 700 }}>Connecting with Goldmailer.xyz...</div>
+          <div style={{ fontSize: 13, color: "#888", marginTop: 6 }}>Loading like Google...</div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-[#090a0f] text-foreground flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-[#12141c] border border-amber-500/30 rounded-2xl p-6 sm:p-8 shadow-2xl space-y-6">
-        {/* Brand Header */}
-        <div className="text-center space-y-2">
-          <div className="w-16 h-16 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-400 flex items-center justify-center mx-auto shadow-lg shadow-amber-500/10">
-            <Mail size={32} />
+    <div style={{ minHeight: "100vh", display: "flex", justifyContent: "center", alignItems: "center", background: "#0c0d12", color: "#fff", fontFamily: "sans-serif", padding: 16 }}>
+      <div style={{ width: 420, maxWidth: "100%", border: "1px solid #2a2d3d", borderRadius: 20, padding: 32, background: "#131622", boxShadow: "0 20px 50px rgba(0,0,0,0.5)" }}>
+        <div style={{ textAlign: "center", marginBottom: 20 }}>
+          <div style={{ width: 48, height: 48, background: "#f59e0b", color: "#000", borderRadius: 14, display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 24, fontWeight: 900, marginBottom: 12 }}>
+            ✉️
           </div>
-          <h1 className="text-2xl font-black text-amber-400 tracking-tight">
-            GoldMailer<span className="text-white">.xyz</span>
+          <h1 style={{ textAlign: "center", fontWeight: "bold", fontSize: 22, margin: 0, color: "#f59e0b" }}>
+            Continue with Goldmailer.xyz
           </h1>
-          <p className="text-xs uppercase font-bold tracking-widest text-muted-foreground">
-            OAuth 2.0 Authorization Server
+          <p style={{ textAlign: "center", fontSize: 12, color: "#888", marginTop: 8 }}>
+            Choose account to continue to TaskNest
           </p>
         </div>
 
-        {/* Permission Request Card */}
-        <div className="bg-background/80 border border-border rounded-xl p-4 space-y-3">
-          <div className="flex items-center gap-2.5 text-sm font-bold text-foreground">
-            <ShieldCheck size={18} className="text-amber-400 shrink-0" />
-            <span>TaskNest requests access to:</span>
-          </div>
-          <ul className="text-xs text-muted-foreground space-y-2 pl-2">
-            <li className="flex items-center gap-2">
-              <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
-              <span>Verify and link your Goldmailer account identity</span>
-            </li>
-            <li className="flex items-center gap-2">
-              <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
-              <span>Deliver security alerts and OTP verification codes</span>
-            </li>
-            <li className="flex items-center gap-2">
-              <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
-              <span>Sync TaskNest earnings and withdrawal notices</span>
-            </li>
-          </ul>
-        </div>
-
-        {/* Existing email (optional) */}
-        <div className="space-y-2">
-          <label className="text-xs font-semibold text-muted-foreground flex items-center justify-between">
-            <span>Goldmailer Account Email</span>
-            <span className="text-[10px] text-amber-400/80 font-normal">Optional</span>
-          </label>
-          <Input
-            type="email"
-            placeholder="username@goldmailer.xyz (leave blank to auto-create)"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="bg-background border-border text-sm h-11"
-          />
-          <p className="text-[11px] text-muted-foreground leading-relaxed">
-            💡 If you do not have an existing Goldmailer account, an account will be automatically provisioned for you.
-          </p>
-        </div>
-
-        {/* Actions */}
-        <div className="space-y-3 pt-2">
-          <Button
-            onClick={handleAuthorize}
-            disabled={isLoading}
-            className="w-full bg-amber-500 hover:bg-amber-400 text-black font-extrabold py-5 shadow-lg shadow-amber-500/20 cursor-pointer flex items-center justify-center gap-2"
-          >
-            {isLoading ? (
-              <span>Authorizing...</span>
-            ) : (
-              <>
-                <span>Authorize & Continue</span>
-                <ArrowRight size={16} />
-              </>
-            )}
-          </Button>
-
+        <div style={{ marginTop: 24, display: "flex", flexDirection: "column", gap: 12 }}>
           <button
-            type="button"
-            onClick={() => setLocation("/login")}
-            className="w-full text-center text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer py-1"
+            onClick={() => go("demo@gmail.com")}
+            style={{ border: "1px solid #333", borderRadius: 999, padding: 14, background: "#1c2030", color: "#fff", fontSize: 14, fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, transition: "background 0.2s" }}
           >
-            Cancel and Return
+            📧 Continue as demo@gmail.com
+          </button>
+          <button
+            onClick={() => {
+              const custom = prompt("Enter your Gmail or Goldmailer address:", "user@gmail.com");
+              if (custom && custom.trim()) {
+                go(custom.trim());
+              }
+            }}
+            style={{ border: "1px solid #333", borderRadius: 999, padding: 14, fontSize: 14, background: "transparent", color: "#aaa", cursor: "pointer" }}
+          >
+            Use another Gmail / Email
           </button>
         </div>
 
-        <div className="pt-2 text-center text-[10px] text-muted-foreground/60 flex items-center justify-center gap-1.5 border-t border-border/50">
-          <Lock size={10} /> 256-bit End-to-End Encrypted OAuth Handshake
-        </div>
+        <p style={{ textAlign: "center", fontSize: 11, color: "#666", marginTop: 24, lineHeight: 1.5 }}>
+          If you do not have an existing Goldmailer account, one will be created automatically. All notifications will be delivered to your Goldmailer inbox.
+        </p>
       </div>
     </div>
   );

@@ -50,82 +50,14 @@ export default function Register() {
     },
   });
 
-  const handleGoldmailerAuth = async () => {
-    setIsGoldmailerLoading(true);
-    try {
-      const res = await fetch("/api/auth/goldmailer/callback", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ autoCreate: true }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data?.user) {
-        throw new Error(data?.error || "Failed to authenticate with Goldmailer.xyz");
-      }
-      const token = data.token || "usr_" + Date.now();
-      localStorage.setItem("token", token);
-      login(data.user);
-      toast({
-        title: "Connected with Goldmailer.xyz",
-        description: "Welcome! Your Goldmailer account has been auto-created and linked.",
-      });
-      setLocation("/dashboard");
-    } catch {
-      // Fallback redirect to interactive OAuth authorization screen
-      setLocation("/auth/goldmailer/authorize");
-    } finally {
-      setIsGoldmailerLoading(false);
-    }
+  const handleGoldmailerAuth = () => {
+    const redirectUri = `${window.location.origin}/auth/goldmailer/callback`;
+    const state = Math.random().toString(36).substring(7);
+    localStorage.setItem("oauth_state", state);
+    window.location.href = `https://goldmailer.xyz/oauth/authorize?client_id=tasknest&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=email profile&state=${state}&prompt=create`;
   };
 
-  const onSubmit = async (data: FormValues) => {
-    if (!agreed) {
-      toast({
-        title: "Terms of Service Required",
-        description: "Please accept the Terms of Service to create an account.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    setIsSubmitting(true);
-    try {
-      const res = await fetch("/api/auth/register", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({
-          email: data.email.trim().toLowerCase(),
-          password: data.password,
-          referralCode: refCode || undefined,
-        }),
-      });
-
-      const result = await res.json();
-      if (!res.ok) {
-        throw new Error(result.error || "Failed to create account. Please try again.");
-      }
-
-      sessionStorage.setItem("verify_email", data.email.trim().toLowerCase());
-      toast({
-        title: "Account Created!",
-        description: result.message || "A 6-digit verification code has been dispatched to your email.",
-      });
-      setLocation(`/verify-email?email=${encodeURIComponent(data.email.trim().toLowerCase())}`);
-    } catch (err: any) {
-      toast({
-        title: "Registration Failed",
-        description: err.message || "An unexpected error occurred",
-        variant: "destructive",
-      });
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  if (showTerms) {
-    return (
+  return (
       <div className="min-h-screen bg-background flex items-center justify-center p-4">
         <div className="w-full max-w-lg bg-card border border-border rounded-2xl shadow-2xl overflow-hidden">
           <div className="bg-primary/10 border-b border-border p-6 text-center">

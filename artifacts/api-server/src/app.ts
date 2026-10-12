@@ -166,7 +166,15 @@ pool.query(`
   ALTER TABLE "transactions" ADD COLUMN IF NOT EXISTS "notes" text;
 
   ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "kyc_status" text NOT NULL DEFAULT 'none';
-   ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "advertising_wallet" numeric(15,2) NOT NULL DEFAULT 0;
+   
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS goldmailer_email TEXT;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS has_goldmailer_account BOOLEAN DEFAULT FALSE;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS goldmailer_id TEXT;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS signup_method TEXT DEFAULT email;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS discover_coins INT DEFAULT 0;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS advertising_wallet INT DEFAULT 0;
+
+  ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "advertising_wallet" numeric(15,2) NOT NULL DEFAULT 0;
    ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "wallet_balance" numeric(15,2) NOT NULL DEFAULT 0;
    ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "task_balance" numeric(15,2) NOT NULL DEFAULT 0;
    ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "available_balance" numeric(15,2) NOT NULL DEFAULT 0;

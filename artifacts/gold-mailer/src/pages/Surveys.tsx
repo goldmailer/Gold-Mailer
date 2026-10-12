@@ -46,7 +46,6 @@ export interface ProviderInfo {
 
 export default function Surveys() {
   const { user } = useAuth();
-  const userId = String(user?.id || "1");
   const { formatDual } = useLiveCurrency(user?.country);
   const [surveys, setSurveys] = useState<SurveyItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -77,37 +76,32 @@ export default function Surveys() {
 
   const bitlabsRealCount = surveys.filter((s) => s.provider === "BitLabs").length;
   const cpxRealCount = surveys.filter((s) => s.provider === "CPX").length;
-  const primeRealCount = surveys.filter((s) => s.provider === "Prime Surveys").length;
 
-  // Define ONLY 3 Survey Providers: BitLabs, CPX Research, Prime
   const providers: ProviderInfo[] = [
-    {
-      id: "bitlabs",
-      name: "BitLabs",
-      badge: bitlabsRealCount > 0 ? "Top Rated" : "Under Review",
-      color: "#00d2ff",
-      iconBg: "bg-[#00d2ff]/10 text-[#00d2ff] border-[#00d2ff]/30",
-      availableCount: bitlabsRealCount > 0 ? `${bitlabsRealCount} Available` : "Under review - coming soon",
-      rewardRange: "$0.25 - $2.50",
-      avgTime: "5 - 15 mins",
-      description:
-        bitlabsRealCount > 0
-          ? "Leading global router with instant qualifications and automated credit upon completion."
-          : "BitLabs is under review - coming soon",
-      getUrl: (uid) =>
-        `https://web.bitlabs.ai/?token=${import.meta.env.VITE_BITLABS_TOKEN || "81fdaa8f-fd8c-41e7-9010-459713b88e45"}&uid=${uid}`,
-    },
     {
       id: "cpx",
       name: "CPX Research",
       badge: "Highest Payouts",
       color: "#ff8800",
       iconBg: "bg-[#ff8800]/10 text-[#ff8800] border-[#ff8800]/30",
-      availableCount: `${cpxRealCount} Available`,
+      availableCount: cpxRealCount > 0 ? `${cpxRealCount} Available` : "Live Routers Ready",
       rewardRange: "$0.30 - $3.00",
       avgTime: "8 - 20 mins",
-      description: "Huge inventory of global market surveys with high completion approval and partial compensation.",
+      description: "Huge inventory of global market research surveys with high completion approval and partial compensation.",
       getUrl: (uid) => `/api/surveys/cpx-direct?userId=${uid}`,
+    },
+    {
+      id: "bitlabs",
+      name: "BitLabs",
+      badge: bitlabsRealCount > 0 ? "Top Rated" : "Global Router",
+      color: "#00d2ff",
+      iconBg: "bg-[#00d2ff]/10 text-[#00d2ff] border-[#00d2ff]/30",
+      availableCount: bitlabsRealCount > 0 ? `${bitlabsRealCount} Available` : "Global Router",
+      rewardRange: "$0.25 - $2.50",
+      avgTime: "5 - 15 mins",
+      description: "Leading global market research provider with qualifications and automated credit upon completion.",
+      getUrl: (uid) =>
+        `https://web.bitlabs.ai/?token=${import.meta.env.VITE_BITLABS_TOKEN || "81fdaa8f-fd8c-41e7-9010-459713b88e45"}&uid=${uid}`,
     },
     {
       id: "prime",
@@ -116,9 +110,9 @@ export default function Surveys() {
       color: "#a855f7",
       iconBg: "bg-[#a855f7]/10 text-[#a855f7] border-[#a855f7]/30",
       availableCount: "Available",
-      rewardRange: "$3.00",
+      rewardRange: "$0.50 - $3.00",
       avgTime: "Up to 15m",
-      description: "Click Launch to check available surveys",
+      description: "Direct TheoremReach research platform matching high-paying profiles.",
       getUrl: (uid) => getPrimeOfferwallUrl(user?.id ?? uid, user?.email || ""),
     },
   ];
@@ -144,27 +138,31 @@ export default function Surveys() {
   const fetchLiveSurveys = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/surveys/fetch-live?userId=${encodeURIComponent(realUserId)}`, {
-        headers: { Accept: "application/json" },
-      });
-      if (!res.ok) {
-        setSurveys([]);
-        return;
-      }
-      const data = await res.json();
-      const list: SurveyItem[] = Array.isArray(data)
-        ? data.map((s: any) => ({
-            id: String(s.id || `survey_${Math.random()}`),
-            title: String(s.title || "Market Research Survey"),
-            reward: String(s.reward || "$0.50"),
-            time: String(s.time || "10 mins"),
-            provider: s.provider === "CPX" ? "CPX" : s.provider === "BitLabs" ? "BitLabs" : "Prime Surveys",
-            url: String(s.url || "#"),
-          }))
-        : [];
+      const token = localStorage.getItem("token") || "";
+      const headers: Record<string, string> = {
+        Accept: "application/json",
+      };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
 
-      setSurveys(list);
-    } catch {
+      const res = await fetch(`/api/surveys/fetch-live?userId=${encodeURIComponent(realUserId)}`, {
+        headers,
+        credentials: "include",
+      });
+
+      if (!res.ok) {
+        throw new Error(`Survey API HTTP status: ${res.status}`);
+      }
+
+      const data = await res.json();
+      if (Array.isArray(data)) {
+        setSurveys(data);
+      } else if (Array.isArray(data?.surveys)) {
+        setSurveys(data.surveys);
+      } else {
+        setSurveys([]);
+      }
+    } catch (err) {
+      console.error("[Surveys.tsx Fetch Error]:", err);
       setSurveys([]);
     } finally {
       setLoading(false);
@@ -175,155 +173,113 @@ export default function Surveys() {
     fetchLiveSurveys();
   }, [fetchLiveSurveys]);
 
+  const cpxDirectUrl = `https://offers.cpx-research.com/index.php?app_id=${import.meta.env.VITE_CPX_APP_ID || "36554"}&ext_user_id=${encodeURIComponent(realUserId)}`;
+
   return (
-    <div className="min-h-screen bg-[#0a0a0a] text-zinc-100">
+    <div className="min-h-screen bg-[#0a0a0a] text-zinc-100 flex">
       <Sidebar />
-      <main className="mx-auto max-w-6xl px-4 py-8 pt-16 sm:px-6 lg:py-10 lg:pl-72">
-        {/* Header & Controls */}
-        <header className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-white/5 pb-6">
+
+      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pt-16 lg:pl-72">
+        {/* TOP BAR / STATS */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
           <div>
-            <div className="flex items-center gap-2 mb-1.5">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#00ff88]/10 px-3 py-1 text-xs font-bold text-[#00ff88] border border-[#00ff88]/20">
-                <Sparkles size={13} /> 3 Active Partners
+            <div className="flex items-center gap-2 mb-1">
+              <span className="h-2 w-2 rounded-full bg-[#00ff88] animate-pulse" />
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#00ff88]">
+                Real-Time Survey Routers
               </span>
-              <span className="text-xs text-zinc-500 font-medium">Instant Wallet Credit</span>
             </div>
-            <h1 className="text-3xl font-black text-white tracking-tight">Paid Surveys Portal</h1>
-            <p className="mt-1 text-sm text-zinc-400 max-w-xl">
-              Take high-paying market research surveys from BitLabs, CPX Research, and Prime Surveys. Rewards are credited directly to your TaskNest balance.
+            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
+              Paid Surveys & Offerwalls
+            </h1>
+            <p className="text-xs sm:text-sm text-zinc-400 mt-1">
+              Complete verified market research surveys and earn real cash credited directly to your TaskNest wallet.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-3">
             <CurrencyToggle />
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => fetchLiveSurveys()}
-              disabled={loading}
-              className="border-white/10 bg-[#141414] text-zinc-200 hover:bg-white/5 cursor-pointer"
-            >
-              <RefreshCw size={14} className={`mr-2 ${loading ? "animate-spin text-[#00ff88]" : ""}`} />
-              Refresh
-            </Button>
-          </div>
-        </header>
-
-        {/* User Stats Banner */}
-        <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <div className="rounded-2xl border border-white/10 bg-[#141414] p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-zinc-400 font-medium">Available Balance</p>
-              <p className="text-2xl font-black text-[#00ff88] tabular-nums mt-0.5">
-                ${Number(user?.balance || 0).toFixed(2)} USD
-              </p>
-            </div>
-            <div className="h-10 w-10 rounded-xl bg-[#00ff88]/10 text-[#00ff88] flex items-center justify-center">
-              <Wallet size={20} />
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-white/10 bg-[#141414] p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-zinc-400 font-medium">Reward Range</p>
-              <p className="text-2xl font-black text-white tabular-nums mt-0.5">$0.25 – $3.00</p>
-            </div>
-            <div className="h-10 w-10 rounded-xl bg-purple-500/10 text-purple-400 flex items-center justify-center">
-              <TrendingUp size={20} />
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-white/10 bg-[#141414] p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-zinc-400 font-medium">Survey Verification</p>
-              <p className="text-sm font-bold text-white mt-1.5 flex items-center gap-1.5">
-                <ShieldCheck size={16} className="text-[#00ff88]" /> 100% Verified Partners
-              </p>
-            </div>
-            <div className="h-10 w-10 rounded-xl bg-blue-500/10 text-blue-400 flex items-center justify-center">
-              <Award size={20} />
+            <div className="flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/5 px-4 py-2">
+              <Wallet size={16} className="text-[#00ff88]" />
+              <div>
+                <span className="text-[10px] uppercase font-bold text-zinc-400 block">Balance</span>
+                <span className="text-xs font-black text-white" data-testid="survey-user-balance">
+                  {formatDual(Number(user?.balance || 0))}
+                </span>
+              </div>
             </div>
           </div>
         </div>
 
-        {/* 3 PROVIDERS SHOWCASE */}
+        {/* PROVIDER CARDS */}
         <section className="mb-10">
           <div className="flex items-center justify-between mb-4">
-            <div>
-              <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                <Layers size={18} className="text-[#00ff88]" /> Top Survey Offerwalls (3 Providers)
-              </h2>
-              <p className="text-xs text-zinc-400">Select any survey router to load all matching surveys in a clean interactive view.</p>
-            </div>
+            <h2 className="text-lg font-bold text-white flex items-center gap-2">
+              <Layers size={18} className="text-[#00ff88]" /> Verified Offerwall Networks
+            </h2>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={fetchLiveSurveys}
+              disabled={loading}
+              className="text-xs border-white/10 hover:bg-white/5 text-zinc-300 cursor-pointer"
+            >
+              <RefreshCw size={13} className={`mr-1.5 ${loading ? "animate-spin text-[#00ff88]" : ""}`} />
+              Refresh
+            </Button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {providers.map((provider) => (
               <div
                 key={provider.id}
-                className="group relative rounded-xl border border-white/10 bg-[#141414] p-3.5 hover:border-[#00ff88]/40 transition-all duration-200 flex flex-col justify-between shadow-sm"
+                className="group relative flex flex-col justify-between rounded-2xl border border-white/10 bg-[#121212] p-5 hover:border-white/20 transition-all hover:shadow-lg hover:shadow-black/50"
               >
                 <div>
-                  <div className="flex items-start justify-between gap-2 mb-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className={`h-7 w-7 rounded-lg border flex items-center justify-center font-black text-[11px] shrink-0 shadow-inner ${provider.iconBg}`}>
-                        {provider.name.slice(0, 2).toUpperCase()}
-                      </div>
-                      <div className="min-w-0">
-                        <h3 className="font-bold text-white text-xs sm:text-sm truncate group-hover:text-[#00ff88] transition-colors">
-                          {provider.name}
-                        </h3>
-                        <span className="text-[10px] text-zinc-400 font-medium block">
-                          {provider.availableCount}
-                        </span>
-                      </div>
-                    </div>
-                    <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[9px] font-bold text-zinc-300 shrink-0">
+                  <div className="flex items-center justify-between mb-3">
+                    <span
+                      className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full"
+                      style={{ backgroundColor: `${provider.color}20`, color: provider.color }}
+                    >
                       {provider.badge}
+                    </span>
+                    <span className="text-xs text-zinc-400 flex items-center gap-1">
+                      <Clock size={12} /> {provider.avgTime}
                     </span>
                   </div>
 
-                  <p className="text-[11px] text-zinc-400 mb-2.5 line-clamp-1 leading-snug">
-                    {provider.description}
-                  </p>
-
-                  <div className="flex items-center justify-between text-[11px] border-t border-white/5 pt-2 mb-2.5">
-                    <div>
-                      <span className="text-[9px] uppercase font-bold text-zinc-500 block">Payout</span>
-                      <span className="font-extrabold text-[#00ff88] text-xs tabular-nums">{provider.rewardRange}</span>
+                  <div className="flex items-center gap-3 mb-3">
+                    <div className={`h-11 w-11 rounded-xl flex items-center justify-center font-black text-sm border ${provider.iconBg}`}>
+                      {provider.name.slice(0, 2).toUpperCase()}
                     </div>
-                    <div className="text-right">
-                      <span className="text-[9px] uppercase font-bold text-zinc-500 block">Time</span>
-                      <span className="text-zinc-300 font-semibold text-xs">{provider.avgTime}</span>
+                    <div>
+                      <h3 className="font-black text-base text-white">{provider.name}</h3>
+                      <p className="text-xs font-semibold text-[#00ff88]">{provider.rewardRange}</p>
                     </div>
                   </div>
+
+                  <p className="text-xs text-zinc-400 mb-4 line-clamp-2 leading-relaxed">
+                    {provider.description}
+                  </p>
                 </div>
 
-                <div className="grid grid-cols-4 gap-1.5 pt-1">
-                  {provider.id === "bitlabs" && bitlabsRealCount === 0 ? (
-                    <div className="col-span-4 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-center text-[11px] font-semibold text-zinc-400">
-                      BitLabs is under review - coming soon
-                    </div>
-                  ) : (
-                    <>
-                      <Button
-                        size="sm"
-                        onClick={() => handleStartSurvey(provider)}
-                        className="col-span-3 bg-[#00ff88] text-black hover:bg-[#00dd77] font-bold rounded-lg text-xs h-8 cursor-pointer shadow-sm"
-                      >
-                        Start Survey
-                      </Button>
-                      <a
-                        href={provider.getUrl(realUserId)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="col-span-1 border border-white/10 bg-white/5 hover:bg-white/10 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white transition-colors h-8"
-                        title={`Open ${provider.name} in new tab`}
-                      >
-                        <ExternalLink size={13} />
-                      </a>
-                    </>
-                  )}
+                <div className="grid grid-cols-4 gap-2 pt-2 border-t border-white/5">
+                  <Button
+                    size="sm"
+                    onClick={() => handleStartSurvey(provider)}
+                    className="col-span-3 bg-[#00ff88] text-black hover:bg-[#00dd77] font-bold rounded-lg text-xs h-8 cursor-pointer shadow-sm"
+                  >
+                    Start Survey
+                  </Button>
+                  <a
+                    href={provider.getUrl(realUserId)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="col-span-1 border border-white/10 bg-white/5 hover:bg-white/10 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white transition-colors h-8"
+                    title={`Open ${provider.name} in new tab`}
+                  >
+                    <ExternalLink size={13} />
+                  </a>
                 </div>
               </div>
             ))}
@@ -335,9 +291,11 @@ export default function Surveys() {
           <div className="flex items-center justify-between mb-4">
             <div>
               <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                <Zap size={18} className="text-[#00ff88]" /> Recommended Live Surveys
+                <Zap size={18} className="text-[#00ff88]" /> Live Single Surveys
               </h2>
-              <p className="text-xs text-zinc-400">Direct single-survey links matched to your profile with estimated payouts.</p>
+              <p className="text-xs text-zinc-400">
+                Direct single surveys matched live from BitLabs and CPX Research.
+              </p>
             </div>
             <span className="text-xs font-semibold text-zinc-400">{surveys.length} Available</span>
           </div>
@@ -345,13 +303,27 @@ export default function Surveys() {
           {loading ? (
             <div className="rounded-2xl border border-white/10 bg-[#141414] p-12 text-center">
               <RefreshCw size={28} className="animate-spin text-[#00ff88] mx-auto mb-3" />
-              <p className="text-sm text-zinc-300 font-semibold">Matching best surveys from partners...</p>
-              <p className="text-xs text-zinc-500 mt-1">Checking live survey routers</p>
+              <p className="text-sm text-zinc-300 font-semibold">Fetching live surveys from BitLabs & CPX...</p>
+              <p className="text-xs text-zinc-500 mt-1">Contacting verified market research providers</p>
             </div>
           ) : surveys.length === 0 ? (
-            <div className="rounded-2xl border border-white/10 bg-[#141414] p-10 text-center space-y-2">
-              <p className="text-sm font-bold text-white">No surveys available right now, check back later</p>
-              <p className="text-xs text-zinc-400">BitLabs is under review - coming soon</p>
+            <div className="rounded-2xl border border-white/10 bg-[#141414] p-10 text-center space-y-4">
+              <div>
+                <p className="text-base font-bold text-white">No single surveys matching your region right now</p>
+                <p className="text-xs text-zinc-400 mt-1">
+                  CPX Research and BitLabs offerwalls have additional inventory available directly.
+                </p>
+              </div>
+              <div>
+                <a
+                  href={cpxDirectUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#ff8800] hover:bg-[#e07700] text-black px-6 py-3 text-xs font-black transition-all cursor-pointer shadow-lg shadow-[#ff8800]/20"
+                >
+                  Check CPX Direct <ExternalLink size={14} />
+                </a>
+              </div>
             </div>
           ) : (
             <div className="space-y-3">
@@ -366,7 +338,13 @@ export default function Surveys() {
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/10 text-zinc-300">
+                        <span
+                          className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                            survey.provider === "CPX"
+                              ? "bg-amber-500/20 text-amber-400 border border-amber-500/30"
+                              : "bg-cyan-500/20 text-cyan-400 border border-cyan-500/30"
+                          }`}
+                        >
                           {survey.provider}
                         </span>
                         <span className="flex items-center gap-1 text-xs text-zinc-400">
@@ -379,7 +357,7 @@ export default function Surveys() {
 
                   <div className="flex items-center justify-between sm:justify-end gap-4 shrink-0">
                     <div className="text-right">
-                      <span className="text-[10px] uppercase font-bold text-zinc-500 block">Payout</span>
+                      <span className="text-[10px] uppercase font-bold text-zinc-500 block">Reward</span>
                       <span className="font-black text-[#00ff88] text-base tabular-nums">
                         {survey.reward}
                       </span>
@@ -390,7 +368,7 @@ export default function Surveys() {
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 hover:bg-[#00ff88] hover:text-black px-4 py-2 text-xs font-bold text-white transition-all cursor-pointer"
                     >
-                      Take Survey <ExternalLink size={13} />
+                      Start Survey <ExternalLink size={13} />
                     </a>
                   </div>
                 </div>

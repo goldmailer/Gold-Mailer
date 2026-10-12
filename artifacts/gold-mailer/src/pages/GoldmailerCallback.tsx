@@ -21,6 +21,10 @@ export default function GoldmailerCallback() {
         const email = params.get("email") || "";
         const goldmailerEmail = params.get("goldmailer_email") || email;
 
+        if (!code && !email && !goldmailerId) {
+          throw new Error("No authorization code or account parameters received.");
+        }
+
         const res = await fetch("/api/auth/goldmailer/callback", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -41,24 +45,18 @@ export default function GoldmailerCallback() {
 
         const token = data.token || "usr_" + Date.now();
         localStorage.setItem("token", token);
+        localStorage.setItem("session", JSON.stringify({ email: data.user.email, signup_method: "goldmailer" }));
         login(data.user);
-
         setStatus("success");
+
         toast({
           title: "Connected with Goldmailer.xyz",
           description: "All notifications and security alerts are routed to your Goldmailer account.",
         });
 
         setTimeout(() => {
-          if (!data.user.isVerified) {
-            sessionStorage.setItem("verify_email", data.user.email);
-            setLocation("/verify-email");
-          } else if (!data.user.profileComplete) {
-            setLocation("/setup-profile");
-          } else {
-            setLocation("/dashboard");
-          }
-        }, 800);
+          setLocation("/dashboard");
+        }, 500);
       } catch (err: any) {
         console.error("Goldmailer OAuth callback error:", err);
         setStatus("error");
@@ -87,7 +85,7 @@ export default function GoldmailerCallback() {
               Authenticating with Goldmailer.xyz
             </h1>
             <p className="text-xs text-muted-foreground">
-              Verifying your credentials and linking your notification inbox...
+              Verifying credentials and setting up your TaskNest session...
             </p>
             <div className="flex items-center justify-center gap-2 text-xs text-amber-400 font-medium pt-2">
               <RefreshCw size={14} className="animate-spin" /> Completing secure handshake...
@@ -104,7 +102,7 @@ export default function GoldmailerCallback() {
               Authentication Complete!
             </h1>
             <p className="text-xs text-muted-foreground">
-              Redirecting you to your account dashboard...
+              Redirecting to TaskNest dashboard...
             </p>
           </div>
         )}
