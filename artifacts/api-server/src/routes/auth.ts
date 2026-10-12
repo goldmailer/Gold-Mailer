@@ -432,7 +432,7 @@ router.get(["/oauth/authorize", "/api/oauth/authorize"], (req, res) => {
 });
 
 router.get("/auth/goldmailer/url", (req, res) => {
-  const clientId = process.env.GOLDMAILER_CLIENT_ID || "goldmailer_app_client";
+  const clientId = process.env.GOLDMAILER_CLIENT_ID || "gld_8de4f4df561e7bb245f1af02";
   const redirectUri = `${req.protocol}://${req.get("host")}/auth/goldmailer/callback`;
   const url = `https://goldmailer.xyz/oauth/authorize?client_id=${encodeURIComponent(clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}`;
   res.json({ url, clientId, redirectUri });

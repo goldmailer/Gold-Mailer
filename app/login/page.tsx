@@ -1,21 +1,24 @@
 "use client";
 
 export default function LoginPage() {
-  function handleGoldmailerAuth() {
-    const redirectUri = `${window.location.origin}/auth/goldmailer/callback`;
-    const state = Math.random().toString(36).substring(7);
-    localStorage.setItem("oauth_state", state);
-    window.location.href = `https://goldmailer.xyz/oauth/authorize?client_id=tasknest&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=email profile&state=${state}`;
-  }
-
   return (
     <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "#0c0d12" }}>
-      <button
-        onClick={handleGoldmailerAuth}
-        style={{ width: "100%", maxWidth: 360, padding: 14, borderRadius: 12, background: "#2a241f", color: "white", fontWeight: "bold", border: "1px solid #f59e0b", cursor: "pointer" }}
+      <a
+        href="https://goldmailer.xyz/oauth/authorize?client_id=gld_8de4f4df561e7bb245f1af02&redirect_uri=https%3A%2F%2Ftasknest.name.ng%2Fauth%2Fgoldmailer%2Fcallback&response_type=code&scope=openid%20email%20profile"
+        style={{
+          background: "#FF6A00",
+          color: "white",
+          padding: "10px 18px",
+          borderRadius: "12px",
+          textDecoration: "none",
+          fontWeight: "bold",
+          display: "inline-flex",
+          alignItems: "center",
+          gap: "8px",
+        }}
       >
-        Continue with Goldmailer.xyz
-      </button>
+        Continue with GoldMailer
+      </a>
     </div>
   );
 }

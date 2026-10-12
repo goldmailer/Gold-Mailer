@@ -54,7 +54,7 @@ export default function Register() {
     const redirectUri = `${window.location.origin}/auth/goldmailer/callback`;
     const state = Math.random().toString(36).substring(7);
     localStorage.setItem("oauth_state", state);
-    window.location.href = `https://goldmailer.xyz/oauth/authorize?client_id=tasknest&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=email profile&state=${state}&prompt=create`;
+    window.location.href = `https://goldmailer.xyz/oauth/authorize?client_id=gld_8de4f4df561e7bb245f1af02&redirect_uri=https%3A%2F%2Ftasknest.name.ng%2Fauth%2Fgoldmailer%2Fcallback&response_type=code&scope=openid%20email%20profile`;
   };
 
   const onSubmit = async (data: FormValues) => {
@@ -276,24 +276,24 @@ export default function Register() {
           </div>
 
           {/* Goldmailer Button — Bold & Thick at the Bottom */}
-          <Button
-            type="button"
-            onClick={handleGoldmailerAuth}
-            disabled={isGoldmailerLoading}
-            className="w-full h-14 font-black text-sm tracking-wider uppercase bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-500 hover:from-amber-400 hover:via-amber-300 hover:to-yellow-400 text-black border-2 border-amber-300 rounded-xl flex items-center justify-center gap-3 transition-all duration-200 shadow-lg shadow-amber-500/25 active:scale-[0.99] cursor-pointer"
-            data-testid="button-goldmailer-oauth"
+          <a
+            href="https://goldmailer.xyz/oauth/authorize?client_id=gld_8de4f4df561e7bb245f1af02&redirect_uri=https%3A%2F%2Ftasknest.name.ng%2Fauth%2Fgoldmailer%2Fcallback&response_type=code&scope=openid%20email%20profile"
+            style={{
+              background: "#FF6A00",
+              color: "white",
+              padding: "10px 18px",
+              borderRadius: "12px",
+              textDecoration: "none",
+              fontWeight: "bold",
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: "8px",
+              width: "100%",
+            }}
           >
-            {isGoldmailerLoading ? (
-              <span className="flex items-center gap-2 text-black font-black">
-                <RefreshCw size={18} className="animate-spin" /> Connecting to Goldmailer...
-              </span>
-            ) : (
-              <>
-                <Mail className="w-5 h-5 text-black stroke-[2.5]" />
-                <span className="font-black text-black">Continue with Goldmailer.xyz</span>
-              </>
-            )}
-          </Button>
+            Continue with GoldMailer
+          </a>
 
           <p className="text-center text-sm text-muted-foreground pt-2 border-t border-border">
             {t("auth.alreadyHaveAccount")}{" "}
