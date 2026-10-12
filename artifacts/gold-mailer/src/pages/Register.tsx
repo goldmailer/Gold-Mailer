@@ -194,36 +194,6 @@ export default function Register() {
             <span>Join thousands of earners worldwide. Fast & secure signup.</span>
           </div>
 
-          {/* Continue with Goldmailer.xyz */}
-          <Button
-            type="button"
-            onClick={handleGoldmailerAuth}
-            disabled={isGoldmailerLoading}
-            variant="outline"
-            className="w-full py-5 font-bold border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 flex items-center justify-center gap-2.5 transition-all shadow-sm cursor-pointer"
-            data-testid="button-goldmailer-oauth"
-          >
-            {isGoldmailerLoading ? (
-              <span className="flex items-center gap-2 text-amber-300">
-                <RefreshCw size={16} className="animate-spin" /> Connecting to Goldmailer...
-              </span>
-            ) : (
-              <>
-                <Mail className="w-4 h-4 text-amber-400" />
-                <span>Continue with Goldmailer.xyz</span>
-              </>
-            )}
-          </Button>
-
-          <div className="relative my-3">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-border" />
-            </div>
-            <div className="relative flex justify-center text-xs uppercase">
-              <span className="bg-card px-2 text-muted-foreground">Or create with email</span>
-            </div>
-          </div>
-
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
               <FormField
@@ -308,7 +278,7 @@ export default function Register() {
 
               <Button
                 type="submit"
-                className="w-full bg-primary text-primary-foreground hover:opacity-90 py-5 font-bold mt-2"
+                className="w-full bg-primary text-primary-foreground hover:opacity-90 py-5 font-bold mt-2 cursor-pointer"
                 disabled={isSubmitting}
                 data-testid="button-register-submit"
               >
@@ -317,10 +287,40 @@ export default function Register() {
             </form>
           </Form>
 
+          {/* OR Divider */}
+          <div className="relative my-6">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-border" />
+            </div>
+            <div className="relative flex justify-center text-xs uppercase font-bold tracking-wider">
+              <span className="bg-card px-3 text-muted-foreground">Or continue with</span>
+            </div>
+          </div>
+
+          {/* Goldmailer Button — Bold & Thick at the Bottom */}
+          <Button
+            type="button"
+            onClick={handleGoldmailerAuth}
+            disabled={isGoldmailerLoading}
+            className="w-full h-14 font-black text-sm tracking-wider uppercase bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-500 hover:from-amber-400 hover:via-amber-300 hover:to-yellow-400 text-black border-2 border-amber-300 rounded-xl flex items-center justify-center gap-3 transition-all duration-200 shadow-lg shadow-amber-500/25 active:scale-[0.99] cursor-pointer"
+            data-testid="button-goldmailer-oauth"
+          >
+            {isGoldmailerLoading ? (
+              <span className="flex items-center gap-2 text-black font-black">
+                <RefreshCw size={18} className="animate-spin" /> Connecting to Goldmailer...
+              </span>
+            ) : (
+              <>
+                <Mail className="w-5 h-5 text-black stroke-[2.5]" />
+                <span className="font-black text-black">Continue with Goldmailer.xyz</span>
+              </>
+            )}
+          </Button>
+
           <p className="text-center text-sm text-muted-foreground pt-2 border-t border-border">
             {t("auth.alreadyHaveAccount")}{" "}
             <Link href="/login">
-              <span className="text-primary hover:underline cursor-pointer font-medium">{t("auth.signIn")}</span>
+              <span className="text-primary hover:underline cursor-pointer font-bold">{t("auth.signIn")}</span>
             </Link>
           </p>
         </div>

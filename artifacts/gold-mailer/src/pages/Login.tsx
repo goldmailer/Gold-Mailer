@@ -116,36 +116,6 @@ export default function Login() {
         </div>
 
         <div className="bg-card border border-border rounded-2xl p-8 shadow-xl">
-          {/* Goldmailer OAuth Button */}
-          <Button
-            type="button"
-            onClick={handleGoldmailerLogin}
-            disabled={isGoldmailerLoading}
-            variant="outline"
-            className="w-full py-5 font-bold border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 flex items-center justify-center gap-2.5 transition-all shadow-sm mb-5 cursor-pointer"
-            data-testid="button-goldmailer-oauth"
-          >
-            {isGoldmailerLoading ? (
-              <span className="flex items-center gap-2 text-amber-300">
-                <RefreshCw size={16} className="animate-spin" /> Connecting to Goldmailer...
-              </span>
-            ) : (
-              <>
-                <Mail className="w-4 h-4 text-amber-400" />
-                <span>Continue with Goldmailer.xyz</span>
-              </>
-            )}
-          </Button>
-
-          <div className="relative my-5">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-border" />
-            </div>
-            <div className="relative flex justify-center text-xs uppercase">
-              <span className="bg-card px-2 text-muted-foreground">Or sign in with email</span>
-            </div>
-          </div>
-
           <Form {...form}>
             <form
               onSubmit={form.handleSubmit((data) => loginMutation.mutate({ data }))}
@@ -229,10 +199,40 @@ export default function Login() {
             </form>
           </Form>
 
+          {/* OR Divider */}
+          <div className="relative my-6">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-border" />
+            </div>
+            <div className="relative flex justify-center text-xs uppercase font-bold tracking-wider">
+              <span className="bg-card px-3 text-muted-foreground">Or continue with</span>
+            </div>
+          </div>
+
+          {/* Goldmailer Button — Bold & Thick at the Bottom */}
+          <Button
+            type="button"
+            onClick={handleGoldmailerLogin}
+            disabled={isGoldmailerLoading}
+            className="w-full h-14 font-black text-sm tracking-wider uppercase bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-500 hover:from-amber-400 hover:via-amber-300 hover:to-yellow-400 text-black border-2 border-amber-300 rounded-xl flex items-center justify-center gap-3 transition-all duration-200 shadow-lg shadow-amber-500/25 active:scale-[0.99] cursor-pointer"
+            data-testid="button-goldmailer-oauth"
+          >
+            {isGoldmailerLoading ? (
+              <span className="flex items-center gap-2 text-black font-black">
+                <RefreshCw size={18} className="animate-spin" /> Connecting to Goldmailer...
+              </span>
+            ) : (
+              <>
+                <Mail className="w-5 h-5 text-black stroke-[2.5]" />
+                <span className="font-black text-black">Continue with Goldmailer.xyz</span>
+              </>
+            )}
+          </Button>
+
           <p className="text-center text-sm text-muted-foreground mt-6">
             {t("auth.noAccount")}{" "}
             <Link href="/register">
-              <span className="text-primary hover:underline cursor-pointer font-medium">
+              <span className="text-primary hover:underline cursor-pointer font-bold">
                 {t("auth.createAccount")}
               </span>
             </Link>

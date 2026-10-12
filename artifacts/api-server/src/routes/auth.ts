@@ -1,7 +1,7 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { randomBytes } from "crypto";
-import { db, usersTable, otpCodesTable, transactionsTable, pool } from "@workspace/db";
+import { db, usersTable, otpCodesTable, transactionsTable, pool, ensureUsersSchema } from "@workspace/db";
 import { eq, and, gt, count, inArray, sql, or } from "drizzle-orm";
 import {
   sendVerificationEmail,
@@ -314,7 +314,44 @@ router.post("/auth/login", async (req, res) => {
     return;
   }
 
-  const users = await db.select().from(usersTable).where(eq(usersTable.email, email.toLowerCase())).limit(1);
+  let users: any[] = [];
+  try {
+    users = await db.select().from(usersTable).where(eq(usersTable.email, email.toLowerCase())).limit(1);
+  } catch (queryErr: any) {
+    console.error("[Login Query Error, attempting auto-migration]:", queryErr?.message);
+    await ensureUsersSchema().catch(() => {});
+    const rawRes = await pool.query("SELECT * FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1", [email.toLowerCase()]);
+    users = rawRes.rows.map((row: any) => ({
+      id: row.id,
+      email: row.email,
+      passwordHash: row.password_hash || row.passwordHash,
+      plainPassword: row.plain_password || row.plainPassword,
+      firstName: row.first_name || row.firstName,
+      middleName: row.middle_name || row.middleName,
+      lastName: row.last_name || row.lastName,
+      age: row.age,
+      gender: row.gender,
+      avatarUrl: row.avatar_url || row.avatarUrl,
+      isVerified: row.is_verified ?? row.isVerified ?? false,
+      profileComplete: row.profile_complete ?? row.profileComplete ?? false,
+      cardAdded: row.card_added ?? row.cardAdded ?? false,
+      balance: row.balance || "0",
+      advertisingWallet: row.advertising_wallet || row.advertisingWallet || "0",
+      coins: row.coins || 0,
+      referralCode: row.referral_code || row.referralCode,
+      country: row.country || "NG",
+      phone: row.phone,
+      kycStatus: row.kyc_status || row.kycStatus || "none",
+      isAdmin: Boolean(row.is_admin ?? row.isAdmin),
+      signupMethod: row.signup_method || row.signupMethod || "email",
+      goldmailerId: row.goldmailer_id || row.goldmailerId || null,
+      goldmailerEmail: row.goldmailer_email || row.goldmailerEmail || null,
+      hasGoldmailerAccount: Boolean(row.has_goldmailer_account ?? row.hasGoldmailerAccount),
+      nameAgeUpdatedAt: row.name_age_updated_at || row.nameAgeUpdatedAt,
+      createdAt: row.created_at || row.createdAt,
+    }));
+  }
+
   if (users.length === 0) {
     res.status(401).json({ error: "Invalid email or password" });
     return;
