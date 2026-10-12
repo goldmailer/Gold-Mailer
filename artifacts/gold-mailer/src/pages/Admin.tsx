@@ -224,31 +224,7 @@ export default function Admin() {
   const queryClient = useQueryClient();
   const [optionsDrawerOpen, setOptionsDrawerOpen] = useState(false);
   const [analysisFilter, setAnalysisFilter] = useState<"all" | "payin" | "payout" | "pending">("all");
-  const [whisperTestPhone, setWhisperTestPhone] = useState("");
-  const [whisperTestMsg, setWhisperTestMsg] = useState("Hello from GoldMailer Whisper360 WhatsApp test!");
-  const [whisperSending, setWhisperSending] = useState(false);
-  const handleWhisperTest = async () => {
-    if (!whisperTestPhone.trim() || whisperSending) return;
-    setWhisperSending(true);
-    try {
-      const res = await fetch("/api/admin/whisper360/test", {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: whisperTestPhone.trim(), message: whisperTestMsg.trim() }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        toast({ title: "WhatsApp Sent!", description: "Message dispatched via Whisper360 successfully." });
-      } else {
-        toast({ title: "Whisper360 Test Result", description: data.error || "Simulated (check WHISPER360_API_KEY).", variant: data.error?.includes("not configured") ? "default" : "destructive" });
-      }
-    } catch {
-      toast({ title: "Network Error", description: "Failed to connect to server.", variant: "destructive" });
-    } finally {
-      setWhisperSending(false);
-    }
-  };
+  
   
   const [tab, setTab] = useState<"analysis" | "users" | "transactions" | "settings" | "support" | "kyc" | "tasks" | "marketplace" | "sms" | "ads" | "email">(getInitialTab);
     const [isPushingReminders, setIsPushingReminders] = useState(false);
@@ -3232,58 +3208,7 @@ export default function Admin() {
         {/* ── SMS TAB ── */}
         {tab === "sms" && (
           <div className="space-y-4">
-            {/* Whisper360 WhatsApp Service Control */}
-            <div className="bg-card border border-border rounded-2xl p-5 shadow-sm">
-              <div className="flex items-center justify-between flex-wrap gap-3 mb-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
-                    <MessageSquare size={20} />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
-                      <span>Whisper360 WhatsApp Gateway</span>
-                      <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                        ENV: WHISPER360_API_KEY
-                      </span>
-                    </h3>
-                    <p className="text-xs text-muted-foreground">
-                      Automatic WhatsApp OTP verification on user sign-in and real-time alerts on deposit and withdrawal transactions.
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="bg-background/60 border border-border/80 rounded-xl p-3 flex flex-wrap items-center gap-3">
-                <div className="flex-1 min-w-[200px]">
-                  <label className="text-[11px] font-semibold text-muted-foreground block mb-1">Test Phone Number (e.g. 08012345678 or +234...)</label>
-                  <Input
-                    placeholder="Enter recipient phone"
-                    value={whisperTestPhone}
-                    onChange={e => setWhisperTestPhone(e.target.value)}
-                    className="h-8 text-xs"
-                  />
-                </div>
-                <div className="flex-1 min-w-[240px]">
-                  <label className="text-[11px] font-semibold text-muted-foreground block mb-1">Test Message</label>
-                  <Input
-                    placeholder="Test message text"
-                    value={whisperTestMsg}
-                    onChange={e => setWhisperTestMsg(e.target.value)}
-                    className="h-8 text-xs"
-                  />
-                </div>
-                <div className="self-end">
-                  <Button
-                    size="sm"
-                    className="h-8 text-xs bg-emerald-600 hover:bg-emerald-500 text-white font-bold"
-                    onClick={handleWhisperTest}
-                    disabled={!whisperTestPhone.trim() || whisperSending}
-                  >
-                    {whisperSending ? "Sending..." : "Send Test WhatsApp"}
-                  </Button>
-                </div>
-              </div>
-            </div>
+            
 
           <div className="flex flex-col lg:flex-row gap-4" style={{ minHeight: 520 }}>
             {/* Conversation list */}

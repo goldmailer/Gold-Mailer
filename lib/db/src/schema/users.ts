@@ -48,6 +48,11 @@ export const usersTable = pgTable("users", {
   twitterHandle: text("twitter_handle"),
   telegramHandle: text("telegram_handle"),
   whatsapp: text("whatsapp"),
+  // GoldMailer Integration
+  signupMethod: text("signup_method").notNull().default("email"),
+  goldmailerId: text("goldmailer_id"),
+  goldmailerEmail: text("goldmailer_email"),
+  hasGoldmailerAccount: boolean("has_goldmailer_account").notNull().default(false),
   nameAgeUpdatedAt: timestamp("name_age_updated_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });

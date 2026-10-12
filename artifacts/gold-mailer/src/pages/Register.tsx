@@ -163,6 +163,27 @@ export default function Register() {
             <span>Join thousands of earners worldwide. Quick 2-step verification.</span>
           </div>
 
+          {/* Continue with Goldmailer.xyz */}
+          <Button
+            type="button"
+            onClick={handleGoldmailerAuth}
+            variant="outline"
+            className="w-full py-5 font-bold border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 flex items-center justify-center gap-2.5 transition-all shadow-sm cursor-pointer"
+            data-testid="button-goldmailer-oauth"
+          >
+            <Mail className="w-4 h-4 text-amber-400" />
+            <span>Continue with Goldmailer.xyz</span>
+          </Button>
+
+          <div className="relative my-3">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-border" />
+            </div>
+            <div className="relative flex justify-center text-xs uppercase">
+              <span className="bg-card px-2 text-muted-foreground">Or create with email</span>
+            </div>
+          </div>
+
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
               <FormField

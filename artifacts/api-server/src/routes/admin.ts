@@ -1,4 +1,3 @@
-import { sendDepositNotificationWhatsApp, sendWithdrawalNotificationWhatsApp, sendWhatsAppMessage } from "../lib/whisper360";
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import fs from "fs";
@@ -341,37 +340,7 @@ router.post("/admin/transactions/:id/approve", requireAdmin, async (req, res) =>
   const txAmount = Number(t?.amount || tx.amount || 0);
   const txNet = Number(t?.net_amount || t?.amount || tx.amount || 0);
 
-  // Dispatch WhatsApp notification to user
-  try {
-    const userRes = await pool.query("SELECT phone, first_name, country FROM users WHERE id = $1", [tx.user_id]);
-    const u = userRes.rows[0];
-    if (u?.phone) {
-      if (tx.type === "deposit") {
-        sendDepositNotificationWhatsApp(u.phone, {
-          firstName: u.first_name || undefined,
-          amount: txAmount,
-          txId: tx.transaction_id || String(tx.id),
-          status: "approved",
-          netAmount: txNet,
-          currencySymbol: "$",
-          countryHint: u.country || "US",
-        }).catch(e => console.error("[Whisper360] Approve deposit error:", e));
-      } else if (tx.type === "withdrawal") {
-        sendWithdrawalNotificationWhatsApp(u.phone, {
-          firstName: u.first_name || undefined,
-          amount: txAmount,
-          bankName: tx.bank_name,
-          accountNumber: tx.account_number,
-          status: "approved",
-          netAmount: txNet,
-          currencySymbol: "$",
-          countryHint: u.country || "US",
-        }).catch(e => console.error("[Whisper360] Approve withdrawal error:", e));
-      }
-    }
-  } catch (err) {
-    console.error("[Whisper360] Error notifying user of approval:", err);
-  }
+  
   res.json({
     id: t.id,
     type: t.type,
@@ -1723,24 +1692,3 @@ router.post("/admin/tasks/push-reminder", requireAdmin, async (_req, res) => {
 });
 
 export default router;
-
-// GET /admin/whisper360/status — check Whisper360 configuration
-router.get("/admin/whisper360/status", requireAdmin, async (_req, res) => {
-  const configured = Boolean(process.env.WHISPER360_API_KEY && process.env.WHISPER360_API_KEY.trim().length > 0);
-  res.json({
-    configured,
-    keyMasked: configured ? process.env.WHISPER360_API_KEY!.slice(0, 4) + "••••••••" : null,
-    apiUrl: process.env.WHISPER360_API_URL || "https://api.whisper360.io/v1/messages",
-  });
-});
-
-// POST /admin/whisper360/test — send test WhatsApp message
-router.post("/admin/whisper360/test", requireAdmin, async (req, res) => {
-  const { phone, message } = req.body;
-  if (!phone || !message) {
-    res.status(400).json({ error: "Phone number and message text are required" });
-    return;
-  }
-  const result = await sendWhatsAppMessage(phone, message);
-  res.json(result);
-});

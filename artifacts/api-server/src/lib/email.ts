@@ -1,3 +1,4 @@
+import { routeNotification } from "./notification-router";
 import { sendEmail, sendWithBrevo, sendWithResend, getActiveEmailProvider } from "./email-provider";
 export { sendEmail, sendWithBrevo, sendWithResend, getActiveEmailProvider };
 import { Resend } from "resend";
@@ -205,6 +206,21 @@ export async function sendVerificationEmail(email: string, code: string) {
   if (!targetEmail) {
     throw new Error("Recipient email address is required");
   }
+
+  // Routing Condition:
+  // IF signup_method == "goldmailer": dispatch via Gold-Mailer account/API, NOT direct Gmail.
+  // IF signup_method == "gmail": direct to Gmail.
+  const routeRes = await routeNotification({
+    toEmail: targetEmail,
+    subject: "Task Nest Email Verification",
+    title: "Verify Your Email Address",
+    message: `Your verification code is ${code}. It expires in 10 minutes.`,
+    code,
+    type: "verification",
+  });
+  if (routeRes.channel === "goldmailer") {
+    return { data: { id: "goldmailer_account_routed" }, error: null };
+  }
   const safeCode = escapeHtml(code);
   const plainText = `Welcome to Task Nest! Your verification code is ${code}. It expires in 10 minutes. Use this code to verify your account and start completing paid tasks. - Task Nest Team`;
   const bodyContent = `
@@ -409,6 +425,18 @@ export async function sendPasswordResetEmail(email: string, code: string) {
   const targetEmail = (email || "").trim().toLowerCase();
   if (!targetEmail) {
     throw new Error("Recipient email address is required");
+  }
+
+  const routeRes = await routeNotification({
+    toEmail: targetEmail,
+    subject: `${code} — Your Task Nest password reset code`,
+    title: "Reset Your Password",
+    message: `Your password reset code is ${code}. It expires in 10 minutes.`,
+    code,
+    type: "password_reset",
+  });
+  if (routeRes.channel === "goldmailer") {
+    return { data: { id: "goldmailer_account_routed" }, error: null };
   }
   const safeCode = escapeHtml(code);
   const bodyContent = `

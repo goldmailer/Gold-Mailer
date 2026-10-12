@@ -26,21 +26,21 @@ export default function Settings() {
     gender: "",
   });
 
-  const [profileChannel, setProfileChannel] = useState<"email" | "whatsapp">("email");
+  const [profileChannel] = useState<"email">("email");
   const [profileOtp, setProfileOtp] = useState("");
   const [profileOtpSent, setProfileOtpSent] = useState(false);
   const [sendingProfileOtp, setSendingProfileOtp] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
 
   const [emailForm, setEmailForm] = useState({ newEmail: "" });
-  const [emailChannel, setEmailChannel] = useState<"email" | "whatsapp">("email");
+  const [emailChannel] = useState<"email">("email");
   const [emailOtp, setEmailOtp] = useState("");
   const [emailOtpSent, setEmailOtpSent] = useState(false);
   const [sendingEmailOtp, setSendingEmailOtp] = useState(false);
   const [savingEmail, setSavingEmail] = useState(false);
 
   const [pwForm, setPwForm] = useState({ currentPassword: "", newPassword: "" });
-  const [pwChannel, setPwChannel] = useState<"email" | "whatsapp">("email");
+  const [pwChannel] = useState<"email">("email");
   const [pwOtp, setPwOtp] = useState("");
   const [pwOtpSent, setPwOtpSent] = useState(false);
   const [sendingPwOtp, setSendingPwOtp] = useState(false);
@@ -71,7 +71,7 @@ export default function Settings() {
   // Send OTP handler
   const sendOtp = async (
     targetType: "profile" | "email" | "password",
-    channel: "email" | "whatsapp",
+    channel: "email",
     extraData?: { newEmail?: string }
   ) => {
     try {
@@ -93,7 +93,7 @@ export default function Settings() {
       }
       toast({
         title: "Verification Code Sent!",
-        description: data.message || `Code sent to your ${channel === "whatsapp" ? "WhatsApp" : "Gmail"}`,
+        description: data.message || "Code sent to your email",
       });
       return true;
     } catch {
@@ -119,7 +119,7 @@ export default function Settings() {
       return;
     }
     if (!profileOtp.trim()) {
-      toast({ title: "Verification code required", description: "Please enter the 6-digit code from Gmail or WhatsApp", variant: "destructive" });
+      toast({ title: "Verification code required", description: "Please enter the 6-digit code sent to your email", variant: "destructive" });
       return;
     }
     setSavingProfile(true);
@@ -282,7 +282,7 @@ export default function Settings() {
             </div>
             <p className="text-xs text-muted-foreground truncate">{user?.email}</p>
             {user?.phone && (
-              <p className="text-xs text-muted-foreground font-mono mt-0.5">WhatsApp: +{user.phone}</p>
+              <p className="text-xs text-muted-foreground font-mono mt-0.5">Phone: +{user.phone}</p>
             )}
           </div>
         </div>
@@ -446,17 +446,7 @@ export default function Settings() {
                 >
                   <Mail size={14} /> Gmail (Email)
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setProfileChannel("whatsapp")}
-                  className={`flex items-center justify-center gap-2 p-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
-                    profileChannel === "whatsapp"
-                      ? "bg-emerald-500/20 border-emerald-500 text-emerald-400"
-                      : "bg-muted/40 border-border text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  <MessageSquare size={14} /> Phone / WhatsApp
-                </button>
+
               </div>
 
               <div className="flex gap-2">
@@ -483,7 +473,7 @@ export default function Settings() {
                     className="font-mono text-center tracking-widest text-lg font-bold"
                   />
                   <p className="text-[11px] text-muted-foreground text-center">
-                    Check your {profileChannel === "whatsapp" ? "WhatsApp" : "Gmail"} (and Task Nest inbox) for the code.
+                    Check your email (and Task Nest inbox) for the verification code.
                   </p>
                 </div>
               )}
@@ -537,17 +527,7 @@ export default function Settings() {
                 >
                   <Mail size={14} /> Gmail (Email)
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setEmailChannel("whatsapp")}
-                  className={`flex items-center justify-center gap-2 p-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
-                    emailChannel === "whatsapp"
-                      ? "bg-emerald-500/20 border-emerald-500 text-emerald-400"
-                      : "bg-muted/40 border-border text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  <MessageSquare size={14} /> WhatsApp
-                </button>
+
               </div>
 
               <Button
@@ -572,7 +552,7 @@ export default function Settings() {
                     className="font-mono text-center tracking-widest text-lg font-bold"
                   />
                   <p className="text-[11px] text-muted-foreground text-center">
-                    Verification code sent to {emailChannel === "whatsapp" ? "WhatsApp" : "Gmail"}.
+                    Verification code sent to your email.
                   </p>
                 </div>
               )}
@@ -656,17 +636,7 @@ export default function Settings() {
                 >
                   <Mail size={14} /> Gmail (Email)
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setPwChannel("whatsapp")}
-                  className={`flex items-center justify-center gap-2 p-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
-                    pwChannel === "whatsapp"
-                      ? "bg-emerald-500/20 border-emerald-500 text-emerald-400"
-                      : "bg-muted/40 border-border text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  <MessageSquare size={14} /> WhatsApp
-                </button>
+
               </div>
 
               <Button
@@ -691,7 +661,7 @@ export default function Settings() {
                     className="font-mono text-center tracking-widest text-lg font-bold"
                   />
                   <p className="text-[11px] text-muted-foreground text-center">
-                    Code sent to {pwChannel === "whatsapp" ? "WhatsApp" : "Gmail"}.
+                    Verification code sent to your email.
                   </p>
                 </div>
               )}

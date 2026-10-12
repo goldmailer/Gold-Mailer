@@ -1,4 +1,3 @@
-import { sendDepositNotificationWhatsApp, sendWithdrawalNotificationWhatsApp } from "../lib/whisper360";
 import { Router } from "express";
 import { db, pool, transactionsTable, usersTable, settingsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
@@ -46,23 +45,7 @@ router.post("/transactions/deposit", requireAuth, async (req, res) => {
 
   const t = inserted[0];
 
-  // Dispatch WhatsApp notification to user via Whisper360
-  try {
-    const userRow = await db.select({ phone: usersTable.phone, firstName: usersTable.firstName, country: usersTable.country }).from(usersTable).where(eq(usersTable.id, req.session.userId!)).limit(1);
-    if (userRow[0]?.phone) {
-      sendDepositNotificationWhatsApp(userRow[0].phone, {
-        firstName: userRow[0].firstName || undefined,
-        amount: depositAmountUsd,
-        txId: String(transactionId),
-        status: "submitted",
-        currencySymbol: "$",
-        netAmount: netCredit,
-        countryHint: userRow[0].country || "NG",
-      }).catch(err => console.error("[Whisper360] Deposit WhatsApp error:", err));
-    }
-  } catch (err) {
-    console.error("[Whisper360] Could not trigger deposit notification:", err);
-  }
+  
 
   res.status(201).json({
     id: t.id,
@@ -193,24 +176,7 @@ const handleManualWithdraw = async (req: any, res: any) => {
     client.release();
   }
 
-  // Dispatch WhatsApp notification for withdrawal
-  try {
-    const userRow = await db.select({ phone: usersTable.phone, firstName: usersTable.firstName, country: usersTable.country }).from(usersTable).where(eq(usersTable.id, req.session.userId!)).limit(1);
-    if (userRow[0]?.phone) {
-      sendWithdrawalNotificationWhatsApp(userRow[0].phone, {
-        firstName: userRow[0].firstName || undefined,
-        amount: withdrawAmountUsd,
-        bankName: resolvedBank,
-        accountNumber: resolvedAcctNum,
-        status: "requested",
-        netAmount: netPayout,
-        currencySymbol: "$",
-        countryHint: userRow[0].country || "NG",
-      }).catch(err => console.error("[Whisper360] Withdrawal WhatsApp error:", err));
-    }
-  } catch (err) {
-    console.error("[Whisper360] Could not trigger withdrawal notification:", err);
-  }
+  
 
   res.status(201).json({
     id: t.id,

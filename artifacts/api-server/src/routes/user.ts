@@ -4,7 +4,6 @@ import { db, pool, usersTable, transactionsTable, otpCodesTable } from "@workspa
 import { eq, sum, count, and, sql, gt } from "drizzle-orm";
 import { requireAuth } from "../lib/auth-middleware";
 import { sendVerificationEmail } from "../lib/email";
-import { sendWhatsAppMessage } from "../lib/whisper360";
 
 async function checkHasDeposited(userId: number): Promise<boolean> {
   const result = await db
@@ -93,26 +92,11 @@ router.post("/user/request-update-otp", requireAuth, async (req, res) => {
   const actionName = targetType === "email" ? "Email Change" : targetType === "password" ? "Password Change" : "Profile Update";
 
   let sentVia = "Gmail";
-  if (channel === "whatsapp") {
-    if (!targetPhone) {
-      res.status(400).json({
-        error: "No phone/WhatsApp number found. Please choose Email (Gmail) or enter your WhatsApp number first."
-      });
-      return;
-    }
-    sentVia = "WhatsApp (" + (targetPhone.length > 5 ? `...${targetPhone.slice(-4)}` : targetPhone) + ")";
-    try {
-      await sendWhatsAppMessage(targetPhone, `Your Task Nest verification code for ${actionName} is ${code}. It expires in 10 minutes. Do not share this code.`);
-    } catch (err) {
-      console.error("[WhatsApp OTP Error]:", err);
-    }
-  } else {
-    sentVia = "Gmail (" + u.email.replace(/(.{2})(.*)(?=@)/, (_, a, b) => a + "*".repeat(b.length)) + ")";
-    try {
-      await sendVerificationEmail(u.email, code);
-    } catch (err) {
-      console.error("[Email OTP Error]:", err);
-    }
+  sentVia = "Email (" + u.email.replace(/(.{2})(.*)(?=@)/, (_, a, b) => a + "*".repeat(b.length)) + ")";
+  try {
+    await sendVerificationEmail(u.email, code);
+  } catch (err) {
+    console.error("[Email OTP Error]:", err);
   }
 
   // Also deliver to in-app user inbox so user is never blocked
