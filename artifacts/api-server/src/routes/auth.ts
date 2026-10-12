@@ -495,7 +495,7 @@ router.post("/auth/goldmailer/callback", async (req, res) => {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            client_id: process.env.GOLDMAILER_CLIENT_ID || "goldmailer_app_client",
+            client_id: process.env.GOLDMAILER_CLIENT_ID || "gld_8de4f4df561e7bb245f1af02",
             client_secret: process.env.GOLDMAILER_CLIENT_SECRET || "goldmailer_secret",
             code,
             grant_type: "authorization_code",
