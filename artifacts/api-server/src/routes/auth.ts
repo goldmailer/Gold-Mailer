@@ -482,7 +482,8 @@ router.post(["/api/oauth/token", "/oauth/token"], async (req, res) => {
 
 router.post("/auth/goldmailer/callback", async (req, res) => {
   try {
-    const { code, goldmailerId, email, goldmailerEmail, firstName, lastName } = req.body;
+    const { code, goldmailerId, email, goldmailerEmail, lastName } = req.body;
+    let firstName = typeof req.body?.firstName === "string" ? req.body.firstName : "";
 
     let resolvedEmail = typeof email === "string" && email.trim() ? email.trim().toLowerCase() : "";
     let resolvedId = typeof goldmailerId === "string" && goldmailerId.trim() ? goldmailerId.trim() : "";
