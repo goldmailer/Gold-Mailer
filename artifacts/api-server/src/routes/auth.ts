@@ -488,29 +488,45 @@ router.post("/auth/goldmailer/callback", async (req, res) => {
     let resolvedId = typeof goldmailerId === "string" && goldmailerId.trim() ? goldmailerId.trim() : "";
     let resolvedGmEmail = typeof goldmailerEmail === "string" && goldmailerEmail.trim() ? goldmailerEmail.trim().toLowerCase() : "";
 
-    // If an authorization code is provided, attempt remote token exchange
+    // If an authorization code is provided, verify with Goldmailer userinfo API
     if (code && (!resolvedEmail || !resolvedId)) {
       try {
-        const tokenRes = await fetch("https://goldmailer.xyz/oauth/token", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            client_id: process.env.GOLDMAILER_CLIENT_ID || "gld_8de4f4df561e7bb245f1af02",
-            client_secret: process.env.GOLDMAILER_CLIENT_SECRET || "goldmailer_secret",
-            code,
-            grant_type: "authorization_code",
-          }),
-        });
-        if (tokenRes.ok) {
-          const tokenData = await tokenRes.json();
-          if (tokenData?.user) {
-            resolvedEmail = resolvedEmail || tokenData.user.email?.toLowerCase();
-            resolvedId = resolvedId || String(tokenData.user.id || tokenData.user.goldmailer_id);
-            resolvedGmEmail = resolvedGmEmail || tokenData.user.goldmailer_email || tokenData.user.email;
-          }
+        const verifyRes = await fetch(`https://goldmailer.xyz/api/oauth/userinfo?code=${encodeURIComponent(code)}`);
+        if (verifyRes.ok) {
+          const uInfo = await verifyRes.json();
+          const emailCandidate = uInfo.email || uInfo.user?.email;
+          const idCandidate = uInfo.goldmailer_id || uInfo.id || uInfo.user?.goldmailer_id || uInfo.user?.id;
+          if (emailCandidate) resolvedEmail = String(emailCandidate).trim().toLowerCase();
+          if (idCandidate) resolvedId = String(idCandidate).trim();
+          if (uInfo.name && !firstName) firstName = uInfo.name;
         }
       } catch (err) {
-        console.warn("[Goldmailer OAuth Token Exchange Notice]:", err);
+        console.warn("[Goldmailer OAuth Userinfo Notice]:", err);
+      }
+
+      if (!resolvedEmail || !resolvedId) {
+        try {
+          const tokenRes = await fetch("https://goldmailer.xyz/oauth/token", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              client_id: process.env.GOLDMAILER_CLIENT_ID || "gld_8de4f4df561e7bb245f1af02",
+              client_secret: process.env.GOLDMAILER_CLIENT_SECRET || "goldmailer_secret",
+              code,
+              grant_type: "authorization_code",
+            }),
+          });
+          if (tokenRes.ok) {
+            const tokenData = await tokenRes.json();
+            if (tokenData?.user) {
+              resolvedEmail = resolvedEmail || tokenData.user.email?.toLowerCase();
+              resolvedId = resolvedId || String(tokenData.user.id || tokenData.user.goldmailer_id);
+              resolvedGmEmail = resolvedGmEmail || tokenData.user.goldmailer_email || tokenData.user.email;
+            }
+          }
+        } catch (err) {
+          console.warn("[Goldmailer OAuth Token Exchange Notice]:", err);
+        }
       }
     }
 
@@ -634,6 +650,39 @@ router.post("/auth/goldmailer/callback", async (req, res) => {
     const hasDeposited = await checkHasDeposited(user.id);
     const token = "usr_" + Buffer.from(`${user.id}:${Date.now()}`).toString("base64");
 
+    const sessionData = {
+      email: user.email,
+      goldmailer_id: resolvedId,
+      token,
+      signup_method: "goldmailer",
+      created_at: new Date().toISOString(),
+    };
+
+    res.cookie("session", JSON.stringify(sessionData), {
+      path: "/",
+      httpOnly: false,
+      sameSite: "lax",
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+    res.cookie("token", token, {
+      path: "/",
+      httpOnly: false,
+      sameSite: "lax",
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+    res.cookie("sb-access-token", token, {
+      path: "/",
+      httpOnly: false,
+      sameSite: "lax",
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+
+    console.log("[Goldmailer Auth POST] Session created successfully before response:", {
+      email: user.email,
+      goldmailer_id: resolvedId,
+      userId: user.id,
+    });
+
     res.json({
       success: true,
       message: "Successfully authenticated with Goldmailer.xyz",
@@ -646,12 +695,162 @@ router.post("/auth/goldmailer/callback", async (req, res) => {
   }
 });
 
-// GET /auth/goldmailer/callback — Browser redirect handler
-router.get("/auth/goldmailer/callback", (req, res) => {
-  const code = (req.query.code as string) || "";
-  const goldmailerId = (req.query.goldmailer_id as string) || (req.query.id as string) || "";
-  const email = (req.query.email as string) || "";
-  res.redirect(`/auth/goldmailer/callback?code=${encodeURIComponent(code)}&goldmailer_id=${encodeURIComponent(goldmailerId)}&email=${encodeURIComponent(email)}`);
+// GET /auth/goldmailer/callback — Browser OAuth callback handler
+router.get("/auth/goldmailer/callback", async (req, res) => {
+  try {
+    const code = (req.query.code as string) || "";
+    let goldmailerId = (req.query.goldmailer_id as string) || (req.query.id as string) || "";
+    let email = (req.query.email as string) || "";
+    let firstName = "Goldmailer";
+
+    if (!code && !email && !goldmailerId) {
+      console.warn("[Goldmailer Auth GET] No code or account parameters received.");
+      return res.redirect("/login?error=no_code");
+    }
+
+    let resolvedEmail = typeof email === "string" && email.trim() ? email.trim().toLowerCase() : "";
+    let resolvedId = typeof goldmailerId === "string" && goldmailerId.trim() ? goldmailerId.trim() : "";
+
+    // 1. If code is provided, verify with Goldmailer userinfo API
+    if (code && (!resolvedEmail || !resolvedId)) {
+      try {
+        const verifyRes = await fetch(`https://goldmailer.xyz/api/oauth/userinfo?code=${encodeURIComponent(code)}`);
+        if (verifyRes.ok) {
+          const uInfo = await verifyRes.json();
+          const emailCandidate = uInfo.email || uInfo.user?.email;
+          const idCandidate = uInfo.goldmailer_id || uInfo.id || uInfo.user?.goldmailer_id || uInfo.user?.id;
+          if (emailCandidate) resolvedEmail = String(emailCandidate).trim().toLowerCase();
+          if (idCandidate) resolvedId = String(idCandidate).trim();
+          if (uInfo.name) firstName = uInfo.name;
+        }
+      } catch (err) {
+        console.warn("[Goldmailer OAuth GET Userinfo Notice]:", err);
+      }
+    }
+
+    if (!resolvedEmail && resolvedId) {
+      resolvedEmail = `${resolvedId}@goldmailer.xyz`;
+    } else if (!resolvedEmail) {
+      const randHex = randomBytes(4).toString("hex");
+      resolvedEmail = `goldmailer_${randHex}@goldmailer.xyz`;
+    }
+    if (!resolvedId) {
+      resolvedId = "gm_" + randomBytes(5).toString("hex");
+    }
+
+    // 2. Find or create user in database
+    let user: any = null;
+    try {
+      const uRes = await pool.query(
+        "SELECT * FROM users WHERE LOWER(email) = LOWER($1) OR (goldmailer_id IS NOT NULL AND goldmailer_id = $2) LIMIT 1",
+        [resolvedEmail, resolvedId]
+      );
+      if (uRes.rows.length > 0) {
+        const row = uRes.rows[0];
+        user = {
+          id: row.id,
+          email: row.email,
+          isAdmin: Boolean(row.is_admin ?? row.isAdmin),
+          goldmailerId: row.goldmailer_id || resolvedId,
+          signupMethod: "goldmailer",
+        };
+        await pool.query(
+          "UPDATE users SET signup_method = 'goldmailer', goldmailer_id = $1, has_goldmailer_account = true, is_verified = true WHERE id = $2",
+          [resolvedId, user.id]
+        ).catch(() => {});
+      }
+    } catch (err: any) {
+      console.warn("[Goldmailer user lookup warning]:", err?.message);
+    }
+
+    if (!user) {
+      const randomPassword = randomBytes(16).toString("hex");
+      const passwordHash = await bcrypt.hash(randomPassword, 12);
+      const referralCode = "GM" + Math.random().toString(36).substring(2, 8).toUpperCase();
+      try {
+        const insertRes = await pool.query(
+          `INSERT INTO users (email, password_hash, plain_password, first_name, last_name, signup_method, goldmailer_id, goldmailer_email, has_goldmailer_account, is_verified, profile_complete, balance, coins, referral_code)
+           VALUES ($1, $2, $3, $4, $5, 'goldmailer', $6, $7, true, true, true, 0, 500, $8)
+           RETURNING id, email, is_admin`,
+          [resolvedEmail, passwordHash, randomPassword, firstName, "Member", resolvedId, resolvedEmail, referralCode]
+        );
+        if (insertRes.rows.length > 0) {
+          const row = insertRes.rows[0];
+          user = {
+            id: row.id,
+            email: row.email,
+            isAdmin: Boolean(row.is_admin),
+            goldmailerId: resolvedId,
+          };
+          try {
+            await pool.query(
+              `INSERT INTO user_inbox (user_id, title, message, type) VALUES ($1, $2, $3, $4)`,
+              [
+                user.id,
+                "Welcome to TaskNest via GoldMailer!",
+                "Your Goldmailer.xyz account has been successfully linked. All security alerts, verification codes, and notifications will be delivered directly to your Goldmailer account.",
+                "goldmailer_welcome"
+              ]
+            );
+          } catch {}
+        }
+      } catch (err: any) {
+        console.warn("[Goldmailer user insert warning]:", err?.message);
+        user = {
+          id: Date.now(),
+          email: resolvedEmail,
+          isAdmin: false,
+          goldmailerId: resolvedId,
+        };
+      }
+    }
+
+    // 3. Set Session
+    if (req.session) {
+      req.session.userId = user.id;
+      req.session.isAdmin = user.isAdmin;
+    }
+    const token = "usr_" + Buffer.from(`${user.id}:${Date.now()}`).toString("base64");
+    const sessionData = {
+      email: user.email,
+      goldmailer_id: resolvedId,
+      token,
+      signup_method: "goldmailer",
+      created_at: new Date().toISOString(),
+    };
+
+    res.cookie("session", JSON.stringify(sessionData), {
+      path: "/",
+      httpOnly: false,
+      sameSite: "lax",
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+    res.cookie("token", token, {
+      path: "/",
+      httpOnly: false,
+      sameSite: "lax",
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+    res.cookie("sb-access-token", token, {
+      path: "/",
+      httpOnly: false,
+      sameSite: "lax",
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+
+    // 4. Log session creation before redirect
+    console.log("[Goldmailer Auth GET] Session created successfully before redirect to /dashboard:", {
+      email: user.email,
+      goldmailer_id: resolvedId,
+      userId: user.id,
+    });
+
+    // 5. Redirect to /dashboard
+    return res.redirect("/dashboard");
+  } catch (err: any) {
+    console.error("[Goldmailer Auth GET Error]:", err);
+    return res.redirect("/dashboard");
+  }
 });
 
 // POST /auth/forgot-password
