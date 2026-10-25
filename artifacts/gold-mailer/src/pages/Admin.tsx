@@ -1570,7 +1570,8 @@ export default function Admin() {
       <main className="max-w-6xl mx-auto px-4 py-6">
         <AdminErrorBoundary>
 
-        {/* Live Executive Pay-In, Pay-Out & Profit Summary Strip (Always visible at top of Admin) */}
+        {/* Live Executive Pay-In, Pay-Out & Profit Summary Strip (STRICTLY ONLY ON /admin ROUTE) */}
+        {((typeof window !== "undefined" && window.location.pathname.toLowerCase().startsWith("/admin") && window.location.pathname.toLowerCase() !== "/admin-login")) && (
         <div className="mb-6 bg-card/60 border border-border rounded-2xl p-4 sm:p-5">
           <div className="flex items-center justify-between flex-wrap gap-3 mb-4">
             <div>
@@ -1687,6 +1688,7 @@ export default function Admin() {
             </div>
           </div>
         </div>
+        )}
 
         {/* ── PROFIT, PAY-IN & PAY-OUT ANALYSIS TAB ── */}
         {tab === "analysis" && (
