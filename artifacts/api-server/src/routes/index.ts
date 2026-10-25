@@ -21,6 +21,7 @@ import surveysRouter from "./surveys";
 import currencyRouter from "./currency";
 import discoverRouter from "./discover";
 import socialVerificationRouter from "./social-verification";
+import socialBlockReportRouter from "./social-block-report";
 
 const router: IRouter = Router();
 
@@ -46,6 +47,7 @@ router.use(discoverRouter);
 router.use("/api", discoverRouter);
 router.use(socialVerificationRouter);
 router.use("/api", socialVerificationRouter);
+router.use(socialBlockReportRouter);
 
 router.use(monetagRouter);
 router.use(webhooksRouter);

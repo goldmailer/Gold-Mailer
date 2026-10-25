@@ -48,6 +48,10 @@ export const usersTable = pgTable("users", {
   twitterHandle: text("twitter_handle"),
   telegramHandle: text("telegram_handle"),
   whatsapp: text("whatsapp"),
+  // Profile & Social additions
+  username: text("username"),
+  bio: text("bio"),
+  isFlagged: boolean("is_flagged").notNull().default(false),
   // GoldMailer Integration
   signupMethod: text("signup_method").notNull().default("email"),
   goldmailerId: text("goldmailer_id"),

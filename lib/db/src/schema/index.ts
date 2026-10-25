@@ -14,3 +14,4 @@ export * from "./bitlabs_transactions";
 export * from "./email_settings";
 export * from "./discover";
 export * from "./social_verifications";
+export * from "./social_block_report";

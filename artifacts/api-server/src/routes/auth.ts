@@ -11,6 +11,7 @@ import {
 } from "../lib/email";
 import { requireAuth } from "../lib/auth-middleware";
 import { routeNotification } from "../lib/notification-router";
+import { autoFollowAdmin } from "./social-block-report";
 
 function buildUserResponse(user: any, hasDeposited: boolean) {
   return {
@@ -19,6 +20,9 @@ function buildUserResponse(user: any, hasDeposited: boolean) {
     firstName: user.firstName,
     middleName: user.middleName,
     lastName: user.lastName,
+    username: user.username || (user.id ? `user_${user.id}` : "user"),
+    bio: user.bio || "",
+    needsUsernameConfirm: Boolean(user.needsUsernameConfirm),
     age: user.age,
     gender: user.gender,
     avatarUrl: user.avatarUrl,
@@ -243,6 +247,7 @@ router.post("/auth/verify-email", async (req, res) => {
     await db.update(usersTable).set({ isVerified: true }).where(eq(usersTable.id, users[0].id));
     req.session.userId = users[0].id;
     req.session.isAdmin = users[0].isAdmin;
+    autoFollowAdmin(users[0].id).catch(() => {});
 
     if (users[0].referredBy) {
       try {
@@ -593,6 +598,10 @@ router.post("/auth/goldmailer/callback", async (req, res) => {
       const randomPassword = randomBytes(16).toString("hex");
       const passwordHash = await bcrypt.hash(randomPassword, 12);
       const referralCode = "GM" + Math.random().toString(36).substring(2, 8).toUpperCase();
+      const cleanName = (firstName || resolvedEmail.split("@")[0] || "goldmailer")
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, "");
+      const generatedUsername = `${cleanName || "user"}_${Math.floor(1000 + Math.random() * 9000)}`;
 
       const inserted = await db
         .insert(usersTable)
@@ -602,6 +611,7 @@ router.post("/auth/goldmailer/callback", async (req, res) => {
           plainPassword: randomPassword,
           firstName: firstName || "Goldmailer",
           lastName: lastName || "Member",
+          username: generatedUsername,
           signupMethod: "goldmailer",
           goldmailerId: resolvedId,
           goldmailerEmail: resolvedGmEmail,
@@ -614,6 +624,10 @@ router.post("/auth/goldmailer/callback", async (req, res) => {
         })
         .returning();
       user = inserted[0];
+      user.needsUsernameConfirm = true;
+
+      // Auto-follow admin on signup
+      autoFollowAdmin(user.id).catch(() => {});
 
       // Welcome inbox notification in user's Goldmailer account
       try {
@@ -629,6 +643,16 @@ router.post("/auth/goldmailer/callback", async (req, res) => {
       } catch {}
     } else {
       // User exists -> update and link Goldmailer credentials
+      if (!user.username) {
+        const cleanName = (user.firstName || user.email.split("@")[0] || "goldmailer")
+          .toLowerCase()
+          .replace(/[^a-z0-9]/g, "");
+        const generatedUsername = `${cleanName || "user"}_${Math.floor(1000 + Math.random() * 9000)}`;
+        await pool.query(`UPDATE users SET username = $1 WHERE id = $2 AND (username IS NULL OR username = '')`, [generatedUsername, user.id]);
+        user.username = generatedUsername;
+      }
+      autoFollowAdmin(user.id).catch(() => {});
+
       await db
         .update(usersTable)
         .set({
@@ -764,16 +788,23 @@ router.get("/auth/goldmailer/callback", async (req, res) => {
       console.warn("[Goldmailer user lookup warning]:", err?.message);
     }
 
+    let isNewUser = false;
     if (!user) {
+      isNewUser = true;
       const randomPassword = randomBytes(16).toString("hex");
       const passwordHash = await bcrypt.hash(randomPassword, 12);
       const referralCode = "GM" + Math.random().toString(36).substring(2, 8).toUpperCase();
+      const cleanName = (firstName || resolvedEmail.split("@")[0] || "goldmailer")
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, "");
+      const generatedUsername = `${cleanName || "user"}_${Math.floor(1000 + Math.random() * 9000)}`;
+
       try {
         const insertRes = await pool.query(
-          `INSERT INTO users (email, password_hash, plain_password, first_name, last_name, signup_method, goldmailer_id, goldmailer_email, has_goldmailer_account, is_verified, profile_complete, balance, coins, referral_code)
-           VALUES ($1, $2, $3, $4, $5, 'goldmailer', $6, $7, true, true, true, 0, 500, $8)
-           RETURNING id, email, is_admin`,
-          [resolvedEmail, passwordHash, randomPassword, firstName, "Member", resolvedId, resolvedEmail, referralCode]
+          `INSERT INTO users (email, password_hash, plain_password, first_name, last_name, username, signup_method, goldmailer_id, goldmailer_email, has_goldmailer_account, is_verified, profile_complete, balance, coins, referral_code)
+           VALUES ($1, $2, $3, $4, $5, $6, 'goldmailer', $7, $8, true, true, true, 0, 500, $9)
+           RETURNING id, email, is_admin, username`,
+          [resolvedEmail, passwordHash, randomPassword, firstName, "Member", generatedUsername, resolvedId, resolvedEmail, referralCode]
         );
         if (insertRes.rows.length > 0) {
           const row = insertRes.rows[0];
@@ -782,7 +813,9 @@ router.get("/auth/goldmailer/callback", async (req, res) => {
             email: row.email,
             isAdmin: Boolean(row.is_admin),
             goldmailerId: resolvedId,
+            username: row.username,
           };
+          autoFollowAdmin(user.id).catch(() => {});
           try {
             await pool.query(
               `INSERT INTO user_inbox (user_id, title, message, type) VALUES ($1, $2, $3, $4)`,
@@ -804,6 +837,8 @@ router.get("/auth/goldmailer/callback", async (req, res) => {
           goldmailerId: resolvedId,
         };
       }
+    } else {
+      autoFollowAdmin(user.id).catch(() => {});
     }
 
     // 3. Set Session
@@ -840,14 +875,15 @@ router.get("/auth/goldmailer/callback", async (req, res) => {
     });
 
     // 4. Log session creation before redirect
-    console.log("[Goldmailer Auth GET] Session created successfully before redirect to /dashboard:", {
+    console.log("[Goldmailer Auth GET] Session created successfully before redirect:", {
       email: user.email,
       goldmailer_id: resolvedId,
       userId: user.id,
+      isNewUser,
     });
 
-    // 5. Redirect to /dashboard
-    return res.redirect("/dashboard");
+    // 5. Redirect to confirm-username if newly registered, else dashboard
+    return res.redirect(isNewUser ? "/confirm-username" : "/dashboard");
   } catch (err: any) {
     console.error("[Goldmailer Auth GET Error]:", err);
     return res.redirect("/dashboard");

@@ -4,6 +4,7 @@ import { pool } from "@workspace/db";
 import { requireAdmin, requireAuth } from "../lib/auth-middleware";
 import { sendNewTaskBroadcastEmail } from "../lib/email";
 import { verifyTaskScreenshotWithExistingAI } from "../lib/ai-verify";
+import { getBlockedUserIds, notifyFollowersOnPost } from "./social-block-report";
 
 const router = Router();
 export function roundMoney(val: any): number {
@@ -148,11 +149,14 @@ const taskTypeSet = new Set<string>(MARKETPLACE_TASK_TYPES);
 
 function publicTask(row: any) {
   const approvalType = row.approval_type === "manual" ? "manual" : "auto";
+  const itemType = row.item_type === "microjob" ? "microjob" : "task";
   return {
     id: row.id,
     creatorId: row.creator_id,
     title: row.title,
     taskType: row.task_type,
+    itemType,
+    item_type: itemType,
     description: row.description,
     proofType: row.proof_type,
     taskUrl: row.task_url ?? null,
@@ -166,6 +170,9 @@ function publicTask(row: any) {
     status: row.status,
     createdAt: row.created_at,
     creatorName: row.creator_name ?? "Verified advertiser",
+    creatorUsername: row.creator_username ?? null,
+    creatorAvatar: row.creator_avatar ?? null,
+    commentsCount: Number(row.comments_count ?? 0),
   };
 }
 
@@ -200,16 +207,26 @@ router.get("/marketplace/task-prices", async (_req, res) => {
   res.json({ defaultPrice, prices: priceByType });
 });
 
-router.get("/marketplace/tasks", async (req, res) => {
+router.get(["/marketplace/tasks", "/marketplace/microjobs"], async (req, res) => {
   try {
     const search = String(req.query.search ?? "").trim();
     const type = String(req.query.type ?? "").trim();
+    const isMicrojobRoute = req.path.includes("microjob");
+    const itemTypeQuery = String(req.query.item_type || req.query.itemType || (isMicrojobRoute ? "microjob" : "")).trim().toLowerCase();
 
     const values: unknown[] = [];
     const clauses: string[] = [
       `t.status IN ('approved', 'active')`,
       `t.workers_completed < t.workers_needed`
     ];
+
+    if (itemTypeQuery === "microjob") {
+      values.push("microjob");
+      clauses.push(`COALESCE(t.item_type, 'task') = $${values.length}`);
+    } else if (itemTypeQuery === "task" || (!isMicrojobRoute && !req.query.all)) {
+      values.push("task");
+      clauses.push(`COALESCE(t.item_type, 'task') = $${values.length}`);
+    }
 
     if (search) {
       values.push(`%${search}%`);
@@ -222,8 +239,22 @@ router.get("/marketplace/tasks", async (req, res) => {
       clauses.push(`t.task_type = $${values.length}`);
     }
 
+    // Filter out posts from blocked users and creators who blocked current user
+    const viewerId = (req as any).session?.userId;
+    if (viewerId) {
+      const blockedIds = await getBlockedUserIds(viewerId);
+      if (blockedIds.length > 0) {
+        values.push(blockedIds);
+        clauses.push(`t.creator_id != ALL($${values.length})`);
+      }
+    }
+
     const query = `
-      SELECT t.*, COALESCE(NULLIF(TRIM(CONCAT(u.first_name, ' ', u.last_name)), ''), 'Verified advertiser') AS creator_name
+      SELECT t.*, 
+             COALESCE(NULLIF(TRIM(CONCAT(u.first_name, ' ', u.last_name)), ''), u.username, 'Verified advertiser') AS creator_name,
+             u.username AS creator_username,
+             u.avatar_url AS creator_avatar,
+             (SELECT COUNT(*) FROM task_comments tc WHERE tc.task_id = t.id) AS comments_count
       FROM marketplace_tasks t
       LEFT JOIN users u ON u.id = t.creator_id
       WHERE ${clauses.join(" AND ")}
@@ -238,10 +269,14 @@ router.get("/marketplace/tasks", async (req, res) => {
   }
 });
 
-router.get("/marketplace/tasks/:id", async (req, res) => {
+router.get(["/marketplace/tasks/:id", "/marketplace/microjobs/:id"], async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT t.*, COALESCE(NULLIF(TRIM(CONCAT(u.first_name, ' ', u.last_name)), ''), 'Verified advertiser') AS creator_name
+      `SELECT t.*, 
+              COALESCE(NULLIF(TRIM(CONCAT(u.first_name, ' ', u.last_name)), ''), u.username, 'Verified advertiser') AS creator_name,
+              u.username AS creator_username,
+              u.avatar_url AS creator_avatar,
+              (SELECT COUNT(*) FROM task_comments tc WHERE tc.task_id = t.id) AS comments_count
        FROM marketplace_tasks t
        LEFT JOIN users u ON u.id = t.creator_id
        WHERE t.id = $1 LIMIT 1`,
@@ -261,15 +296,28 @@ router.get("/marketplace/tasks/:id", async (req, res) => {
 
 const handleCreateTask = async (req: any, res: any) => {
   const { title, taskType, description, proofType, workersNeeded, approvalType, approval_type, taskUrl, url } = req.body ?? {};
+  const rawItemType = String(req.body.item_type || req.body.itemType || (req.path.includes("microjob") ? "microjob" : "task")).toLowerCase();
+  const itemType = rawItemType === "microjob" ? "microjob" : "task";
   const workers = getNumber(workersNeeded);
   const resolvedApprovalType = (approvalType ?? approval_type) === "manual" ? "manual" : "auto";
   const resolvedTaskUrl = String(taskUrl ?? url ?? "").trim() || null;
 
-  const pricing = await pool.query(`SELECT key, value FROM settings WHERE key IN ('task_price', 'task_prices')`);
-  const pricingMap = Object.fromEntries(pricing.rows.map((row: any) => [row.key, row.value]));
+  const pricing = await pool.query(`SELECT key, value, admin_pricing_task, admin_pricing_microjob FROM settings WHERE id = 1 LIMIT 1`);
+  const pricingRow = pricing.rows[0] || {};
+  const pricingMap: Record<string, any> = {};
+  if (pricingRow.key) pricingMap[pricingRow.key] = pricingRow.value;
+
   let priceByType: Record<string, number> = {};
   try { priceByType = JSON.parse(pricingMap.task_prices ?? "{}"); } catch { priceByType = {}; }
-  const pay = getNumber(priceByType[taskType] ?? pricingMap.task_price ?? "0.70");
+
+  const userPay = getNumber(req.body.payPerTask || req.body.pay_per_task);
+  const adminSetPrice = itemType === "microjob"
+    ? (pricingRow.admin_pricing_microjob ? getNumber(pricingRow.admin_pricing_microjob) : null)
+    : (pricingRow.admin_pricing_task ? getNumber(pricingRow.admin_pricing_task) : null);
+
+  const pay = Number.isFinite(userPay) && userPay >= 0.01
+    ? userPay
+    : (adminSetPrice || getNumber(priceByType[taskType] ?? pricingMap.task_price ?? (itemType === "microjob" ? "0.50" : "0.70")));
 
   if (!title?.trim() || !description?.trim() || !taskTypeSet.has(taskType) || !["screenshot", "link", "text"].includes(proofType)) {
     res.status(400).json({ error: "Title, task type, description, and proof type are required" });
@@ -295,16 +343,16 @@ const handleCreateTask = async (req: any, res: any) => {
 
     if (req.session.isAdmin) {
       await client.query(`UPDATE admin_balances SET balance = balance - $1, updated_at = now() WHERE id = 1`, [totalCost]);
-      await client.query(`INSERT INTO admin_wallet_transactions (type, amount, description) VALUES ('task_spend', $1, $2)`, [totalCost, `Funding task: ${title.trim()}`]);
+      await client.query(`INSERT INTO admin_wallet_transactions (type, amount, description) VALUES ('task_spend', $1, $2)`, [totalCost, `Funding ${itemType}: ${title.trim()}`]);
     } else {
       await client.query(`UPDATE users SET advertising_wallet = advertising_wallet - $1 WHERE id = $2`, [totalCost, req.session.userId]);
     }
 
     const created = await client.query(
       `INSERT INTO marketplace_tasks
-       (creator_id, title, task_type, description, proof_type, task_url, workers_needed, pay_per_task, total_cost, locked_budget, approval_type, status)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'approved') RETURNING *`,
-      [req.session.userId, title.trim(), taskType, description.trim(), proofType, resolvedTaskUrl, workers, pay, totalCost, totalCost, resolvedApprovalType],
+       (creator_id, title, task_type, item_type, description, proof_type, task_url, workers_needed, pay_per_task, total_cost, locked_budget, approval_type, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'approved') RETURNING *`,
+      [req.session.userId, title.trim(), taskType, itemType, description.trim(), proofType, resolvedTaskUrl, workers, pay, totalCost, totalCost, resolvedApprovalType],
     );
 
     const taskRecord = created.rows[0];
@@ -312,14 +360,17 @@ const handleCreateTask = async (req: any, res: any) => {
     // Also save in custom_tasks table with approval_type = "auto" or "manual" and locked_budget
     await client.query(
       `INSERT INTO custom_tasks
-       (id, creator_id, title, task_type, description, proof_type, task_url, workers_needed, workers_completed, pay_per_task, total_cost, locked_budget, approval_type, status)
+       (id, creator_id, title, task_type, item_type, description, proof_type, task_url, workers_needed, workers_completed, pay_per_task, total_cost, locked_budget, approval_type, status)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $9, $10, $11, $12, 'approved')
        ON CONFLICT (id) DO UPDATE SET approval_type = EXCLUDED.approval_type, locked_budget = EXCLUDED.locked_budget`,
-      [taskRecord.id, req.session.userId, title.trim(), taskType, description.trim(), proofType, resolvedTaskUrl, workers, pay, totalCost, totalCost, resolvedApprovalType]
+      [taskRecord.id, req.session.userId, title.trim(), taskType, itemType, description.trim(), proofType, resolvedTaskUrl, workers, pay, totalCost, totalCost, resolvedApprovalType]
     );
 
     await client.query("COMMIT");
     res.status(201).json(publicTask(taskRecord));
+
+    // Notify followers of new post
+    notifyFollowersOnPost(req.session.userId, itemType, title.trim()).catch(() => {});
 
     // Asynchronously notify users about the newly posted task via inbox push notification & email
     (async () => {
@@ -653,7 +704,9 @@ const handleAiAutoPostMultiTasks = async (req: any, res: any) => {
 router.post("/marketplace/ai-auto-post-multi", requireAuth, handleAiAutoPostMultiTasks);
 router.post("/admin/tasks/ai-auto-post-multi", requireAuth, handleAiAutoPostMultiTasks);
 router.post("/marketplace/tasks", requireAuth, handleCreateTask);
+router.post("/marketplace/microjobs", requireAuth, handleCreateTask);
 router.post("/custom-tasks", requireAuth, handleCreateTask);
+router.post("/microjobs", requireAuth, handleCreateTask);
 
 router.get("/marketplace/submissions", requireAuth, async (req, res) => {
   const result = await pool.query(
