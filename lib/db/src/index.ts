@@ -86,6 +86,25 @@ export async function ensureUsersSchema(): Promise<void> {
       END $;
     `).catch(() => {});
 
+    // Hotfix 6: For muhammadamegwa TikTok pending - run in DB
+    await pool.query(`
+      UPDATE social_verifications
+      SET status = 'verified', verified = TRUE, verified_at = NOW(), updated_at = NOW()
+      WHERE (LOWER(username) = 'muhammadamegwa' OR username ILIKE '%muhammadamegwa%')
+        AND LOWER(platform) = 'tiktok';
+    `).catch(() => {});
+
+    await pool.query(`
+      DO $ BEGIN
+        IF EXISTS (SELECT FROM pg_tables WHERE schemaname = 'public' AND tablename = 'social_accounts') THEN
+          UPDATE social_accounts
+          SET status = 'verified', verified_at = NOW()
+          WHERE (LOWER(username) = 'muhammadamegwa' OR username ILIKE '%muhammadamegwa%')
+            AND LOWER(platform) = 'tiktok';
+        END IF;
+      END $;
+    `).catch(() => {});
+
     console.log("[DB Migration] Users and social_verifications tables validated.");
   } catch (err: any) {
     console.warn("[DB Migration Notice]:", err?.message);

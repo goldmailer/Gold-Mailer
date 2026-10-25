@@ -107,7 +107,7 @@ export function SocialVerificationModal({
         onVerified(data);
       } else {
         const loadedBio = data.bio || data.bioSnippet || "";
-        const failMessage = data.message || `We loaded bio: '${loadedBio || "Empty bio"}' - but didn't find code. Make sure you saved?`;
+        const failMessage = data.message || (loadedBio ? `We loaded bio: '${loadedBio}' - but didn't find code. Make sure you saved?` : `Could not read public bio for @${cleanUser} on ${platformName}. Make sure your profile is public and bio is saved.`);
         setStatusResult({
           type: "not_found",
           message: failMessage,
