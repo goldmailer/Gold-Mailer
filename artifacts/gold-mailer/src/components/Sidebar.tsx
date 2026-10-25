@@ -47,7 +47,8 @@ export function Sidebar() {
   const navItems = [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/discover", label: "Discover", icon: Compass },
-    { href: "/tasks", label: "Tasks & Jobs", icon: ClipboardList },
+    { href: "/tasks", label: "Tasks Feed", icon: ClipboardList },
+    { href: "/microjobs", label: "Microjobs Feed", icon: BriefcaseBusiness },
     { href: "/surveys", label: "Surveys & Offers", icon: Layers },
     { href: "/deposit", label: "Deposit", icon: ArrowDownCircle },
     { href: "/withdraw", label: "Withdraw", icon: ArrowUpCircle },
@@ -56,10 +57,11 @@ export function Sidebar() {
     { href: "/exchange", label: "Exchange", icon: ArrowLeftRight },
     { href: "/crypto", label: "Crypto Prices", icon: BarChart2 },
     { href: "/post-task", label: "Post a Task", icon: PlusCircle },
-    { href: "/my-tasks", label: "My Tasks", icon: BriefcaseBusiness },
+    { href: "/post-microjob", label: "Post a Microjob", icon: PlusCircle },
+    { href: "/my-tasks", label: "My Campaigns", icon: BriefcaseBusiness },
     { href: "/submissions", label: "My Submissions", icon: BriefcaseBusiness },
     { href: "/referrals", label: (t("nav.referrals") || "Referrals") + " (+$0.0015)", icon: Users },
-    { href: "/profile", label: "Social Accounts", icon: User },
+    { href: "/profile", label: "Social Profile", icon: User },
     { href: "/settings", label: t("nav.settings") || "Settings", icon: Settings },
   ];
 
@@ -134,6 +136,14 @@ export function Sidebar() {
               }`}
             >
               Tasks
+            </Link>
+            <Link
+              href="/microjobs"
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${
+                location === "/microjobs" ? "bg-cyan-400/15 text-cyan-400" : "text-zinc-300 hover:text-white hover:bg-white/5"
+              }`}
+            >
+              Microjobs
             </Link>
             <Link
               href="/surveys"

@@ -9,7 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useLanguage } from "@/i18n/LanguageContext";
 import { SUPPORTED_LANGUAGES, LANGUAGE_NAMES } from "@/i18n/LanguageContext";
 import { ALL_COUNTRIES } from "@/lib/countries";
-import { User, Mail, Lock, Globe, Eye, EyeOff, ShieldCheck, CheckCircle2, Clock, AlertTriangle, MessageSquare, LogOut, Share2, ExternalLink } from "lucide-react";
+import { User, Mail, Lock, Globe, Eye, EyeOff, ShieldCheck, CheckCircle2, Clock, AlertTriangle, MessageSquare, LogOut, Share2, ExternalLink, UserX, Loader2, RefreshCw } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getGetMeQueryKey } from "@workspace/api-client-react";
 
@@ -49,6 +49,53 @@ export default function Settings() {
 
   const [showCurrent, setShowCurrent] = useState(false);
   const [showNew, setShowNew] = useState(false);
+
+  // Blocked users management state
+  const [blockedUsers, setBlockedUsers] = useState<any[]>([]);
+  const [loadingBlocks, setLoadingBlocks] = useState(false);
+  const [unblockingId, setUnblockingId] = useState<number | null>(null);
+
+  const fetchBlockedUsers = async () => {
+    setLoadingBlocks(true);
+    try {
+      const res = await fetch("/api/user/blocks", { credentials: "include" });
+      if (res.ok) {
+        const data = await res.json();
+        setBlockedUsers(Array.isArray(data) ? data : []);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setLoadingBlocks(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchBlockedUsers();
+  }, []);
+
+  const handleUnblock = async (blockedUserId: number, username: string) => {
+    setUnblockingId(blockedUserId);
+    try {
+      const res = await fetch("/api/user/unblock", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ targetUserId: blockedUserId }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast({ title: "Failed to unblock", description: data.error, variant: "destructive" });
+        return;
+      }
+      toast({ title: "User Unblocked", description: `@${username} has been unblocked.` });
+      setBlockedUsers((prev) => prev.filter((b) => b.blockedId !== blockedUserId));
+    } catch {
+      toast({ title: "Error", description: "Failed to unblock user", variant: "destructive" });
+    } finally {
+      setUnblockingId(null);
+    }
+  };
 
   useEffect(() => {
     if (user) {
@@ -704,6 +751,75 @@ export default function Settings() {
                 {savingPw ? "Updating Password..." : "Verify & Update Password"}
               </Button>
             </div>
+          </div>
+
+          {/* Blocked Accounts Card */}
+          <div className="bg-card border border-border rounded-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-destructive/15 flex items-center justify-center text-destructive">
+                  <UserX size={18} />
+                </div>
+                <div>
+                  <h2 className="font-bold">Blocked Accounts</h2>
+                  <p className="text-xs text-muted-foreground">
+                    Users you block will not see your posts or profile, and their posts won't appear on your feeds.
+                  </p>
+                </div>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={fetchBlockedUsers}
+                disabled={loadingBlocks}
+                className="text-xs text-muted-foreground hover:text-foreground"
+              >
+                <RefreshCw size={14} className={loadingBlocks ? "animate-spin" : ""} />
+              </Button>
+            </div>
+
+            {loadingBlocks ? (
+              <div className="py-6 text-center text-xs text-muted-foreground flex items-center justify-center gap-2">
+                <Loader2 size={14} className="animate-spin text-primary" /> Loading blocked accounts...
+              </div>
+            ) : blockedUsers.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
+                You have not blocked any users.
+              </div>
+            ) : (
+              <div className="divide-y divide-border">
+                {blockedUsers.map((b) => {
+                  const displayName = [b.firstName, b.lastName].filter(Boolean).join(" ") || b.username || `User #${b.blockedId}`;
+                  const isUnblocking = unblockingId === b.blockedId;
+                  return (
+                    <div key={b.id || b.blockedId} className="flex items-center justify-between py-3 gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        {b.avatarUrl ? (
+                          <img src={b.avatarUrl} alt={displayName} className="w-9 h-9 rounded-full object-cover shrink-0" />
+                        ) : (
+                          <div className="w-9 h-9 rounded-full bg-muted flex items-center justify-center font-bold text-xs text-muted-foreground shrink-0">
+                            {displayName[0]?.toUpperCase()}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold truncate text-foreground">{displayName}</p>
+                          {b.username && <p className="text-xs text-muted-foreground truncate">@{b.username}</p>}
+                        </div>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleUnblock(b.blockedId, b.username || displayName)}
+                        disabled={isUnblocking}
+                        className="text-xs font-bold border-border shrink-0 cursor-pointer hover:bg-destructive/10 hover:text-destructive hover:border-destructive/30"
+                      >
+                        {isUnblocking ? "Unblocking..." : "Unblock"}
+                      </Button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* Dedicated Logout Card */}

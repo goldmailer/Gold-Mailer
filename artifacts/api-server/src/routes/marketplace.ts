@@ -239,6 +239,11 @@ router.get(["/marketplace/tasks", "/marketplace/microjobs"], async (req, res) =>
       clauses.push(`t.task_type = $${values.length}`);
     }
 
+    if (req.query.creatorId) {
+      values.push(Number(req.query.creatorId));
+      clauses.push(`t.creator_id = $${values.length}`);
+    }
+
     // Filter out posts from blocked users and creators who blocked current user
     const viewerId = (req as any).session?.userId;
     if (viewerId) {

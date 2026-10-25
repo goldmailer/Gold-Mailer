@@ -54,8 +54,11 @@ export interface AdaptedTask {
   workersNeeded: number;
 }
 
-export default function PostTask() {
-  const [, setLocation] = useLocation();
+export default function PostTask({ initialItemType }: { initialItemType?: "task" | "microjob" } = {}) {
+  const [location, setLocation] = useLocation();
+  const isMicrojob = initialItemType === "microjob" || location.includes("microjob");
+  const itemType = isMicrojob ? "microjob" : "task";
+
   const { user } = useAuth();
   const { toast } = useToast();
   const { convert } = useLiveCurrency(user?.country);
@@ -68,13 +71,22 @@ export default function PostTask() {
   // ── Single Task Form State ──
   const [form, setForm] = useState({
     title: "",
-    taskType: taskTypes[0],
+    taskType: isMicrojob ? "Social media engagement" : taskTypes[0],
     description: "",
     proofType: "screenshot",
     taskUrl: "",
     workersNeeded: "10",
     approvalType: "auto" as "auto" | "manual",
   });
+
+  // Social Task & Auto AI Verification state
+  const [isSocialTask, setIsSocialTask] = useState(isMicrojob);
+  const [socialPlatform, setSocialPlatform] = useState("instagram");
+  const [targetUsername, setTargetUsername] = useState("");
+  const [targetLink, setTargetLink] = useState("");
+  const [requirementText, setRequirementText] = useState("");
+  const [verificationMode, setVerificationMode] = useState<"auto" | "manual">("auto");
+  const [customPay, setCustomPay] = useState("");
 
   // ── AI Multi-Task Form State ──
   const [multiRawText, setMultiRawText] = useState("");
@@ -99,6 +111,20 @@ export default function PostTask() {
     },
   });
 
+  // Fetch admin pricing config (Task vs Microjob separate, blank default)
+  const { data: pricingConfig } = useQuery<{ adminPricingTask: string | null; adminPricingMicrojob: string | null }>({
+    queryKey: ["admin-pricing-config"],
+    queryFn: async () => {
+      try {
+        const res = await fetch("/api/admin/settings/pricing-config", { credentials: "include", headers: getAuthHeaders() });
+        if (res.ok) return res.json();
+        return { adminPricingTask: null, adminPricingMicrojob: null };
+      } catch {
+        return { adminPricingTask: null, adminPricingMicrojob: null };
+      }
+    },
+  });
+
   // Fetch task pricing
   const { data: pricingData } = useQuery<{ defaultPrice: number; prices: Record<string, number> }>({
     queryKey: ["task-prices"],
@@ -116,13 +142,29 @@ export default function PostTask() {
   const update = (key: keyof typeof form, value: string) =>
     setForm((current) => ({ ...current, [key]: value }));
 
-  // Dynamic budget calculations for Single Task
+  // Dynamic budget calculations for Single Task (Respects Admin configured separate price or advertiser custom pay)
   const costPerWorker = useMemo(() => {
-    if (pricingData?.prices && form.taskType in pricingData.prices) {
-      return Number(pricingData.prices[form.taskType]) || 0.70;
+    const parsedCustom = parseFloat(customPay);
+    if (!isNaN(parsedCustom) && parsedCustom >= 0.01) {
+      return parsedCustom;
     }
-    return pricingData?.defaultPrice ?? 0.70;
-  }, [pricingData, form.taskType]);
+    if (isMicrojob) {
+      if (pricingConfig?.adminPricingMicrojob) {
+        const p = parseFloat(pricingConfig.adminPricingMicrojob);
+        if (!isNaN(p) && p > 0) return p;
+      }
+      return 0.50;
+    } else {
+      if (pricingConfig?.adminPricingTask) {
+        const p = parseFloat(pricingConfig.adminPricingTask);
+        if (!isNaN(p) && p > 0) return p;
+      }
+      if (pricingData?.prices && form.taskType in pricingData.prices) {
+        return Number(pricingData.prices[form.taskType]) || 0.70;
+      }
+      return pricingData?.defaultPrice ?? 0.70;
+    }
+  }, [customPay, isMicrojob, pricingConfig, pricingData, form.taskType]);
 
   const workersCount = useMemo(() => {
     const n = parseInt(form.workersNeeded, 10);
@@ -248,32 +290,42 @@ export default function PostTask() {
   // Single Task Mutation
   const mutation = useMutation({
     mutationFn: async () => {
-      const response = await fetch("/api/marketplace/tasks", {
+      const endpoint = isMicrojob ? "/api/marketplace/microjobs" : "/api/marketplace/tasks";
+      const response = await fetch(endpoint, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json", ...getAuthHeaders() },
         body: JSON.stringify({
           ...form,
+          item_type: itemType,
+          itemType,
           approval_type: form.approvalType,
           workersNeeded: Number(form.workersNeeded),
+          payPerTask: costPerWorker,
+          isSocialTask,
+          platform: isSocialTask ? socialPlatform : undefined,
+          targetUsername: isSocialTask ? targetUsername.trim() : undefined,
+          targetLink: isSocialTask ? targetLink.trim() : undefined,
+          requirementText: isSocialTask ? requirementText.trim() : undefined,
+          verificationMode: isSocialTask ? verificationMode : undefined,
         }),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error ?? "Unable to post task");
+      if (!response.ok) throw new Error(data.error ?? `Unable to post ${itemType}`);
       return data;
     },
     onSuccess: () => {
       toast({
-        title: "Task posted successfully!",
+        title: isMicrojob ? "⚡ Microjob posted successfully!" : "📋 Task posted successfully!",
         description:
           form.approvalType === "auto"
             ? `Total budget of $${totalBudget.toFixed(2)} locked from your ${walletLabel}. Auto Approve (AI Check) is active.`
             : `Total budget of $${totalBudget.toFixed(2)} locked from your ${walletLabel}. Manual Approve is active.`,
       });
-      setLocation("/my-tasks");
+      setLocation(isMicrojob ? "/microjobs" : "/tasks");
     },
     onError: (error: Error) =>
-      toast({ title: "Could not post task", description: error.message, variant: "destructive" }),
+      toast({ title: `Could not post ${itemType}`, description: error.message, variant: "destructive" }),
   });
 
   // AI Multi-Task Publish Handler
@@ -363,12 +415,21 @@ export default function PostTask() {
               {/* Header Title & Balance */}
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <div>
-                  <p className="text-sm font-bold uppercase tracking-[0.18em] text-primary">
-                    {user?.isAdmin ? "Admin marketplace" : "Advertise"}
-                  </p>
-                  <h1 className="mt-2 text-3xl font-black">Post a task</h1>
+                  <div className="flex items-center gap-2 mb-1.5">
+                    <p className="text-sm font-bold uppercase tracking-[0.18em] text-primary">
+                      {user?.isAdmin ? "Admin marketplace" : "Advertise"}
+                    </p>
+                    <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-primary/20 text-primary">
+                      {isMicrojob ? "⚡ Microjob" : "📋 Task"}
+                    </span>
+                  </div>
+                  <h1 className="text-3xl font-black">
+                    {isMicrojob ? "Create a Microjob" : "Post a Task"}
+                  </h1>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    Reach active workers who will complete actions and submit verified proof.
+                    {isMicrojob
+                      ? "Publish quick-fire microtasks for immediate community execution and rapid proof."
+                      : "Reach active workers who will complete actions and submit verified proof."}
                   </p>
                 </div>
                 <div className="rounded-2xl border border-primary/20 bg-primary/10 px-4 py-2 text-right">
@@ -379,8 +440,36 @@ export default function PostTask() {
                 </div>
               </div>
 
+              {/* Feed Switcher (Tasks vs Microjobs) */}
+              <div className="mt-5 flex gap-2 p-1.5 bg-black/40 border border-white/10 rounded-2xl w-fit">
+                <Link href="/post-task">
+                  <button
+                    type="button"
+                    className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                      !isMicrojob
+                        ? "bg-primary text-black shadow-md"
+                        : "text-muted-foreground hover:text-white"
+                    }`}
+                  >
+                    <BriefcaseBusiness size={14} /> Post Task (/post-task)
+                  </button>
+                </Link>
+                <Link href="/post-microjob">
+                  <button
+                    type="button"
+                    className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                      isMicrojob
+                        ? "bg-amber-400 text-black shadow-md"
+                        : "text-muted-foreground hover:text-white"
+                    }`}
+                  >
+                    <Zap size={14} /> Post Microjob (/post-microjob)
+                  </button>
+                </Link>
+              </div>
+
               {/* ── MAIN POST TASKS OPTIONS: SINGLE VS AI MULTI-TASK ── */}
-              <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-1.5 bg-black/40 border border-white/10 rounded-2xl">
+              <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-1.5 bg-black/40 border border-white/10 rounded-2xl">
                 <button
                   type="button"
                   onClick={() => setPostMode("single")}
@@ -391,7 +480,7 @@ export default function PostTask() {
                   }`}
                 >
                   <PenTool size={16} />
-                  <span>Single Task Post</span>
+                  <span>Single Post</span>
                 </button>
                 <button
                   type="button"
@@ -403,7 +492,7 @@ export default function PostTask() {
                   }`}
                 >
                   <Sparkles size={16} className="text-amber-300 animate-spin" />
-                  <span>🤖 AI Multi-Task Post (Bulk Engine)</span>
+                  <span>🤖 AI Multi-Post (Bulk Engine)</span>
                 </button>
               </div>
 
@@ -413,27 +502,136 @@ export default function PostTask() {
               {postMode === "single" && (
                 <div className="mt-7 space-y-5 animate-in fade-in duration-200">
                   <label className="block text-sm font-bold">
-                    Task title
+                    {isMicrojob ? "Microjob title" : "Task title"}
                     <input
                       value={form.title}
                       onChange={(event) => update("title", event.target.value)}
                       className="mt-2 w-full rounded-xl border border-white/10 bg-background p-3 outline-none focus:border-primary"
-                      placeholder="Example: Follow our Instagram page"
+                      placeholder={isMicrojob ? "Example: Follow @tasknest on Instagram" : "Example: Visit website, create account, submit proof"}
                     />
                   </label>
 
-                  <label className="block text-sm font-bold">
-                    Task type
-                    <select
-                      value={form.taskType}
-                      onChange={(event) => update("taskType", event.target.value)}
-                      className="mt-2 w-full rounded-xl border border-white/10 bg-background p-3 outline-none focus:border-primary"
-                    >
-                      {taskTypes.map((type) => (
-                        <option key={type}>{type}</option>
-                      ))}
-                    </select>
-                  </label>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <label className="block text-sm font-bold">
+                      Category / Task Type
+                      <select
+                        value={form.taskType}
+                        onChange={(event) => update("taskType", event.target.value)}
+                        className="mt-2 w-full rounded-xl border border-white/10 bg-background p-3 outline-none focus:border-primary text-sm"
+                      >
+                        {taskTypes.map((type) => (
+                          <option key={type}>{type}</option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="block text-sm font-bold">
+                      Pay per Worker (USD)
+                      <span className="text-xs font-normal text-muted-foreground block">
+                        {pricingConfig?.adminPricingMicrojob || pricingConfig?.adminPricingTask
+                          ? `Admin price: $${costPerWorker.toFixed(2)} (or custom)`
+                          : `Default: $${costPerWorker.toFixed(2)} (or custom)`}
+                      </span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        value={customPay}
+                        onChange={(e) => setCustomPay(e.target.value)}
+                        placeholder={`$${costPerWorker.toFixed(2)}`}
+                        className="mt-2 w-full rounded-xl border border-white/10 bg-background p-3 outline-none focus:border-primary text-sm"
+                      />
+                    </label>
+                  </div>
+
+                  {/* Social Media Task & AI Auto Verification */}
+                  <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-4 space-y-3.5">
+                    <label className="flex items-center justify-between cursor-pointer">
+                      <div>
+                        <span className="text-sm font-bold text-white flex items-center gap-1.5">
+                          <Sparkles size={14} className="text-primary" /> Social Media Task?
+                        </span>
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                          Enable AI auto-verification for followers, likes, comments, or subscriptions.
+                        </p>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={isSocialTask}
+                        onChange={(e) => setIsSocialTask(e.target.checked)}
+                        className="w-5 h-5 rounded text-primary focus:ring-0 bg-black cursor-pointer"
+                      />
+                    </label>
+
+                    {isSocialTask && (
+                      <div className="space-y-3 pt-3 border-t border-white/10 animate-in fade-in">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-xs font-bold text-zinc-300 mb-1">Select Platform</label>
+                            <select
+                              value={socialPlatform}
+                              onChange={(e) => setSocialPlatform(e.target.value)}
+                              className="w-full rounded-xl border border-white/10 bg-background p-2.5 text-xs outline-none focus:border-primary"
+                            >
+                              <option value="instagram">Instagram</option>
+                              <option value="tiktok">TikTok</option>
+                              <option value="youtube">YouTube</option>
+                              <option value="twitter">X / Twitter</option>
+                              <option value="facebook">Facebook</option>
+                              <option value="telegram">Telegram</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-xs font-bold text-zinc-300 mb-1">Target Username / Link</label>
+                            <input
+                              value={targetUsername}
+                              onChange={(e) => setTargetUsername(e.target.value)}
+                              placeholder="@tasknest_official or full URL"
+                              className="w-full rounded-xl border border-white/10 bg-background p-2.5 text-xs outline-none focus:border-primary"
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-zinc-300 mb-1">Requirement Instructions</label>
+                          <input
+                            value={requirementText}
+                            onChange={(e) => setRequirementText(e.target.value)}
+                            placeholder="e.g. Follow @tasknest_official and like latest 3 posts"
+                            className="w-full rounded-xl border border-white/10 bg-background p-2.5 text-xs outline-none focus:border-primary"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-zinc-300 mb-1.5">Verification Mode</label>
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setVerificationMode("auto")}
+                              className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                                verificationMode === "auto"
+                                  ? "border-primary bg-primary/15 text-primary"
+                                  : "border-white/10 bg-white/5 text-zinc-400"
+                              }`}
+                            >
+                              <Sparkles size={13} /> [Auto AI Check]
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setVerificationMode("manual")}
+                              className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                                verificationMode === "manual"
+                                  ? "border-amber-400 bg-amber-400/15 text-amber-300"
+                                  : "border-white/10 bg-white/5 text-zinc-400"
+                              }`}
+                            >
+                              <UserCheck size={13} /> [Manual Approval]
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
 
                   <label className="block text-sm font-bold">
                     Task link / URL (optional)
@@ -450,7 +648,7 @@ export default function PostTask() {
                     <textarea
                       value={form.description}
                       onChange={(event) => update("description", event.target.value)}
-                      rows={5}
+                      rows={4}
                       className="mt-2 w-full resize-none rounded-xl border border-white/10 bg-background p-3 outline-none focus:border-primary"
                       placeholder="Tell workers exactly what to do and what counts as valid proof."
                     />

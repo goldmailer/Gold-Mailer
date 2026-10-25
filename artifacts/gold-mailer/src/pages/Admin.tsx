@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 import { ALL_COUNTRIES } from "@/lib/countries";
 import { taskTypes, TASK_PRICING_OPTIONS } from "@/lib/marketplace";
 import { useToast } from "@/hooks/use-toast";
-import { Trash2, Plus, Check, X, ArrowLeft, ArrowRight, Settings, Users, List, Pencil, ToggleLeft, ToggleRight, MessageSquare, Send, ShieldCheck, ClipboardList, Eye, Clock, Phone, DollarSign, Tv, Bell, Mail, Zap, BellRing, Loader2, Menu, BarChart3, TrendingUp, TrendingDown, Wallet, Landmark, CreditCard, RefreshCw, Share2 } from "lucide-react";
+import { Trash2, Plus, Check, X, ArrowLeft, ArrowRight, Settings, Users, List, Pencil, ToggleLeft, ToggleRight, MessageSquare, Send, ShieldCheck, ClipboardList, Eye, Clock, Phone, DollarSign, Tv, Bell, Mail, Zap, BellRing, Loader2, Menu, BarChart3, TrendingUp, TrendingDown, Wallet, Landmark, CreditCard, RefreshCw, Share2, ShieldAlert } from "lucide-react";
 import { Link } from "wouter";
 import { AdminSocialVerifications } from "@/components/AdminSocialVerifications";
 import { resetAdsSettingsCache, resetMasterAdsCache } from "@/components/AdUnit";
@@ -205,9 +205,10 @@ export default function Admin() {
   const token = typeof window !== 'undefined' ? (localStorage.getItem('token') || localStorage.getItem('authToken') || localStorage.getItem('access_token') || localStorage.getItem('adminToken') || sessionStorage.getItem('token')) : null;
   console.log('Using token:', token ? 'found' : 'NOT FOUND');
 
-  const getInitialTab = (): "analysis" | "users" | "transactions" | "settings" | "support" | "kyc" | "tasks" | "marketplace" | "sms" | "ads" | "email" | "socials" => {
+  const getInitialTab = (): "analysis" | "users" | "transactions" | "settings" | "support" | "kyc" | "tasks" | "marketplace" | "sms" | "ads" | "email" | "socials" | "reports" => {
     if (typeof window === "undefined") return "users";
     const path = window.location.pathname.toLowerCase();
+    if (path.includes("/admin/reports")) return "reports";
     if (path.includes("/admin/socials") || path.includes("/admin/social-verifications")) return "socials";
     if (path.includes("/admin/analysis")) return "analysis";
     if (path.includes("/admin/email")) return "email";
@@ -227,7 +228,7 @@ export default function Admin() {
   const [optionsDrawerOpen, setOptionsDrawerOpen] = useState(false);
   const [analysisFilter, setAnalysisFilter] = useState<"all" | "payin" | "payout" | "pending">("all");
   
-  const [tab, setTab] = useState<"analysis" | "users" | "transactions" | "settings" | "support" | "kyc" | "tasks" | "marketplace" | "sms" | "ads" | "email" | "socials">(getInitialTab);
+  const [tab, setTab] = useState<"analysis" | "users" | "transactions" | "settings" | "support" | "kyc" | "tasks" | "marketplace" | "sms" | "ads" | "email" | "socials" | "reports">(getInitialTab);
 
     const [isPushingReminders, setIsPushingReminders] = useState(false);
   const [pushingUserId, setPushingUserId] = useState<number | null>(null);
@@ -467,6 +468,84 @@ export default function Admin() {
     const data = await res.json();
     if (res.ok) { toast({ title: "Task declined." }); refetchTasks(); }
     else toast({ title: "Error", description: data.error, variant: "destructive" });
+  };
+
+  // Reports state & queries
+  const { data: reportsData = [], refetch: refetchReports, isLoading: reportsLoading } = useQuery({
+    queryKey: ["admin-reports"],
+    queryFn: async () => {
+      const headers: Record<string, string> = {};
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      const res = await fetch("/api/admin/reports", { credentials: "include", headers });
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: tab === "reports",
+    refetchInterval: tab === "reports" ? 8000 : false,
+  });
+
+  const pendingReportsCount = useMemo(() => {
+    return Array.isArray(reportsData) ? reportsData.filter((r: any) => r.status === "pending").length : 0;
+  }, [reportsData]);
+
+  const handleReportAction = async (reportId: number, action: "warn" | "delete_post" | "ban_user" | "dismiss") => {
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      const res = await fetch(`/api/admin/reports/${reportId}/action`, {
+        method: "POST",
+        credentials: "include",
+        headers,
+        body: JSON.stringify({ action }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Action failed");
+      toast({ title: "Action completed", description: data.message || `Action ${action} executed successfully` });
+      refetchReports();
+    } catch (err: any) {
+      toast({ title: "Failed", description: err.message, variant: "destructive" });
+    }
+  };
+
+  // Tasks vs Microjobs pricing config (blank default)
+  const [taskFixedPrice, setTaskFixedPrice] = useState<string>("");
+  const [microjobFixedPrice, setMicrojobFixedPrice] = useState<string>("");
+  const [savingSeparatePricing, setSavingSeparatePricing] = useState(false);
+
+  useEffect(() => {
+    if (tab === "settings") {
+      fetch("/api/admin/settings/pricing-config")
+        .then((r) => r.json())
+        .then((d) => {
+          setTaskFixedPrice(d.taskPrice !== null && d.taskPrice !== undefined ? String(d.taskPrice) : "");
+          setMicrojobFixedPrice(d.microjobPrice !== null && d.microjobPrice !== undefined ? String(d.microjobPrice) : "");
+        })
+        .catch(() => {});
+    }
+  }, [tab]);
+
+  const handleSaveSeparatePricing = async () => {
+    setSavingSeparatePricing(true);
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      const res = await fetch("/api/admin/settings/pricing-config", {
+        method: "POST",
+        credentials: "include",
+        headers,
+        body: JSON.stringify({
+          taskPrice: taskFixedPrice.trim() === "" ? null : Number(taskFixedPrice),
+          microjobPrice: microjobFixedPrice.trim() === "" ? null : Number(microjobFixedPrice),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to update pricing");
+      toast({ title: "Pricing Updated", description: "Task and Microjob base pricing updated. Blank values allow advertisers to set custom pay." });
+    } catch (err: any) {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } finally {
+      setSavingSeparatePricing(false);
+    }
   };
 
   const { data: supportChats, refetch: refetchChats } = useQuery({
@@ -1194,6 +1273,7 @@ export default function Admin() {
     { key: "settings", label: "Settings", icon: Settings },
     { key: "support", label: "Support", icon: MessageSquare, badge: totalUnread },
     { key: "socials", label: "Social Verifications", icon: Share2 },
+    { key: "reports", label: "Reports & Safety", icon: ShieldAlert, badge: pendingReportsCount },
     { key: "sms", label: "SMS", icon: Phone },
     { key: "email", label: "Email Provider", icon: Mail },
   ] as const;
@@ -2441,6 +2521,85 @@ export default function Admin() {
         {tab === "settings" && (
           <div className="max-w-lg space-y-8">
 
+            {/* ── Separate Pricing for Tasks vs Microjobs (Blank Default) ── */}
+            <div className="bg-card border border-border rounded-2xl p-6 space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="font-bold text-lg mb-1">Task vs Microjob Pricing (Blank Default)</h2>
+                  <p className="text-muted-foreground text-xs">
+                    Admin sets base price for Task and Microjob separately. Leave blank to let advertisers set their own custom pay per worker.
+                  </p>
+                </div>
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-primary/15 text-primary border border-primary/30">
+                  Custom / Fixed
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-foreground flex items-center justify-between">
+                    <span>Task Price ($)</span>
+                    <span className="text-[10px] text-muted-foreground">Blank = Custom</span>
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground font-mono text-sm">$</span>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      placeholder="Blank (Custom Pay)"
+                      value={taskFixedPrice}
+                      onChange={(e) => setTaskFixedPrice(e.target.value)}
+                      className="pl-7 text-sm font-semibold"
+                    />
+                  </div>
+                  <p className="text-[10px] text-muted-foreground">Default for regular /post-task</p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-foreground flex items-center justify-between">
+                    <span>Microjob Price ($)</span>
+                    <span className="text-[10px] text-muted-foreground">Blank = Custom</span>
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground font-mono text-sm">$</span>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      placeholder="Blank (Custom Pay)"
+                      value={microjobFixedPrice}
+                      onChange={(e) => setMicrojobFixedPrice(e.target.value)}
+                      className="pl-7 text-sm font-semibold"
+                    />
+                  </div>
+                  <p className="text-[10px] text-muted-foreground">Default for /post-microjob</p>
+                </div>
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setTaskFixedPrice("");
+                    setMicrojobFixedPrice("");
+                  }}
+                  className="text-xs text-muted-foreground"
+                >
+                  Clear to Blank
+                </Button>
+                <Button
+                  onClick={handleSaveSeparatePricing}
+                  disabled={savingSeparatePricing}
+                  className="flex-1 bg-primary text-primary-foreground font-bold text-xs"
+                >
+                  {savingSeparatePricing ? "Saving..." : "Save Pricing Config"}
+                </Button>
+              </div>
+            </div>
+
             <div className="bg-card border border-border rounded-2xl p-6 space-y-4">
               <div>
                 <h2 className="font-bold text-lg mb-1">Marketplace Task Pricing & Tags</h2>
@@ -3538,6 +3697,165 @@ export default function Admin() {
 
         {tab === "socials" && (
           <AdminSocialVerifications />
+        )}
+
+        {/* ── REPORTS & SAFETY MODERATION TAB ── */}
+        {tab === "reports" && (
+          <div className="space-y-6">
+            <div className="bg-card border border-border rounded-3xl p-6 shadow-sm">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <ShieldAlert size={20} className="text-destructive" />
+                    <h2 className="text-xl font-black">User & Content Reports</h2>
+                    <span className="text-xs px-2.5 py-0.5 rounded-full bg-destructive/15 text-destructive border border-destructive/30 font-bold">
+                      {pendingReportsCount} Pending
+                    </span>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Moderation queue for user complaints, spam, scams, abusive content, and cheating.
+                  </p>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => refetchReports()}
+                  disabled={reportsLoading}
+                  className="gap-1.5 text-xs font-bold"
+                >
+                  <RefreshCw size={13} className={reportsLoading ? "animate-spin" : ""} /> Refresh Reports
+                </Button>
+              </div>
+
+              {/* Auto-flagged banner if any user has 5+ reports */}
+              {reportsData.some((r: any) => Number(r.totalReportsOnUser || 0) >= 5) && (
+                <div className="mt-4 p-4 rounded-2xl bg-destructive/15 border border-destructive/40 text-destructive flex items-center gap-3">
+                  <ShieldAlert size={22} className="shrink-0" />
+                  <div>
+                    <h4 className="font-black text-sm">Critical Safety Alert: High-Risk Users Detected</h4>
+                    <p className="text-xs opacity-90 mt-0.5">
+                      One or more accounts have received 5+ independent reports and were auto-flagged for priority review and suspension.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {/* Reports list */}
+              <div className="mt-6">
+                {reportsLoading ? (
+                  <div className="py-12 text-center text-xs text-muted-foreground flex items-center justify-center gap-2">
+                    <Loader2 size={16} className="animate-spin text-primary" /> Loading moderation reports...
+                  </div>
+                ) : reportsData.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-border p-12 text-center text-muted-foreground space-y-2">
+                    <ShieldCheck size={32} className="mx-auto text-emerald-400 opacity-60" />
+                    <p className="font-semibold text-sm text-foreground">Clean Moderation Queue</p>
+                    <p className="text-xs">There are no user or post reports in the system.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {reportsData.map((r: any) => {
+                      const isHighRisk = Number(r.totalReportsOnUser || 0) >= 5;
+                      const isPending = r.status === "pending";
+                      return (
+                        <div
+                          key={r.id}
+                          className={`rounded-2xl border p-4 transition-all ${
+                            isHighRisk
+                              ? "bg-destructive/5 border-destructive/40"
+                              : "bg-background/60 border-border"
+                          }`}
+                        >
+                          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                            <div className="space-y-1.5 min-w-0 flex-1">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
+                                  isPending ? "bg-amber-500/15 text-amber-400 border border-amber-500/30" : "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
+                                }`}>
+                                  {r.status}
+                                </span>
+
+                                <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-muted border border-border text-foreground">
+                                  {r.reason}
+                                </span>
+
+                                {isHighRisk && (
+                                  <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-destructive text-destructive-foreground animate-pulse">
+                                    🚨 AUTO-FLAGGED ({r.totalReportsOnUser} reports)
+                                  </span>
+                                )}
+
+                                {r.postTitle && (
+                                  <span className="text-xs text-muted-foreground">
+                                    Target: <span className="text-foreground font-semibold">"{r.postTitle}"</span> ({r.postItemType || "Task"})
+                                  </span>
+                                )}
+                              </div>
+
+                              <p className="text-sm text-foreground">
+                                <span className="font-semibold text-muted-foreground">Reporter:</span> {r.reporterEmail || `User #${r.reporterId}`} →{" "}
+                                <span className="font-semibold text-muted-foreground">Reported:</span>{" "}
+                                <span className="font-bold text-destructive">{r.reportedEmail || `User #${r.reportedUserId}`}</span>
+                              </p>
+
+                              {r.details && (
+                                <p className="text-xs text-muted-foreground bg-muted/30 p-2.5 rounded-xl border border-border/50">
+                                  "{r.details}"
+                                </p>
+                              )}
+
+                              <p className="text-[11px] text-muted-foreground">
+                                Reported on {new Date(r.createdAt).toLocaleString()} {r.actionTaken ? `· Action taken: ${r.actionTaken}` : ""}
+                              </p>
+                            </div>
+
+                            {/* Moderation Actions */}
+                            {isPending && (
+                              <div className="flex items-center gap-2 flex-wrap shrink-0">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => handleReportAction(r.id, "warn")}
+                                  className="text-xs font-bold border-amber-500/40 text-amber-400 hover:bg-amber-500/10 cursor-pointer"
+                                >
+                                  Warn User
+                                </Button>
+                                {r.reportedPostId && (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => handleReportAction(r.id, "delete_post")}
+                                    className="text-xs font-bold border-destructive/40 text-destructive hover:bg-destructive/10 cursor-pointer"
+                                  >
+                                    Delete Post
+                                  </Button>
+                                )}
+                                <Button
+                                  size="sm"
+                                  onClick={() => handleReportAction(r.id, "ban_user")}
+                                  className="text-xs font-bold bg-destructive text-destructive-foreground hover:bg-destructive/90 cursor-pointer"
+                                >
+                                  Ban User
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => handleReportAction(r.id, "dismiss")}
+                                  className="text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                                >
+                                  Dismiss
+                                </Button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
         )}
         </AdminErrorBoundary>
       </main>

@@ -31,6 +31,9 @@ import {
   ChevronRight,
   Eye,
   Calendar,
+  Zap,
+  Plus,
+  Briefcase,
 } from "lucide-react";
 import { getPrimeOfferwallUrl } from "../lib/surveys/prime";
 import { Sidebar } from "@/components/Sidebar";
@@ -40,6 +43,7 @@ import { useLiveCurrency } from "@/lib/currency";
 import { useToast } from "@/hooks/use-toast";
 import { AdUnit } from "@/components/AdUnit";
 import { Button } from "@/components/ui/button";
+import { CreatePostModal } from "@/components/CreatePostModal";
 
 interface DashboardStats {
   balance: number;
@@ -209,6 +213,40 @@ export default function Dashboard() {
     pendingDeposits: 0,
     pendingWithdrawals: 0,
   });
+
+  const [dashboardMode, setDashboardMode] = useState<"earning" | "advertising">(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("tasknest_dashboard_mode");
+      if (saved === "advertising" || saved === "earning") return saved;
+    }
+    return "earning";
+  });
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [adCampaignsFilter, setAdCampaignsFilter] = useState<"all" | "task" | "microjob">("all");
+  const [advertiserCampaigns, setAdvertiserCampaigns] = useState<any[]>([]);
+  const [advertiserLoading, setAdvertiserLoading] = useState(false);
+
+  const fetchAdvertiserData = useCallback(async () => {
+    setAdvertiserLoading(true);
+    try {
+      const res = await fetch("/api/marketplace/my-tasks", { credentials: "include" });
+      if (res.ok) {
+        const data = await res.json();
+        setAdvertiserCampaigns(Array.isArray(data) ? data : []);
+      }
+    } catch {
+      // silently handle
+    } finally {
+      setAdvertiserLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (dashboardMode === "advertising") {
+      fetchAdvertiserData();
+    }
+  }, [dashboardMode, fetchAdvertiserData]);
+
   const [chartTimeframe, setChartTimeframe] = useState<"7d" | "30d">("7d");
   const [chartMetric, setChartMetric] = useState<"all" | "deposits" | "posts">("all");
 
@@ -605,52 +643,374 @@ export default function Dashboard() {
 
       {/* Main Content Area */}
       <main className="flex-1 pb-24 md:pb-12 pt-6 px-4 sm:px-6 lg:pl-72 lg:pr-8 max-w-7xl mx-auto w-full">
-        {/* Top Header with Synchronized Header Balance */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
+        {/* Create Post Modal */}
+        <CreatePostModal isOpen={isCreateModalOpen} onClose={() => setIsCreateModalOpen(false)} />
+
+        {/* Top Header with Account Mode Switcher (Earning vs Advertising) */}
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8 pb-6 border-b border-[#222222]">
           <div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs uppercase tracking-widest text-[#00ff88] font-black px-2.5 py-0.5 rounded-full bg-[#00ff88]/10 border border-[#00ff88]/20 flex items-center gap-1.5">
-                <Sparkles size={12} className="text-[#00ff88]" />
-                DASHBOARD
+            <div className="flex items-center gap-2 mb-1.5">
+              <span className={`text-xs uppercase tracking-widest font-black px-2.5 py-0.5 rounded-full border flex items-center gap-1.5 ${
+                dashboardMode === "advertising"
+                  ? "bg-amber-400/10 border-amber-400/30 text-amber-300"
+                  : "bg-[#00ff88]/10 border-[#00ff88]/20 text-[#00ff88]"
+              }`}>
+                <Sparkles size={12} />
+                {dashboardMode === "advertising" ? "ADVERTISER PORTAL" : "EARNER DASHBOARD"}
               </span>
-              <span className="text-xs text-[#888888] font-medium">Real-Time Stats</span>
+              <span className="text-xs text-[#888888] font-medium">Real-Time Hub</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight mt-2 text-white">
-              Welcome back, <span className="text-white">{user?.firstName || "Worker"}</span> 👋
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+              {dashboardMode === "advertising" ? "Advertising Hub" : `Welcome back, ${user?.firstName || "Worker"} 👋`}
             </h1>
             <p className="text-xs sm:text-sm text-[#888888] mt-1">
-              Live account statistics, surveys, deposit & withdrawal tracking, and referral activity.
+              {dashboardMode === "advertising"
+                ? "Manage campaigns, fund your advertising balance, launch tasks & microjobs, and monitor worker submissions."
+                : "Live earning balance, paid surveys, fast tasks, daily rewards, and instant cash out."}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            {/* Header Balance Badge showing exact same value as Top Balance Card */}
+            {/* Account Switcher Toggle */}
+            <div className="flex items-center p-1 bg-[#141414] border border-[#27272a] rounded-2xl shadow-inner">
+              <button
+                type="button"
+                onClick={() => {
+                  setDashboardMode("earning");
+                  localStorage.setItem("tasknest_dashboard_mode", "earning");
+                }}
+                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                  dashboardMode === "earning"
+                    ? "bg-[#00ff88] text-black shadow-md shadow-[#00ff88]/20"
+                    : "text-[#888888] hover:text-white"
+                }`}
+              >
+                <Briefcase size={13} />
+                <span>Earning Mode</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDashboardMode("advertising");
+                  localStorage.setItem("tasknest_dashboard_mode", "advertising");
+                }}
+                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                  dashboardMode === "advertising"
+                    ? "bg-amber-400 text-black shadow-md shadow-amber-400/20"
+                    : "text-[#888888] hover:text-white"
+                }`}
+              >
+                <Megaphone size={13} />
+                <span>Advertising Mode</span>
+              </button>
+            </div>
+
+            {/* Header Balance Badge */}
             <Link
-              href="/transactions"
+              href={dashboardMode === "advertising" ? "/deposit" : "/transactions"}
               data-testid="header-balance"
               className="inline-flex items-center gap-2 rounded-xl bg-[#141414] border border-[#262626] hover:border-[#00ff88]/50 px-3.5 py-2 text-sm font-black text-white transition-colors"
-              title="Wallet & Transaction History"
+              title={dashboardMode === "advertising" ? "Advertising Balance" : "Wallet & Transaction History"}
             >
-              <Wallet size={15} className="text-[#00ff88]" />
-              <span className="tabular-nums">${liveBalance.toFixed(2)}</span>
-              {convertCurrency(liveBalance).currencyCode !== "USD" && (
-                <span className="text-[11px] text-[#888888] font-normal hidden sm:inline">
-                  (≈ {convertCurrency(liveBalance).symbol}{convertCurrency(liveBalance).formatted})
-                </span>
+              {dashboardMode === "advertising" ? (
+                <>
+                  <Megaphone size={14} className="text-amber-400" />
+                  <span className="tabular-nums text-amber-300">
+                    ${Number((user as any)?.advertisingWallet || (user as any)?.advertising_wallet || 0).toFixed(2)}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Wallet size={15} className="text-[#00ff88]" />
+                  <span className="tabular-nums">${liveBalance.toFixed(2)}</span>
+                </>
               )}
             </Link>
+
             <NotificationBell />
-            <Link
-              href="/tasks"
-              className="inline-flex items-center justify-center gap-2 bg-[#00ff88] hover:bg-[#00dd77] text-black font-extrabold text-sm px-5 py-2.5 rounded-xl transition-all shadow-lg shadow-[#00ff88]/20 hover:scale-[1.02] active:scale-[0.98]"
-            >
-              Browse Tasks
-              <ArrowUpRight size={17} className="stroke-[2.5]" />
-            </Link>
+
+            {dashboardMode === "advertising" ? (
+              <Button
+                onClick={() => setIsCreateModalOpen(true)}
+                className="bg-amber-400 hover:bg-amber-300 text-black font-extrabold text-sm px-4 py-2.5 rounded-xl transition-all shadow-lg shadow-amber-400/20 gap-1.5 cursor-pointer"
+              >
+                <Plus size={16} /> Create Campaign
+              </Button>
+            ) : (
+              <Link
+                href="/tasks"
+                className="inline-flex items-center justify-center gap-2 bg-[#00ff88] hover:bg-[#00dd77] text-black font-extrabold text-sm px-5 py-2.5 rounded-xl transition-all shadow-lg shadow-[#00ff88]/20 hover:scale-[1.02] active:scale-[0.98]"
+              >
+                Browse Tasks
+                <ArrowUpRight size={17} className="stroke-[2.5]" />
+              </Link>
+            )}
           </div>
         </div>
 
-        {user && !user.isVerified && (
+        {dashboardMode === "advertising" ? (
+          <div className="space-y-7 animate-in fade-in duration-200">
+            {/* Top 4 Advertising Metrics Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {/* Card 1: Advertising Wallet Balance */}
+              <div className="relative overflow-hidden rounded-2xl bg-gradient-to-b from-[#211a10] to-[#141414] border border-amber-400/30 p-5 shadow-lg shadow-amber-400/5 group flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+                      Advertising Balance
+                    </span>
+                    <div className="w-9 h-9 rounded-xl bg-amber-400/15 border border-amber-400/30 flex items-center justify-center text-amber-400">
+                      <Megaphone size={18} />
+                    </div>
+                  </div>
+                  <div className="mt-3 flex items-baseline gap-2">
+                    <p className="text-3xl font-black text-white tracking-tight tabular-nums">
+                      ${Number((user as any)?.advertisingWallet || (user as any)?.advertising_wallet || 0).toFixed(2)}
+                    </p>
+                  </div>
+                  <p className="text-[11px] text-zinc-400 mt-1">Available to fund tasks & microjobs</p>
+                </div>
+                <div className="mt-4 pt-3 border-t border-amber-400/20 flex items-center justify-between text-xs">
+                  <span className="text-zinc-400">
+                    Locked: ${advertiserCampaigns.reduce((sum, c) => sum + Number(c.lockedBudget || c.totalCost || 0), 0).toFixed(2)}
+                  </span>
+                  <Link href="/deposit" className="text-amber-400 hover:text-amber-300 font-bold inline-flex items-center gap-0.5">
+                    + Add Funds &rarr;
+                  </Link>
+                </div>
+              </div>
+
+              {/* Card 2: Active Campaigns */}
+              <div className="relative overflow-hidden rounded-2xl bg-[#141414] border border-[#262626] p-5 shadow-lg flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-zinc-400 uppercase tracking-wider">Active Campaigns</span>
+                    <div className="w-9 h-9 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary">
+                      <Briefcase size={18} />
+                    </div>
+                  </div>
+                  <div className="mt-3">
+                    <p className="text-3xl font-black text-white tracking-tight tabular-nums">
+                      {advertiserCampaigns.filter((c) => c.status === "approved" || c.status === "active").length}
+                    </p>
+                  </div>
+                  <p className="text-[11px] text-zinc-400 mt-1">Running across Tasks & Microjobs</p>
+                </div>
+                <div className="mt-4 pt-3 border-t border-[#222222] flex items-center justify-between text-xs">
+                  <span className="text-zinc-400">{advertiserCampaigns.length} total created</span>
+                  <Link href="/my-tasks" className="text-primary hover:underline font-bold">
+                    View All &rarr;
+                  </Link>
+                </div>
+              </div>
+
+              {/* Card 3: Total Submissions Received */}
+              <div className="relative overflow-hidden rounded-2xl bg-[#141414] border border-[#262626] p-5 shadow-lg flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-zinc-400 uppercase tracking-wider">Worker Submissions</span>
+                    <div className="w-9 h-9 rounded-xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-400">
+                      <Users size={18} />
+                    </div>
+                  </div>
+                  <div className="mt-3">
+                    <p className="text-3xl font-black text-white tracking-tight tabular-nums">
+                      {advertiserCampaigns.reduce((sum, c) => sum + (c.submissions?.length || 0), 0)}
+                    </p>
+                  </div>
+                  <p className="text-[11px] text-zinc-400 mt-1">Submitted proofs from earners</p>
+                </div>
+                <div className="mt-4 pt-3 border-t border-[#222222] flex items-center justify-between text-xs">
+                  <span className="text-zinc-400">Manage submissions</span>
+                  <Link href="/submissions" className="text-cyan-400 hover:underline font-bold">
+                    Review Proofs &rarr;
+                  </Link>
+                </div>
+              </div>
+
+              {/* Card 4: Total Ad Spend */}
+              <div className="relative overflow-hidden rounded-2xl bg-[#141414] border border-[#262626] p-5 shadow-lg flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-zinc-400 uppercase tracking-wider">Total Ad Spend</span>
+                    <div className="w-9 h-9 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400">
+                      <Coins size={18} />
+                    </div>
+                  </div>
+                  <div className="mt-3">
+                    <p className="text-3xl font-black text-white tracking-tight tabular-nums">
+                      ${advertiserCampaigns.reduce((sum, c) => sum + Number(c.totalCost || 0), 0).toFixed(2)}
+                    </p>
+                  </div>
+                  <p className="text-[11px] text-zinc-400 mt-1">Invested in community growth</p>
+                </div>
+                <div className="mt-4 pt-3 border-t border-[#222222] flex items-center justify-between text-xs">
+                  <span className="text-zinc-400">100% verified workers</span>
+                  <span className="text-purple-400 font-bold">High ROI</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Quick Actions Panel */}
+            <div className="rounded-2xl border border-[#262626] bg-[#141414] p-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h3 className="font-bold text-white text-base">Quick Campaign Actions</h3>
+                  <p className="text-xs text-zinc-400 mt-0.5">Launch new tasks or review worker activity</p>
+                </div>
+                <div className="flex flex-wrap gap-2.5">
+                  <Link href="/post-task">
+                    <Button className="bg-primary hover:bg-[#00dd77] text-black font-extrabold text-xs h-10 px-4 rounded-xl gap-1.5 cursor-pointer">
+                      <Briefcase size={14} /> Post a Task
+                    </Button>
+                  </Link>
+                  <Link href="/post-microjob">
+                    <Button className="bg-amber-400 hover:bg-amber-300 text-black font-extrabold text-xs h-10 px-4 rounded-xl gap-1.5 cursor-pointer">
+                      <Zap size={14} /> Post a Microjob
+                    </Button>
+                  </Link>
+                  <Link href="/submissions">
+                    <Button variant="outline" className="border-[#262626] bg-[#1a1a1a] text-white hover:bg-white/5 text-xs h-10 px-4 rounded-xl gap-1.5">
+                      <CheckCircle2 size={14} className="text-primary" /> Review Submissions
+                    </Button>
+                  </Link>
+                  <Link href="/deposit">
+                    <Button variant="outline" className="border-[#262626] bg-[#1a1a1a] text-amber-300 hover:bg-amber-400/10 text-xs h-10 px-4 rounded-xl gap-1.5">
+                      <Wallet size={14} /> Fund Ad Wallet
+                    </Button>
+                  </Link>
+                </div>
+              </div>
+            </div>
+
+            {/* Campaign Manager Table */}
+            <div className="rounded-2xl border border-[#262626] bg-[#141414] p-5 sm:p-6 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#262626]">
+                <div>
+                  <h3 className="font-extrabold text-lg text-white">Your Campaigns</h3>
+                  <p className="text-xs text-zinc-400">Real-time status of your created tasks and microjobs</p>
+                </div>
+
+                <div className="flex gap-1.5 bg-[#0a0a0a] p-1 rounded-xl border border-[#262626]">
+                  <button
+                    type="button"
+                    onClick={() => setAdCampaignsFilter("all")}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                      adCampaignsFilter === "all" ? "bg-white/15 text-white" : "text-zinc-500 hover:text-white"
+                    }`}
+                  >
+                    All ({advertiserCampaigns.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAdCampaignsFilter("task")}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                      adCampaignsFilter === "task" ? "bg-primary text-black" : "text-zinc-500 hover:text-white"
+                    }`}
+                  >
+                    Tasks ({advertiserCampaigns.filter((c) => (c.itemType || c.item_type || "task") === "task").length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAdCampaignsFilter("microjob")}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                      adCampaignsFilter === "microjob" ? "bg-amber-400 text-black" : "text-zinc-500 hover:text-white"
+                    }`}
+                  >
+                    Microjobs ({advertiserCampaigns.filter((c) => (c.itemType || c.item_type) === "microjob").length})
+                  </button>
+                </div>
+              </div>
+
+              {advertiserLoading ? (
+                <div className="py-12 text-center text-zinc-500 text-xs">Loading campaigns...</div>
+              ) : advertiserCampaigns.length === 0 ? (
+                <div className="text-center py-12 space-y-3">
+                  <div className="w-14 h-14 rounded-2xl bg-amber-400/10 text-amber-400 flex items-center justify-center mx-auto border border-amber-400/20">
+                    <Megaphone size={28} />
+                  </div>
+                  <h4 className="text-base font-bold text-white">No campaigns created yet</h4>
+                  <p className="text-xs text-zinc-400 max-w-sm mx-auto">
+                    Start promoting your website, social media, or app. Thousands of verified workers are ready!
+                  </p>
+                  <div className="pt-2 flex justify-center gap-2">
+                    <Button
+                      onClick={() => setIsCreateModalOpen(true)}
+                      className="bg-amber-400 hover:bg-amber-300 text-black font-extrabold text-xs px-5 rounded-xl cursor-pointer"
+                    >
+                      <Plus size={14} className="mr-1" /> Create Your First Campaign
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {advertiserCampaigns
+                    .filter((c) => {
+                      if (adCampaignsFilter === "task") return (c.itemType || c.item_type || "task") === "task";
+                      if (adCampaignsFilter === "microjob") return (c.itemType || c.item_type) === "microjob";
+                      return true;
+                    })
+                    .map((campaign) => {
+                      const isMj = (campaign.itemType || campaign.item_type) === "microjob";
+                      const progress = Math.min(100, Math.round((Number(campaign.workersCompleted || 0) / Number(campaign.workersNeeded || 1)) * 100));
+                      return (
+                        <div
+                          key={campaign.id}
+                          className="bg-[#18181b] border border-[#27272a] rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 transition hover:border-[#383838]"
+                        >
+                          <div className="space-y-1.5 flex-1 min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span
+                                className={`text-[10px] uppercase font-black px-2 py-0.5 rounded-full ${
+                                  isMj ? "bg-amber-400/15 text-amber-300 border border-amber-400/30" : "bg-primary/15 text-primary border border-primary/30"
+                                }`}
+                              >
+                                {isMj ? "⚡ Microjob" : "📋 Task"}
+                              </span>
+                              <span className="text-[10px] uppercase font-bold text-zinc-400 bg-white/5 px-2 py-0.5 rounded-full">
+                                {campaign.taskType}
+                              </span>
+                              <span className="text-[10px] uppercase font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full">
+                                {campaign.status || "active"}
+                              </span>
+                            </div>
+                            <h4 className="font-bold text-white text-sm truncate">{campaign.title}</h4>
+                            <div className="flex items-center gap-4 text-xs text-zinc-400">
+                              <span>Pay: <strong className="text-white">${Number(campaign.payPerTask || 0).toFixed(2)}</strong></span>
+                              <span>Total Budget: <strong className="text-white">${Number(campaign.totalCost || 0).toFixed(2)}</strong></span>
+                              <span>Completed: <strong className="text-white">{campaign.workersCompleted || 0} / {campaign.workersNeeded}</strong></span>
+                            </div>
+                            <div className="w-full bg-[#27272a] rounded-full h-1.5 overflow-hidden mt-1">
+                              <div
+                                className={`h-full rounded-full transition-all duration-300 ${isMj ? "bg-amber-400" : "bg-primary"}`}
+                                style={{ width: `${progress}%` }}
+                              />
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <Link href="/submissions">
+                              <Button size="sm" variant="outline" className="border-[#27272a] bg-[#141414] text-xs h-9">
+                                Submissions ({campaign.submissions?.length || 0})
+                              </Button>
+                            </Link>
+                            <Link href={isMj ? "/microjobs" : "/tasks"}>
+                              <Button size="sm" className="bg-[#27272a] hover:bg-[#383838] text-white text-xs h-9">
+                                View Feed &rarr;
+                              </Button>
+                            </Link>
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+              )}
+            </div>
+          </div>
+        ) : (
+          <>
+            {user && !user.isVerified && (
           <div className="mb-6 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg">
             <div className="flex items-start sm:items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
@@ -1786,6 +2146,8 @@ export default function Dashboard() {
               </div>
             </div>
           </div>
+        )}
+        </>
         )}
       </main>
 

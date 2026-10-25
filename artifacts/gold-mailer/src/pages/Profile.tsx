@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from "react";
-import { Link } from "wouter";
+import { Link, useRoute } from "wouter";
 import { Sidebar } from "@/components/Sidebar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
+import { ReportBlockMenu } from "@/components/ReportBlockMenu";
 import {
   User,
   Share2,
@@ -18,6 +19,13 @@ import {
   Clock,
   KeyRound,
   Trash2,
+  UserCheck,
+  UserPlus,
+  Edit3,
+  AlertCircle,
+  Briefcase,
+  ListTodo,
+  ShieldAlert,
 } from "lucide-react";
 import {
   FaInstagram,
@@ -187,11 +195,53 @@ export const ALL_SOCIAL_PLATFORMS: PlatformDef[] = [
   },
 ];
 
+interface ProfileUser {
+  id: number;
+  name: string;
+  username: string;
+  bio: string;
+  avatarUrl: string | null;
+  country: string;
+  isVerified: boolean;
+  followersCount: number;
+  followingCount: number;
+  isFollowing: boolean;
+  isBlocked: boolean;
+  isOwner: boolean;
+  createdAt?: string;
+}
+
 export default function Profile() {
-  const { user, login } = useAuth();
+  const { user } = useAuth();
   const { toast } = useToast();
 
-  // User input states for each platform
+  // Route matches for /profile/:userId or /u/:username
+  const [, matchParam] = useRoute("/profile/:param*");
+  const [, matchU] = useRoute("/u/:username");
+
+  const requestedParam = matchU?.username || matchParam?.param || "";
+
+  const [profileUser, setProfileUser] = useState<ProfileUser | null>(null);
+  const [loadingProfile, setLoadingProfile] = useState(true);
+  const [userUnavailable, setUserUnavailable] = useState(false);
+
+  // Social tabs: "tasks" | "microjobs" | "socials"
+  const [activeTab, setActiveTab] = useState<"tasks" | "microjobs" | "socials">("tasks");
+
+  // User posts (Tasks vs Microjobs)
+  const [userTasks, setUserTasks] = useState<any[]>([]);
+  const [userMicrojobs, setUserMicrojobs] = useState<any[]>([]);
+  const [loadingPosts, setLoadingPosts] = useState(false);
+
+  // Follow / Unfollow state
+  const [followLoading, setFollowLoading] = useState(false);
+
+  // Bio Edit Modal state
+  const [showBioModal, setShowBioModal] = useState(false);
+  const [newBio, setNewBio] = useState("");
+  const [savingBio, setSavingBio] = useState(false);
+
+  // User input states for social account linking
   const [inputs, setInputs] = useState<Record<string, string>>({});
   const [generatingKey, setGeneratingKey] = useState<string | null>(null);
 
@@ -223,6 +273,68 @@ export default function Profile() {
     code: "",
   });
 
+  // Fetch target profile info
+  const fetchProfile = async () => {
+    setLoadingProfile(true);
+    setUserUnavailable(false);
+    try {
+      const target = requestedParam || (user ? String(user.id) : "");
+      if (!target) return;
+
+      const res = await fetch(`/api/user/${encodeURIComponent(target)}/social-profile`, {
+        credentials: "include",
+      });
+
+      if (res.status === 404 || res.status === 403) {
+        setUserUnavailable(true);
+        setProfileUser(null);
+        return;
+      }
+
+      const data = await res.json();
+      if (!res.ok) {
+        if (data.unavailable) {
+          setUserUnavailable(true);
+        }
+        setProfileUser(null);
+        return;
+      }
+
+      setProfileUser(data);
+      setNewBio(data.bio || "");
+
+      // If user profile is loaded, fetch their tasks & microjobs
+      fetchUserPosts(data.id);
+    } catch {
+      setUserUnavailable(true);
+    } finally {
+      setLoadingProfile(false);
+    }
+  };
+
+  const fetchUserPosts = async (targetUserId: number) => {
+    setLoadingPosts(true);
+    try {
+      const [tasksRes, microjobsRes] = await Promise.all([
+        fetch(`/api/marketplace/tasks?creatorId=${targetUserId}&item_type=task`, { credentials: "include" }),
+        fetch(`/api/marketplace/tasks?creatorId=${targetUserId}&item_type=microjob`, { credentials: "include" }),
+      ]);
+
+      if (tasksRes.ok) {
+        const tasksData = await tasksRes.json();
+        setUserTasks(Array.isArray(tasksData) ? tasksData : []);
+      }
+      if (microjobsRes.ok) {
+        const microData = await microjobsRes.json();
+        setUserMicrojobs(Array.isArray(microData) ? microData : []);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setLoadingPosts(false);
+    }
+  };
+
   // Fetch user's social verifications from backend
   const fetchVerifications = async () => {
     try {
@@ -231,7 +343,6 @@ export default function Profile() {
         const data = await res.json();
         if (data.verifications) {
           setLinkedAccounts(data.verifications);
-          // Pre-fill inputs with existing handles
           const newInputs: Record<string, string> = {};
           data.verifications.forEach((v: any) => {
             newInputs[v.platform] = v.username;
@@ -246,8 +357,72 @@ export default function Profile() {
   };
 
   useEffect(() => {
+    fetchProfile();
     fetchVerifications();
-  }, [user]);
+  }, [requestedParam, user?.id]);
+
+  // Follow / Unfollow
+  const handleFollowToggle = async () => {
+    if (!profileUser || followLoading) return;
+    setFollowLoading(true);
+    const isNowFollowing = !profileUser.isFollowing;
+    const endpoint = isNowFollowing ? "/api/user/follow" : "/api/user/unfollow";
+
+    try {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ targetUserId: profileUser.id }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast({ title: "Action failed", description: data.error || "Could not update follow status", variant: "destructive" });
+        return;
+      }
+      setProfileUser((prev) =>
+        prev
+          ? {
+              ...prev,
+              isFollowing: isNowFollowing,
+              followersCount: Math.max(0, prev.followersCount + (isNowFollowing ? 1 : -1)),
+            }
+          : null
+      );
+      toast({
+        title: isNowFollowing ? `Following @${profileUser.username}` : `Unfollowed @${profileUser.username}`,
+      });
+    } catch {
+      toast({ title: "Network error", description: "Failed to follow user", variant: "destructive" });
+    } finally {
+      setFollowLoading(false);
+    }
+  };
+
+  // Save updated bio
+  const handleSaveBio = async () => {
+    setSavingBio(true);
+    try {
+      const res = await fetch("/api/user/update-social-profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ bio: newBio }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast({ title: "Failed to update bio", description: data.error, variant: "destructive" });
+        return;
+      }
+      toast({ title: "Bio Updated ✅", description: "Your profile bio has been updated." });
+      setProfileUser((prev) => (prev ? { ...prev, bio: data.user.bio } : null));
+      setShowBioModal(false);
+    } catch {
+      toast({ title: "Error", description: "Failed to save bio", variant: "destructive" });
+    } finally {
+      setSavingBio(false);
+    }
+  };
 
   const handleInputChange = (platform: string, val: string) => {
     setInputs((prev) => ({ ...prev, [platform]: val }));
@@ -290,7 +465,6 @@ export default function Profile() {
         throw new Error(data.error || "Failed to generate verification code");
       }
 
-      // If already verified
       if (data.alreadyVerified) {
         toast({
           title: "Already Verified ✅",
@@ -300,7 +474,6 @@ export default function Profile() {
         return;
       }
 
-      // Open dynamic instruction popup
       setModalState({
         isOpen: true,
         platform: platformKey,
@@ -324,7 +497,6 @@ export default function Profile() {
     }
   };
 
-  // Unlink account
   const handleUnlink = async (id: number) => {
     if (!confirm("Are you sure you want to unlink this social media account?")) return;
     try {
@@ -344,7 +516,6 @@ export default function Profile() {
     }
   };
 
-  // Re-open confirmation modal for pending item
   const handleVerifyPending = (item: SocialAccountItem) => {
     const platDef = ALL_SOCIAL_PLATFORMS.find((p) => p.key === item.platform);
     setModalState({
@@ -366,160 +537,466 @@ export default function Profile() {
       <Sidebar />
       <main className="px-4 pb-20 pt-20 sm:ml-16 sm:px-8">
         <div className="mx-auto max-w-5xl space-y-8">
-          {/* Top Bar */}
+          {/* Top Bar Navigation */}
           <div className="flex items-center justify-between">
             <Link
-              href="/dashboard"
+              href="/tasks"
               className="inline-flex items-center gap-2 text-sm text-[#888888] hover:text-white transition-colors"
             >
-              <ArrowLeft size={16} /> Back to dashboard
+              <ArrowLeft size={16} /> Back to tasks feed
             </Link>
-            <Link
-              href="/settings"
-              className="inline-flex items-center gap-2 text-sm text-[#00ff88] font-bold hover:underline"
-            >
-              Profile Settings <ExternalLink size={14} />
-            </Link>
-          </div>
-
-          {/* Profile Overview Card */}
-          <div className="rounded-3xl border border-[#262626] bg-[#141414] p-6 sm:p-8">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-              <div className="flex items-center gap-4">
-                <div className="w-16 h-16 rounded-2xl bg-[#00ff88]/15 border border-[#00ff88]/30 flex items-center justify-center text-[#00ff88] text-2xl font-black">
-                  {user?.firstName?.[0] || user?.email?.[0] || "T"}
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h1 className="text-2xl font-black">
-                      {user?.firstName ? `${user.firstName} ${user.lastName ?? ""}`.trim() : "My Social Profile"}
-                    </h1>
-                    {user?.isVerified && (
-                      <span className="flex items-center gap-1 rounded-full bg-[#00ff88]/15 border border-[#00ff88]/30 px-2.5 py-0.5 text-xs font-bold text-[#00ff88]">
-                        <CheckCircle2 size={12} /> Verified
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-sm text-[#888888] mt-1">{user?.email}</p>
-                </div>
-              </div>
-
+            {profileUser?.isOwner ? (
               <div className="flex items-center gap-3">
-                <div className="rounded-2xl border border-[#262626] bg-[#0a0a0a] px-5 py-3 text-center">
-                  <p className="text-xs text-[#888888] font-medium">Verified Accounts</p>
-                  <p className="text-2xl font-black text-[#00ff88]">{verifiedCount}</p>
-                </div>
+                <Link
+                  href="/confirm-username"
+                  className="inline-flex items-center gap-1.5 text-xs text-amber-400 font-bold hover:underline"
+                >
+                  <Sparkles size={12} /> Sync Goldmailer / Handle
+                </Link>
+                <Link
+                  href="/settings"
+                  className="inline-flex items-center gap-1 text-sm text-[#00ff88] font-bold hover:underline"
+                >
+                  Settings <ExternalLink size={13} />
+                </Link>
               </div>
-            </div>
+            ) : null}
           </div>
 
-          {/* SECTION 3: DISPLAY VERIFIED SOCIALS */}
-          <LinkedSocialAccounts
-            accounts={linkedAccounts}
-            allowUnlink={true}
-            onUnlink={handleUnlink}
-            onVerifyPending={handleVerifyPending}
-            title="Linked Accounts"
-            description="Verified and connected social accounts with live badges and clickable profile links"
-          />
-
-          {/* SECTION 1: LINK SOCIAL MEDIA (ALL PLATFORMS) */}
-          <section className="rounded-3xl border border-[#262626] bg-[#141414] p-6 sm:p-8">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#262626]">
-              <div>
-                <div className="flex items-center gap-2">
-                  <Share2 className="text-[#00ff88]" size={22} />
-                  <h2 className="text-xl font-black tracking-tight">Link Social Media</h2>
-                </div>
-                <p className="text-sm text-[#888888] mt-1">
-                  Connect your accounts across all supported platforms. Generate a unique code, paste it into your bio, and verify ownership instantly.
-                </p>
+          {/* USER NOT AVAILABLE (BLOCKED OR DELETED) */}
+          {userUnavailable ? (
+            <div className="rounded-3xl border border-[#262626] bg-[#141414] p-12 text-center max-w-lg mx-auto space-y-4">
+              <div className="w-16 h-16 rounded-full bg-zinc-800/80 border border-zinc-700/60 flex items-center justify-center mx-auto text-zinc-400">
+                <ShieldAlert size={28} />
               </div>
-
-              <Button
-                onClick={() => setShowCustomModal(true)}
-                variant="outline"
-                className="border-[#00ff88]/40 bg-[#00ff88]/10 text-[#00ff88] hover:bg-[#00ff88]/20 font-bold h-10 px-4 shrink-0 rounded-xl gap-2 cursor-pointer"
-              >
-                <Plus size={16} /> Add Custom Platform
-              </Button>
+              <h2 className="text-2xl font-black text-white">User not available</h2>
+              <p className="text-sm text-zinc-400 max-w-sm mx-auto">
+                This account may have been removed, or you do not have permission to view this profile.
+              </p>
+              <div className="pt-2">
+                <Link href="/tasks">
+                  <Button className="bg-[#00ff88] text-black font-extrabold px-6 rounded-xl">
+                    Back to Feed
+                  </Button>
+                </Link>
+              </div>
             </div>
+          ) : loadingProfile ? (
+            <div className="rounded-3xl border border-[#262626] bg-[#141414] p-12 text-center flex flex-col items-center justify-center gap-3">
+              <Loader2 className="animate-spin text-[#00ff88]" size={28} />
+              <p className="text-sm text-zinc-400">Loading social profile...</p>
+            </div>
+          ) : profileUser ? (
+            <>
+              {/* Profile Header Card */}
+              <div className="rounded-3xl border border-[#262626] bg-[#141414] p-6 sm:p-8 relative">
+                {/* 3-dots Instagram Style Menu (Block / Report User) */}
+                <div className="absolute top-6 right-6 flex items-center gap-2">
+                  {!profileUser.isOwner && (
+                    <ReportBlockMenu
+                      reportedUserId={profileUser.id}
+                      reportedUserName={profileUser.name}
+                      onBlocked={() => {
+                        setUserUnavailable(true);
+                        toast({ title: `You blocked @${profileUser.username}` });
+                      }}
+                    />
+                  )}
+                </div>
 
-            {/* List of ALL Platforms */}
-            <div className="mt-8 space-y-4">
-              {ALL_SOCIAL_PLATFORMS.map((plat) => {
-                const Icon = plat.icon;
-                const currentInput = inputs[plat.key] || "";
-                const isGenerating = generatingKey === plat.key;
-                const existingLinked = linkedAccounts.find((a) => a.platform === plat.key);
-                const isVerified = existingLinked?.verified;
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-6">
+                  {/* Avatar & Main Info */}
+                  <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5">
+                    <div className="relative">
+                      {profileUser.avatarUrl ? (
+                        <img
+                          src={profileUser.avatarUrl}
+                          alt={profileUser.name}
+                          className="w-20 h-20 rounded-2xl object-cover border-2 border-[#00ff88]/40"
+                        />
+                      ) : (
+                        <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-[#00ff88]/20 to-[#00aa55]/20 border border-[#00ff88]/40 flex items-center justify-center text-[#00ff88] text-3xl font-black">
+                          {profileUser.name?.[0]?.toUpperCase() || "U"}
+                        </div>
+                      )}
+                      {profileUser.isVerified && (
+                        <div className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-[#00ff88] text-black flex items-center justify-center text-xs font-black shadow-md">
+                          ✓
+                        </div>
+                      )}
+                    </div>
 
-                return (
-                  <div
-                    key={plat.key}
-                    className="rounded-2xl border border-[#262626] bg-[#0a0a0a] p-5 transition hover:border-[#383838]"
-                  >
-                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                      {/* Platform Icon & Label */}
-                      <div className="flex items-center gap-3.5 min-w-[200px]">
-                        <div
-                          className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 border ${plat.iconBg}`}
-                        >
-                          <Icon size={20} className={plat.iconColor} />
-                        </div>
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <h4 className="font-bold text-sm text-white">{plat.label}</h4>
-                            {isVerified && (
-                              <span className="flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
-                                <CheckCircle2 size={10} /> Verified
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-[11px] text-[#777777] mt-0.5">{plat.helper}</p>
-                        </div>
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h1 className="text-2xl font-black text-white">{profileUser.name}</h1>
+                        <span className="text-sm font-semibold text-zinc-400">@{profileUser.username}</span>
+                        {profileUser.isVerified && (
+                          <span className="flex items-center gap-1 rounded-full bg-[#00ff88]/15 border border-[#00ff88]/30 px-2 py-0.5 text-[11px] font-bold text-[#00ff88]">
+                            <CheckCircle2 size={11} /> Verified
+                          </span>
+                        )}
                       </div>
 
-                      {/* Input Field & Button */}
-                      <div className="flex-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-                        <Input
-                          value={currentInput}
-                          onChange={(e) => handleInputChange(plat.key, e.target.value)}
-                          placeholder={plat.placeholder}
-                          className="bg-[#141414] border-[#262626] text-white placeholder:text-[#555555] rounded-xl h-11 text-sm font-medium focus-visible:ring-[#00ff88]"
-                        />
+                      {/* Bio */}
+                      <p className="text-sm text-zinc-300 max-w-xl leading-relaxed whitespace-pre-line">
+                        {profileUser.bio || "No bio yet."}
+                      </p>
 
-                        <Button
-                          onClick={() =>
-                            handleGenerateCode(plat.key, plat.label, plat.placementNote)
-                          }
-                          disabled={isGenerating || !currentInput.trim()}
-                          className="bg-[#00ff88] hover:bg-[#00dd77] text-black font-extrabold h-11 px-5 rounded-xl shrink-0 cursor-pointer shadow-md shadow-[#00ff88]/15"
-                        >
-                          {isGenerating ? (
-                            <>
-                              <Loader2 size={15} className="mr-1.5 animate-spin" />
-                              Generating...
-                            </>
-                          ) : isVerified ? (
-                            <>
-                              <CheckCircle2 size={15} className="mr-1.5" />
-                              Re-verify Code
-                            </>
-                          ) : (
-                            <>
-                              <KeyRound size={15} className="mr-1.5" />
-                              Generate Verification Code
-                            </>
-                          )}
-                        </Button>
+                      {/* Follow stats */}
+                      <div className="flex items-center gap-6 pt-2 text-sm">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-black text-white">{profileUser.followersCount}</span>
+                          <span className="text-zinc-400 text-xs font-medium">Followers</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-black text-white">{profileUser.followingCount}</span>
+                          <span className="text-zinc-400 text-xs font-medium">Following</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-black text-[#00ff88]">{userTasks.length + userMicrojobs.length}</span>
+                          <span className="text-zinc-400 text-xs font-medium">Total Posts</span>
+                        </div>
                       </div>
                     </div>
                   </div>
-                );
-              })}
+
+                  {/* Action Buttons: Follow/Unfollow OR Edit Bio */}
+                  <div className="flex items-center gap-3 self-stretch sm:self-auto sm:mt-1 pt-3 sm:pt-0 border-t sm:border-t-0 border-[#262626]">
+                    {!profileUser.isOwner ? (
+                      <Button
+                        onClick={handleFollowToggle}
+                        disabled={followLoading}
+                        className={`h-10 px-6 rounded-xl font-bold cursor-pointer transition-all flex items-center gap-2 ${
+                          profileUser.isFollowing
+                            ? "bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700"
+                            : "bg-[#00ff88] hover:bg-[#00dd77] text-black shadow-md shadow-[#00ff88]/20"
+                        }`}
+                      >
+                        {followLoading ? (
+                          <Loader2 size={15} className="animate-spin" />
+                        ) : profileUser.isFollowing ? (
+                          <>
+                            <UserCheck size={16} /> Following
+                          </>
+                        ) : (
+                          <>
+                            <UserPlus size={16} /> Follow
+                          </>
+                        )}
+                      </Button>
+                    ) : (
+                      <Button
+                        onClick={() => setShowBioModal(true)}
+                        variant="outline"
+                        className="h-10 px-4 rounded-xl border-[#262626] bg-[#1a1a1a] text-zinc-200 hover:text-white hover:border-[#00ff88]/40 font-bold flex items-center gap-2 cursor-pointer"
+                      >
+                        <Edit3 size={15} /> Edit Bio
+                      </Button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Tab Navigation: Tasks | Microjobs | Linked Accounts */}
+                <div className="flex items-center gap-2 mt-8 border-t border-[#262626] pt-4 overflow-x-auto">
+                  <button
+                    onClick={() => setActiveTab("tasks")}
+                    className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-all cursor-pointer ${
+                      activeTab === "tasks"
+                        ? "bg-[#00ff88]/15 border border-[#00ff88]/40 text-[#00ff88]"
+                        : "text-zinc-400 hover:text-white hover:bg-zinc-900 border border-transparent"
+                    }`}
+                  >
+                    <ListTodo size={16} /> Tasks ({userTasks.length})
+                  </button>
+                  <button
+                    onClick={() => setActiveTab("microjobs")}
+                    className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-all cursor-pointer ${
+                      activeTab === "microjobs"
+                        ? "bg-[#00ff88]/15 border border-[#00ff88]/40 text-[#00ff88]"
+                        : "text-zinc-400 hover:text-white hover:bg-zinc-900 border border-transparent"
+                    }`}
+                  >
+                    <Briefcase size={16} /> Microjobs ({userMicrojobs.length})
+                  </button>
+                  <button
+                    onClick={() => setActiveTab("socials")}
+                    className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-all cursor-pointer ${
+                      activeTab === "socials"
+                        ? "bg-[#00ff88]/15 border border-[#00ff88]/40 text-[#00ff88]"
+                        : "text-zinc-400 hover:text-white hover:bg-zinc-900 border border-transparent"
+                    }`}
+                  >
+                    <Share2 size={16} /> Social Accounts ({verifiedCount})
+                  </button>
+                </div>
+              </div>
+
+              {/* TAB CONTENT: TASKS */}
+              {activeTab === "tasks" && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-lg font-black text-white flex items-center gap-2">
+                      <ListTodo size={18} className="text-[#00ff88]" /> Tasks by {profileUser.name}
+                    </h3>
+                    <Link href="/post-task">
+                      <Button size="sm" className="bg-[#00ff88] text-black font-extrabold rounded-xl">
+                        <Plus size={14} className="mr-1" /> Post Task
+                      </Button>
+                    </Link>
+                  </div>
+
+                  {loadingPosts ? (
+                    <div className="py-12 text-center text-zinc-500">
+                      <Loader2 className="animate-spin mx-auto text-[#00ff88] mb-2" size={20} />
+                      Loading tasks...
+                    </div>
+                  ) : userTasks.length === 0 ? (
+                    <div className="rounded-2xl border border-[#262626] bg-[#141414] p-10 text-center text-zinc-500 space-y-2">
+                      <ListTodo size={32} className="mx-auto text-zinc-600" />
+                      <p className="font-semibold text-zinc-400">No active tasks posted yet</p>
+                      <p className="text-xs text-zinc-500">Tasks created by this user will appear here.</p>
+                    </div>
+                  ) : (
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      {userTasks.map((t) => (
+                        <div key={t.id} className="rounded-2xl border border-[#262626] bg-[#141414] p-5 space-y-3">
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                              {t.taskType || "Task"}
+                            </span>
+                            <span className="text-base font-black text-[#00ff88]">
+                              ${Number(t.payPerTask || t.pay_per_task || 0).toFixed(2)}
+                            </span>
+                          </div>
+                          <h4 className="font-bold text-base text-white line-clamp-1">{t.title}</h4>
+                          <p className="text-xs text-zinc-400 line-clamp-2">{t.description}</p>
+                          <div className="flex items-center justify-between pt-2 border-t border-[#262626] text-xs text-zinc-400">
+                            <span>{t.workersCompleted || 0} / {t.workersNeeded || 0} completed</span>
+                            <Link href={`/tasks`}>
+                              <span className="text-[#00ff88] font-bold hover:underline cursor-pointer">View in Feed →</span>
+                            </Link>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* TAB CONTENT: MICROJOBS */}
+              {activeTab === "microjobs" && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-lg font-black text-white flex items-center gap-2">
+                      <Briefcase size={18} className="text-cyan-400" /> Microjobs by {profileUser.name}
+                    </h3>
+                    <Link href="/post-microjob">
+                      <Button size="sm" className="bg-cyan-400 text-black font-extrabold rounded-xl">
+                        <Plus size={14} className="mr-1" /> Post Microjob
+                      </Button>
+                    </Link>
+                  </div>
+
+                  {loadingPosts ? (
+                    <div className="py-12 text-center text-zinc-500">
+                      <Loader2 className="animate-spin mx-auto text-cyan-400 mb-2" size={20} />
+                      Loading microjobs...
+                    </div>
+                  ) : userMicrojobs.length === 0 ? (
+                    <div className="rounded-2xl border border-[#262626] bg-[#141414] p-10 text-center text-zinc-500 space-y-2">
+                      <Briefcase size={32} className="mx-auto text-zinc-600" />
+                      <p className="font-semibold text-zinc-400">No active microjobs posted yet</p>
+                      <p className="text-xs text-zinc-500">Microjobs created by this user will appear here.</p>
+                    </div>
+                  ) : (
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      {userMicrojobs.map((t) => (
+                        <div key={t.id} className="rounded-2xl border border-[#262626] bg-[#141414] p-5 space-y-3">
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-400 border border-cyan-500/30">
+                              {t.taskType || "Microjob"}
+                            </span>
+                            <span className="text-base font-black text-cyan-400">
+                              ${Number(t.payPerTask || t.pay_per_task || 0).toFixed(2)}
+                            </span>
+                          </div>
+                          <h4 className="font-bold text-base text-white line-clamp-1">{t.title}</h4>
+                          <p className="text-xs text-zinc-400 line-clamp-2">{t.description}</p>
+                          <div className="flex items-center justify-between pt-2 border-t border-[#262626] text-xs text-zinc-400">
+                            <span>{t.workersCompleted || 0} / {t.workersNeeded || 0} spots</span>
+                            <Link href={`/microjobs`}>
+                              <span className="text-cyan-400 font-bold hover:underline cursor-pointer">View Microjob →</span>
+                            </Link>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* TAB CONTENT: LINKED ACCOUNTS */}
+              {activeTab === "socials" && (
+                <div className="space-y-8">
+                  {/* DISPLAY VERIFIED SOCIALS */}
+                  <LinkedSocialAccounts
+                    accounts={linkedAccounts}
+                    allowUnlink={profileUser.isOwner}
+                    onUnlink={handleUnlink}
+                    onVerifyPending={handleVerifyPending}
+                    title="Verified Social Accounts"
+                    description="Verified social accounts with live badges and clickable profile links"
+                  />
+
+                  {/* OWNER ONLY: LINK SOCIAL MEDIA (ALL PLATFORMS) */}
+                  {profileUser.isOwner && (
+                    <section className="rounded-3xl border border-[#262626] bg-[#141414] p-6 sm:p-8">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#262626]">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <Share2 className="text-[#00ff88]" size={22} />
+                            <h2 className="text-xl font-black tracking-tight">Link Social Media</h2>
+                          </div>
+                          <p className="text-sm text-[#888888] mt-1">
+                            Connect your accounts across all supported platforms. Generate a unique code, paste it into your bio, and verify ownership instantly.
+                          </p>
+                        </div>
+
+                        <Button
+                          onClick={() => setShowCustomModal(true)}
+                          variant="outline"
+                          className="border-[#00ff88]/40 bg-[#00ff88]/10 text-[#00ff88] hover:bg-[#00ff88]/20 font-bold h-10 px-4 shrink-0 rounded-xl gap-2 cursor-pointer"
+                        >
+                          <Plus size={16} /> Add Custom Platform
+                        </Button>
+                      </div>
+
+                      {/* List of ALL Platforms */}
+                      <div className="mt-8 space-y-4">
+                        {ALL_SOCIAL_PLATFORMS.map((plat) => {
+                          const Icon = plat.icon;
+                          const currentInput = inputs[plat.key] || "";
+                          const isGenerating = generatingKey === plat.key;
+                          const existingLinked = linkedAccounts.find((a) => a.platform === plat.key);
+                          const isVerified = existingLinked?.verified;
+
+                          return (
+                            <div
+                              key={plat.key}
+                              className="rounded-2xl border border-[#262626] bg-[#0a0a0a] p-5 transition hover:border-[#383838]"
+                            >
+                              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                                <div className="flex items-center gap-3.5 min-w-[200px]">
+                                  <div
+                                    className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 border ${plat.iconBg}`}
+                                  >
+                                    <Icon size={20} className={plat.iconColor} />
+                                  </div>
+                                  <div>
+                                    <div className="flex items-center gap-2">
+                                      <h4 className="font-bold text-sm text-white">{plat.label}</h4>
+                                      {isVerified && (
+                                        <span className="flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
+                                          <CheckCircle2 size={10} /> Verified
+                                        </span>
+                                      )}
+                                    </div>
+                                    <p className="text-[11px] text-[#777777] mt-0.5">{plat.helper}</p>
+                                  </div>
+                                </div>
+
+                                <div className="flex-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                                  <Input
+                                    value={currentInput}
+                                    onChange={(e) => handleInputChange(plat.key, e.target.value)}
+                                    placeholder={plat.placeholder}
+                                    className="bg-[#141414] border-[#262626] text-white placeholder:text-[#555555] rounded-xl h-11 text-sm font-medium focus-visible:ring-[#00ff88]"
+                                  />
+
+                                  <Button
+                                    onClick={() =>
+                                      handleGenerateCode(plat.key, plat.label, plat.placementNote)
+                                    }
+                                    disabled={isGenerating || !currentInput.trim()}
+                                    className="bg-[#00ff88] hover:bg-[#00dd77] text-black font-extrabold h-11 px-5 rounded-xl shrink-0 cursor-pointer shadow-md shadow-[#00ff88]/15"
+                                  >
+                                    {isGenerating ? (
+                                      <>
+                                        <Loader2 size={15} className="mr-1.5 animate-spin" />
+                                        Generating...
+                                      </>
+                                    ) : isVerified ? (
+                                      <>
+                                        <CheckCircle2 size={15} className="mr-1.5" />
+                                        Re-verify Code
+                                      </>
+                                    ) : (
+                                      <>
+                                        <KeyRound size={15} className="mr-1.5" />
+                                        Generate Verification Code
+                                      </>
+                                    )}
+                                  </Button>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  )}
+                </div>
+              )}
+            </>
+          ) : null}
+
+          {/* EDIT BIO MODAL */}
+          {showBioModal && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
+              <div className="w-full max-w-md rounded-3xl border border-[#262626] bg-[#141414] p-6 text-white shadow-2xl space-y-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-[#00ff88]/15 border border-[#00ff88]/30 flex items-center justify-center text-[#00ff88]">
+                    <Edit3 size={18} />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-lg text-white">Edit Profile Bio</h3>
+                    <p className="text-xs text-zinc-400">Tell the TaskNest community about yourself</p>
+                  </div>
+                </div>
+
+                <div>
+                  <textarea
+                    rows={4}
+                    maxLength={280}
+                    value={newBio}
+                    onChange={(e) => setNewBio(e.target.value)}
+                    placeholder="Write a short bio about what you do or offer..."
+                    className="w-full rounded-xl bg-[#0a0a0a] border border-[#262626] p-3 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-[#00ff88]"
+                  />
+                  <div className="text-right text-[11px] text-zinc-500 mt-1">
+                    {newBio.length}/280 characters
+                  </div>
+                </div>
+
+                <div className="flex gap-2.5 pt-2">
+                  <Button
+                    variant="outline"
+                    onClick={() => setShowBioModal(false)}
+                    className="flex-1 border-[#262626] bg-[#1a1a1a] text-zinc-300 rounded-xl"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    onClick={handleSaveBio}
+                    disabled={savingBio}
+                    className="flex-1 bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77] rounded-xl"
+                  >
+                    {savingBio ? "Saving..." : "Save Bio"}
+                  </Button>
+                </div>
+              </div>
             </div>
-          </section>
+          )}
 
           {/* Add Custom Platform Modal */}
           {showCustomModal && (
@@ -609,7 +1086,7 @@ export default function Profile() {
             </div>
           )}
 
-          {/* SECTION 2: Dynamic Instructions & Verification Popup */}
+          {/* Verification Popup */}
           <SocialVerificationModal
             isOpen={modalState.isOpen}
             onClose={() => setModalState((prev) => ({ ...prev, isOpen: false }))}

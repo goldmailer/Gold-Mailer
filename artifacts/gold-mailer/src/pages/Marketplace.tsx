@@ -11,7 +11,7 @@ function getAuthHeaders(): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 import { useMemo, useState, useRef, useEffect } from "react";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
@@ -32,6 +32,9 @@ import {
   XCircle,
   Eye,
   ListTodo,
+  Zap,
+  Plus,
+  User as UserIcon,
 } from "lucide-react";
 import { Sidebar } from "@/components/Sidebar";
 import { AdUnit } from "@/components/AdUnit";
@@ -40,6 +43,9 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { getGetMeQueryKey } from "@workspace/api-client-react";
 import { taskTypes, type MarketplaceTask } from "@/lib/marketplace";
+import { ReportBlockMenu } from "@/components/ReportBlockMenu";
+import { TaskComments } from "@/components/TaskComments";
+import { CreatePostModal } from "@/components/CreatePostModal";
 
 interface UserSubmission {
   id: number;
@@ -403,7 +409,11 @@ function SubmissionModal({
   );
 }
 
-export default function Marketplace() {
+export default function Marketplace({ feedType: propFeedType }: { feedType?: "task" | "microjob" } = {}) {
+  const [location] = useLocation();
+  const currentFeedType = propFeedType || (location.includes("microjob") ? "microjob" : "task");
+  const isMicrojob = currentFeedType === "microjob";
+
   const { user } = useAuth();
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState<"options" | "history">("options");
@@ -412,16 +422,19 @@ export default function Marketplace() {
   const [selected, setSelected] = useState<MarketplaceTask | null>(null);
   const [selectedSubmission, setSelectedSubmission] = useState<UserSubmission | null>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
 
-  // Fetch available tasks
+  // Fetch available tasks or microjobs
   const { data: tasks = [], isLoading: tasksLoading, isError: tasksError, refetch: refetchTasks } = useQuery<MarketplaceTask[]>({
-    queryKey: ["marketplace-tasks", search, type],
+    queryKey: ["marketplace-feed", currentFeedType, search, type],
     queryFn: async () => {
       const params = new URLSearchParams();
       if (search) params.set("search", search);
       if (type) params.set("type", type);
+      params.set("item_type", currentFeedType);
       const headers = getAuthHeaders();
-      const response = await fetch(`/api/marketplace/tasks?${params}`, { credentials: "include", headers });
+      const endpoint = isMicrojob ? `/api/marketplace/microjobs?${params}` : `/api/marketplace/tasks?${params}`;
+      const response = await fetch(endpoint, { credentials: "include", headers });
       if (!response.ok) {
         try {
           const res2 = await fetch("/api/tasks", { credentials: "include", headers });
@@ -432,7 +445,7 @@ export default function Marketplace() {
               title: t.name,
               taskType: t.taskType || "App & Web tasks",
               description: `Visit ${t.name}, complete the instructions, and upload proof.`,
-              payPerTask: t.earn || 0.70,
+              payPerTask: t.earn || (isMicrojob ? 0.50 : 0.70),
               workersNeeded: 500,
               workersCompleted: 0,
               approvalType: "auto",
@@ -441,7 +454,7 @@ export default function Marketplace() {
             }));
           }
         } catch {}
-        throw new Error("Unable to load tasks");
+        throw new Error(`Unable to load ${isMicrojob ? "microjobs" : "tasks"}`);
       }
       const data = await response.json();
       return Array.isArray(data) ? data : [];
@@ -577,58 +590,94 @@ export default function Marketplace() {
 
       <main className="px-4 pb-16 pt-20 sm:ml-16 sm:px-8">
         <div className="mx-auto max-w-6xl">
+          <CreatePostModal isOpen={isCreateModalOpen} onClose={() => setIsCreateModalOpen(false)} />
+
           <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
             <div>
-              <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#00ff88]">
-                Earn online
-              </p>
-              <h1 className="mt-1 text-3xl sm:text-4xl font-black tracking-tight">Browse Tasks</h1>
-              <p className="mt-1.5 text-sm text-[#888888]">
-                Complete instructions, wait the 30s timer, and submit proof. Performed tasks automatically move to your Tasks History.
+              <div className="flex items-center gap-2 mb-1">
+                <span className="text-xs font-bold uppercase tracking-[0.18em] text-[#00ff88]">
+                  {isMicrojob ? "⚡ Quick-Fire Earnings" : "📋 Earn Online"}
+                </span>
+                <span className="text-[10px] uppercase font-black px-2 py-0.5 rounded-full bg-white/10 text-zinc-300">
+                  {isMicrojob ? "Microjobs Feed" : "Tasks Feed"}
+                </span>
+              </div>
+              <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-white">
+                {isMicrojob ? "Browse Microjobs" : "Browse Tasks"}
+              </h1>
+              <p className="mt-1.5 text-sm text-[#888888] max-w-xl">
+                {isMicrojob
+                  ? "Fast micro-tasks: social follows, likes, retweets, and quick actions with rapid approval."
+                  : "Complete instructions, wait the 30s timer, and submit proof. Performed tasks automatically move to your Tasks History."}
               </p>
             </div>
 
             <div className="flex flex-wrap gap-2">
               <Link href="/my-tasks">
                 <Button variant="outline" className="border-[#262626] bg-[#141414] text-white hover:border-[#00ff88]/50 gap-2">
-                  <BriefcaseBusiness size={15} className="text-[#00ff88]" /> My Posted Tasks
+                  <BriefcaseBusiness size={15} className="text-[#00ff88]" /> My Campaigns
                 </Button>
               </Link>
-              <Link href="/profile">
-                <Button variant="outline" className="border-[#262626] bg-[#141414] text-white hover:border-[#00ff88]/50 gap-2">
-                  <Share2 size={15} className="text-[#00ff88]" /> Link Social Accounts
-                </Button>
-              </Link>
-              <Link href="/post-task">
-                <Button className="bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77]">
-                  Post a task <ArrowRight size={15} />
-                </Button>
-              </Link>
+              <Button
+                onClick={() => setIsCreateModalOpen(true)}
+                className="bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77] gap-1.5 cursor-pointer shadow-lg shadow-[#00ff88]/15"
+              >
+                <Plus size={16} /> Create Post
+              </Button>
             </div>
           </div>
 
-          {/* Primary View Switcher: Tasks Options vs Tasks History */}
-          <div className="mt-6 flex gap-2 bg-[#141414] p-1.5 rounded-2xl border border-[#262626] w-fit">
-            <button
-              onClick={() => setActiveTab("options")}
-              className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-black transition-all cursor-pointer ${
-                activeTab === "options"
-                  ? "bg-[#00ff88] text-black shadow-lg"
-                  : "text-[#888888] hover:text-white"
-              }`}
-            >
-              <ListTodo size={16} /> Tasks Options ({availableTasks.length})
-            </button>
-            <button
-              onClick={() => setActiveTab("history")}
-              className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-black transition-all cursor-pointer ${
-                activeTab === "history"
-                  ? "bg-[#00ff88] text-black shadow-lg"
-                  : "text-[#888888] hover:text-white"
-              }`}
-            >
-              <History size={16} /> Tasks History ({userSubmissions.length})
-            </button>
+          {/* Feed Switcher (Tasks vs Microjobs) & Options vs History */}
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+            {/* Primary Mode: Tasks vs Microjobs Switcher */}
+            <div className="flex gap-1.5 bg-[#141414] p-1.5 rounded-2xl border border-[#262626]">
+              <Link href="/tasks">
+                <button
+                  className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition-all cursor-pointer ${
+                    !isMicrojob
+                      ? "bg-[#00ff88] text-black shadow-md"
+                      : "text-[#888888] hover:text-white"
+                  }`}
+                >
+                  <ListTodo size={15} /> Tasks (/tasks)
+                </button>
+              </Link>
+              <Link href="/microjobs">
+                <button
+                  className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition-all cursor-pointer ${
+                    isMicrojob
+                      ? "bg-amber-400 text-black shadow-md"
+                      : "text-[#888888] hover:text-white"
+                  }`}
+                >
+                  <Zap size={15} /> Microjobs (/microjobs)
+                </button>
+              </Link>
+            </div>
+
+            {/* Sub-view: Options vs History */}
+            <div className="flex gap-1.5 bg-[#141414] p-1.5 rounded-2xl border border-[#262626]">
+              <button
+                onClick={() => setActiveTab("options")}
+                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  activeTab === "options"
+                    ? "bg-white/15 text-white"
+                    : "text-zinc-500 hover:text-zinc-300"
+                }`}
+              >
+                Available ({availableTasks.length})
+              </button>
+              <button
+                onClick={() => setActiveTab("history")}
+                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  activeTab === "history"
+                    ? "bg-white/15 text-white"
+                    : "text-zinc-500 hover:text-zinc-300"
+                }`}
+              >
+                <History size={13} /> History ({userSubmissions.length})
+              </button>
+            </div>
           </div>
 
           {/* TAB 1: TASKS OPTIONS (Available, unperformed tasks) */}
@@ -720,41 +769,83 @@ export default function Marketplace() {
                           key={task.id}
                           className="flex flex-col justify-between rounded-2xl border border-[#262626] bg-[#141414] p-5 transition hover:border-[#00ff88]/50"
                         >
-                          <div className="flex items-start justify-between gap-4">
-                            <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="inline-block rounded-full bg-[#00ff88]/10 px-2.5 py-0.5 text-[11px] font-bold text-[#00ff88]">
-                                  {task.taskType}
-                                </span>
-                                <ApprovalBadge approvalType={task.approvalType ?? task.approval_type} />
-                                {user?.id && task.creatorId === user.id && (
-                                  <span className="inline-flex items-center gap-1 rounded-md border border-cyan-400/30 bg-cyan-400/15 px-2 py-0.5 text-[11px] font-extrabold text-cyan-300">
-                                    Your Task
+                          <div>
+                            <div className="flex items-start justify-between gap-3 mb-2">
+                              {/* Creator info */}
+                              <div className="flex items-center gap-2 text-xs">
+                                <Link
+                                  href={`/profile/${task.creatorId || (task as any).creator_id || ""}`}
+                                  className="flex items-center gap-1.5 hover:text-[#00ff88] transition-colors group"
+                                >
+                                  {(task as any).creator_avatar || (task as any).creatorAvatar ? (
+                                    <img
+                                      src={(task as any).creator_avatar || (task as any).creatorAvatar}
+                                      alt=""
+                                      className="w-5 h-5 rounded-full object-cover border border-white/10"
+                                    />
+                                  ) : (
+                                    <span className="w-5 h-5 rounded-full bg-zinc-800 flex items-center justify-center text-[9px] text-zinc-300">
+                                      <UserIcon size={10} />
+                                    </span>
+                                  )}
+                                  <span className="font-semibold text-zinc-300 group-hover:text-white transition-colors">
+                                    {(task as any).creator_username ? `@${(task as any).creator_username}` : ((task as any).creator_name || "Advertiser")}
                                   </span>
-                                )}
+                                </Link>
                               </div>
-                              <h2 className="mt-2 text-lg font-extrabold text-white">{task.title}</h2>
-                              <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-[#888888]">
-                                {task.description}
+
+                              {/* 3 dots Report / Block menu */}
+                              <ReportBlockMenu
+                                targetUserId={task.creatorId || (task as any).creator_id}
+                                targetUsername={(task as any).creator_username || (task as any).creator_name}
+                                targetPostId={task.id}
+                                targetPostTitle={task.title}
+                                onBlockedSuccess={() => refetchTasks()}
+                                onReportedSuccess={() => refetchTasks()}
+                              />
+                            </div>
+
+                            <div className="flex items-start justify-between gap-4">
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="inline-block rounded-full bg-[#00ff88]/10 px-2.5 py-0.5 text-[11px] font-bold text-[#00ff88]">
+                                    {task.taskType}
+                                  </span>
+                                  <ApprovalBadge approvalType={task.approvalType ?? task.approval_type} />
+                                  {user?.id && (task.creatorId === user.id || (task as any).creator_id === user.id) && (
+                                    <span className="inline-flex items-center gap-1 rounded-md border border-cyan-400/30 bg-cyan-400/15 px-2 py-0.5 text-[11px] font-extrabold text-cyan-300">
+                                      Your Post
+                                    </span>
+                                  )}
+                                </div>
+                                <h2 className="mt-2 text-lg font-extrabold text-white">{task.title}</h2>
+                                <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-[#888888]">
+                                  {task.description}
+                                </p>
+                              </div>
+                              <p className="shrink-0 text-xl font-black text-[#00ff88]">
+                                ${task.payPerTask.toFixed(2)}
                               </p>
                             </div>
-                            <p className="shrink-0 text-xl font-black text-[#00ff88]">
-                              ${task.payPerTask.toFixed(2)}
-                            </p>
                           </div>
 
-                          <div className="mt-5 flex items-center justify-between border-t border-[#262626] pt-4 text-xs text-[#888888]">
-                            <span>{task.workersNeeded - task.workersCompleted} spots left</span>
-                            <span className="flex items-center gap-1">
-                              <Clock3 size={13} /> 30s timer · Screenshot
-                            </span>
-                            <Button
-                              size="sm"
-                              onClick={() => handleStartTask(task)}
-                              className="bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77] gap-1"
-                            >
-                              Start Task <ExternalLink size={12} />
-                            </Button>
+                          <div className="mt-5 space-y-2 border-t border-[#262626] pt-4">
+                            <div className="flex items-center justify-between text-xs text-[#888888]">
+                              <span>{task.workersNeeded - task.workersCompleted} spots left</span>
+                              <span className="flex items-center gap-1">
+                                <Clock3 size={13} /> 30s timer · Screenshot
+                              </span>
+                              <Button
+                                size="sm"
+                                onClick={() => handleStartTask(task)}
+                                className="bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77] gap-1 cursor-pointer"
+                              >
+                                {isMicrojob ? "Start Microjob" : "Start Task"} <ExternalLink size={12} />
+                              </Button>
+                            </div>
+
+                            {/* Task comments discussion section */}
+                            <TaskComments taskId={task.id} initialCount={Number((task as any).comments_count || 0)} />
                           </div>
                         </article>
                       ))}
