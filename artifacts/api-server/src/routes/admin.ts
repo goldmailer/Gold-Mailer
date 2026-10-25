@@ -1691,4 +1691,88 @@ router.post("/admin/tasks/push-reminder", requireAdmin, async (_req, res) => {
   }
 });
 
+// Admin Social Verifications Management
+router.get("/admin/social-verifications", requireAdmin, async (req, res) => {
+  try {
+    const statusFilter = String(req.query.status || "all");
+    let query = `
+      SELECT 
+        sv.id,
+        sv.user_id as "userId",
+        sv.platform,
+        sv.custom_platform_name as "customPlatformName",
+        sv.username,
+        sv.profile_url as "profileUrl",
+        sv.code,
+        sv.status,
+        sv.verified,
+        sv.bio_snippet as "bioSnippet",
+        sv.failure_reason as "failureReason",
+        sv.manual_check_needed as "manualCheckNeeded",
+        sv.verified_at as "verifiedAt",
+        sv.expires_at as "expiresAt",
+        sv.created_at as "createdAt",
+        u.email as "userEmail",
+        u.first_name as "userFirstName",
+        u.last_name as "userLastName"
+      FROM social_verifications sv
+      LEFT JOIN users u ON u.id = sv.user_id
+    `;
+    const params: any[] = [];
+    if (statusFilter !== "all") {
+      query += ` WHERE sv.status = $1`;
+      params.push(statusFilter);
+    }
+    query += ` ORDER BY sv.created_at DESC LIMIT 200`;
+
+    const result = await pool.query(query, params);
+    res.json({ success: true, verifications: result.rows });
+  } catch (err: any) {
+    console.error("Error fetching social verifications:", err);
+    res.status(500).json({ error: err?.message || "Failed to load verifications" });
+  }
+});
+
+router.post("/admin/social-verifications/:id/approve", requireAdmin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const updated = await pool.query(
+      `UPDATE social_verifications 
+       SET verified = TRUE, status = 'verified', verified_at = NOW(), manual_check_needed = FALSE, failure_reason = NULL, updated_at = NOW()
+       WHERE id = $1
+       RETURNING *`,
+      [id]
+    );
+    if (updated.rowCount === 0) {
+      res.status(404).json({ error: "Verification not found" });
+      return;
+    }
+    res.json({ success: true, verification: updated.rows[0], message: "Account marked as verified!" });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Failed to approve verification" });
+  }
+});
+
+router.post("/admin/social-verifications/:id/reject", requireAdmin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const reason = req.body?.reason || "Verification rejected by admin review";
+    const updated = await pool.query(
+      `UPDATE social_verifications 
+       SET verified = FALSE, status = 'failed', manual_check_needed = FALSE, failure_reason = $2, updated_at = NOW()
+       WHERE id = $1
+       RETURNING *`,
+      [id, reason]
+    );
+    if (updated.rowCount === 0) {
+      res.status(404).json({ error: "Verification not found" });
+      return;
+    }
+    res.json({ success: true, verification: updated.rows[0], message: "Verification rejected." });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Failed to reject verification" });
+  }
+});
+
 export default router;
+

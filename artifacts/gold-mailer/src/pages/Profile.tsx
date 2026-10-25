@@ -1,18 +1,23 @@
-import { useState, useEffect } from "react";
+import React, { useState, useEffect } from "react";
 import { Link } from "wouter";
 import { Sidebar } from "@/components/Sidebar";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   User,
   Share2,
   CheckCircle2,
-  Save,
   ArrowLeft,
   ExternalLink,
   ShieldCheck,
   Sparkles,
+  Plus,
+  Loader2,
+  Clock,
+  KeyRound,
+  Trash2,
 } from "lucide-react";
 import {
   FaInstagram,
@@ -22,224 +27,347 @@ import {
   FaXTwitter,
   FaTelegram,
   FaWhatsapp,
+  FaLinkedinIn,
+  FaSnapchat,
+  FaReddit,
+  FaThreads,
+  FaTwitch,
+  FaDiscord,
+  FaGlobe,
 } from "react-icons/fa6";
+import {
+  SocialVerificationModal,
+} from "@/components/SocialVerificationModal";
+import {
+  LinkedSocialAccounts,
+  SocialAccountItem,
+} from "@/components/LinkedSocialAccounts";
+
+interface PlatformDef {
+  key: string;
+  label: string;
+  icon: any;
+  iconColor: string;
+  iconBg: string;
+  placeholder: string;
+  helper: string;
+  placementNote: string;
+}
+
+export const ALL_SOCIAL_PLATFORMS: PlatformDef[] = [
+  {
+    key: "instagram",
+    label: "Instagram",
+    icon: FaInstagram,
+    iconColor: "text-pink-400",
+    iconBg: "bg-pink-500/10 border-pink-500/20",
+    placeholder: "@username",
+    helper: "Put code in your bio to verify account ownership.",
+    placementNote: "Bio",
+  },
+  {
+    key: "tiktok",
+    label: "TikTok",
+    icon: FaTiktok,
+    iconColor: "text-cyan-400",
+    iconBg: "bg-cyan-500/10 border-cyan-500/20",
+    placeholder: "@username",
+    helper: "Put code in your bio to verify account ownership.",
+    placementNote: "Bio",
+  },
+  {
+    key: "youtube",
+    label: "YouTube",
+    icon: FaYoutube,
+    iconColor: "text-red-400",
+    iconBg: "bg-red-500/10 border-red-500/20",
+    placeholder: "youtube.com/@channel or @channel",
+    helper: "Put code in Channel description / About section.",
+    placementNote: "Channel description / About",
+  },
+  {
+    key: "twitter",
+    label: "Twitter / X",
+    icon: FaXTwitter,
+    iconColor: "text-zinc-200",
+    iconBg: "bg-zinc-700/20 border-zinc-700/30",
+    placeholder: "@username",
+    helper: "Put code in your Twitter / X bio.",
+    placementNote: "Bio",
+  },
+  {
+    key: "facebook",
+    label: "Facebook",
+    icon: FaFacebookF,
+    iconColor: "text-blue-400",
+    iconBg: "bg-blue-500/10 border-blue-500/20",
+    placeholder: "https://facebook.com/username or @username",
+    helper: "Put code in your bio or intro section.",
+    placementNote: "Bio/Intro",
+  },
+  {
+    key: "linkedin",
+    label: "LinkedIn",
+    icon: FaLinkedinIn,
+    iconColor: "text-sky-400",
+    iconBg: "bg-sky-500/10 border-sky-500/20",
+    placeholder: "linkedin.com/in/username or username",
+    helper: "Put code in your About or Headline temporarily.",
+    placementNote: "About or Headline temporarily",
+  },
+  {
+    key: "snapchat",
+    label: "Snapchat",
+    icon: FaSnapchat,
+    iconColor: "text-yellow-400",
+    iconBg: "bg-yellow-500/10 border-yellow-500/20",
+    placeholder: "@username",
+    helper: "Put code in your Snapchat bio.",
+    placementNote: "Bio",
+  },
+  {
+    key: "telegram",
+    label: "Telegram",
+    icon: FaTelegram,
+    iconColor: "text-sky-300",
+    iconBg: "bg-sky-500/10 border-sky-500/20",
+    placeholder: "@username or link",
+    helper: "Put code in your public Telegram bio.",
+    placementNote: "Bio",
+  },
+  {
+    key: "reddit",
+    label: "Reddit",
+    icon: FaReddit,
+    iconColor: "text-orange-400",
+    iconBg: "bg-orange-500/10 border-orange-500/20",
+    placeholder: "u/username or username",
+    helper: "Put code in your Reddit About / Bio.",
+    placementNote: "About / Bio",
+  },
+  {
+    key: "threads",
+    label: "Threads",
+    icon: FaThreads,
+    iconColor: "text-zinc-100",
+    iconBg: "bg-zinc-800/40 border-zinc-700/40",
+    placeholder: "@username",
+    helper: "Put code in your Threads bio.",
+    placementNote: "Bio",
+  },
+  {
+    key: "twitch",
+    label: "Twitch",
+    icon: FaTwitch,
+    iconColor: "text-purple-400",
+    iconBg: "bg-purple-500/10 border-purple-500/20",
+    placeholder: "twitch.tv/username or username",
+    helper: "Put code in your Twitch channel bio.",
+    placementNote: "Bio",
+  },
+  {
+    key: "discord",
+    label: "Discord",
+    icon: FaDiscord,
+    iconColor: "text-indigo-400",
+    iconBg: "bg-indigo-500/10 border-indigo-500/20",
+    placeholder: "username or username#0000",
+    helper: "Put code in your Discord About Me bio.",
+    placementNote: "About Me",
+  },
+  {
+    key: "whatsapp",
+    label: "WhatsApp",
+    icon: FaWhatsapp,
+    iconColor: "text-[#25D366]",
+    iconBg: "bg-[#25D366]/10 border-[#25D366]/20",
+    placeholder: "+234... or international number",
+    helper: "Put code in your WhatsApp About / Bio status.",
+    placementNote: "About / Bio",
+  },
+];
 
 export default function Profile() {
   const { user, login } = useAuth();
   const { toast } = useToast();
 
-  const [savingKey, setSavingKey] = useState<string | null>(null);
-  const [savingAll, setSavingAll] = useState(false);
+  // User input states for each platform
+  const [inputs, setInputs] = useState<Record<string, string>>({});
+  const [generatingKey, setGeneratingKey] = useState<string | null>(null);
 
-  const [socials, setSocials] = useState({
-    whatsapp: "",
-    instagram_handle: "",
-    facebook_link: "",
-    tiktok_handle: "",
-    youtube_link: "",
-    twitter_handle: "",
-    telegram_handle: "",
+  // Custom platform state
+  const [showCustomModal, setShowCustomModal] = useState(false);
+  const [customPlatformName, setCustomPlatformName] = useState("");
+  const [customUsername, setCustomUsername] = useState("");
+  const [customUrl, setCustomUrl] = useState("");
+
+  // Linked accounts from database
+  const [linkedAccounts, setLinkedAccounts] = useState<SocialAccountItem[]>([]);
+  const [loadingAccounts, setLoadingAccounts] = useState(true);
+
+  // Active verification popup state
+  const [modalState, setModalState] = useState<{
+    isOpen: boolean;
+    platform: string;
+    platformName: string;
+    username: string;
+    code: string;
+    profileUrl?: string;
+    placementNote?: string;
+    verificationId?: number;
+  }>({
+    isOpen: false,
+    platform: "",
+    platformName: "",
+    username: "",
+    code: "",
   });
 
-  useEffect(() => {
-    // 1. Preload from current user auth state
-    if (user) {
-      setSocials((prev) => ({
-        instagram_handle: (user as any).instagramHandle || prev.instagram_handle || "",
-        facebook_link: (user as any).facebookLink || prev.facebook_link || "",
-        tiktok_handle: (user as any).tiktokHandle || prev.tiktok_handle || "",
-        youtube_link: (user as any).youtubeLink || prev.youtube_link || "",
-        twitter_handle: (user as any).twitterHandle || prev.twitter_handle || "",
-        telegram_handle: (user as any).telegramHandle || prev.telegram_handle || "",
-        whatsapp: (user as any).whatsapp || (user as any).phone || prev.whatsapp || "",
-      }));
-    }
-
-    // 2. Fetch fresh from API
-    fetch("/api/user/socials", { credentials: "include" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data) {
-          setSocials({
-            instagram_handle: data.instagram_handle || "",
-            facebook_link: data.facebook_link || "",
-            tiktok_handle: data.tiktok_handle || "",
-            youtube_link: data.youtube_link || "",
-            twitter_handle: data.twitter_handle || "",
-            telegram_handle: data.telegram_handle || "",
-            whatsapp: data.whatsapp || "",
+  // Fetch user's social verifications from backend
+  const fetchVerifications = async () => {
+    try {
+      const res = await fetch("/api/user/social-verifications", { credentials: "include" });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.verifications) {
+          setLinkedAccounts(data.verifications);
+          // Pre-fill inputs with existing handles
+          const newInputs: Record<string, string> = {};
+          data.verifications.forEach((v: any) => {
+            newInputs[v.platform] = v.username;
           });
+          setInputs((prev) => ({ ...newInputs, ...prev }));
         }
-      })
-      .catch(() => {});
+      }
+    } catch {
+    } finally {
+      setLoadingAccounts(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchVerifications();
   }, [user]);
 
-  const updateField = (key: keyof typeof socials, value: string) => {
-    setSocials((prev) => ({ ...prev, [key]: value }));
+  const handleInputChange = (platform: string, val: string) => {
+    setInputs((prev) => ({ ...prev, [platform]: val }));
   };
 
-  const saveSocialField = async (key: keyof typeof socials, label: string) => {
-    setSavingKey(key);
-    try {
-      // Save to backend database (updates profiles table and users table)
-      const res = await fetch("/api/user/socials", {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ [key]: socials[key] }),
-      });
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || "Failed to save");
-      }
-
-      // Update local auth user state
-      if (user) {
-        const camelMap: Record<string, string> = {
-          instagram_handle: "instagramHandle",
-          facebook_link: "facebookLink",
-          tiktok_handle: "tiktokHandle",
-          youtube_link: "youtubeLink",
-          twitter_handle: "twitterHandle",
-          telegram_handle: "telegramHandle",
-        };
-        const prop = camelMap[key];
-        login({ ...user, [prop]: socials[key] } as any);
-      }
-
+  // Generate code for ANY platform
+  const handleGenerateCode = async (
+    platformKey: string,
+    platformName: string,
+    placementNote: string,
+    overrideUsername?: string,
+    customData?: { name?: string; url?: string }
+  ) => {
+    const username = (overrideUsername ?? inputs[platformKey] ?? "").trim();
+    if (!username) {
       toast({
-        title: `${label} saved`,
-        description: "Your social account is linked and ready for task verification.",
+        title: "Username required",
+        description: `Please enter your ${platformName} username or handle first.`,
+        variant: "destructive",
       });
+      return;
+    }
+
+    setGeneratingKey(platformKey);
+    try {
+      const res = await fetch("/api/user/social-verifications/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          platform: platformKey,
+          username,
+          customPlatformName: customData?.name,
+          customUrl: customData?.url,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to generate verification code");
+      }
+
+      // If already verified
+      if (data.alreadyVerified) {
+        toast({
+          title: "Already Verified ✅",
+          description: `This ${platformName} account @${username} is already verified on your profile.`,
+        });
+        fetchVerifications();
+        return;
+      }
+
+      // Open dynamic instruction popup
+      setModalState({
+        isOpen: true,
+        platform: platformKey,
+        platformName: customData?.name || platformName,
+        username,
+        code: data.code,
+        profileUrl: data.verification?.profileUrl,
+        placementNote: placementNote,
+        verificationId: data.verification?.id,
+      });
+
+      fetchVerifications();
     } catch (err: any) {
       toast({
-        title: "Save failed",
-        description: err.message || "Could not save account details",
+        title: "Could not generate code",
+        description: err.message || "Please try again later.",
         variant: "destructive",
       });
     } finally {
-      setSavingKey(null);
+      setGeneratingKey(null);
     }
   };
 
-  const saveAllSocials = async () => {
-    setSavingAll(true);
+  // Unlink account
+  const handleUnlink = async (id: number) => {
+    if (!confirm("Are you sure you want to unlink this social media account?")) return;
     try {
-      const res = await fetch("/api/user/socials", {
-        method: "POST",
+      const res = await fetch(`/api/user/social-verifications/${id}`, {
+        method: "DELETE",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(socials),
       });
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || "Failed to save accounts");
+      if (res.ok) {
+        toast({ title: "Account Unlinked", description: "Social account has been unlinked." });
+        setLinkedAccounts((prev) => prev.filter((a) => a.id !== id));
+      } else {
+        const data = await res.json().catch(() => ({}));
+        toast({ title: "Error", description: data.error || "Failed to unlink", variant: "destructive" });
       }
-
-      if (user) {
-        login({
-          ...user,
-          instagramHandle: socials.instagram_handle,
-          facebookLink: socials.facebook_link,
-          tiktokHandle: socials.tiktok_handle,
-          youtubeLink: socials.youtube_link,
-          twitterHandle: socials.twitter_handle,
-          telegramHandle: socials.telegram_handle,
-        } as any);
-      }
-
-      toast({
-        title: "All social accounts saved",
-        description: "Your social profiles have been linked to Task Nest.",
-      });
-    } catch (err: any) {
-      toast({
-        title: "Error saving accounts",
-        description: err.message,
-        variant: "destructive",
-      });
-    } finally {
-      setSavingAll(false);
+    } catch {
+      toast({ title: "Network error", description: "Could not unlink account", variant: "destructive" });
     }
   };
 
-  const fields = [
-    {
-      key: "whatsapp" as const,
-      label: "WhatsApp Number / Link",
-      icon: FaWhatsapp,
-      iconColor: "text-[#25D366]",
-      iconBg: "bg-[#25D366]/10 border-[#25D366]/20",
-      placeholder: "+234... or https://wa.me/...",
-      helper: "Used for account security, verification codes, and task updates.",
-    },
-    {
-      key: "instagram_handle" as const,
-      label: "Instagram Username",
-      icon: FaInstagram,
-      iconColor: "text-pink-400",
-      iconBg: "bg-pink-500/10 border-pink-500/20",
-      placeholder: "@your_instagram or username",
-      helper: "Used to verify Instagram follows, likes, and comment tasks.",
-    },
-    {
-      key: "facebook_link" as const,
-      label: "Facebook Profile Link",
-      icon: FaFacebookF,
-      iconColor: "text-blue-400",
-      iconBg: "bg-blue-500/10 border-blue-500/20",
-      placeholder: "https://facebook.com/yourname",
-      helper: "Used to verify Facebook page follows, shares, and comment tasks.",
-    },
-    {
-      key: "tiktok_handle" as const,
-      label: "TikTok Username",
-      icon: FaTiktok,
-      iconColor: "text-cyan-400",
-      iconBg: "bg-cyan-500/10 border-cyan-500/20",
-      placeholder: "@your_tiktok",
-      helper: "Used to verify TikTok follows, video likes, and custom comments.",
-    },
-    {
-      key: "youtube_link" as const,
-      label: "YouTube Channel Link",
-      icon: FaYoutube,
-      iconColor: "text-red-400",
-      iconBg: "bg-red-500/10 border-red-500/20",
-      placeholder: "https://youtube.com/@channel",
-      helper: "Used to verify YouTube subscriptions, video watch, and comments.",
-    },
-    {
-      key: "twitter_handle" as const,
-      label: "X / Twitter Username",
-      icon: FaXTwitter,
-      iconColor: "text-zinc-200",
-      iconBg: "bg-zinc-700/20 border-zinc-700/30",
-      placeholder: "@your_handle",
-      helper: "Used to verify X / Twitter follows, retweets, likes, and replies.",
-    },
-    {
-      key: "telegram_handle" as const,
-      label: "Telegram Username",
-      icon: FaTelegram,
-      iconColor: "text-sky-400",
-      iconBg: "bg-sky-500/10 border-sky-500/20",
-      placeholder: "@your_telegram",
-      helper: "Used for instant auto-verification via Telegram Bot API on join tasks.",
-    },
-  ];
+  // Re-open confirmation modal for pending item
+  const handleVerifyPending = (item: SocialAccountItem) => {
+    const platDef = ALL_SOCIAL_PLATFORMS.find((p) => p.key === item.platform);
+    setModalState({
+      isOpen: true,
+      platform: item.platform,
+      platformName: item.customPlatformName || platDef?.label || item.platform,
+      username: item.username,
+      code: item.code || "TASKNEST-VERIFY",
+      profileUrl: item.profileUrl || undefined,
+      placementNote: platDef?.placementNote || "Bio/Description",
+      verificationId: item.id,
+    });
+  };
 
-  const linkedCount = Object.values(socials).filter((v) => v && v.trim()).length;
+  const verifiedCount = linkedAccounts.filter((a) => a.verified).length;
 
   return (
     <div className="min-h-screen bg-[#0a0a0a] text-white selection:bg-[#00ff88] selection:text-black">
       <Sidebar />
-      <main className="px-4 pb-16 pt-20 sm:ml-16 sm:px-8">
-        <div className="mx-auto max-w-4xl">
-          {/* Header */}
-          <div className="mb-6 flex items-center justify-between">
+      <main className="px-4 pb-20 pt-20 sm:ml-16 sm:px-8">
+        <div className="mx-auto max-w-5xl space-y-8">
+          {/* Top Bar */}
+          <div className="flex items-center justify-between">
             <Link
               href="/dashboard"
               className="inline-flex items-center gap-2 text-sm text-[#888888] hover:text-white transition-colors"
@@ -247,15 +375,15 @@ export default function Profile() {
               <ArrowLeft size={16} /> Back to dashboard
             </Link>
             <Link
-              href="/tasks"
+              href="/settings"
               className="inline-flex items-center gap-2 text-sm text-[#00ff88] font-bold hover:underline"
             >
-              Browse tasks <ExternalLink size={14} />
+              Profile Settings <ExternalLink size={14} />
             </Link>
           </div>
 
           {/* Profile Overview Card */}
-          <div className="rounded-3xl border border-[#262626] bg-[#141414] p-6 sm:p-8 mb-8">
+          <div className="rounded-3xl border border-[#262626] bg-[#141414] p-6 sm:p-8">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
               <div className="flex items-center gap-4">
                 <div className="w-16 h-16 rounded-2xl bg-[#00ff88]/15 border border-[#00ff88]/30 flex items-center justify-center text-[#00ff88] text-2xl font-black">
@@ -264,7 +392,7 @@ export default function Profile() {
                 <div>
                   <div className="flex items-center gap-2">
                     <h1 className="text-2xl font-black">
-                      {user?.firstName ? `${user.firstName} ${user.lastName ?? ""}`.trim() : "My Profile"}
+                      {user?.firstName ? `${user.firstName} ${user.lastName ?? ""}`.trim() : "My Social Profile"}
                     </h1>
                     {user?.isVerified && (
                       <span className="flex items-center gap-1 rounded-full bg-[#00ff88]/15 border border-[#00ff88]/30 px-2.5 py-0.5 text-xs font-bold text-[#00ff88]">
@@ -277,82 +405,113 @@ export default function Profile() {
               </div>
 
               <div className="flex items-center gap-3">
-                <div className="rounded-2xl border border-[#262626] bg-[#0a0a0a] px-4 py-3 text-center">
-                  <p className="text-xs text-[#888888] font-medium">Social Accounts</p>
-                  <p className="text-xl font-black text-[#00ff88]">{linkedCount} / 7</p>
+                <div className="rounded-2xl border border-[#262626] bg-[#0a0a0a] px-5 py-3 text-center">
+                  <p className="text-xs text-[#888888] font-medium">Verified Accounts</p>
+                  <p className="text-2xl font-black text-[#00ff88]">{verifiedCount}</p>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Link Social Accounts Section */}
+          {/* SECTION 3: DISPLAY VERIFIED SOCIALS */}
+          <LinkedSocialAccounts
+            accounts={linkedAccounts}
+            allowUnlink={true}
+            onUnlink={handleUnlink}
+            onVerifyPending={handleVerifyPending}
+            title="Linked Accounts"
+            description="Verified and connected social accounts with live badges and clickable profile links"
+          />
+
+          {/* SECTION 1: LINK SOCIAL MEDIA (ALL PLATFORMS) */}
           <section className="rounded-3xl border border-[#262626] bg-[#141414] p-6 sm:p-8">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#262626]">
               <div>
                 <div className="flex items-center gap-2">
-                  <Share2 className="text-[#00ff88]" size={20} />
-                  <h2 className="text-xl font-black tracking-tight">Link Your Social Accounts</h2>
+                  <Share2 className="text-[#00ff88]" size={22} />
+                  <h2 className="text-xl font-black tracking-tight">Link Social Media</h2>
                 </div>
                 <p className="text-sm text-[#888888] mt-1">
-                  Connect your accounts to unlock task rewards and allow automatic or instant admin verification.
+                  Connect your accounts across all supported platforms. Generate a unique code, paste it into your bio, and verify ownership instantly.
                 </p>
               </div>
 
               <Button
-                onClick={saveAllSocials}
-                disabled={savingAll}
-                className="bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77] h-10 px-5 shrink-0"
+                onClick={() => setShowCustomModal(true)}
+                variant="outline"
+                className="border-[#00ff88]/40 bg-[#00ff88]/10 text-[#00ff88] hover:bg-[#00ff88]/20 font-bold h-10 px-4 shrink-0 rounded-xl gap-2 cursor-pointer"
               >
-                <Save size={16} className="mr-1.5" />
-                {savingAll ? "Saving..." : "Save All Accounts"}
+                <Plus size={16} /> Add Custom Platform
               </Button>
             </div>
 
-            <div className="mt-8 space-y-6">
-              {fields.map(({ key, label, icon: Icon, iconColor, iconBg, placeholder, helper }) => {
-                const isLinked = Boolean(socials[key] && socials[key].trim());
-                const isSaving = savingKey === key;
+            {/* List of ALL Platforms */}
+            <div className="mt-8 space-y-4">
+              {ALL_SOCIAL_PLATFORMS.map((plat) => {
+                const Icon = plat.icon;
+                const currentInput = inputs[plat.key] || "";
+                const isGenerating = generatingKey === plat.key;
+                const existingLinked = linkedAccounts.find((a) => a.platform === plat.key);
+                const isVerified = existingLinked?.verified;
 
                 return (
                   <div
-                    key={key}
+                    key={plat.key}
                     className="rounded-2xl border border-[#262626] bg-[#0a0a0a] p-5 transition hover:border-[#383838]"
                   >
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                      <div className="flex items-center gap-3.5 min-w-0 md:w-64">
+                      {/* Platform Icon & Label */}
+                      <div className="flex items-center gap-3.5 min-w-[200px]">
                         <div
-                          className={`w-10 h-10 rounded-xl flex items-center justify-center border shrink-0 ${iconBg} ${iconColor}`}
+                          className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 border ${plat.iconBg}`}
                         >
-                          <Icon size={18} />
+                          <Icon size={20} className={plat.iconColor} />
                         </div>
-                        <div className="min-w-0">
+                        <div>
                           <div className="flex items-center gap-2">
-                            <label className="text-sm font-bold text-white truncate">{label}</label>
-                            {isLinked && (
-                              <span className="text-[10px] bg-[#00ff88]/10 text-[#00ff88] border border-[#00ff88]/30 px-1.5 py-0.5 rounded font-bold">
-                                Linked
+                            <h4 className="font-bold text-sm text-white">{plat.label}</h4>
+                            {isVerified && (
+                              <span className="flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
+                                <CheckCircle2 size={10} /> Verified
                               </span>
                             )}
                           </div>
-                          <p className="text-[11px] text-[#71717a] truncate">{helper}</p>
+                          <p className="text-[11px] text-[#777777] mt-0.5">{plat.helper}</p>
                         </div>
                       </div>
 
-                      <div className="flex-1 flex gap-2">
-                        <input
-                          type="text"
-                          value={socials[key]}
-                          onChange={(e) => updateField(key, e.target.value)}
-                          placeholder={placeholder}
-                          className="w-full rounded-xl border border-[#262626] bg-[#141414] px-4 py-2.5 text-sm text-white placeholder:text-zinc-600 outline-none focus:border-[#00ff88] transition-colors"
+                      {/* Input Field & Button */}
+                      <div className="flex-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                        <Input
+                          value={currentInput}
+                          onChange={(e) => handleInputChange(plat.key, e.target.value)}
+                          placeholder={plat.placeholder}
+                          className="bg-[#141414] border-[#262626] text-white placeholder:text-[#555555] rounded-xl h-11 text-sm font-medium focus-visible:ring-[#00ff88]"
                         />
+
                         <Button
-                          size="sm"
-                          onClick={() => saveSocialField(key, label)}
-                          disabled={isSaving}
-                          className="bg-[#1f1f1f] text-white hover:bg-[#00ff88] hover:text-black font-bold border border-[#333333] px-4 h-10 shrink-0 transition-colors"
+                          onClick={() =>
+                            handleGenerateCode(plat.key, plat.label, plat.placementNote)
+                          }
+                          disabled={isGenerating || !currentInput.trim()}
+                          className="bg-[#00ff88] hover:bg-[#00dd77] text-black font-extrabold h-11 px-5 rounded-xl shrink-0 cursor-pointer shadow-md shadow-[#00ff88]/15"
                         >
-                          {isSaving ? "Saving..." : "Save"}
+                          {isGenerating ? (
+                            <>
+                              <Loader2 size={15} className="mr-1.5 animate-spin" />
+                              Generating...
+                            </>
+                          ) : isVerified ? (
+                            <>
+                              <CheckCircle2 size={15} className="mr-1.5" />
+                              Re-verify Code
+                            </>
+                          ) : (
+                            <>
+                              <KeyRound size={15} className="mr-1.5" />
+                              Generate Verification Code
+                            </>
+                          )}
                         </Button>
                       </div>
                     </div>
@@ -360,15 +519,111 @@ export default function Profile() {
                 );
               })}
             </div>
+          </section>
 
-            {/* Note banner */}
-            <div className="mt-8 rounded-2xl bg-[#00ff88]/5 border border-[#00ff88]/20 p-4 flex items-start gap-3">
-              <ShieldCheck className="text-[#00ff88] shrink-0 mt-0.5" size={18} />
-              <div className="text-xs text-[#a1a1aa] leading-relaxed">
-                <strong className="text-white">Why link your accounts?</strong> Task advertisers require verified usernames to confirm follows, likes, reviews, and comments. For Telegram tasks, linking your handle allows our automated bot system to instantly verify channel joins without waiting!
+          {/* Add Custom Platform Modal */}
+          {showCustomModal && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
+              <div className="w-full max-w-md rounded-3xl border border-[#262626] bg-[#121212] p-6 text-white shadow-2xl">
+                <div className="flex items-center gap-3 mb-4">
+                  <div className="w-10 h-10 rounded-xl bg-[#00ff88]/15 border border-[#00ff88]/30 flex items-center justify-center text-[#00ff88]">
+                    <FaGlobe size={20} />
+                  </div>
+                  <div>
+                    <h3 className="font-black text-lg text-white">Add Custom Platform</h3>
+                    <p className="text-xs text-zinc-400">Link any other website or social network</p>
+                  </div>
+                </div>
+
+                <div className="space-y-4 my-5">
+                  <div>
+                    <label className="text-xs font-semibold mb-1 block text-zinc-300">
+                      Platform Name *
+                    </label>
+                    <Input
+                      placeholder="e.g. Medium, GitHub, Pinterest, OnlyFans"
+                      value={customPlatformName}
+                      onChange={(e) => setCustomPlatformName(e.target.value)}
+                      className="bg-[#181818] border-[#262626] text-white rounded-xl"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-semibold mb-1 block text-zinc-300">
+                      Username / Handle *
+                    </label>
+                    <Input
+                      placeholder="@yourhandle or profile name"
+                      value={customUsername}
+                      onChange={(e) => setCustomUsername(e.target.value)}
+                      className="bg-[#181818] border-[#262626] text-white rounded-xl"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-semibold mb-1 block text-zinc-300">
+                      Profile URL (optional)
+                    </label>
+                    <Input
+                      placeholder="https://example.com/@yourprofile"
+                      value={customUrl}
+                      onChange={(e) => setCustomUrl(e.target.value)}
+                      className="bg-[#181818] border-[#262626] text-white rounded-xl"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex gap-2.5">
+                  <Button
+                    variant="outline"
+                    onClick={() => setShowCustomModal(false)}
+                    className="flex-1 border-[#262626] bg-[#181818] text-zinc-300 hover:text-white rounded-xl"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    onClick={() => {
+                      if (!customPlatformName.trim() || !customUsername.trim()) {
+                        toast({
+                          title: "Required fields",
+                          description: "Please enter both platform name and username.",
+                          variant: "destructive",
+                        });
+                        return;
+                      }
+                      setShowCustomModal(false);
+                      handleGenerateCode(
+                        "custom",
+                        customPlatformName.trim(),
+                        "Bio/Description",
+                        customUsername.trim(),
+                        { name: customPlatformName.trim(), url: customUrl.trim() }
+                      );
+                    }}
+                    className="flex-1 bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77] rounded-xl"
+                  >
+                    Generate Code
+                  </Button>
+                </div>
               </div>
             </div>
-          </section>
+          )}
+
+          {/* SECTION 2: Dynamic Instructions & Verification Popup */}
+          <SocialVerificationModal
+            isOpen={modalState.isOpen}
+            onClose={() => setModalState((prev) => ({ ...prev, isOpen: false }))}
+            platform={modalState.platform}
+            platformName={modalState.platformName}
+            username={modalState.username}
+            code={modalState.code}
+            profileUrl={modalState.profileUrl}
+            placementNote={modalState.placementNote}
+            verificationId={modalState.verificationId}
+            onVerified={() => {
+              fetchVerifications();
+            }}
+          />
         </div>
       </main>
     </div>
