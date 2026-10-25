@@ -36,8 +36,29 @@ export async function ensureUsersSchema(): Promise<void> {
       ALTER TABLE users ADD COLUMN IF NOT EXISTS signup_method TEXT DEFAULT email;
       ALTER TABLE users ADD COLUMN IF NOT EXISTS discover_coins INT DEFAULT 0;
       ALTER TABLE users ADD COLUMN IF NOT EXISTS advertising_wallet INT DEFAULT 0;
+
+      CREATE TABLE IF NOT EXISTS social_verifications (
+        id SERIAL PRIMARY KEY,
+        user_id INT NOT NULL,
+        platform TEXT NOT NULL,
+        custom_platform_name TEXT,
+        username TEXT NOT NULL,
+        profile_url TEXT,
+        code TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending',
+        verified BOOLEAN NOT NULL DEFAULT FALSE,
+        bio_snippet TEXT,
+        failure_reason TEXT,
+        manual_check_needed BOOLEAN NOT NULL DEFAULT FALSE,
+        verified_at TIMESTAMP,
+        expires_at TIMESTAMP NOT NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_social_verifications_user ON social_verifications(user_id);
+      CREATE INDEX IF NOT EXISTS idx_social_verifications_plat_user ON social_verifications(platform, username);
     `);
-    console.log("[DB Migration] Users table columns validated.");
+    console.log("[DB Migration] Users and social_verifications tables validated.");
   } catch (err: any) {
     console.warn("[DB Migration Notice]:", err?.message);
   }
