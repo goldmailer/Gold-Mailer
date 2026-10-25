@@ -24,6 +24,8 @@ export function AdminSocialVerifications() {
   const [filter, setFilter] = useState<"all" | "pending_verification" | "pending" | "verified">("all");
   const [search, setSearch] = useState("");
   const [actionId, setActionId] = useState<number | null>(null);
+  const [checkingId, setCheckingId] = useState<number | null>(null);
+  const [isCheckingAll, setIsCheckingAll] = useState(false);
 
   const token =
     typeof window !== "undefined"
@@ -93,6 +95,58 @@ export function AdminSocialVerifications() {
     }
   };
 
+  const handleCheckBio = async (id: number) => {
+    setCheckingId(id);
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      const res = await fetch(`/api/admin/social-verifications/${id}/check-bio`, {
+        method: "POST",
+        credentials: "include",
+        headers,
+      });
+      const resData = await res.json();
+      if (res.ok && resData.verified) {
+        toast({ title: "Verified! ✅", description: resData.message || "Code found in bio!" });
+      } else {
+        toast({
+          title: "Code not found in bio",
+          description: resData.message || "TaskNest code was not found in the public profile bio.",
+          variant: "destructive",
+        });
+      }
+      refetch();
+    } catch (err: any) {
+      toast({ title: "Check failed", description: err.message, variant: "destructive" });
+    } finally {
+      setCheckingId(null);
+    }
+  };
+
+  const handleCheckAllBios = async () => {
+    setIsCheckingAll(true);
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      const res = await fetch(`/api/admin/social-verifications/check-all`, {
+        method: "POST",
+        credentials: "include",
+        headers,
+      });
+      const resData = await res.json();
+      if (!res.ok) throw new Error(resData.error || "Batch check failed");
+      toast({
+        title: "Bio Check Complete",
+        description: `Checked ${resData.processed || 0} accounts. ${resData.verified || 0} verified automatically.`,
+      });
+      refetch();
+    } catch (err: any) {
+      toast({ title: "Failed", description: err.message, variant: "destructive" });
+    } finally {
+      setIsCheckingAll(false);
+    }
+  };
+
   const filteredList = list.filter((item) => {
     if (!search) return true;
     const q = search.toLowerCase();
@@ -121,6 +175,15 @@ export function AdminSocialVerifications() {
         </div>
 
         <div className="flex items-center gap-2">
+          <Button
+            size="sm"
+            onClick={handleCheckAllBios}
+            disabled={isCheckingAll}
+            className="gap-1.5 text-xs font-bold bg-[#00ff88] hover:bg-[#00dd77] text-black"
+          >
+            <Sparkles size={13} className={isCheckingAll ? "animate-spin" : ""} />
+            {isCheckingAll ? "Checking All..." : "Check All Pending Bios"}
+          </Button>
           <Button
             variant="outline"
             size="sm"
@@ -273,6 +336,18 @@ export function AdminSocialVerifications() {
 
                 {/* Action Buttons */}
                 <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                  {!isVerified && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => handleCheckBio(item.id)}
+                      disabled={isProcessing || checkingId === item.id}
+                      className="border-primary/50 text-primary hover:bg-primary/10 font-bold text-xs h-9 px-3 rounded-xl gap-1.5"
+                    >
+                      <Sparkles size={13} className={checkingId === item.id ? "animate-spin" : ""} />
+                      {checkingId === item.id ? "Checking Bio..." : "Check Bio Now"}
+                    </Button>
+                  )}
                   {!isVerified && (
                     <Button
                       size="sm"

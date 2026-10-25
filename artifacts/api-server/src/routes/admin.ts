@@ -1774,5 +1774,109 @@ router.post("/admin/social-verifications/:id/reject", requireAdmin, async (req, 
   }
 });
 
+
+// POST /api/admin/social-verifications/:id/check-bio — AI public bio scraper verification check
+router.post("/admin/social-verifications/:id/check-bio", requireAdmin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const rec = await pool.query(`SELECT * FROM social_verifications WHERE id = $1 LIMIT 1`, [id]);
+    if (!rec.rows[0]) {
+      res.status(404).json({ error: "Verification not found" });
+      return;
+    }
+    const row = rec.rows[0];
+    const { verifyBioCode } = await import("../lib/social-verifier");
+    const checkResult = await verifyBioCode(row.platform, row.username, row.code);
+
+    if (checkResult.verified) {
+      const updated = await pool.query(
+        `UPDATE social_verifications
+         SET verified = TRUE, status = 'verified\, verified_at = NOW(), manual_check_needed = FALSE,
+             failure_reason = NULL, bio_snippet = $1, updated_at = NOW()
+         WHERE id = $2
+         RETURNING *`,
+        [checkResult.bioSnippet || row.code, id]
+      );
+      // Sync handle to user table
+      const colMap: Record<string, string> = {
+        instagram: "instagram_handle",
+        tiktok: "tiktok_handle",
+        youtube: "youtube_link",
+        twitter: "twitter_handle",
+        facebook: "facebook_link",
+        telegram: "telegram_handle",
+        whatsapp: "whatsapp",
+      };
+      const col = colMap[String(row.platform || "").toLowerCase()];
+      if (col) {
+        await pool.query(`UPDATE users SET ${col} = $1 WHERE id = $2`, [row.username, row.user_id]).catch(() => {});
+      }
+      res.json({
+        success: true,
+        verified: true,
+        status: "Verified",
+        message: `Verified! Code found in @${row.username}'s bio.`,
+        bioSnippet: checkResult.bioSnippet,
+        verification: updated.rows[0],
+      });
+    } else {
+      const updated = await pool.query(
+        `UPDATE social_verifications
+         SET status = 'pending\, failure_reason = $1, bio_snippet = $2, updated_at = NOW()
+         WHERE id = $3
+         RETURNING *`,
+        [checkResult.reason || "Code not found in bio", checkResult.bioSnippet || "", id]
+      );
+      res.json({
+        success: false,
+        verified: false,
+        status: "Code not found in bio",
+        message: "Code not found in bio",
+        bioSnippet: checkResult.bioSnippet,
+        verification: updated.rows[0],
+      });
+    }
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Failed to check bio" });
+  }
+});
+
+// POST /api/admin/social-verifications/check-all — Check all pending bios
+router.post("/admin/social-verifications/check-all", requireAdmin, async (req, res) => {
+  try {
+    const pending = await pool.query(
+      `SELECT * FROM social_verifications WHERE status IN ('pending\, 'pending_verification\) AND verified = FALSE LIMIT 30`
+    );
+    const { verifyBioCode } = await import("../lib/social-verifier");
+    let verifiedCount = 0;
+    for (const row of pending.rows) {
+      try {
+        const checkResult = await verifyBioCode(row.platform, row.username, row.code);
+        if (checkResult.verified) {
+          await pool.query(
+            `UPDATE social_verifications
+             SET verified = TRUE, status = 'verified\, verified_at = NOW(), manual_check_needed = FALSE,
+                 failure_reason = NULL, bio_snippet = $1, updated_at = NOW()
+             WHERE id = $2`,
+            [checkResult.bioSnippet || row.code, row.id]
+          );
+          verifiedCount++;
+        } else {
+          await pool.query(
+            `UPDATE social_verifications
+             SET failure_reason = $1, bio_snippet = $2, updated_at = NOW()
+             WHERE id = $3`,
+            [checkResult.reason || "Code not found in bio", checkResult.bioSnippet || "", row.id]
+          );
+        }
+      } catch {}
+    }
+    res.json({ success: true, processed: pending.rowCount, verified: verifiedCount });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Check all failed" });
+  }
+});
+
 export default router;
+
 

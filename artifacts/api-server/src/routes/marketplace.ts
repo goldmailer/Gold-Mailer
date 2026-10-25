@@ -1,4 +1,4 @@
-import { runTaskNestSocialAI } from "../lib/social-verifier";
+import { runTaskNestSocialAI, aiVerifySocialJob } from "../lib/social-verifier";
 import { Router } from "express";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { pool } from "@workspace/db";
@@ -181,6 +181,9 @@ function publicTask(row: any) {
     creatorUsername: row.creator_username ?? null,
     creatorAvatar: row.creator_avatar ?? null,
     commentsCount: Number(row.comments_count ?? 0),
+    proofsRequired: Number(row.proofs_required ?? 1),
+    proof_requirements: Array.isArray(row.proof_requirements) ? row.proof_requirements : (typeof row.proof_requirements === "string" ? JSON.parse(row.proof_requirements || "[]") : []),
+    proofRequirements: Array.isArray(row.proof_requirements) ? row.proof_requirements : (typeof row.proof_requirements === "string" ? JSON.parse(row.proof_requirements || "[]") : []),
   };
 }
 
@@ -309,6 +312,10 @@ router.get(["/marketplace/tasks/:id", "/marketplace/microjobs/:id"], async (req,
 
 const handleCreateTask = async (req: any, res: any) => {
   const { title, taskType, description, proofType, workersNeeded, approvalType, approval_type, taskUrl, url, isSocialTask, platform, targetUsername, targetLink, requirementText, verificationMode } = req.body ?? {};
+  const proofsRequired = Math.min(5, Math.max(1, parseInt(req.body.proofs_required || req.body.proofsRequired || "1", 10)));
+  const proofRequirements = Array.isArray(req.body.proof_requirements || req.body.proofRequirements)
+    ? (req.body.proof_requirements || req.body.proofRequirements)
+    : (typeof req.body.proof_requirements === "string" ? JSON.parse(req.body.proof_requirements || "[]") : []);
   const rawItemType = String(req.body.item_type || req.body.itemType || (req.path.includes("microjob") ? "microjob" : "task")).toLowerCase();
   const itemType = rawItemType === "microjob" ? "microjob" : "task";
   const workers = getNumber(workersNeeded);
@@ -755,11 +762,25 @@ router.get("/marketplace/submissions", requireAuth, async (req, res) => {
 
 router.post("/marketplace/tasks/:id/submit", requireAuth, async (req, res) => {
   const taskId = Number(req.params.id);
-  const screenshotUrl = String(req.body?.screenshotUrl ?? req.body?.proofUrl ?? "").trim();
+  const rawProofs: any[] = Array.isArray(req.body?.proofs) ? req.body.proofs : [];
+  const submittedProofs = rawProofs.map((p: any) => ({
+    type: p.type || "screenshot",
+    image_url: String(p.image_url || p.imageUrl || p.url || "").trim(),
+    text: String(p.text || "").trim(),
+  })).filter((p: any) => Boolean(p.image_url));
+
+  let screenshotUrl = String(req.body?.screenshotUrl ?? req.body?.proofUrl ?? "").trim();
+  if (!screenshotUrl && submittedProofs.length > 0) {
+    screenshotUrl = submittedProofs[0].image_url;
+  }
+  if (screenshotUrl && submittedProofs.length === 0) {
+    submittedProofs.push({ type: "screenshot", image_url: screenshotUrl, text: req.body?.proofText || "" });
+  }
+
   const submittedUsername = String(req.body?.submittedUsername ?? "").trim();
   const proofText = String(req.body?.proofText ?? (submittedUsername ? `Submitted by ${submittedUsername}` : "")).trim();
 
-  if (!screenshotUrl && proofText.length < 5) {
+  if (!screenshotUrl && submittedProofs.length === 0 && proofText.length < 5) {
     res.status(400).json({ error: "Please upload a screenshot to verify task completion" });
     return;
   }
@@ -854,17 +875,21 @@ router.post("/marketplace/tasks/:id/submit", requireAuth, async (req, res) => {
           let aiCheck = { verified: false, reason: "Verification incomplete", imageHash: undefined as string | undefined };
           let needsManual = false;
 
-          if (task.is_social_task) {
-            const socialCheck = await runTaskNestSocialAI({
-              jobType: "verify_task",
-              platform: task.social_platform || task.task_type || "instagram",
-              taskOwnerUsername: task.target_username || "",
-              taskRequirement: task.requirement_text || task.description || "",
-              earnerUsername: submittedUsername,
-              earnerPlatform: task.social_platform || task.task_type || "instagram",
-              proofSubmitted: proofText,
-              postUrl: task.target_link || task.task_url || undefined,
-              screenshotUrl: screenshotUrl || undefined,
+          const isSocialJob = Boolean(
+            task.is_social_task ||
+            task.item_type === "microjob" ||
+            String(task.task_type || "").toLowerCase().includes("social") ||
+            String(task.title || "").toLowerCase().includes("follow") ||
+            String(task.title || "").toLowerCase().includes("like") ||
+            String(task.title || "").toLowerCase().includes("subscribe")
+          );
+
+          if (isSocialJob) {
+            const socialCheck = await aiVerifySocialJob(task, {
+              submitted_username: submittedUsername,
+              screenshot_url: screenshotUrl,
+              proofs: submittedProofs,
+              proof_text: proofText,
             });
 
             if (socialCheck.autoApproved) {
@@ -1085,6 +1110,9 @@ const handleGetMyTasks = async (req: any, res: any) => {
     );
     for (const s of subsResult.rows) {
       if (!submissionsByTask[s.task_id]) submissionsByTask[s.task_id] = [];
+      const parsedProofs = Array.isArray(s.proofs)
+        ? s.proofs
+        : (typeof s.proofs === "string" ? JSON.parse(s.proofs || "[]") : (s.screenshot_url ? [{ type: "screenshot", image_url: s.screenshot_url, text: s.proof_text }] : []));
       submissionsByTask[s.task_id].push({
         id: s.id,
         taskId: s.task_id,
@@ -1096,8 +1124,10 @@ const handleGetMyTasks = async (req: any, res: any) => {
         proofText: s.proof_text,
         status: s.status,
         amount: Number(s.amount),
-        aiVerified: s.ai_verified,
+        aiVerified: Boolean(s.ai_verified || s.social_ai_verified),
         aiReason: s.ai_reason,
+        proofs: parsedProofs,
+        needsManual: Boolean(s.needs_manual),
         retryCount: Number(s.retry_count ?? 0),
         createdAt: s.created_at,
         reviewedAt: s.reviewed_at,

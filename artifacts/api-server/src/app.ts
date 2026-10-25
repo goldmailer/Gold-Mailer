@@ -389,6 +389,14 @@ pool.query(`
   ALTER TABLE "marketplace_submissions" ADD COLUMN IF NOT EXISTS "social_ai_reason" text;
   ALTER TABLE "marketplace_submissions" ADD COLUMN IF NOT EXISTS "social_ai_evidence" text;
   ALTER TABLE "marketplace_submissions" ADD COLUMN IF NOT EXISTS "needs_manual" boolean NOT NULL DEFAULT false;
+  ALTER TABLE "marketplace_tasks" ADD COLUMN IF NOT EXISTS "proofs_required" integer NOT NULL DEFAULT 1;
+  ALTER TABLE "marketplace_tasks" ADD COLUMN IF NOT EXISTS "proof_requirements" jsonb;
+  ALTER TABLE "custom_tasks" ADD COLUMN IF NOT EXISTS "proofs_required" integer NOT NULL DEFAULT 1;
+  ALTER TABLE "custom_tasks" ADD COLUMN IF NOT EXISTS "proof_requirements" jsonb;
+  ALTER TABLE "marketplace_submissions" ADD COLUMN IF NOT EXISTS "proofs" jsonb;
+  ALTER TABLE "task_submissions" ADD COLUMN IF NOT EXISTS "proofs" jsonb;
+  UPDATE "marketplace_tasks" SET proofs_required = 1 WHERE proofs_required IS NULL;
+  UPDATE "custom_tasks" SET proofs_required = 1 WHERE proofs_required IS NULL;
 
   ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "goldmailer_id" text;
   ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "advertising_wallet" numeric(15,2) NOT NULL DEFAULT 0;

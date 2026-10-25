@@ -3,7 +3,7 @@ import crypto from "crypto";
 import { db, socialVerificationsTable, usersTable, profilesTable } from "@workspace/db";
 import { eq, and, sql } from "drizzle-orm";
 import { requireAuth } from "../lib/auth-middleware";
-import { verifySocialBio, buildProfileUrl, cleanSocialUsername, runTaskNestSocialAI, verifySocialTaskCompletion } from "../lib/social-verifier";
+import { verifyBioCode, verifySocialBio, buildProfileUrl, cleanSocialUsername, runTaskNestSocialAI, verifySocialTaskCompletion } from "../lib/social-verifier";
 
 const router = Router();
 
@@ -305,13 +305,8 @@ router.post("/user/social-verifications/confirm", requireAuth, async (req, res) 
     return;
   }
 
-  // Execute TaskNest Verification AI
-  const result = await verifySocialBio({
-    platform: record.platform,
-    username: record.username,
-    code: record.code,
-    customUrl: record.profileUrl || undefined,
-  });
+  // Execute TaskNest verifyBioCode check
+  const result = await verifyBioCode(record.platform, record.username, record.code);
 
   if (result.verified) {
     const updated = await db

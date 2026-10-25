@@ -621,3 +621,277 @@ export async function runTaskNestSocialAI(input: any): Promise<any> {
 
   return await verifySocialTaskCompletion(input);
 }
+
+
+/**
+ * ─────────────────────────────────────────────────────────────────────────────
+ * FIX 2: SOCIAL BIO CODE VERIFICATION - AI / SCRAPER PUBLIC PAGE CHECK
+ * ─────────────────────────────────────────────────────────────────────────────
+ * Fetches public profile page: https://platform.com/username or via API / reader proxy
+ * Loads bio / description text from public page
+ * Checks if bio contains TaskNest verification code (e.g. TN-123456)
+ */
+export async function verifyBioCode(
+  platform: string,
+  username: string,
+  code: string
+): Promise<{
+  verified: boolean;
+  foundCode?: string;
+  bioSnippet?: string;
+  status: string;
+  reason?: string;
+  profileUrl?: string;
+}> {
+  const plat = (platform || "").toLowerCase().trim();
+  const clean = cleanSocialUsername(plat, username);
+  const targetCode = String(code || "").trim();
+  const url = buildProfileUrl(plat, clean);
+
+  if (!targetCode) {
+    return {
+      verified: false,
+      status: "Code not found in bio",
+      reason: "No verification code specified",
+      profileUrl: url,
+    };
+  }
+
+  let extractedBio = "";
+
+  // Strategy 1: Direct fetch with browser headers
+  try {
+    const directResult = await fetchPublicSocialPage(url);
+    if (directResult.ok && directResult.html) {
+      extractedBio = extractBioFromHtml(directResult.html, plat);
+    }
+  } catch {}
+
+  // Strategy 2: If direct fetch is blocked, login-walled, or returned short text, use Jina reader proxy
+  if (!extractedBio || extractedBio.length < 30) {
+    try {
+      const jinaUrl = `https://r.jina.ai/${url}`;
+      const jinaRes = await fetch(jinaUrl, {
+        headers: {
+          Accept: "text/plain",
+          "X-No-Cache": "true",
+          "User-Agent": "TaskNest-BioVerifier/2.0",
+        },
+        signal: AbortSignal.timeout(15000),
+      });
+      if (jinaRes.ok) {
+        const jinaText = await jinaRes.text();
+        if (jinaText && jinaText.length > 20) {
+          extractedBio = (extractedBio + " " + jinaText).trim();
+        }
+      }
+    } catch {}
+  }
+
+  // Normalize comparisons
+  const normTarget = normalizeForSearch(targetCode);
+  const normBio = normalizeForSearch(extractedBio);
+  const directMatch = extractedBio.toLowerCase().includes(targetCode.toLowerCase());
+  const normalizedMatch = normBio.includes(normTarget);
+
+  if (directMatch || normalizedMatch) {
+    const idx = extractedBio.toLowerCase().indexOf(targetCode.toLowerCase());
+    const start = Math.max(0, idx - 30);
+    const snippet = extractedBio.slice(start, idx + targetCode.length + 60).trim();
+    return {
+      verified: true,
+      foundCode: targetCode,
+      bioSnippet: snippet || targetCode,
+      status: "Verified",
+      profileUrl: url,
+    };
+  }
+
+  // Strategy 3: Optional AI inspection if text was retrieved
+  if (extractedBio.length > 40) {
+    try {
+      const prompt = `Analyze this public ${plat} profile page text:
+TaskNest Code to find: "${targetCode}"
+Public Page Text:
+${extractedBio.slice(0, 3000)}
+
+Does the profile description, bio, or status contain "${targetCode}" (or a normalized version like ${normTarget})?
+Return STRICT JSON: {"found": boolean, "snippet": "exact snippet where code was found or surrounding bio", "reason": "short explanation"}`;
+      const aiRes = await geminiModel.generateContent(prompt);
+      const text = aiRes?.response?.text?.() || "";
+      const jsonMatch = text.match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        const parsed = JSON.parse(jsonMatch[0]);
+        if (parsed.found) {
+          return {
+            verified: true,
+            foundCode: targetCode,
+            bioSnippet: parsed.snippet || targetCode,
+            status: "Verified",
+            profileUrl: url,
+          };
+        }
+      }
+    } catch {}
+  }
+
+  const sampleSnippet = extractedBio.slice(0, 100).trim();
+  return {
+    verified: false,
+    reason: "Code not found in bio",
+    status: "Code not found in bio",
+    bioSnippet: sampleSnippet || "",
+    profileUrl: url,
+  };
+}
+
+/**
+ * ─────────────────────────────────────────────────────────────────────────────
+ * FIX 4: AI AUTO-APPROVAL FOR SOCIAL TASKS AND MICRO-JOBS
+ * ─────────────────────────────────────────────────────────────────────────────
+ * For Tasks type = Social (Follow, Like, Comment, Subscribe) and Micro-Jobs type = Social:
+ * When earner submits proof (username + screenshot), AI verifies job done:
+ * 1. Checks public following list / post interactions if accessible
+ * 2. If private/API unavailable, uses screenshot + username proof and AI vision check
+ * 3. If verified true -> auto Approve submission, add reward to earner wallet
+ * 4. If verified false -> Keep as Pending for manual review by advertiser
+ */
+export async function aiVerifySocialJob(task: any, submission: any): Promise<{
+  verified: boolean;
+  autoApproved: boolean;
+  reason: string;
+  confidence: "high" | "medium" | "low";
+  needsManual: boolean;
+  evidence?: string;
+}> {
+  const reqText = String(task.requirement_text || task.description || task.title || "").toLowerCase();
+  const platform = String(task.social_platform || task.platform || task.task_type || "social").toLowerCase();
+  const targetUser = cleanSocialUsername(platform, String(task.target_username || ""));
+  const targetLink = String(task.target_link || task.task_url || "");
+  const earnerUser = cleanSocialUsername(platform, String(submission.submitted_username || submission.submittedUsername || ""));
+  const proofText = String(submission.proof_text || submission.proofText || "");
+
+  // Collect submitted screenshot URLs
+  const screenshots: string[] = [];
+  if (Array.isArray(submission.proofs)) {
+    for (const p of submission.proofs) {
+      if (p?.image_url) screenshots.push(p.image_url);
+    }
+  }
+  if (submission.screenshot_url && !screenshots.includes(submission.screenshot_url)) {
+    screenshots.push(submission.screenshot_url);
+  }
+  if (submission.screenshotUrl && !screenshots.includes(submission.screenshotUrl)) {
+    screenshots.push(submission.screenshotUrl);
+  }
+
+  // 1. Try public page / follower check if public accounts are specified
+  let publicVerified = false;
+  let publicReason = "";
+  if (targetUser || targetLink) {
+    try {
+      const publicResult = await verifySocialTaskCompletion({
+        platform,
+        taskOwnerUsername: targetUser,
+        taskRequirement: reqText,
+        earnerUsername: earnerUser,
+        postUrl: targetLink,
+        proofSubmitted: proofText,
+        screenshotUrl: screenshots[0],
+      });
+      if (publicResult.autoApproved) {
+        publicVerified = true;
+        publicReason = publicResult.reason;
+      }
+    } catch {}
+  }
+
+  if (publicVerified) {
+    return {
+      verified: true,
+      autoApproved: true,
+      reason: publicReason || "Action confirmed on public profile/post",
+      confidence: "high",
+      needsManual: false,
+    };
+  }
+
+  // 2. If private or cannot check via API, use screenshot + username proof and AI vision check!
+  if (screenshots.length > 0) {
+    try {
+      const prompt = `You are TaskNest AI Social Task Auto-Approval Engine.
+Task Requirement: "${task.title} - ${task.description || ""} - ${task.requirement_text || ""}"
+Target Account/Post: "${targetUser || targetLink || "N/A"}"
+Social Platform: "${platform}"
+Earner Username: "@${earnerUser}"
+Earner Notes: "${proofText}"
+Number of Proof Screenshots Uploaded: ${screenshots.length}
+
+Analyze the provided proof screenshot to verify if the social action (e.g. Following account, Liking post, Subscribing to channel, Commenting) was successfully completed.
+Check for UI indicators: "Following" status button, active heart/like button, visible comment by the earner, or subscribed bell/button.
+
+Return STRICT JSON ONLY:
+{
+  "verified": boolean,
+  "confidence": "high" | "medium" | "low",
+  "reason": "Short summary of verification result"
+}
+
+Rule:
+- If screenshot shows clear evidence of action completed for the target account/post, set verified=true, confidence="high".
+- If the screenshot is ambiguous, blank, or requires advertiser judgment, set verified=false, confidence="low" so it stays pending for manual review.`;
+
+      let aiResponse: any;
+      const firstImage = screenshots[0];
+      if (firstImage.startsWith("data:image/")) {
+        const matches = firstImage.match(/^data:image\/([a-zA-Z0-9]+);base64,(.+)$/);
+        if (matches) {
+          const mimeType = `image/${matches[1] === "jpg" ? "jpeg" : matches[1]}`;
+          const base64Data = matches[2];
+          aiResponse = await geminiModel.generateContent([
+            prompt,
+            { inlineData: { mimeType, data: base64Data } },
+          ]);
+        } else {
+          aiResponse = await geminiModel.generateContent(prompt + `\nProof image submitted.`);
+        }
+      } else {
+        aiResponse = await geminiModel.generateContent(prompt + `\nScreenshot URL: ${firstImage}`);
+      }
+
+      const text = aiResponse?.response?.text?.() || "";
+      const jsonMatch = text.match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        const parsed = JSON.parse(jsonMatch[0]);
+        if (parsed.verified && parsed.confidence !== "low") {
+          return {
+            verified: true,
+            autoApproved: true,
+            reason: parsed.reason || "AI Vision verified social job completion",
+            confidence: parsed.confidence === "high" ? "high" : "medium",
+            needsManual: false,
+          };
+        } else {
+          return {
+            verified: false,
+            autoApproved: false,
+            reason: parsed.reason || "AI verification inconclusive — queued for manual review",
+            confidence: "low",
+            needsManual: true,
+          };
+        }
+      }
+    } catch (err: any) {
+      console.warn("[aiVerifySocialJob Vision Notice]:", err?.message);
+    }
+  }
+
+  // Keep as Pending for manual review by advertiser
+  return {
+    verified: false,
+    autoApproved: false,
+    reason: "Public evidence insufficient — queued for advertiser manual review",
+    confidence: "low",
+    needsManual: true,
+  };
+}

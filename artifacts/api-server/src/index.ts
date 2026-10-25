@@ -49,3 +49,32 @@ async function startServer() {
 }
 
 startServer();
+
+
+// FIX 2: Auto-check pending social bio verifications every 10 minutes
+setInterval(async () => {
+  try {
+    const { pool } = await import("@workspace/db");
+    const { verifyBioCode } = await import("./lib/social-verifier");
+    const pending = await pool.query(
+      `SELECT id, user_id, platform, username, code FROM social_verifications WHERE status IN ('pending', 'pending_verification') AND verified = FALSE LIMIT 30`
+    );
+    for (const row of pending.rows) {
+      try {
+        const res = await verifyBioCode(row.platform, row.username, row.code);
+        if (res.verified) {
+          await pool.query(
+            `UPDATE social_verifications SET verified = TRUE, status = 'verified', verified_at = NOW(), manual_check_needed = FALSE, failure_reason = NULL, bio_snippet = $1, updated_at = NOW() WHERE id = $2`,
+            [res.bioSnippet || row.code, row.id]
+          );
+          await pool.query(
+            `INSERT INTO user_inbox (user_id, title, message, type) VALUES ($1, $2, $3, 'system')`,
+            [row.user_id, "Social Account Verified! ✅", `Your ${row.platform} account @${row.username} has been verified.`]
+          ).catch(() => {});
+        }
+      } catch {}
+    }
+  } catch (err) {
+    console.warn("[Social Bio 10-Minute Poller Notice]:", err);
+  }
+}, 10 * 60 * 1000);

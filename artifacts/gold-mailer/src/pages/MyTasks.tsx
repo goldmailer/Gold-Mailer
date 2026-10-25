@@ -49,6 +49,7 @@ interface TaskSubmissionItem {
   amount: number;
   aiVerified: boolean | null;
   aiReason: string | null;
+  proofs?: Array<{ type: string; image_url: string; text?: string }>;
   retryCount: number;
   createdAt: string;
 }
@@ -481,14 +482,56 @@ export default function MyTasks() {
                                     <strong>AI Check:</strong> {sub.aiReason}
                                   </p>
                                 )}
-                                {sub.screenshotUrl && (
-                                  <button
-                                    type="button"
-                                    onClick={() => setPreviewImage(sub.screenshotUrl)}
-                                    className="inline-flex items-center gap-1 text-xs font-bold text-[#00ff88] hover:underline"
-                                  >
-                                    View Full Screenshot <ExternalLink size={11} />
-                                  </button>
+                                {Array.isArray(sub.proofs) && sub.proofs.length > 1 ? (
+                                  <div className="mt-3 pt-2.5 border-t border-[#262626] space-y-2">
+                                    <div className="flex items-center justify-between">
+                                      <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                                        All Submitted Proofs ({sub.proofs.length} Proofs)
+                                      </span>
+                                      <span className="text-[10px] font-mono text-[#00ff88] bg-[#00ff88]/10 px-2 py-0.5 rounded-full border border-[#00ff88]/30">
+                                        Multi-Proof Gallery
+                                      </span>
+                                    </div>
+                                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                                      {sub.proofs.map((p, pIdx) => (
+                                        <div key={pIdx} className="rounded-xl border border-[#262626] bg-[#121212] p-2 space-y-1 hover:border-[#00ff88]/40 transition">
+                                          <div className="flex items-center justify-between text-[10px] font-bold text-[#00ff88]">
+                                            <span>Proof {pIdx + 1}</span>
+                                            <button
+                                              type="button"
+                                              onClick={() => setPreviewImage(p.image_url)}
+                                              className="text-zinc-400 hover:text-white"
+                                            >
+                                              <ExternalLink size={10} />
+                                            </button>
+                                          </div>
+                                          {p.image_url && (
+                                            <img
+                                              src={p.image_url}
+                                              alt={`Proof ${pIdx + 1}`}
+                                              onClick={() => setPreviewImage(p.image_url)}
+                                              className="h-20 w-full rounded-lg object-cover cursor-pointer hover:opacity-90 border border-white/5"
+                                            />
+                                          )}
+                                          {p.text && (
+                                            <p className="text-[10px] text-zinc-300 line-clamp-2 leading-tight">
+                                              {p.text}
+                                            </p>
+                                          )}
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                ) : (
+                                  sub.screenshotUrl && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setPreviewImage(sub.screenshotUrl)}
+                                      className="inline-flex items-center gap-1 text-xs font-bold text-[#00ff88] hover:underline"
+                                    >
+                                      View Full Screenshot <ExternalLink size={11} />
+                                    </button>
+                                  )
                                 )}
                               </div>
                             </div>
@@ -525,9 +568,16 @@ export default function MyTasks() {
                                   </Button>
                                 </>
                               ) : sub.status === "approved" ? (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-[#00ff88]/15 px-3 py-1 text-xs font-bold text-[#00ff88]">
-                                  <CheckCircle2 size={13} /> Approved (+${sub.amount.toFixed(2)})
-                                </span>
+                                <div className="flex flex-col items-end gap-1">
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-[#00ff88]/15 px-3 py-1 text-xs font-bold text-[#00ff88]">
+                                    <CheckCircle2 size={13} /> Approved (+${sub.amount.toFixed(2)})
+                                  </span>
+                                  {(sub.aiVerified || (sub.aiReason && (sub.aiReason.toLowerCase().includes("ai") || sub.aiReason.toLowerCase().includes("verified")))) && (
+                                    <span className="inline-flex items-center gap-1 rounded-full bg-cyan-500/15 border border-cyan-500/30 px-2.5 py-0.5 text-[11px] font-bold text-cyan-400">
+                                      <Sparkles size={11} /> AI Verified
+                                    </span>
+                                  )}
+                                </div>
                               ) : (
                                 <span className="inline-flex items-center gap-1 rounded-full bg-red-500/15 px-3 py-1 text-xs font-bold text-red-400">
                                   <XCircle size={13} /> Rejected

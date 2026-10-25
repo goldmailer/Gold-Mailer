@@ -155,16 +155,16 @@ export function SupportChat() {
       return (
         <button
           onClick={() => setOpen(true)}
-          className="fixed bottom-4 right-4 z-[90] w-13 h-13 rounded-full bg-[#00ff88] text-black shadow-xl flex items-center justify-center hover:scale-105 active:scale-95 transition-all cursor-pointer"
-          style={{ width: 52, height: 52 }}
+          className="fixed top-[80px] right-4 sm:right-5 z-20 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#141620] hover:bg-[#1a1d2c] border border-[#00ff88]/40 text-[#00ff88] text-xs font-bold shadow-lg hover:scale-105 active:scale-95 transition-all cursor-pointer group"
           aria-label="Open support chat"
         >
-          <MessageCircle size={22} />
+          <span className="w-5 h-5 rounded-full bg-[#00ff88]/20 flex items-center justify-center text-[11px] font-black text-[#00ff88]">?</span>
+          <span className="hidden sm:inline">Support</span>
         </button>
       );
     }
     return (
-      <div className="fixed bottom-20 right-4 z-[90] w-[calc(100vw-2rem)] sm:w-96 bg-[#141414] border border-[#262626] rounded-2xl shadow-2xl p-5 text-white">
+      <div className="fixed top-[80px] right-4 sm:right-5 z-[100] w-[calc(100vw-2rem)] sm:w-[350px] max-h-[70vh] bg-[#141414] border border-[#262626] rounded-2xl shadow-2xl p-5 text-white flex flex-col overflow-y-auto">
         <div className="flex items-center justify-between border-b border-[#262626] pb-3 mb-4">
           <div className="flex items-center gap-2">
             <span className="relative flex h-2 w-2">
@@ -205,7 +205,7 @@ export function SupportChat() {
   return (
     <>
       {open && (
-        <div className="fixed inset-x-0 bottom-0 top-14 sm:top-auto sm:bottom-6 sm:right-6 sm:left-auto z-[99] sm:w-[480px] sm:h-[620px] bg-[#0a0b10] border border-white/10 sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden text-white">
+        <div className="fixed top-[80px] right-4 sm:right-5 z-[100] w-[calc(100vw-2rem)] sm:w-[350px] max-h-[70vh] h-[580px] bg-[#0a0b10] border border-white/15 rounded-3xl shadow-2xl flex flex-col overflow-hidden text-white animate-in fade-in slide-in-from-top-2">
           {/* Header */}
           <div className="bg-[#10121a] border-b border-white/10 p-4 flex items-center justify-between shrink-0 shadow-md">
             <div className="flex items-center gap-3">
@@ -452,19 +452,22 @@ export function SupportChat() {
         </div>
       )}
 
-      {/* Floating toggle button */}
-      <button
-        onClick={() => setOpen((prev) => !prev)}
-        className="fixed bottom-4 right-4 z-[90] w-14 h-14 rounded-full bg-[#00ff88] text-black shadow-2xl flex items-center justify-center hover:scale-105 transition-all active:scale-95 cursor-pointer border border-[#00ff88]/50"
-        aria-label="Open live support chat"
-      >
-        {open ? <ChevronDown size={24} /> : <MessageCircle size={24} />}
-        {!open && unread > 0 && (
-          <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-red-500 text-white text-[11px] flex items-center justify-center font-bold shadow">
-            {Math.min(unread, 9)}{unread > 9 ? "+" : ""}
-          </span>
-        )}
-      </button>
+      {/* Floating collapsible bubble at top-right */}
+      {!open && (
+        <button
+          onClick={() => setOpen(true)}
+          className="fixed top-[80px] right-4 sm:right-5 z-20 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#141620] hover:bg-[#1a1d2c] border border-[#00ff88]/40 text-[#00ff88] text-xs font-bold shadow-lg hover:scale-105 active:scale-95 transition-all cursor-pointer group"
+          aria-label="Open live support chat"
+        >
+          <span className="w-5 h-5 rounded-full bg-[#00ff88]/20 flex items-center justify-center text-[11px] font-black text-[#00ff88]">?</span>
+          <span className="hidden sm:inline">Support</span>
+          {unread > 0 && (
+            <span className="w-4 h-4 rounded-full bg-red-500 text-white text-[10px] flex items-center justify-center font-bold">
+              {Math.min(unread, 9)}{unread > 9 ? "+" : ""}
+            </span>
+          )}
+        </button>
+      )}
     </>
   );
 }

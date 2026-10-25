@@ -85,6 +85,16 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
     approvalType: "auto" as "auto" | "manual",
   });
 
+  // FIX 5: Multiple proof requirements (up to 5)
+  const [proofsRequired, setProofsRequired] = useState<number>(1);
+  const [proofRequirements, setProofRequirements] = useState<string[]>([
+    "Screenshot of follow",
+    "Screenshot of like",
+    "Screenshot of comment",
+    "Screenshot of profile",
+    "Screenshot of completed action",
+  ]);
+
   // Social Task & Auto AI Verification state
   const [isSocialTask, setIsSocialTask] = useState(isMicrojob);
   const [socialPlatform, setSocialPlatform] = useState("instagram");
@@ -314,6 +324,8 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
           targetLink: isSocialTask ? targetLink.trim() : undefined,
           requirementText: isSocialTask ? requirementText.trim() : undefined,
           verificationMode: isSocialTask ? verificationMode : undefined,
+          proofs_required: proofsRequired,
+          proof_requirements: proofRequirements.slice(0, proofsRequired),
         }),
       });
       const data = await response.json();

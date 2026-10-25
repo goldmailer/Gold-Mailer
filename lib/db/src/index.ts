@@ -57,6 +57,12 @@ export async function ensureUsersSchema(): Promise<void> {
       );
       CREATE INDEX IF NOT EXISTS idx_social_verifications_user ON social_verifications(user_id);
       CREATE INDEX IF NOT EXISTS idx_social_verifications_plat_user ON social_verifications(platform, username);
+      ALTER TABLE marketplace_tasks ADD COLUMN IF NOT EXISTS proofs_required integer NOT NULL DEFAULT 1;
+      ALTER TABLE marketplace_tasks ADD COLUMN IF NOT EXISTS proof_requirements jsonb;
+      ALTER TABLE custom_tasks ADD COLUMN IF NOT EXISTS proofs_required integer NOT NULL DEFAULT 1;
+      ALTER TABLE custom_tasks ADD COLUMN IF NOT EXISTS proof_requirements jsonb;
+      ALTER TABLE marketplace_submissions ADD COLUMN IF NOT EXISTS proofs jsonb;
+      ALTER TABLE task_submissions ADD COLUMN IF NOT EXISTS proofs jsonb;
     `);
     console.log("[DB Migration] Users and social_verifications tables validated.");
   } catch (err: any) {

@@ -243,10 +243,39 @@ function SubmissionModal({
   };
 
   const [submittedUsername, setSubmittedUsername] = useState(getDefaultUsername());
-  const [screenshotUrl, setScreenshotUrl] = useState("");
-  const [proofText, setProofText] = useState("");
-  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const requiredProofsCount = Math.min(5, Math.max(1, Number((task as any).proofsRequired ?? (task as any).proofs_required ?? 1)));
+  const proofReqLabels: string[] = Array.isArray((task as any).proofRequirements) && (task as any).proofRequirements.length > 0
+    ? (task as any).proofRequirements
+    : (Array.isArray((task as any).proof_requirements) && (task as any).proof_requirements.length > 0
+        ? (task as any).proof_requirements
+        : []);
+
+  interface ProofItem {
+    image_url: string;
+    preview: string | null;
+    text: string;
+  }
+
+  const [proofItems, setProofItems] = useState<ProofItem[]>(() =>
+    Array.from({ length: requiredProofsCount }, () => ({ image_url: "", preview: null, text: "" }))
+  );
   const [secondsLeft, setSecondsLeft] = useState<number>(0);
+
+  const handleProofUpload = (index: number, file: File | undefined) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const dataUrl = event.target?.result as string;
+      setProofItems((prev) => {
+        const next = [...prev];
+        next[index] = { ...next[index], image_url: dataUrl, preview: dataUrl };
+        return next;
+      });
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const allProofsUploaded = proofItems.slice(0, requiredProofsCount).every((p) => Boolean(p.image_url));
 
   const isPreviouslyRejected = existingSubmission?.status === "rejected";
   const prevRetryCount = Number(existingSubmission?.retryCount ?? 0);
@@ -283,17 +312,26 @@ function SubmissionModal({
   const mutation = useMutation({
     mutationFn: async () => {
       if (secondsLeft > 0) throw new Error(`Please wait ${secondsLeft}s before submitting`);
-      if (!screenshotUrl) throw new Error("Upload Screenshot is required to verify task completion");
+      if (!allProofsUploaded) throw new Error(`Please upload all ${requiredProofsCount} required proofs before submitting`);
       if (!submittedUsername.trim()) throw new Error("Please enter your username used for this task");
+
+      const proofsPayload = proofItems.slice(0, requiredProofsCount).map((p) => ({
+        type: "screenshot",
+        image_url: p.image_url,
+        text: p.text.trim(),
+      }));
+
+      const summaryText = proofsPayload.map((p, i) => `Proof ${i + 1}: ${p.text || "Screenshot uploaded"}`).join(" | ");
 
       const response = await fetch(`/api/marketplace/tasks/${task.id}/submit`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json", ...getAuthHeaders() },
         body: JSON.stringify({
-          screenshotUrl,
+          proofs: proofsPayload,
+          screenshotUrl: proofsPayload[0]?.image_url || "",
           submittedUsername: submittedUsername.trim(),
-          proofText: proofText.trim() || undefined,
+          proofText: summaryText,
           isRetry: isPreviouslyRejected,
         }),
       });
@@ -397,53 +435,79 @@ function SubmissionModal({
           />
         </div>
 
-        {/* Screenshot Upload */}
-        <div className="space-y-1">
-          <label className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-            Upload Proof Screenshot
-          </label>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={handleFileChange}
-          />
-          <div
-            onClick={() => fileInputRef.current?.click()}
-            className="rounded-xl border-2 border-dashed border-[#27272a] hover:border-[#00ff88]/50 p-4 text-center cursor-pointer bg-[#0a0a0a] transition-colors"
-          >
-            {imagePreview ? (
-              <div className="space-y-2">
-                <img
-                  src={imagePreview}
-                  alt="Proof preview"
-                  className="max-h-36 mx-auto rounded-lg object-contain border border-[#27272a]"
-                />
-                <p className="text-[10px] text-zinc-400">Click to change screenshot</p>
-              </div>
-            ) : (
-              <div className="space-y-1">
-                <Upload size={22} className="mx-auto text-zinc-500" />
-                <p className="text-xs font-semibold text-zinc-300">Click to select screenshot</p>
-                <p className="text-[10px] text-zinc-500">Unedited screen with visible timestamp</p>
-              </div>
-            )}
+        {/* FIX 5: Dynamic Upload Boxes based on required proofs */}
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <label className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+              Upload Proofs ({requiredProofsCount} Required)
+            </label>
+            <span className="text-[10px] font-bold text-[#00ff88] bg-[#00ff88]/10 px-2 py-0.5 rounded-full border border-[#00ff88]/30">
+              {proofItems.filter(p => Boolean(p.image_url)).length} of {requiredProofsCount} uploaded
+            </span>
           </div>
-        </div>
 
-        {/* Proof notes (optional) */}
-        <div className="space-y-1">
-          <label className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-            Notes or Link (Optional)
-          </label>
-          <textarea
-            value={proofText}
-            onChange={(e) => setProofText(e.target.value)}
-            placeholder="Additional details..."
-            rows={2}
-            className="w-full rounded-xl bg-[#0a0a0a] border border-[#27272a] p-2.5 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-[#00ff88] resize-none"
-          />
+          {proofItems.slice(0, requiredProofsCount).map((item, idx) => {
+            const reqLabel = proofReqLabels[idx] || `Screenshot proof ${idx + 1}`;
+            return (
+              <div key={idx} className="rounded-2xl border border-[#27272a] bg-[#0a0a0a] p-3.5 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                    <span className="w-5 h-5 rounded-full bg-[#00ff88]/20 text-[#00ff88] flex items-center justify-center text-[10px] font-black">
+                      {idx + 1}
+                    </span>
+                    Upload Proof {idx + 1}: <span className="text-zinc-300 font-normal">{reqLabel}</span>
+                  </span>
+                  {item.image_url && (
+                    <span className="text-[10px] font-bold text-emerald-400 flex items-center gap-1">
+                      <CheckCircle2 size={12} /> Ready
+                    </span>
+                  )}
+                </div>
+
+                <input
+                  id={`proof-upload-input-${idx}`}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => handleProofUpload(idx, e.target.files?.[0])}
+                />
+
+                <div
+                  onClick={() => document.getElementById(`proof-upload-input-${idx}`)?.click()}
+                  className="rounded-xl border-2 border-dashed border-[#27272a] hover:border-[#00ff88]/50 p-3 text-center cursor-pointer bg-[#121212] transition-colors"
+                >
+                  {item.preview ? (
+                    <div className="space-y-1">
+                      <img
+                        src={item.preview}
+                        alt={`Proof ${idx + 1}`}
+                        className="max-h-28 mx-auto rounded-lg object-contain border border-[#27272a]"
+                      />
+                      <p className="text-[10px] text-zinc-400">Click to change screenshot</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-1 py-1">
+                      <Upload size={18} className="mx-auto text-zinc-500" />
+                      <p className="text-xs font-semibold text-zinc-300">Click to select Proof {idx + 1} screenshot</p>
+                      <p className="text-[10px] text-zinc-500">{reqLabel}</p>
+                    </div>
+                  )}
+                </div>
+
+                <input
+                  type="text"
+                  value={item.text}
+                  onChange={(e) => {
+                    const updated = [...proofItems];
+                    updated[idx] = { ...updated[idx], text: e.target.value };
+                    setProofItems(updated);
+                  }}
+                  placeholder={`Optional notes or link for Proof ${idx + 1}...`}
+                  className="w-full rounded-xl bg-[#141414] border border-[#27272a] p-2 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-[#00ff88]"
+                />
+              </div>
+            );
+          })}
         </div>
 
         <div className="pt-2 flex gap-2">
@@ -457,11 +521,15 @@ function SubmissionModal({
           </Button>
           <Button
             type="button"
-            disabled={mutation.isPending || !screenshotUrl || !submittedUsername.trim()}
+            disabled={mutation.isPending || !allProofsUploaded || !submittedUsername.trim()}
             onClick={() => mutation.mutate()}
-            className="flex-1 bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77] text-xs h-9 rounded-xl shadow-md cursor-pointer"
+            className="flex-1 bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77] text-xs h-9 rounded-xl shadow-md cursor-pointer disabled:opacity-50"
           >
-            {mutation.isPending ? "Submitting..." : "Submit Proof"}
+            {mutation.isPending
+              ? "Submitting..."
+              : !allProofsUploaded
+              ? `Upload All ${requiredProofsCount} Proofs`
+              : "Submit Proofs"}
           </Button>
         </div>
       </div>

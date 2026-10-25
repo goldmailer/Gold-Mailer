@@ -297,56 +297,7 @@ function NotificationPollerMount() {
 }
 
 
-/**
- * Sticky "Continue with GoldMailer" button
- * Rules:
- * - Shows on ALL auth pages: /login, /signup, /auth, /register, and home / if not logged in
- * - STRICTLY HIDDEN inside /admin dashboard and admin subpaths
- * - Sticky ONLY on auth pages, NOT admin, NOT tasks feed
- */
-function AuthGoldmailerStickyButton() {
-  const [location] = useLocation();
-  const { user } = useAuth();
 
-  // Strict: NEVER show inside /admin
-  if (location.startsWith("/admin") || location.startsWith("/app/admin")) {
-    return null;
-  }
-
-  // Auth pages
-  const isAuthPage =
-    location === "/login" ||
-    location === "/signup" ||
-    location === "/auth" ||
-    location === "/register" ||
-    location === "/forgot-password" ||
-    location === "/reset-password";
-
-  const isHomeLoggedOut = (location === "/" || location === "") && !user;
-
-  if (!isAuthPage && !isHomeLoggedOut) {
-    return null;
-  }
-
-  return (
-    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 w-full max-w-sm px-4 pointer-events-auto animate-in fade-in slide-in-from-bottom-2">
-      <a
-        href="https://goldmailer.xyz/oauth/authorize?client_id=gld_8de4f4df561e7bb245f1af02&redirect_uri=https%3A%2F%2Ftasknest.name.ng%2Fauth%2Fgoldmailer%2Fcallback&response_type=code&scope=openid%20email%20profile"
-        className="w-full h-12 rounded-2xl bg-[#FF6A00] hover:bg-[#e65f00] text-white font-black text-xs sm:text-sm tracking-wide shadow-2xl shadow-[#FF6A00]/40 flex items-center justify-center gap-2.5 transition-all transform hover:scale-[1.02] active:scale-[0.98] border border-white/20"
-      >
-        <img
-          src="https://goldmailer.xyz/favicon.ico"
-          alt=""
-          className="w-4 h-4 rounded-full bg-white p-0.5"
-          onError={(e) => {
-            (e.currentTarget as any).style.display = "none";
-          }}
-        />
-        <span>Continue with GoldMailer</span>
-      </a>
-    </div>
-  );
-}
 
 function App() {
   return (
@@ -361,7 +312,7 @@ function App() {
             <RatePopup />
             <NavigationLoader />
             <Router />
-            <AuthGoldmailerStickyButton />
+            
           </WouterRouter>
           <Toaster />
           </PageErrorBoundary>
