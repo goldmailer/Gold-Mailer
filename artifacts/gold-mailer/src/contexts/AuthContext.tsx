@@ -8,6 +8,9 @@ interface User {
   firstName: string | null;
   middleName: string | null;
   lastName: string | null;
+  username?: string | null;
+  bio?: string | null;
+  needsUsernameConfirm?: boolean;
   age: number | null;
   gender: string | null;
   avatarUrl: string | null;
@@ -23,6 +26,9 @@ interface User {
   phone: string | null;
   kycStatus: string;
   isAdmin?: boolean;
+  goldmailerId?: string | null;
+  goldmailerEmail?: string | null;
+  hasGoldmailerAccount?: boolean;
   createdAt: string;
 }
 

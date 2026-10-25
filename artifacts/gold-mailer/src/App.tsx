@@ -55,6 +55,7 @@ import NotFound from "@/pages/not-found";
 import { Privacy, Terms } from "@/pages/Legal";
 import About from "@/pages/About";
 import Ebook from "@/pages/Ebook";
+import ConfirmUsername from "@/pages/ConfirmUsername";
 import AdminManualPayment from "@/pages/AdminManualPayment";
 import AdminManualWithdrawals from "@/pages/AdminManualWithdrawals";
 import RatePopup from "@/components/RatePopup";
@@ -84,6 +85,9 @@ function Router() {
         <ProtectedRoute><Profile /></ProtectedRoute>
       </Route>
       <Route path="/profile/:subpath*">
+        <ProtectedRoute><Profile /></ProtectedRoute>
+      </Route>
+      <Route path="/u/:username">
         <ProtectedRoute><Profile /></ProtectedRoute>
       </Route>
       <Route path="/social">
@@ -227,11 +231,21 @@ function Router() {
         <ProtectedRoute><Crypto /></ProtectedRoute>
       </Route>
 
+      <Route path="/confirm-username">
+        <ProtectedRoute><ConfirmUsername /></ProtectedRoute>
+      </Route>
+
       <Route path="/tasks">
-        <ProtectedRoute><Marketplace /></ProtectedRoute>
+        <ProtectedRoute><Marketplace feedType="task" /></ProtectedRoute>
+      </Route>
+      <Route path="/microjobs">
+        <ProtectedRoute><Marketplace feedType="microjob" /></ProtectedRoute>
       </Route>
       <Route path="/post-task">
-        <ProtectedRoute><PostTask /></ProtectedRoute>
+        <ProtectedRoute><PostTask initialItemType="task" /></ProtectedRoute>
+      </Route>
+      <Route path="/post-microjob">
+        <ProtectedRoute><PostTask initialItemType="microjob" /></ProtectedRoute>
       </Route>
       <Route path="/my-tasks">
         <ProtectedRoute><MyTasks /></ProtectedRoute>
