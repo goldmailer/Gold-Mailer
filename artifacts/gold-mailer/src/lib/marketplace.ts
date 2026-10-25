@@ -93,6 +93,13 @@ export type MarketplaceTask = {
   status: string;
   createdAt: string;
   creatorName: string;
+  isSocialTask?: boolean;
+  platform?: string;
+  socialPlatform?: string;
+  targetUsername?: string;
+  targetLink?: string;
+  requirementText?: string;
+  verificationMode?: "auto" | "manual";
 };
 
 export type Wallets = {

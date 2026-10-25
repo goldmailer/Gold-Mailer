@@ -3,7 +3,7 @@ import crypto from "crypto";
 import { db, socialVerificationsTable, usersTable, profilesTable } from "@workspace/db";
 import { eq, and, sql } from "drizzle-orm";
 import { requireAuth } from "../lib/auth-middleware";
-import { verifySocialBio, buildProfileUrl, cleanSocialUsername } from "../lib/social-verifier";
+import { verifySocialBio, buildProfileUrl, cleanSocialUsername, runTaskNestSocialAI, verifySocialTaskCompletion } from "../lib/social-verifier";
 
 const router = Router();
 
@@ -444,6 +444,18 @@ router.get("/user/social-verifications/public/:userId", async (req, res) => {
     );
 
   res.json({ success: true, accounts: verifications });
+});
+
+
+// POST /api/social-verification/ai-verify — TaskNest Auto-Verification AI service (Job 1 & Job 2)
+router.post("/social-verification/ai-verify", requireAuth, async (req, res) => {
+  try {
+    const input = req.body || {};
+    const result = await runTaskNestSocialAI(input);
+    res.json(result);
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "AI Verification failed" });
+  }
 });
 
 export default router;

@@ -287,6 +287,39 @@ function SubmissionModal({
         )}
 
         <div className="mt-5 space-y-4">
+          {/* Social Media Task Banner */}
+          {(task.isSocialTask || (task as any).is_social_task) && (
+            <div className="rounded-2xl border border-[#00ff88]/30 bg-[#00ff88]/10 p-4 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black uppercase tracking-wider text-[#00ff88] flex items-center gap-1.5">
+                  <Sparkles size={13} /> Social Media Task · {(task.platform || task.taskType).toUpperCase()}
+                </span>
+                <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded-full bg-white/10 text-white font-bold">
+                  {task.verificationMode === "manual" ? "Manual Review" : "Auto AI Instant Check"}
+                </span>
+              </div>
+              {task.targetUsername && (
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="text-[#888888]">Target Profile:</span>
+                  <a
+                    href={task.targetLink || `https://${task.platform || "instagram"}.com/${task.targetUsername.replace(/^@/, "")}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-bold text-white hover:text-[#00ff88] underline inline-flex items-center gap-1"
+                  >
+                    {task.targetUsername} <ExternalLink size={11} />
+                  </a>
+                </div>
+              )}
+              {task.requirementText && (
+                <div className="text-xs">
+                  <span className="text-[#888888]">Requirement: </span>
+                  <span className="font-semibold text-zinc-200">{task.requirementText}</span>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Upload Screenshot (Required) */}
           <div>
             <label className="block text-sm font-bold text-white mb-1.5">
@@ -812,6 +845,11 @@ export default function Marketplace({ feedType: propFeedType }: { feedType?: "ta
                                     {task.taskType}
                                   </span>
                                   <ApprovalBadge approvalType={task.approvalType ?? task.approval_type} />
+                                  {(task.isSocialTask || (task as any).is_social_task) && (
+                                    <span className="inline-flex items-center gap-1 rounded-md border border-purple-500/30 bg-purple-500/15 px-2 py-0.5 text-[11px] font-extrabold text-purple-300">
+                                      <Sparkles size={10} /> Social AI: {task.platform || task.taskType}
+                                    </span>
+                                  )}
                                   {user?.id && (task.creatorId === user.id || (task as any).creator_id === user.id) && (
                                     <span className="inline-flex items-center gap-1 rounded-md border border-cyan-400/30 bg-cyan-400/15 px-2 py-0.5 text-[11px] font-extrabold text-cyan-300">
                                       Your Post

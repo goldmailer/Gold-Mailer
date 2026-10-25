@@ -1,3 +1,4 @@
+import { runTaskNestSocialAI } from "../lib/social-verifier";
 import { Router } from "express";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { pool } from "@workspace/db";
@@ -160,6 +161,13 @@ function publicTask(row: any) {
     description: row.description,
     proofType: row.proof_type,
     taskUrl: row.task_url ?? null,
+    isSocialTask: Boolean(row.is_social_task),
+    platform: row.social_platform ?? null,
+    socialPlatform: row.social_platform ?? null,
+    targetUsername: row.target_username ?? null,
+    targetLink: row.target_link ?? null,
+    requirementText: row.requirement_text ?? null,
+    verificationMode: row.verification_mode ?? (row.approval_type === "manual" ? "manual" : "auto"),
     workersNeeded: Number(row.workers_needed),
     workersCompleted: Number(row.workers_completed),
     payPerTask: Number(row.pay_per_task),
@@ -300,12 +308,18 @@ router.get(["/marketplace/tasks/:id", "/marketplace/microjobs/:id"], async (req,
 
 
 const handleCreateTask = async (req: any, res: any) => {
-  const { title, taskType, description, proofType, workersNeeded, approvalType, approval_type, taskUrl, url } = req.body ?? {};
+  const { title, taskType, description, proofType, workersNeeded, approvalType, approval_type, taskUrl, url, isSocialTask, platform, targetUsername, targetLink, requirementText, verificationMode } = req.body ?? {};
   const rawItemType = String(req.body.item_type || req.body.itemType || (req.path.includes("microjob") ? "microjob" : "task")).toLowerCase();
   const itemType = rawItemType === "microjob" ? "microjob" : "task";
   const workers = getNumber(workersNeeded);
   const resolvedApprovalType = (approvalType ?? approval_type) === "manual" ? "manual" : "auto";
   const resolvedTaskUrl = String(taskUrl ?? url ?? "").trim() || null;
+  const isSocial = Boolean(isSocialTask || req.body.is_social_task);
+  const socialPlat = isSocial ? String(platform || req.body.socialPlatform || "").trim() || null : null;
+  const targetUser = isSocial ? String(targetUsername || req.body.target_username || "").trim() || null : null;
+  const targetLnk = isSocial ? String(targetLink || req.body.target_link || "").trim() || null : null;
+  const reqText = isSocial ? String(requirementText || req.body.requirement_text || "").trim() || null : null;
+  const verMode = isSocial ? String(verificationMode || req.body.verification_mode || (resolvedApprovalType === "manual" ? "manual" : "auto")).trim() : resolvedApprovalType;
 
   const pricing = await pool.query(`SELECT key, value, admin_pricing_task, admin_pricing_microjob FROM settings WHERE id = 1 LIMIT 1`);
   const pricingRow = pricing.rows[0] || {};
@@ -355,9 +369,9 @@ const handleCreateTask = async (req: any, res: any) => {
 
     const created = await client.query(
       `INSERT INTO marketplace_tasks
-       (creator_id, title, task_type, item_type, description, proof_type, task_url, workers_needed, pay_per_task, total_cost, locked_budget, approval_type, status)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'approved') RETURNING *`,
-      [req.session.userId, title.trim(), taskType, itemType, description.trim(), proofType, resolvedTaskUrl, workers, pay, totalCost, totalCost, resolvedApprovalType],
+       (creator_id, title, task_type, item_type, description, proof_type, task_url, is_social_task, social_platform, target_username, target_link, requirement_text, verification_mode, workers_needed, pay_per_task, total_cost, locked_budget, approval_type, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, 'approved') RETURNING *`,
+      [req.session.userId, title.trim(), taskType, itemType, description.trim(), proofType, resolvedTaskUrl, isSocial, socialPlat, targetUser, targetLnk, reqText, verMode, workers, pay, totalCost, totalCost, resolvedApprovalType],
     );
 
     const taskRecord = created.rows[0];
@@ -365,12 +379,11 @@ const handleCreateTask = async (req: any, res: any) => {
     // Also save in custom_tasks table with approval_type = "auto" or "manual" and locked_budget
     await client.query(
       `INSERT INTO custom_tasks
-       (id, creator_id, title, task_type, item_type, description, proof_type, task_url, workers_needed, workers_completed, pay_per_task, total_cost, locked_budget, approval_type, status)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $9, $10, $11, $12, 'approved')
-       ON CONFLICT (id) DO UPDATE SET approval_type = EXCLUDED.approval_type, locked_budget = EXCLUDED.locked_budget`,
-      [taskRecord.id, req.session.userId, title.trim(), taskType, itemType, description.trim(), proofType, resolvedTaskUrl, workers, pay, totalCost, totalCost, resolvedApprovalType]
+       (id, creator_id, title, task_type, item_type, description, proof_type, task_url, is_social_task, social_platform, target_username, target_link, requirement_text, verification_mode, workers_needed, workers_completed, pay_per_task, total_cost, locked_budget, approval_type, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 0, $15, $16, $17, $18, 'approved')
+       ON CONFLICT (id) DO UPDATE SET approval_type = EXCLUDED.approval_type, locked_budget = EXCLUDED.locked_budget, is_social_task = EXCLUDED.is_social_task, verification_mode = EXCLUDED.verification_mode`,
+      [taskRecord.id, req.session.userId, title.trim(), taskType, itemType, description.trim(), proofType, resolvedTaskUrl, isSocial, socialPlat, targetUser, targetLnk, reqText, verMode, workers, pay, totalCost, totalCost, resolvedApprovalType]
     );
-
     await client.query("COMMIT");
     res.status(201).json(publicTask(taskRecord));
 
@@ -838,14 +851,57 @@ router.post("/marketplace/tasks/:id/submit", requireAuth, async (req, res) => {
       const workerUserId = req.session.userId;
       setImmediate(async () => {
         try {
-          const aiCheck = await verifyTaskScreenshotWithExistingAI(
-            task.title,
-            task.description,
-            screenshotUrl,
-            subId ?? undefined,
-            submittedUsername,
-            proofText
-          );
+          let aiCheck = { verified: false, reason: "Verification incomplete", imageHash: undefined as string | undefined };
+          let needsManual = false;
+
+          if (task.is_social_task) {
+            const socialCheck = await runTaskNestSocialAI({
+              jobType: "verify_task",
+              platform: task.social_platform || task.task_type || "instagram",
+              taskOwnerUsername: task.target_username || "",
+              taskRequirement: task.requirement_text || task.description || "",
+              earnerUsername: submittedUsername,
+              earnerPlatform: task.social_platform || task.task_type || "instagram",
+              proofSubmitted: proofText,
+              postUrl: task.target_link || task.task_url || undefined,
+              screenshotUrl: screenshotUrl || undefined,
+            });
+
+            if (socialCheck.autoApproved) {
+              aiCheck = { verified: true, reason: socialCheck.reason, imageHash: undefined };
+            } else if (socialCheck.needsManual) {
+              if (screenshotUrl) {
+                const screenRes = await verifyTaskScreenshotWithExistingAI(
+                  task.title,
+                  task.description,
+                  screenshotUrl,
+                  subId ?? undefined,
+                  submittedUsername,
+                  proofText
+                );
+                if (screenRes.verified) {
+                  aiCheck = screenRes;
+                } else {
+                  needsManual = true;
+                  aiCheck = { verified: false, reason: socialCheck.reason || screenRes.reason, imageHash: screenRes.imageHash };
+                }
+              } else {
+                needsManual = true;
+                aiCheck = { verified: false, reason: socialCheck.reason, imageHash: undefined };
+              }
+            } else {
+              aiCheck = { verified: false, reason: socialCheck.reason, imageHash: undefined };
+            }
+          } else {
+            aiCheck = await verifyTaskScreenshotWithExistingAI(
+              task.title,
+              task.description,
+              screenshotUrl,
+              subId ?? undefined,
+              submittedUsername,
+              proofText
+            );
+          }
           const bgClient = await pool.connect();
           try {
             await bgClient.query("BEGIN");
@@ -891,6 +947,31 @@ router.post("/marketplace/tasks/:id/submit", requireAuth, async (req, res) => {
                 [workerUserId, `You earned $${reward.toFixed(2)}!`, `AI verified your screenshot for "${task.title}" and credited +$${reward.toFixed(2)} to your balance.`]
               );
               await bgClient.query("COMMIT");
+            } else if (needsManual) {
+              if (isRetry && existingId) {
+                await bgClient.query(
+                  `UPDATE marketplace_submissions
+                   SET status = 'pending', needs_manual = true, ai_verified = false, ai_reason = $1, reviewed_at = NULL
+                   WHERE id = $2`,
+                  [aiCheck.reason, existingId]
+                );
+              } else {
+                await bgClient.query(
+                  `UPDATE marketplace_submissions
+                   SET status = 'pending', needs_manual = true, ai_verified = false, ai_reason = $1
+                   WHERE id = $2`,
+                  [aiCheck.reason, subId]
+                );
+              }
+              await bgClient.query(
+                `INSERT INTO user_inbox (user_id, title, message, type) VALUES ($1, $2, $3, 'system')`,
+                [
+                  workerUserId,
+                  `Task Queued for Manual Review`,
+                  `Your submission for "${task.title}" is queued for manual advertiser verification: ${aiCheck.reason}.`
+                ]
+              );
+              await bgClient.query("COMMIT");
             } else {
               const newRetryCount = isRetry ? (prevRetryCount + 1) : 0;
               const retriesRemaining = Math.max(0, 2 - newRetryCount);
@@ -914,7 +995,7 @@ router.post("/marketplace/tasks/:id/submit", requireAuth, async (req, res) => {
                 [
                   workerUserId,
                   `Task Proof Verification Update`,
-                  `AI rejected screenshot for "${task.title}": ${aiCheck.reason}. ${
+                  `AI rejected proof for "${task.title}": ${aiCheck.reason}. ${
                     retriesRemaining > 0
                       ? `You have ${retriesRemaining} retry attempt${retriesRemaining === 1 ? "" : "s"} remaining.`
                       : "You have used all 2 retries for this task."

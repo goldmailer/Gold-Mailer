@@ -367,6 +367,100 @@ pool.query(`
    ALTER TABLE "marketplace_tasks" ADD COLUMN IF NOT EXISTS "approval_type" text NOT NULL DEFAULT 'auto';
    ALTER TABLE "marketplace_tasks" ADD COLUMN IF NOT EXISTS "locked_budget" numeric(15,2) NOT NULL DEFAULT 0;
    ALTER TABLE "marketplace_tasks" ADD COLUMN IF NOT EXISTS "task_url" text;
+  ALTER TABLE "marketplace_tasks" ADD COLUMN IF NOT EXISTS "item_type" text NOT NULL DEFAULT 'task';
+  ALTER TABLE "marketplace_tasks" ADD COLUMN IF NOT EXISTS "is_social_task" boolean NOT NULL DEFAULT false;
+  ALTER TABLE "marketplace_tasks" ADD COLUMN IF NOT EXISTS "social_platform" text;
+  ALTER TABLE "marketplace_tasks" ADD COLUMN IF NOT EXISTS "target_username" text;
+  ALTER TABLE "marketplace_tasks" ADD COLUMN IF NOT EXISTS "target_link" text;
+  ALTER TABLE "marketplace_tasks" ADD COLUMN IF NOT EXISTS "requirement_text" text;
+  ALTER TABLE "marketplace_tasks" ADD COLUMN IF NOT EXISTS "verification_mode" text NOT NULL DEFAULT 'auto';
+
+  ALTER TABLE "custom_tasks" ADD COLUMN IF NOT EXISTS "item_type" text NOT NULL DEFAULT 'task';
+  ALTER TABLE "custom_tasks" ADD COLUMN IF NOT EXISTS "is_social_task" boolean NOT NULL DEFAULT false;
+  ALTER TABLE "custom_tasks" ADD COLUMN IF NOT EXISTS "social_platform" text;
+  ALTER TABLE "custom_tasks" ADD COLUMN IF NOT EXISTS "target_username" text;
+  ALTER TABLE "custom_tasks" ADD COLUMN IF NOT EXISTS "target_link" text;
+  ALTER TABLE "custom_tasks" ADD COLUMN IF NOT EXISTS "requirement_text" text;
+  ALTER TABLE "custom_tasks" ADD COLUMN IF NOT EXISTS "verification_mode" text NOT NULL DEFAULT 'auto';
+
+  ALTER TABLE "marketplace_submissions" ADD COLUMN IF NOT EXISTS "is_social_submission" boolean NOT NULL DEFAULT false;
+  ALTER TABLE "marketplace_submissions" ADD COLUMN IF NOT EXISTS "social_ai_verified" boolean;
+  ALTER TABLE "marketplace_submissions" ADD COLUMN IF NOT EXISTS "social_ai_confidence" text;
+  ALTER TABLE "marketplace_submissions" ADD COLUMN IF NOT EXISTS "social_ai_reason" text;
+  ALTER TABLE "marketplace_submissions" ADD COLUMN IF NOT EXISTS "social_ai_evidence" text;
+  ALTER TABLE "marketplace_submissions" ADD COLUMN IF NOT EXISTS "needs_manual" boolean NOT NULL DEFAULT false;
+
+  ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "goldmailer_id" text;
+  ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "advertising_wallet" numeric(15,2) NOT NULL DEFAULT 0;
+  ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "bio" text;
+  ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "avatar" text;
+  ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "followers_count" integer NOT NULL DEFAULT 0;
+  ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "following_count" integer NOT NULL DEFAULT 0;
+
+  ALTER TABLE "settings" ADD COLUMN IF NOT EXISTS "admin_pricing_task" numeric(15,2);
+  ALTER TABLE "settings" ADD COLUMN IF NOT EXISTS "admin_pricing_microjob" numeric(15,2);
+
+  CREATE TABLE IF NOT EXISTS "blocks" (
+    "id" serial PRIMARY KEY,
+    "blocker_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+    "blocked_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+    "created_at" timestamp NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS "IDX_blocks_blocker_blocked" ON "blocks" ("blocker_id", "blocked_id");
+
+  CREATE TABLE IF NOT EXISTS "reports" (
+    "id" serial PRIMARY KEY,
+    "reporter_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+    "reported_user_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+    "reported_post_id" integer,
+    "reason" text NOT NULL,
+    "details" text,
+    "hide_posts" boolean NOT NULL DEFAULT false,
+    "status" text NOT NULL DEFAULT 'pending',
+    "action_taken" text,
+    "created_at" timestamp NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS "IDX_reports_status" ON "reports" ("status");
+  CREATE INDEX IF NOT EXISTS "IDX_reports_reported_user" ON "reports" ("reported_user_id");
+
+  CREATE TABLE IF NOT EXISTS "follows" (
+    "id" serial PRIMARY KEY,
+    "follower_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+    "following_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+    "created_at" timestamp NOT NULL DEFAULT now()
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS "UQ_follows_pair" ON "follows" ("follower_id", "following_id");
+
+  CREATE TABLE IF NOT EXISTS "task_comments" (
+    "id" serial PRIMARY KEY,
+    "task_id" integer NOT NULL,
+    "user_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+    "author_name" text NOT NULL,
+    "author_avatar" text,
+    "content" text NOT NULL,
+    "created_at" timestamp NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS "IDX_task_comments_task_id" ON "task_comments" ("task_id");
+
+  CREATE TABLE IF NOT EXISTS "social_verifications" (
+    "id" serial PRIMARY KEY,
+    "user_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+    "platform" text NOT NULL,
+    "custom_platform_name" text,
+    "username" text NOT NULL,
+    "profile_url" text,
+    "code" text NOT NULL,
+    "status" text NOT NULL DEFAULT 'pending',
+    "verified" boolean NOT NULL DEFAULT false,
+    "bio_snippet" text,
+    "failure_reason" text,
+    "manual_check_needed" boolean NOT NULL DEFAULT false,
+    "verified_at" timestamp,
+    "expires_at" timestamp NOT NULL,
+    "created_at" timestamp NOT NULL DEFAULT now(),
+    "updated_at" timestamp NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS "IDX_social_verifications_user_plat" ON "social_verifications" ("user_id", "platform");
 
    ALTER TABLE "marketplace_submissions" ADD COLUMN IF NOT EXISTS "screenshot_url" text;
    ALTER TABLE "marketplace_submissions" ADD COLUMN IF NOT EXISTS "submitted_username" text;
