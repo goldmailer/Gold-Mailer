@@ -12,8 +12,9 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 import { ALL_COUNTRIES } from "@/lib/countries";
 import { taskTypes, TASK_PRICING_OPTIONS } from "@/lib/marketplace";
 import { useToast } from "@/hooks/use-toast";
-import { Trash2, Plus, Check, X, ArrowLeft, ArrowRight, Settings, Users, List, Pencil, ToggleLeft, ToggleRight, MessageSquare, Send, ShieldCheck, ClipboardList, Eye, Clock, Phone, DollarSign, Tv, Bell, Mail, Zap, BellRing, Loader2, Menu, BarChart3, TrendingUp, TrendingDown, Wallet, Landmark, CreditCard, RefreshCw } from "lucide-react";
+import { Trash2, Plus, Check, X, ArrowLeft, ArrowRight, Settings, Users, List, Pencil, ToggleLeft, ToggleRight, MessageSquare, Send, ShieldCheck, ClipboardList, Eye, Clock, Phone, DollarSign, Tv, Bell, Mail, Zap, BellRing, Loader2, Menu, BarChart3, TrendingUp, TrendingDown, Wallet, Landmark, CreditCard, RefreshCw, Share2 } from "lucide-react";
 import { Link } from "wouter";
+import { AdminSocialVerifications } from "@/components/AdminSocialVerifications";
 import { resetAdsSettingsCache, resetMasterAdsCache } from "@/components/AdUnit";
 import { getLiveUsdToNgnRate, convertUsdToLocal } from "@/lib/currency";
 
@@ -204,9 +205,10 @@ export default function Admin() {
   const token = typeof window !== 'undefined' ? (localStorage.getItem('token') || localStorage.getItem('authToken') || localStorage.getItem('access_token') || localStorage.getItem('adminToken') || sessionStorage.getItem('token')) : null;
   console.log('Using token:', token ? 'found' : 'NOT FOUND');
 
-  const getInitialTab = (): "analysis" | "users" | "transactions" | "settings" | "support" | "kyc" | "tasks" | "marketplace" | "sms" | "ads" | "email" => {
+  const getInitialTab = (): "analysis" | "users" | "transactions" | "settings" | "support" | "kyc" | "tasks" | "marketplace" | "sms" | "ads" | "email" | "socials" => {
     if (typeof window === "undefined") return "users";
     const path = window.location.pathname.toLowerCase();
+    if (path.includes("/admin/socials") || path.includes("/admin/social-verifications")) return "socials";
     if (path.includes("/admin/analysis")) return "analysis";
     if (path.includes("/admin/email")) return "email";
     if (path.includes("/admin/ads")) return "ads";
@@ -225,8 +227,8 @@ export default function Admin() {
   const [optionsDrawerOpen, setOptionsDrawerOpen] = useState(false);
   const [analysisFilter, setAnalysisFilter] = useState<"all" | "payin" | "payout" | "pending">("all");
   
-  
-  const [tab, setTab] = useState<"analysis" | "users" | "transactions" | "settings" | "support" | "kyc" | "tasks" | "marketplace" | "sms" | "ads" | "email">(getInitialTab);
+  const [tab, setTab] = useState<"analysis" | "users" | "transactions" | "settings" | "support" | "kyc" | "tasks" | "marketplace" | "sms" | "ads" | "email" | "socials">(getInitialTab);
+
     const [isPushingReminders, setIsPushingReminders] = useState(false);
   const [pushingUserId, setPushingUserId] = useState<number | null>(null);
   const [clearingUserId, setClearingUserId] = useState<number | null>(null);
@@ -1191,6 +1193,7 @@ export default function Admin() {
     { key: "ads", label: "Ads", icon: Tv },
     { key: "settings", label: "Settings", icon: Settings },
     { key: "support", label: "Support", icon: MessageSquare, badge: totalUnread },
+    { key: "socials", label: "Social Verifications", icon: Share2 },
     { key: "sms", label: "SMS", icon: Phone },
     { key: "email", label: "Email Provider", icon: Mail },
   ] as const;
@@ -3531,6 +3534,10 @@ export default function Admin() {
               </div>
             </div>
           </div>
+        )}
+
+        {tab === "socials" && (
+          <AdminSocialVerifications />
         )}
         </AdminErrorBoundary>
       </main>

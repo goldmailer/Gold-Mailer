@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { Link } from "wouter";
 import { Sidebar } from "@/components/Sidebar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,7 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useLanguage } from "@/i18n/LanguageContext";
 import { SUPPORTED_LANGUAGES, LANGUAGE_NAMES } from "@/i18n/LanguageContext";
 import { ALL_COUNTRIES } from "@/lib/countries";
-import { User, Mail, Lock, Globe, Eye, EyeOff, ShieldCheck, CheckCircle2, Clock, AlertTriangle, MessageSquare, LogOut } from "lucide-react";
+import { User, Mail, Lock, Globe, Eye, EyeOff, ShieldCheck, CheckCircle2, Clock, AlertTriangle, MessageSquare, LogOut, Share2, ExternalLink } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getGetMeQueryKey } from "@workspace/api-client-react";
 
@@ -485,6 +486,35 @@ export default function Settings() {
               >
                 {savingProfile ? "Verifying & Saving..." : "Verify & Save Profile"}
               </Button>
+            </div>
+          </div>
+
+          {/* Link Social Media Card */}
+          <div className="bg-card border border-border rounded-2xl p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#00ff88]/15 border border-[#00ff88]/30 flex items-center justify-center text-[#00ff88]">
+                  <Share2 size={18} />
+                </div>
+                <div>
+                  <h2 className="font-bold flex items-center gap-2">
+                    Link Social Media
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#00ff88]/15 text-[#00ff88] border border-[#00ff88]/30">
+                      TaskNest AI
+                    </span>
+                  </h2>
+                  <p className="text-xs text-muted-foreground">
+                    Connect Instagram, TikTok, YouTube, Twitter/X, Telegram, and 10+ platforms with automated bio code verification
+                  </p>
+                </div>
+              </div>
+
+              <Link
+                href="/profile"
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#00ff88] hover:bg-[#00dd77] text-black font-extrabold text-xs shadow-md transition-all shrink-0 cursor-pointer"
+              >
+                Manage Social Accounts <ExternalLink size={13} />
+              </Link>
             </div>
           </div>
 
