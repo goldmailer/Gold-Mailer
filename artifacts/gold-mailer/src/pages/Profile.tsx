@@ -757,23 +757,23 @@ export default function Profile() {
                       <p className="text-xs text-zinc-500">Tasks created by this user will appear here.</p>
                     </div>
                   ) : (
-                    <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                       {userTasks.map((t) => (
-                        <div key={t.id} className="rounded-2xl border border-[#262626] bg-[#141414] p-5 space-y-3">
-                          <div className="flex items-start justify-between gap-2">
-                            <span className="text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                        <div key={t.id} className="rounded-xl border border-[#242424] bg-[#141414] p-3 space-y-2 hover:border-[#00ff88]/40 transition-colors">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 truncate max-w-[120px]">
                               {t.taskType || "Task"}
                             </span>
-                            <span className="text-base font-black text-[#00ff88]">
+                            <span className="text-sm font-black text-[#00ff88]">
                               ${Number(t.payPerTask || t.pay_per_task || 0).toFixed(2)}
                             </span>
                           </div>
-                          <h4 className="font-bold text-base text-white line-clamp-1">{t.title}</h4>
-                          <p className="text-xs text-zinc-400 line-clamp-2">{t.description}</p>
-                          <div className="flex items-center justify-between pt-2 border-t border-[#262626] text-xs text-zinc-400">
-                            <span>{t.workersCompleted || 0} / {t.workersNeeded || 0} completed</span>
+                          <h4 className="font-bold text-xs sm:text-sm text-white line-clamp-1">{t.title}</h4>
+                          <p className="text-[11px] text-zinc-400 line-clamp-2 leading-snug">{t.description}</p>
+                          <div className="flex items-center justify-between pt-2 border-t border-[#222222] text-[11px] text-zinc-400">
+                            <span>{t.workersCompleted || 0} / {t.workersNeeded || 0} spots</span>
                             <Link href={`/tasks`}>
-                              <span className="text-[#00ff88] font-bold hover:underline cursor-pointer">View in Feed →</span>
+                              <span className="text-[#00ff88] font-bold hover:underline cursor-pointer">View →</span>
                             </Link>
                           </div>
                         </div>
@@ -809,23 +809,23 @@ export default function Profile() {
                       <p className="text-xs text-zinc-500">Microjobs created by this user will appear here.</p>
                     </div>
                   ) : (
-                    <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                       {userMicrojobs.map((t) => (
-                        <div key={t.id} className="rounded-2xl border border-[#262626] bg-[#141414] p-5 space-y-3">
-                          <div className="flex items-start justify-between gap-2">
-                            <span className="text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-400 border border-cyan-500/30">
+                        <div key={t.id} className="rounded-xl border border-[#242424] bg-[#141414] p-3 space-y-2 hover:border-cyan-400/40 transition-colors">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-400 border border-cyan-500/30 truncate max-w-[120px]">
                               {t.taskType || "Microjob"}
                             </span>
-                            <span className="text-base font-black text-cyan-400">
+                            <span className="text-sm font-black text-cyan-400">
                               ${Number(t.payPerTask || t.pay_per_task || 0).toFixed(2)}
                             </span>
                           </div>
-                          <h4 className="font-bold text-base text-white line-clamp-1">{t.title}</h4>
-                          <p className="text-xs text-zinc-400 line-clamp-2">{t.description}</p>
-                          <div className="flex items-center justify-between pt-2 border-t border-[#262626] text-xs text-zinc-400">
+                          <h4 className="font-bold text-xs sm:text-sm text-white line-clamp-1">{t.title}</h4>
+                          <p className="text-[11px] text-zinc-400 line-clamp-2 leading-snug">{t.description}</p>
+                          <div className="flex items-center justify-between pt-2 border-t border-[#222222] text-[11px] text-zinc-400">
                             <span>{t.workersCompleted || 0} / {t.workersNeeded || 0} spots</span>
                             <Link href={`/microjobs`}>
-                              <span className="text-cyan-400 font-bold hover:underline cursor-pointer">View Microjob →</span>
+                              <span className="text-cyan-400 font-bold hover:underline cursor-pointer">View →</span>
                             </Link>
                           </div>
                         </div>

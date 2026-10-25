@@ -67,6 +67,12 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
   const [postMode, setPostMode] = useState<"single" | "ai-multi">("single");
   const [isAiAutoPostModalOpen, setIsAiAutoPostModalOpen] = useState(false);
   const isMainAdmin = user?.isAdmin || user?.email?.toLowerCase() === "gaway8283@gmail.com";
+  const [dashboardMode, setDashboardMode] = useState<string>(() => {
+    if (typeof window !== "undefined") {
+      return localStorage.getItem("tasknest_dashboard_mode") || "earning";
+    }
+    return "earning";
+  });
 
   // ── Single Task Form State ──
   const [form, setForm] = useState({
@@ -379,6 +385,47 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
       setIsPublishingMulti(false);
     }
   };
+
+  if (dashboardMode === "earning" && !isMainAdmin) {
+    return (
+      <div className="min-h-screen bg-background text-foreground">
+        <Sidebar />
+        <main className="px-4 pb-16 pt-24 sm:ml-16 sm:px-8">
+          <div className="mx-auto max-w-xl text-center">
+            <div className="rounded-3xl border border-amber-500/30 bg-[#141414] p-8 shadow-2xl space-y-4">
+              <div className="w-14 h-14 rounded-2xl bg-amber-400/10 text-amber-400 flex items-center justify-center mx-auto border border-amber-400/20">
+                <Megaphone size={28} />
+              </div>
+              <h2 className="text-2xl font-black text-white">Advertising Account Required</h2>
+              <p className="text-xs text-zinc-400 leading-relaxed max-w-md mx-auto">
+                Earnings accounts cannot post tasks or microjobs. Task and microjob creation is exclusive to Advertising accounts. Switch to Advertising Mode to fund and launch campaigns.
+              </p>
+              <div className="pt-2 flex flex-col sm:flex-row justify-center gap-3">
+                <Button
+                  onClick={() => {
+                    localStorage.setItem("tasknest_dashboard_mode", "advertising");
+                    setDashboardMode("advertising");
+                    toast({
+                      title: "Switched to Advertising Mode",
+                      description: "You can now create and fund campaigns.",
+                    });
+                  }}
+                  className="bg-amber-400 hover:bg-amber-300 text-black font-extrabold text-xs px-5 py-2.5 rounded-xl cursor-pointer"
+                >
+                  <Megaphone size={14} className="mr-1.5" /> Switch to Advertising Mode
+                </Button>
+                <Link href="/dashboard">
+                  <Button variant="outline" className="border-[#27272a] bg-transparent text-white hover:bg-white/5 text-xs px-5 py-2.5 rounded-xl">
+                    Return to Dashboard
+                  </Button>
+                </Link>
+              </div>
+            </div>
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background text-foreground">
