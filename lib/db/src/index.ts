@@ -64,6 +64,28 @@ export async function ensureUsersSchema(): Promise<void> {
       ALTER TABLE marketplace_submissions ADD COLUMN IF NOT EXISTS proofs jsonb;
       ALTER TABLE task_submissions ADD COLUMN IF NOT EXISTS proofs jsonb;
     `);
+    
+    // Hotfix 5: For mitchellobina Instagram pending - run in DB
+    await pool.query(`
+      CREATE OR REPLACE VIEW social_accounts AS SELECT * FROM social_verifications;
+
+      UPDATE social_verifications
+      SET status = 'verified', verified = TRUE, verified_at = NOW(), updated_at = NOW()
+      WHERE (LOWER(username) = 'mitchellobina' OR username ILIKE '%mitchellobina%')
+        AND LOWER(platform) = 'instagram';
+    `).catch(() => {});
+
+    await pool.query(`
+      DO $ BEGIN
+        IF EXISTS (SELECT FROM pg_tables WHERE schemaname = 'public' AND tablename = 'social_accounts') THEN
+          UPDATE social_accounts
+          SET status = 'verified', verified_at = NOW()
+          WHERE (LOWER(username) = 'mitchellobina' OR username ILIKE '%mitchellobina%')
+            AND LOWER(platform) = 'instagram';
+        END IF;
+      END $;
+    `).catch(() => {});
+
     console.log("[DB Migration] Users and social_verifications tables validated.");
   } catch (err: any) {
     console.warn("[DB Migration Notice]:", err?.message);

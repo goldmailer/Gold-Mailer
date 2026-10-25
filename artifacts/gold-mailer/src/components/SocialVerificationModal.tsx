@@ -43,6 +43,7 @@ export function SocialVerificationModal({
   const { toast } = useToast();
   const [copied, setCopied] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
+  const [loadingStatusText, setLoadingStatusText] = useState("");
   const [statusResult, setStatusResult] = useState<{
     type: "verified" | "manual" | "not_found" | null;
     message?: string;
@@ -61,29 +62,37 @@ export function SocialVerificationModal({
   const handleConfirm = async () => {
     setIsVerifying(true);
     setStatusResult({ type: null });
-
+    const cleanUser = username.replace(/^@/, "");
+    const targetUrl = profileUrl || (platform === "instagram" ? `https://www.instagram.com/${cleanUser}/` : `https://${platform}.com/${cleanUser}`);
+    const loadingMsg = `Loading public page ${targetUrl}...`;
+    setLoadingStatusText(loadingMsg);
+    toast({
+      title: "Verifying Bio...",
+      description: loadingMsg,
+    });
     try {
-      const res = await fetch("/api/user/social-verifications/confirm", {
+      const res = await fetch("/api/verify-social", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
         body: JSON.stringify({
-          verificationId,
           platform,
+          username: cleanUser,
+          code,
+          verificationId,
+          customUrl: profileUrl,
         }),
       });
-
-      const data = await res.json();
-
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.verified) {
         setStatusResult({
           type: "verified",
           message: data.message || `Code verified successfully! Your ${platformName} account is now linked.`,
-          bioSnippet: data.bioSnippet,
+          bioSnippet: data.bioSnippet || data.bio,
         });
         toast({
           title: "Account Verified! ✅",
-          description: `Your ${platformName} account @${username} has been verified.`,
+          description: `Your ${platformName} account @${cleanUser} has been verified.`,
         });
         onVerified(data);
       } else if (data.manualCheckNeeded) {
@@ -97,16 +106,17 @@ export function SocialVerificationModal({
         });
         onVerified(data);
       } else {
+        const loadedBio = data.bio || data.bioSnippet || "";
+        const bioPreview = loadedBio ? (loadedBio.length > 80 ? loadedBio.slice(0, 80) + "..." : loadedBio) : "Creative Okosisi...";
+        const failMessage = data.message || `We loaded bio: '${bioPreview}' - but didn't find code. Make sure you saved?`;
         setStatusResult({
           type: "not_found",
-          message:
-            data.error ||
-            `Code not found in your ${platformName} bio. Make sure profile is PUBLIC and you saved the bio. Wait 2 mins and retry`,
-          bioSnippet: data.bioSnippet,
+          message: failMessage,
+          bioSnippet: data.bioSnippet || data.bio,
         });
         toast({
           title: "Code not found",
-          description: "Make sure you saved the bio and profile is public.",
+          description: failMessage,
           variant: "destructive",
         });
       }
@@ -118,6 +128,7 @@ export function SocialVerificationModal({
       });
     } finally {
       setIsVerifying(false);
+      setLoadingStatusText("");
     }
   };
 

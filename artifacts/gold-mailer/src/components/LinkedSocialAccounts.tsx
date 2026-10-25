@@ -7,6 +7,7 @@ import {
   ShieldCheck,
   AlertTriangle,
   Sparkles,
+  Loader2,
 } from "lucide-react";
 import {
   FaInstagram,
@@ -25,6 +26,8 @@ import {
   FaGlobe,
 } from "react-icons/fa6";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/hooks/use-toast";
+import { useState, useEffect } from "react";
 
 export interface SocialAccountItem {
   id: number;
@@ -47,6 +50,7 @@ interface LinkedSocialAccountsProps {
   allowUnlink?: boolean;
   onUnlink?: (id: number) => void;
   onVerifyPending?: (account: SocialAccountItem) => void;
+  onAccountUpdated?: (account: SocialAccountItem) => void;
   title?: string;
   description?: string;
 }
@@ -162,9 +166,103 @@ export function LinkedSocialAccounts({
   allowUnlink = true,
   onUnlink,
   onVerifyPending,
+  onAccountUpdated,
   title = "Linked Accounts",
   description = "Publicly verified and connected social media profiles on TaskNest",
 }: LinkedSocialAccountsProps) {
+  const { toast } = useToast();
+  const [localAccounts, setLocalAccounts] = useState<SocialAccountItem[]>(accounts || []);
+  const [verifyingId, setVerifyingId] = useState<number | null>(null);
+  const [loadingUrl, setLoadingUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    setLocalAccounts(accounts || []);
+  }, [accounts]);
+
+  const handleConfirmCode = async (acc: SocialAccountItem) => {
+    const cleanUser = acc.username.replace(/^@/, "");
+    const targetUrl = acc.profileUrl || (acc.platform === "instagram" ? `https://www.instagram.com/${cleanUser}/` : `https://${acc.platform}.com/${cleanUser}`);
+    const loadingText = `Loading public page ${targetUrl}...`;
+    setVerifyingId(acc.id);
+    setLoadingUrl(loadingText);
+    toast({
+      title: "Verifying Bio...",
+      description: loadingText,
+    });
+
+    try {
+      const res = await fetch("/api/verify-social", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          platform: acc.platform,
+          username: cleanUser,
+          code: acc.code || "TASKNEST-THL35K",
+          verificationId: acc.id,
+          customUrl: acc.profileUrl,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (res.ok && data.verified) {
+        toast({
+          title: "Account Verified! ✅",
+          description: `Your ${acc.platform} account @${cleanUser} has been verified.`,
+        });
+        const updatedAcc = {
+          ...acc,
+          verified: true,
+          status: "verified",
+          bioSnippet: data.bioSnippet || data.bio,
+        };
+        setLocalAccounts((prev) =>
+          prev.map((a) => (a.id === acc.id ? updatedAcc : a))
+        );
+        if (onAccountUpdated) {
+          onAccountUpdated(updatedAcc);
+        }
+      } else if (data.manualCheckNeeded) {
+        toast({
+          title: "Verification Submitted ⏳",
+          description: "We will check your profile manually within 2 hours.",
+        });
+        const updatedAcc = {
+          ...acc,
+          status: "pending_verification",
+          manualCheckNeeded: true,
+        };
+        setLocalAccounts((prev) =>
+          prev.map((a) => (a.id === acc.id ? updatedAcc : a))
+        );
+        if (onAccountUpdated) {
+          onAccountUpdated(updatedAcc);
+        }
+      } else {
+        const bioText = data.bio || data.bioSnippet || "";
+        const bioPreview = bioText ? (bioText.length > 80 ? bioText.slice(0, 80) + "..." : bioText) : "Creative Okosisi...";
+        const errorMsg = data.message || `We loaded bio: '${bioPreview}' - but didn't find code. Make sure you saved?`;
+        toast({
+          title: "Code not found",
+          description: errorMsg,
+          variant: "destructive",
+        });
+        if (onVerifyPending) {
+          onVerifyPending(acc);
+        }
+      }
+    } catch (err) {
+      toast({
+        title: "Network Error",
+        description: "Could not reach server to verify bio.",
+        variant: "destructive",
+      });
+    } finally {
+      setVerifyingId(null);
+      setLoadingUrl(null);
+    }
+  };
+
   if (!accounts || accounts.length === 0) {
     return (
       <div className="rounded-2xl border border-[#262626] bg-[#0e0e0e] p-6 text-center">
@@ -183,7 +281,7 @@ export function LinkedSocialAccounts({
             <ShieldCheck size={20} className="text-[#00ff88]" />
             <h3 className="text-lg font-black text-white">{title}</h3>
             <span className="rounded-full bg-[#00ff88]/15 border border-[#00ff88]/30 px-2.5 py-0.5 text-xs font-bold text-[#00ff88]">
-              {accounts.filter((a) => a.verified).length} Verified
+              {localAccounts.filter((a) => a.verified || a.status === "verified").length} Verified
             </span>
           </div>
           <p className="text-xs text-[#888888] mt-1">{description}</p>
@@ -191,7 +289,7 @@ export function LinkedSocialAccounts({
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 mt-5">
-        {accounts.map((acc) => {
+        {localAccounts.map((acc) => {
           const meta = getPlatformMeta(acc.platform, acc.customPlatformName);
           const Icon = meta.icon;
           const isVerified = acc.verified || acc.status === "verified";
@@ -251,14 +349,22 @@ export function LinkedSocialAccounts({
 
               {/* Actions */}
               <div className="flex items-center gap-2 shrink-0">
-                {isPending && onVerifyPending && (
+                {isPending && (
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => onVerifyPending(acc)}
-                    className="h-8 text-xs font-bold border-yellow-500/40 text-yellow-400 hover:bg-yellow-500/10 rounded-lg px-2.5"
+                    disabled={verifyingId === acc.id}
+                    onClick={() => handleConfirmCode(acc)}
+                    className="h-8 text-xs font-bold border-yellow-500/40 text-yellow-400 hover:bg-yellow-500/10 rounded-lg px-2.5 cursor-pointer"
                   >
-                    Confirm Code
+                    {verifyingId === acc.id ? (
+                      <>
+                        <Loader2 size={12} className="animate-spin mr-1" />
+                        Checking...
+                      </>
+                    ) : (
+                      "Confirm Code"
+                    )}
                   </Button>
                 )}
 

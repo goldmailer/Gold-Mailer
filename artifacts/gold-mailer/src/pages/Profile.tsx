@@ -530,6 +530,17 @@ export default function Profile() {
     });
   };
 
+  const handleAccountUpdated = (updated: SocialAccountItem) => {
+    setLinkedAccounts((prev) =>
+      prev.map((a) =>
+        a.id === updated.id || (a.platform === updated.platform && a.username.toLowerCase() === updated.username.toLowerCase())
+          ? { ...a, ...updated }
+          : a
+      )
+    );
+    fetchVerifications();
+  };
+
   const verifiedCount = linkedAccounts.filter((a) => a.verified).length;
 
   return (
@@ -844,6 +855,7 @@ export default function Profile() {
                     allowUnlink={profileUser.isOwner}
                     onUnlink={handleUnlink}
                     onVerifyPending={handleVerifyPending}
+                    onAccountUpdated={handleAccountUpdated}
                     title="Verified Social Accounts"
                     description="Verified social accounts with live badges and clickable profile links"
                   />
