@@ -107,8 +107,7 @@ export function SocialVerificationModal({
         onVerified(data);
       } else {
         const loadedBio = data.bio || data.bioSnippet || "";
-        const bioPreview = loadedBio ? (loadedBio.length > 80 ? loadedBio.slice(0, 80) + "..." : loadedBio) : "Creative Okosisi...";
-        const failMessage = data.message || `We loaded bio: '${bioPreview}' - but didn't find code. Make sure you saved?`;
+        const failMessage = data.message || `We loaded bio: '${loadedBio || "Empty bio"}' - but didn't find code. Make sure you saved?`;
         setStatusResult({
           type: "not_found",
           message: failMessage,

@@ -240,8 +240,7 @@ export function LinkedSocialAccounts({
         }
       } else {
         const bioText = data.bio || data.bioSnippet || "";
-        const bioPreview = bioText ? (bioText.length > 80 ? bioText.slice(0, 80) + "..." : bioText) : "Creative Okosisi...";
-        const errorMsg = data.message || `We loaded bio: '${bioPreview}' - but didn't find code. Make sure you saved?`;
+        const errorMsg = data.message || `We loaded bio: '${bioText || "Empty bio"}' - but didn't find code. Make sure you saved?`;
         toast({
           title: "Code not found",
           description: errorMsg,

@@ -362,8 +362,8 @@ async function handleVerifySocial(req, res) {
   }
 
   const loadedBio = result.bioFound || result.bioSnippet || "";
-  const bioPreview = loadedBio ? (loadedBio.length > 80 ? loadedBio.slice(0, 80) + "..." : loadedBio) : "Creative Okosisi...";
-  const failMsg = "We loaded bio: '" + bioPreview + "' - but didn't find code. Make sure you saved?";
+  // Full bio text without truncation, preserving all lines
+  const failMsg = "We loaded bio: '" + (loadedBio || "Empty bio") + "' - but didn't find code. Make sure you saved?";
 
   try {
     const { pool } = await import("@workspace/db");
