@@ -1,2 +1,7 @@
+User-agent: Googlebot
+Allow: /
+
 User-agent: *
 Allow: /
+
+Sitemap: https://tasknest.name.ng/sitemap.xml
