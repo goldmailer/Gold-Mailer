@@ -30,7 +30,6 @@
             obj.fakepushMaxMobile = 0;
             return obj;
           }
-          // Normal rate for in-page push and push notifications
           obj.fakepushMax = 1;
           obj.fakepushMaxMobile = 1;
           obj.fakepushTTL = VISIBLE_MS / 60000;
@@ -54,7 +53,6 @@
           };
         } catch (e) {}
 
-        // Track last tapped element
         var lastTappedElement = null;
         var lastTappedTime = 0;
         function recordTap(e) {
@@ -64,13 +62,10 @@
         window.addEventListener("pointerdown", recordTap, { capture: true, passive: true });
         window.addEventListener("click", recordTap, { capture: true, passive: true });
 
-        // Checks if an element is an excluded critical action button:
-        // Withdraw, Deposit, Post Task, Survey, Link Social Account buttons
         function isExcludedActionButton(el) {
           if (!el) return false;
           var curr = el;
           while (curr && curr !== document.body && curr !== document.documentElement) {
-            // Check href / action
             var href = (curr.getAttribute && (curr.getAttribute("href") || curr.getAttribute("to"))) || "";
             var lowerHref = href.toLowerCase();
             if (
@@ -83,8 +78,6 @@
             ) {
               return true;
             }
-
-            // Check element text content
             var text = (curr.innerText || curr.textContent || "").trim().toLowerCase();
             if (
               text.includes("withdraw") ||
@@ -98,8 +91,6 @@
             ) {
               return true;
             }
-
-            // Check aria-label, title, name, class or id
             var aria = (curr.getAttribute && (curr.getAttribute("aria-label") || curr.getAttribute("title") || curr.getAttribute("name"))) || "";
             var lowerAria = aria.toLowerCase();
             if (
@@ -111,7 +102,6 @@
             ) {
               return true;
             }
-
             var cls = (curr.className && typeof curr.className === "string" ? curr.className : "").toLowerCase();
             var id = (curr.id || "").toLowerCase();
             if (
@@ -120,12 +110,9 @@
             ) {
               return true;
             }
-
-            // Check data-prevent-ad or data-exclude-ad
             if (curr.getAttribute && (curr.getAttribute("data-prevent-ad") || curr.getAttribute("data-exclude-ad"))) {
               return true;
             }
-
             curr = curr.parentElement;
           }
           return false;
@@ -133,7 +120,6 @@
 
         function isDesignatedAdSlot(el) {
           if (!el || !el.closest) return false;
-          // Designated ad slots (banners / native cards / ad unit wrappers)
           if (
             el.closest(
               '[data-ad-slot], [data-designated-ad], [data-monetag-tag], [aria-label="Sponsored"], .monetag-ad-unit, [id*="monetag-zone"]'
@@ -141,7 +127,6 @@
           ) {
             return true;
           }
-          // Inside visible in-app push notification card
           if (el.closest('.fakepush, [class*="fakepush"], [id*="fakepush"], [data-in-app-push]')) {
             return true;
           }
@@ -151,10 +136,6 @@
           return false;
         }
 
-        // Intercept window.open:
-        // - Exclude Withdraw, Deposit, Post Task, Survey, Link Social Account buttons
-        // - Set Monetag OnClick/Popunder to 30% chance only
-        // - Enforce 3 minutes cooldown between ads
         var lastInterstitialTime = 0;
         try {
           lastInterstitialTime = Number(
@@ -182,29 +163,19 @@
 
             if (isAd) {
               var now = Date.now();
-
-              // Rule 1: Exclude important action buttons (Withdraw, Deposit, Post Task, Survey, Social)
               if (isExcludedActionButton(lastTappedElement)) {
                 return null;
               }
-
-              // Rule 2: Must be a designated ad slot or legitimate ad click (no anywhere-tap hijacking)
               var inSlot = isDesignatedAdSlot(lastTappedElement);
               if (!inSlot) {
                 return null;
               }
-
-              // Rule 3: 3 minutes cooldown between ads (180,000ms)
               if (now - lastInterstitialTime < INTERSTITIAL_COOLDOWN_MS) {
                 return null;
               }
-
-              // Rule 4: 30% chance only (reduce frequency)
               if (Math.random() >= ONCLICK_CHANCE) {
                 return null;
               }
-
-              // Permitted: within 30% chance, 3 minutes cooldown, designated slot, non-excluded button
               lastInterstitialTime = now;
               try {
                 localStorage.setItem("monetag_last_interstitial", String(now));
@@ -215,7 +186,6 @@
           };
         } catch (e) {}
 
-        // Active purge for invisible click-jacking overlays
         function purgeOverlays() {
           try {
             var els = document.querySelectorAll("body > div, body > iframe, html > div, body > a");
@@ -261,7 +231,6 @@
           }
         } catch (e) {}
 
-        // Load visible in-app push ads tag (zone 286976)
         var s = document.createElement("script");
         s.src = "https://quge5.com/88/tag.min.js";
         s.setAttribute("data-zone", "286976");
@@ -272,6 +241,7 @@
     </script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="google-site-verification" content="JvhsGaLyxsQFqYHGWtyhK4OI5fkL85doMQadaBpZP1A" />
     <title>Task Nest - Earn by Completing Tasks</title>
     <meta name="description" content="Task Nest — Complete simple tasks and earn rewards." />
     <meta name="robots" content="index, follow" />
@@ -293,7 +263,6 @@
   </head>
   <body class="bg-[#0a0a0a] text-white selection:bg-[#00ff88] selection:text-black">
     <div id="root"></div>
-    
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
