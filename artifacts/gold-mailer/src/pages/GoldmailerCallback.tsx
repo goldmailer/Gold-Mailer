@@ -20,6 +20,9 @@ export default function GoldmailerCallback() {
         const goldmailerId = params.get("goldmailer_id") || params.get("id") || "";
         const email = params.get("email") || "";
         const goldmailerEmail = params.get("goldmailer_email") || email;
+        const firstName = params.get("first_name") || params.get("firstName") || params.get("given_name") || "";
+        const lastName = params.get("last_name") || params.get("lastName") || params.get("family_name") || "";
+        const name = params.get("name") || params.get("full_name") || "";
 
         if (!code && !email && !goldmailerId) {
           throw new Error("No authorization code or account parameters received.");
@@ -34,6 +37,9 @@ export default function GoldmailerCallback() {
             goldmailerId,
             email,
             goldmailerEmail,
+            firstName,
+            lastName,
+            name,
             autoCreate: true,
           }),
         });
@@ -50,12 +56,14 @@ export default function GoldmailerCallback() {
         setStatus("success");
 
         toast({
-          title: "Connected with Goldmailer.xyz",
-          description: "All notifications and security alerts are routed to your Goldmailer account.",
+          title: data.bonusCredited ? "Connected! +₦50 Bonus Credited" : "Connected with Goldmailer.xyz",
+          description: data.bonusCredited
+            ? "You received a ₦50 GoldMailer bonus! All notifications and security alerts are routed to your Goldmailer account."
+            : "All notifications and security alerts are routed to your Goldmailer account.",
         });
 
         setTimeout(() => {
-          setLocation("/dashboard");
+          setLocation(data.user?.needsUsernameConfirm ? "/confirm-username" : "/dashboard");
         }, 500);
       } catch (err: any) {
         console.error("Goldmailer OAuth callback error:", err);

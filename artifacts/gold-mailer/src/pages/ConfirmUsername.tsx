@@ -125,7 +125,7 @@ export default function ConfirmUsername() {
             </div>
             <div className="min-w-0">
               <p className="text-xs font-bold text-white truncate">
-                {user?.firstName ? `${user.firstName} ${user.lastName || ""}` : "Goldmailer User"}
+                {user?.firstName ? `${user.firstName} ${user.lastName || ""}`.trim() : user?.email?.split("@")[0] || "Goldmailer User"}
               </p>
               <p className="text-[11px] text-zinc-400 truncate">{user?.email}</p>
             </div>

@@ -207,8 +207,23 @@ export default function Login() {
             }}
             data-testid="button-goldmailer-oauth"
           >
-            Continue with GoldMailer
+            <span>Continue with GoldMailer</span>
+            <span
+              style={{
+                background: "rgba(0, 0, 0, 0.25)",
+                color: "#FEF08A",
+                padding: "2px 8px",
+                borderRadius: "999px",
+                fontSize: "11px",
+                fontWeight: 800,
+              }}
+            >
+              +₦50 Bonus
+            </span>
           </a>
+          <p className="text-center text-xs text-amber-400 font-semibold mt-2">
+            Get a ₦50 bonus when you continue with GoldMailer!
+          </p>
 
           <p className="text-center text-sm text-muted-foreground mt-6">
             {t("auth.noAccount")}{" "}
