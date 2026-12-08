@@ -49,6 +49,21 @@ function buildUserResponse(user: any, hasDeposited: boolean) {
     twitterHandle: user.twitterHandle ?? null,
     telegramHandle: user.telegramHandle ?? null,
     whatsapp: user.whatsapp ?? null,
+    linkedBank: (user.paystackRecipientCode || user.paystack_recipient_code)
+      ? {
+          bankCode: user.paystackBankCode || user.paystack_bank_code,
+          bankName: user.paystackBankName || user.paystack_bank_name,
+          accountNumber: user.paystackAccountNumber || user.paystack_account_number,
+          accountName: user.paystackAccountName || user.paystack_account_name,
+          recipientCode: user.paystackRecipientCode || user.paystack_recipient_code,
+          country: user.paystackBankCountry || user.paystack_bank_country || user.country || "NG",
+          currency: user.paystackBankCurrency || user.paystack_bank_currency || "NGN",
+          type: user.paystackBankType || user.paystack_bank_type || "nuban",
+          linkedAt: (user.paystackLinkedAt || user.paystack_linked_at)
+            ? new Date(user.paystackLinkedAt || user.paystack_linked_at).toISOString()
+            : null,
+        }
+      : null,
     nameAgeUpdatedAt: user.nameAgeUpdatedAt ? (user.nameAgeUpdatedAt instanceof Date ? user.nameAgeUpdatedAt.toISOString() : String(user.nameAgeUpdatedAt)) : null,
     createdAt: user.createdAt instanceof Date ? user.createdAt.toISOString() : user.createdAt,
   };

@@ -6,6 +6,8 @@ import { requireAdmin, requireAuth } from "../lib/auth-middleware";
 import { sendNewTaskBroadcastEmail } from "../lib/email";
 import { verifyTaskScreenshotWithExistingAI } from "../lib/ai-verify";
 import { getBlockedUserIds, notifyFollowersOnPost } from "./social-block-report";
+import { fetchLiveExchangeRates } from "../lib/exchange-rates";
+import { getMinUsdEquivalent, isPaystackSupportedCountry, normalizeCountryCode } from "../lib/paystack";
 
 const router = Router();
 export function roundMoney(val: any): number {
@@ -1536,8 +1538,22 @@ const handleCryptoPayout = async (req: any, res: any) => {
   const amount = getNumber(req.body?.amount);
   const payCurrency = String(req.body?.payCurrency ?? req.body?.currency ?? "usdttrc20").toLowerCase();
   const payoutAddress = String(req.body?.payoutAddress ?? req.body?.address ?? "").trim();
-  if (!Number.isFinite(amount) || amount < MIN_PAYOUT || !payoutAddress) {
-    res.status(400).json({ error: `Payouts require at least $${MIN_PAYOUT} and a crypto address` });
+
+  const userCountryRes = await pool.query(`SELECT country FROM users WHERE id = $1 LIMIT 1`, [req.session.userId]);
+  const userCountry = normalizeCountryCode(userCountryRes.rows[0]?.country);
+  if (isPaystackSupportedCountry(userCountry)) {
+    res.status(400).json({
+      error: "Users in Paystack-supported countries must withdraw via their Paystack-linked bank account.",
+    });
+    return;
+  }
+
+  const { rates } = await fetchLiveExchangeRates();
+  const minUsd = getMinUsdEquivalent(rates);
+  if (!Number.isFinite(amount) || amount < minUsd || !payoutAddress) {
+    res.status(400).json({
+      error: `NOWPayments crypto withdrawals require at least $${minUsd.toFixed(2)} USD (₦1,000 equivalent) and a valid crypto wallet address.`,
+    });
     return;
   }
   const total = Number(amount.toFixed(2));
@@ -1563,15 +1579,67 @@ const handleCryptoPayout = async (req: any, res: any) => {
       [
         req.session.userId,
         total,
-        `Crypto payout (${payCurrency.toUpperCase()}): $${userGets.toFixed(2)} after 30% administrator commission ($${adminCut.toFixed(2)} fee) [COMMISSION_APPLIED]`,
-        `Crypto (${payCurrency.toUpperCase()})`,
+        `NOWPayments crypto payout (${payCurrency.toUpperCase()}): $${userGets.toFixed(2)} after 30% administrator commission ($${adminCut.toFixed(2)} fee) [COMMISSION_APPLIED]`,
+        `NOWPayments (${payCurrency.toUpperCase()})`,
         payoutAddress,
         payCurrency.toUpperCase(),
       ],
     );
     await recordAdminCut(client, "payout", payout.rows[0].id, total, adminCut, userGets, req.session.userId);
     await client.query("COMMIT");
-    res.status(201).json({ payoutId: payout.rows[0].id, total, userGets, adminCut, status: "pending" });
+
+    // Attempt automated NOWPayments payout if NOWPAYMENTS_EMAIL & NOWPAYMENTS_PASSWORD are configured
+    const apiKey = process.env.NOWPAYMENTS_API_KEY?.trim();
+    const npEmail = process.env.NOWPAYMENTS_EMAIL?.trim();
+    const npPassword = process.env.NOWPAYMENTS_PASSWORD?.trim();
+    let automatedStatus = "pending";
+    let externalPayoutId: string | null = null;
+    if (apiKey && npEmail && npPassword) {
+      try {
+        const authRes = await fetch("https://api.nowpayments.io/v1/auth", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: npEmail, password: npPassword }),
+          signal: AbortSignal.timeout(10000),
+        });
+        const authData = (await authRes.json().catch(() => ({}))) as any;
+        if (authRes.ok && authData?.token) {
+          const payoutRes = await fetch("https://api.nowpayments.io/v1/payout", {
+            method: "POST",
+            headers: {
+              "x-api-key": apiKey,
+              Authorization: `Bearer ${authData.token}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              ipn_callback_url: `${req.protocol}://${req.get("host")}/api/webhooks/nowpayments`,
+              withdrawals: [{ address: payoutAddress, currency: payCurrency, amount: Number(userGets) }],
+            }),
+            signal: AbortSignal.timeout(12000),
+          });
+          const payoutJson = (await payoutRes.json().catch(() => ({}))) as any;
+          if (payoutRes.ok) {
+            externalPayoutId = String(payoutJson?.id ?? payoutJson?.batch_withdrawal_id ?? "");
+            automatedStatus = "processing";
+            await pool.query(
+              `UPDATE marketplace_payouts SET status = 'processing', payout_id = $1, processed_at = now() WHERE id = $2`,
+              [externalPayoutId || null, payout.rows[0].id],
+            );
+          }
+        }
+      } catch (autoErr) {
+        console.warn("[NOWPayments Auto-Payout Queue Notice]:", (autoErr as any)?.message);
+      }
+    }
+
+    res.status(201).json({
+      payoutId: payout.rows[0].id,
+      externalPayoutId,
+      total,
+      userGets,
+      adminCut,
+      status: automatedStatus,
+    });
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;
@@ -1727,14 +1795,28 @@ router.post("/admin/marketplace/payouts/:id/approve", requireAdmin, async (req, 
     return;
   }
   const row = payout.rows[0];
-  const apiKey = process.env.NOWPAYMENTS_API_KEY;
+  const apiKey = process.env.NOWPAYMENTS_API_KEY?.trim();
   if (!apiKey) {
     res.status(503).json({ error: "NowPayments is not configured yet" });
     return;
   }
+  const headers: Record<string, string> = { "x-api-key": apiKey, "Content-Type": "application/json" };
+  const npEmail = process.env.NOWPAYMENTS_EMAIL?.trim();
+  const npPassword = process.env.NOWPAYMENTS_PASSWORD?.trim();
+  if (npEmail && npPassword) {
+    const authRes = await fetch("https://api.nowpayments.io/v1/auth", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: npEmail, password: npPassword }),
+    });
+    const authData = (await authRes.json().catch(() => ({}))) as any;
+    if (authRes.ok && authData?.token) {
+      headers.Authorization = `Bearer ${authData.token}`;
+    }
+  }
   const apiResponse = await fetch("https://api.nowpayments.io/v1/payout", {
     method: "POST",
-    headers: { "x-api-key": apiKey, "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify({
       ipn_callback_url: `${req.protocol}://${req.get("host")}/api/webhooks/nowpayments`,
       withdrawals: [{ address: row.payout_address, currency: row.pay_currency, amount: Number(row.user_amount) }],

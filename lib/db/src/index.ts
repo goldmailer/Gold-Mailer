@@ -63,6 +63,37 @@ export async function ensureUsersSchema(): Promise<void> {
       ALTER TABLE custom_tasks ADD COLUMN IF NOT EXISTS proof_requirements jsonb;
       ALTER TABLE marketplace_submissions ADD COLUMN IF NOT EXISTS proofs jsonb;
       ALTER TABLE task_submissions ADD COLUMN IF NOT EXISTS proofs jsonb;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS paystack_bank_code TEXT;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS paystack_bank_name TEXT;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS paystack_account_number TEXT;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS paystack_account_name TEXT;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS paystack_recipient_code TEXT;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS paystack_bank_country TEXT;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS paystack_bank_currency TEXT;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS paystack_bank_type TEXT;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS paystack_linked_at TIMESTAMP;
+      CREATE TABLE IF NOT EXISTS paystack_transactions (
+        id SERIAL PRIMARY KEY,
+        user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        type TEXT NOT NULL,
+        reference TEXT NOT NULL UNIQUE,
+        transfer_code TEXT,
+        recipient_code TEXT,
+        channel_mode TEXT NOT NULL DEFAULT 'standard',
+        country_code TEXT NOT NULL DEFAULT 'NG',
+        currency TEXT NOT NULL DEFAULT 'NGN',
+        local_amount NUMERIC(15,2) NOT NULL,
+        usd_gross NUMERIC(15,2) NOT NULL,
+        usd_fee NUMERIC(15,2) NOT NULL DEFAULT 0,
+        usd_net NUMERIC(15,2) NOT NULL,
+        exchange_rate NUMERIC(15,6) NOT NULL DEFAULT 1,
+        status TEXT NOT NULL DEFAULT 'pending',
+        gateway_response JSONB,
+        created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_paystack_tx_user ON paystack_transactions(user_id);
+      CREATE INDEX IF NOT EXISTS idx_paystack_tx_ref ON paystack_transactions(reference);
     `);
     
     // Hotfix 5: For mitchellobina Instagram pending - run in DB

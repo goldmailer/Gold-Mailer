@@ -163,4 +163,45 @@ router.all(["/webhooks/surveys/prime", "/api/webhooks/surveys/prime"], async (re
   }
 });
 
+/**
+ * Paystack Live/Test Webhook
+ * Route: /api/webhooks/paystack and /webhooks/paystack
+ * Verifies x-paystack-signature (HMAC-SHA512 of raw request body)
+ */
+router.post(["/webhooks/paystack", "/api/webhooks/paystack"], async (req: Request, res: Response) => {
+  try {
+    const {
+      verifyPaystackSignature,
+      settlePaystackDeposit,
+      settlePaystackWithdrawalSuccess,
+      refundPaystackWithdrawal,
+    } = await import("../lib/paystack");
+
+    const rawBody = (req as any).rawBody || JSON.stringify(req.body || {});
+    const signature = req.header("x-paystack-signature");
+
+    if (!verifyPaystackSignature(rawBody, signature)) {
+      return res.status(401).json({ error: "Invalid Paystack webhook signature" });
+    }
+
+    const eventName = String(req.body?.event || "");
+    const data = req.body?.data || {};
+    const reference = String(data.reference || "");
+
+    if (eventName === "charge.success" && reference) {
+      await settlePaystackDeposit(reference, data);
+    } else if (eventName === "transfer.success" && reference) {
+      await settlePaystackWithdrawalSuccess(reference, data);
+    } else if ((eventName === "transfer.failed" || eventName === "transfer.reversed") && reference) {
+      const statusType = eventName === "transfer.reversed" ? "reversed" : "failed";
+      await refundPaystackWithdrawal(reference, statusType, data);
+    }
+
+    return res.status(200).json({ received: true });
+  } catch (err: any) {
+    console.error("[Paystack Webhook Error]:", err);
+    return res.status(500).json({ error: "Webhook processing failed" });
+  }
+});
+
 export default router;

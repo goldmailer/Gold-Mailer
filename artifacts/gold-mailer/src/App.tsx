@@ -58,8 +58,6 @@ import { Privacy, Terms } from "@/pages/Legal";
 import About from "@/pages/About";
 import Ebook from "@/pages/Ebook";
 import ConfirmUsername from "@/pages/ConfirmUsername";
-import AdminManualPayment from "@/pages/AdminManualPayment";
-import AdminManualWithdrawals from "@/pages/AdminManualWithdrawals";
 import RatePopup from "@/components/RatePopup";
 
 const queryClient = new QueryClient({
@@ -204,12 +202,6 @@ function Router() {
       <Route path="/deposit">
         <ProtectedRoute><Deposit /></ProtectedRoute>
       </Route>
-      <Route path="/deposit/manual">
-        <ProtectedRoute><Deposit /></ProtectedRoute>
-      </Route>
-      <Route path="/app/deposit/manual">
-        <ProtectedRoute><Deposit /></ProtectedRoute>
-      </Route>
       <Route path="/withdraw">
         <ProtectedRoute><Withdraw /></ProtectedRoute>
       </Route>
@@ -267,18 +259,6 @@ function Router() {
       <Route path="/admin-login" component={AdminLogin} />
       <Route path="/admin/email">
         <AdminRoute><AdminEmail /></AdminRoute>
-      </Route>
-      <Route path="/admin/payments/manual">
-        <AdminRoute><AdminManualPayment /></AdminRoute>
-      </Route>
-      <Route path="/app/admin/payments/manual">
-        <AdminRoute><AdminManualPayment /></AdminRoute>
-      </Route>
-      <Route path="/admin/withdrawals/manual">
-        <AdminRoute><AdminManualWithdrawals /></AdminRoute>
-      </Route>
-      <Route path="/app/admin/withdrawals/manual">
-        <AdminRoute><AdminManualWithdrawals /></AdminRoute>
       </Route>
       <Route path="/admin">
         <AdminRoute><Admin /></AdminRoute>

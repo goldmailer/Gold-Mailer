@@ -194,6 +194,38 @@ pool.query(`
    ALTER TABLE "ads_settings" ADD COLUMN IF NOT EXISTS "popup_ads_enabled" boolean NOT NULL DEFAULT true;
   ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "is_discover_premium" boolean NOT NULL DEFAULT false;
   ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "discover_premium_paid_at" timestamp;
+  ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "paystack_bank_code" text;
+  ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "paystack_bank_name" text;
+  ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "paystack_account_number" text;
+  ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "paystack_account_name" text;
+  ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "paystack_recipient_code" text;
+  ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "paystack_bank_country" text;
+  ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "paystack_bank_currency" text;
+  ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "paystack_bank_type" text;
+  ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "paystack_linked_at" timestamp;
+
+  CREATE TABLE IF NOT EXISTS "paystack_transactions" (
+    "id" serial PRIMARY KEY,
+    "user_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+    "type" text NOT NULL,
+    "reference" text NOT NULL UNIQUE,
+    "transfer_code" text,
+    "recipient_code" text,
+    "channel_mode" text NOT NULL DEFAULT 'standard',
+    "country_code" text NOT NULL DEFAULT 'NG',
+    "currency" text NOT NULL DEFAULT 'NGN',
+    "local_amount" numeric(15,2) NOT NULL,
+    "usd_gross" numeric(15,2) NOT NULL,
+    "usd_fee" numeric(15,2) NOT NULL DEFAULT 0,
+    "usd_net" numeric(15,2) NOT NULL,
+    "exchange_rate" numeric(15,6) NOT NULL DEFAULT 1,
+    "status" text NOT NULL DEFAULT 'pending',
+    "gateway_response" jsonb,
+    "created_at" timestamp NOT NULL DEFAULT now(),
+    "updated_at" timestamp NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS "IDX_paystack_tx_user" ON "paystack_transactions" ("user_id");
+  CREATE INDEX IF NOT EXISTS "IDX_paystack_tx_ref" ON "paystack_transactions" ("reference");
 
   CREATE TABLE IF NOT EXISTS "discover_posts" (
     "id" serial PRIMARY KEY,
@@ -600,32 +632,6 @@ pool.query(`
    INSERT INTO "email_settings" (id, active_provider, sender_email, sender_name, fallback_enabled)
    VALUES (1, 'brevo', 'noreply@tasknest.name.ng', 'TaskNest', true)
    ON CONFLICT (id) DO NOTHING;
-
-   CREATE TABLE IF NOT EXISTS "manual_payment_settings" (
-     "id" serial PRIMARY KEY,
-     "bank_name" text NOT NULL DEFAULT 'Sterling',
-     "account_number" text NOT NULL DEFAULT '5294935765',
-     "account_name" text NOT NULL DEFAULT 'MFY/korapay-SPO-CHECKOUT',
-     "instructions" text DEFAULT 'Transfer exact amount and upload transaction reference for instant review.',
-     "is_active" boolean NOT NULL DEFAULT true,
-     "updated_at" timestamp NOT NULL DEFAULT now()
-   );
-   INSERT INTO "manual_payment_settings" ("id", "bank_name", "account_number", "account_name")
-   VALUES (1, 'Sterling', '5294935765', 'MFY/korapay-SPO-CHECKOUT')
-   ON CONFLICT ("id") DO NOTHING;
-
-   CREATE TABLE IF NOT EXISTS "manual_withdrawals" (
-     "id" serial PRIMARY KEY,
-     "user_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
-     "bank_name" text NOT NULL,
-     "account_number" text NOT NULL,
-     "account_name" text NOT NULL,
-     "amount" numeric(15,2) NOT NULL,
-     "status" text NOT NULL DEFAULT 'pending',
-     "created_at" timestamp NOT NULL DEFAULT now(),
-     "paid_at" timestamp
-   );
-   CREATE INDEX IF NOT EXISTS "IDX_manual_withdrawals_user_status" ON "manual_withdrawals" ("user_id", "status");
 `)
   .then(() => pool.query(`
     DO $$

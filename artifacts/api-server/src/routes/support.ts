@@ -99,14 +99,16 @@ COMPLETE INSIDER KNOWLEDGE OF THE TASKNEST WEBSITE (YOU KNOW EVERY PAGE & FEATUR
    - Users can attach a screenshot directly in this support chat using the photo icon so you can inspect it and tell them if it meets all requirements.
 
 5. DEPOSITS (/deposit):
-   - Minimum deposit: $5.00 USD (3% processing fee).
-   - Option 1 — Crypto via NOWPayments: Instant automated funding with USDT (TRC20/ERC20/BEP20), BTC, ETH, TRX, SOL, BNB, LTC, or TON.
-   - Option 2 — Manual Bank Transfer (Nigeria): Transfer the NGN equivalent to the bank account shown on /deposit, then submit your Sender Name and Transaction Reference/Receipt for admin verification.
+   - Minimum deposit: ₦1,000 NGN (or live USD equivalent). 3% processing fee applies.
+   - Paystack-Supported Countries (Nigeria, Ghana, South Africa, Kenya, Côte d'Ivoire): Paystack Checkout (Card, Bank, USSD, Mobile Money, Bank Transfer) or Crypto via NOWPayments.
+   - Other Countries: Paystack Card-only Checkout or Crypto via NOWPayments.
+   - All deposits credit automatically to your Advertising Wallet upon confirmation.
 
 6. WITHDRAWALS (/withdraw):
-   - Minimum withdrawal: $5.00 USD (5,000 coins). Ensure your account is verified first.
-   - Option A — Crypto Withdrawal (NOWPayments): Available for all countries. Enter your wallet address (USDT TRC20, BTC, LTC, etc.) for automated payout (Instant – 5 minutes).
-   - Option B — Bank Transfer Withdrawal (Nigeria Only): Available for Nigerian accounts. Select your bank (OPay, Moniepoint, PalmPay, Kuda, GTBank, Access Bank, Zenith, UBA, First Bank, etc.), enter your 10-digit NUBAN account number and account name. Processed within 24 hours (maximum 1 pending manual withdrawal at a time; if declined, funds return immediately to your Earning Wallet).
+   - Minimum withdrawal: ₦1,000 NGN (or live USD equivalent). Ensure your account is verified first.
+   - Paystack-Supported Countries (NG, GH, ZA, KE, CI): Link your bank account directly via Paystack on /withdraw (verified account name lookup), then request an instant Paystack bank payout.
+   - Other Countries: Crypto Payout via NOWPayments (USDT TRC20, BTC, ETH, LTC) directly to your crypto wallet address.
+   - Note: A 30% platform/administrator commission fee applies to withdrawals.
 
 7. ACCOUNT VERIFICATION (/verify-kyc & Support):
    - Complete identity verification on /verify-kyc or verify your support session by sending your registered email address or phone number here.
@@ -161,7 +163,7 @@ function generateLiveFallbackReply(
   }
 
   if (userContext.isVerified && (isSensitive || /verify|verified/.test(m))) {
-    return `✅ Your account is verified, ${name}. Here is your current account summary:\n• Earning Wallet Balance: $${balance} USD\n• Discover / Task Coins: ${coins} coins\n\nOnce your Earning Wallet reaches $5.00 USD (5,000 coins), you can request a payout at any time on the /withdraw page via Instant Crypto (NOWPayments) or Bank Transfer. Would you like details on withdrawing or ways to boost your balance today? [Options: 💸 How to Withdraw | 📊 Survey Guide | 🚀 Discover Link Boost | 🪙 All Ways to Earn]`;
+    return `✅ Your account is verified, ${name}. Here is your current account summary:\n• Earning Wallet Balance: $${balance} USD\n• Discover / Task Coins: ${coins} coins\n\nOnce your Earning Wallet reaches the minimum withdrawal (₦1,000 or USD equivalent), you can cash out on /withdraw via your linked Paystack bank account (supported countries) or NOWPayments crypto payout (other countries). Would you like details on withdrawing or ways to boost your balance today? [Options: 💸 How to Withdraw | 📊 Survey Guide | 🚀 Discover Link Boost | 🪙 All Ways to Earn]`;
   }
 
   // Calm empathy for frustrated or confused users
@@ -189,12 +191,12 @@ function generateLiveFallbackReply(
 
   // Withdrawals
   if (/withdraw|cashout|payout|bank|opay|crypto|minimum|how much to withdraw/.test(m)) {
-    return `Here is everything you need to know about withdrawing your earnings on TaskNest, ${name} 💸:\n\n• Minimum Withdrawal: $5.00 USD (equivalent to 5,000 coins at 1,000 coins = $1.00).\n• Where to Go: Open your Dashboard and click on the /withdraw page.\n• Option A — Crypto Payout (Worldwide via NOWPayments): Choose your preferred cryptocurrency (such as USDT TRC20, BTC, or LTC) and enter your wallet address. Crypto payouts are automated and typically arrive within 5 minutes.\n• Option B — Bank Transfer (Nigeria Only): Select your Nigerian bank (OPay, Moniepoint, PalmPay, Kuda, GTBank, Access Bank, Zenith, UBA, First Bank, etc.), enter your 10-digit account number and account name. Manual bank payouts are processed within 24 hours (you can have 1 pending manual withdrawal at a time).\n\nWhich withdrawal method would you like to use? [Options: 🏦 Bank Transfer (NGN) | ⚡ Instant Crypto Payout | 🔒 Verify My Account | 🪙 All Ways to Earn]`;
+    return `Here is everything you need to know about withdrawing your earnings on TaskNest, ${name} 💸:\n\n• Minimum Withdrawal: ₦1,000 (or live USD equivalent).\n• Where to Go: Open your Dashboard and click on the /withdraw page.\n• Supported Countries (Nigeria, Ghana, South Africa, Kenya, Côte d'Ivoire): Link your bank account directly via Paystack on /withdraw (instant account verification), then withdraw straight to your linked bank.\n• Other Countries: Use NOWPayments Crypto Payout (USDT TRC20, BTC, ETH, or LTC) directly to your crypto wallet.\n\nWhich withdrawal option do you need help with? [Options: 🏦 Paystack Bank Payout | ⚡ NOWPayments Crypto | 🔒 Verify My Account | 🪙 All Ways to Earn]`;
   }
 
   // Deposits / Advertising Wallet / Posting Tasks
   if (/deposit|fund|advertis|post task|post a task|campaign|my-tasks/.test(m)) {
-    return `Here is how funding your Advertising Wallet and posting tasks work on TaskNest, ${name}:\n\n1. Deposit Funds (/deposit): The minimum deposit is $5.00 USD. You can fund your Advertising Wallet instantly via Crypto (NOWPayments) or, if you are in Nigeria, via Manual Bank Transfer by sending the NGN amount to the displayed bank account and submitting your transfer receipt.\n2. Post a Task (/post-task): Choose from over 40+ social, comment, app, or website task types, set the number of workers you need, and select either AI Auto-Verification (instant) or Manual Review.\n3. Manage Campaigns (/my-tasks): View every worker's screenshot proof, approve or reject manual submissions, pause/resume campaigns, or cancel a task anytime to refund unused budget back to your Advertising Wallet.\n\nWould you like help making a deposit or setting up a new campaign? [Options: 💳 How to Deposit | 📋 Task Proof Rules | 🚀 Discover Link Boost | 🪙 All Ways to Earn]`;
+    return `Here is how funding your Advertising Wallet and posting tasks work on TaskNest, ${name}:\n\n1. Deposit Funds (/deposit): The minimum deposit is ₦1,000 (or USD equivalent). Supported countries can pay with Paystack Checkout (card, bank transfer, USSD, or mobile money); all other countries can deposit using Paystack Card Checkout or Crypto (NOWPayments).\n2. Post a Task (/post-task): Choose from over 40+ social, comment, app, or website task types, set the number of workers you need, and select either AI Auto-Verification (instant) or Manual Review.\n3. Manage Campaigns (/my-tasks): View every worker's screenshot proof, approve or reject manual submissions, pause/resume campaigns, or cancel a task anytime to refund unused budget back to your Advertising Wallet.\n\nWould you like help making a deposit or setting up a new campaign? [Options: 💳 How to Deposit | 📋 Task Proof Rules | 🚀 Discover Link Boost | 🪙 All Ways to Earn]`;
   }
 
   // Account Verification / KYC
@@ -204,7 +206,7 @@ function generateLiveFallbackReply(
 
   // Staking, Cards, Referrals, Ebook, or General Website Overview
   if (/earn|coin|task|money|work|start|what is tasknest|website|detail|about|stake|staking|card|referral|ebook/.test(m)) {
-    return `Welcome to TaskNest, ${name}! I work right here on the platform and would be glad to walk you through everything our website offers:\n\n1. Micro-Tasks (/tasks): Complete social media, comment, app, and website tasks paying $0.50–$0.70+ each. Upload a full screenshot with timestamp for fast AI verification.\n2. Paid Surveys (/surveys): Answer surveys on TheoremReach, BitLabs, and CPX Research to earn 300–1,000+ coins per survey (1,000 coins = $1.00 USD).\n3. Discover Feed (/discover): Claim your 500 free welcome coins, view promoted links for 10–30 seconds to earn streak rewards, or promote your own links.\n4. Referrals (/referrals), Staking (/stakes) & Ebook (/ebook): Invite friends for referral commissions, stake balance for passive yield, or read our official Ebook guide.\n5. Fast Withdrawals (/withdraw): Cash out from $5.00 USD via Instant Crypto (NOWPayments) or Nigerian Bank Transfer.\n\nWhich section of the website would you like to explore in detail? [Options: 📊 Survey Guide | 🚀 Discover Link Boost | 📋 Task Proof Rules | 💸 How to Withdraw]`;
+    return `Welcome to TaskNest, ${name}! I work right here on the platform and would be glad to walk you through everything our website offers:\n\n1. Micro-Tasks (/tasks): Complete social media, comment, app, and website tasks paying $0.50–$0.70+ each. Upload a full screenshot with timestamp for fast AI verification.\n2. Paid Surveys (/surveys): Answer surveys on TheoremReach, BitLabs, and CPX Research to earn 300–1,000+ coins per survey (1,000 coins = $1.00 USD).\n3. Discover Feed (/discover): Claim your 500 free welcome coins, view promoted links for 10–30 seconds to earn streak rewards, or promote your own links.\n4. Referrals (/referrals), Staking (/stakes) & Ebook (/ebook): Invite friends for referral commissions, stake balance for passive yield, or read our official Ebook guide.\n5. Fast Withdrawals (/withdraw): Cash out from ₦1,000 (or USD equivalent) via Paystack Bank Payout (supported countries) or NOWPayments Crypto Payout (other countries).\n\nWhich section of the website would you like to explore in detail? [Options: 📊 Survey Guide | 🚀 Discover Link Boost | 📋 Task Proof Rules | 💸 How to Withdraw]`;
   }
 
   // Greeting

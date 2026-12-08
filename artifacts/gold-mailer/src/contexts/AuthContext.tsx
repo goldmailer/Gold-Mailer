@@ -2,6 +2,18 @@ import { createContext, useContext, useState, useEffect, useCallback, ReactNode 
 import { useQueryClient } from "@tanstack/react-query";
 import { getGetMeQueryKey } from "@workspace/api-client-react";
 
+export interface LinkedBank {
+  bankCode: string;
+  bankName: string;
+  accountNumber: string;
+  accountName: string;
+  recipientCode: string;
+  country: string;
+  currency: string;
+  type: string;
+  linkedAt?: string | null;
+}
+
 interface User {
   id: number;
   email: string;
@@ -29,6 +41,7 @@ interface User {
   goldmailerId?: string | null;
   goldmailerEmail?: string | null;
   hasGoldmailerAccount?: boolean;
+  linkedBank?: LinkedBank | null;
   createdAt: string;
 }
 

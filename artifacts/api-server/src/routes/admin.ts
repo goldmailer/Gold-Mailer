@@ -6,34 +6,6 @@ import { db, usersTable, transactionsTable, settingsTable, stakesTable } from "@
 import { pool } from "@workspace/db";
 import { eq, ne, sql } from "drizzle-orm";
 import { requireAdmin } from "../lib/auth-middleware";
-import { runtimeManualPaymentSettings } from "./transactions";
-
-function persistManualNgEnv(bankName: string, accountNumber: string, accountName: string) {
-  process.env.MANUAL_NG_BANK_NAME = bankName;
-  process.env.MANUAL_NG_ACCOUNT_NUMBER = accountNumber;
-  process.env.MANUAL_NG_ACCOUNT_NAME = accountName;
-  runtimeManualPaymentSettings.bank_name = bankName;
-  runtimeManualPaymentSettings.account_number = accountNumber;
-  runtimeManualPaymentSettings.account_name = accountName;
-  runtimeManualPaymentSettings.updated_at = new Date().toISOString();
-
-  try {
-    const envPath = path.resolve(process.cwd(), ".env");
-    let content = fs.existsSync(envPath) ? fs.readFileSync(envPath, "utf-8") : "";
-    const upsert = (key: string, val: string) => {
-      const reg = new RegExp(`^${key}=.*$`, "m");
-      if (reg.test(content)) {
-        content = content.replace(reg, `${key}="${val}"`);
-      } else {
-        content = content.trimEnd() + `\n${key}="${val}"\n`;
-      }
-    };
-    upsert("MANUAL_NG_BANK_NAME", bankName);
-    upsert("MANUAL_NG_ACCOUNT_NUMBER", accountNumber);
-    upsert("MANUAL_NG_ACCOUNT_NAME", accountName);
-    fs.writeFileSync(envPath, content, "utf-8");
-  } catch {}
-}
 
 const router = Router();
 
@@ -531,227 +503,8 @@ router.patch("/admin/users/:id", requireAdmin, async (req, res) => {
   });
 });
 
-// PUT /admin/deposit-account
-// Body: { countryCode: string, type: "bank", bankName, accountNumber, accountName }
-router.put("/admin/deposit-account", requireAdmin, async (req, res) => {
-  const { countryCode, type, bankName, accountNumber, routingNumber, accountName } = req.body;
-  if (!countryCode || !type) {
-    res.status(400).json({ error: "countryCode and type are required" });
-    return;
-  }
-  if (type === "bank" && (!bankName || !accountNumber || !accountName)) {
-    res.status(400).json({ error: "Bank name, account number, and account name are required" });
-    return;
-  }
-  
-
-  // Load existing accounts
-  const existing = await db.select().from(settingsTable).where(eq(settingsTable.key, "deposit_account")).limit(1);
-  let accounts: Record<string, any> = {};
-  if (existing.length > 0) {
-    const d = JSON.parse(existing[0].value);
-    // New format
-    if (d.DEFAULT !== undefined || Object.keys(d).some(k => k.length === 2 || k === "DEFAULT")) {
-      accounts = d;
-    } else {
-      // Migrate legacy format
-      if (d.bankName && d.accountNumber) accounts["NG"] = { type: "bank", bankName: d.bankName, accountNumber: d.accountNumber, accountName: d.accountName };
-          }
-  }
-
-  // Update specific country
-  accounts[countryCode] = { type: "bank", bankName, accountNumber, routingNumber: routingNumber || null, accountName };
-
-  if (String(countryCode).toUpperCase() === "NG") {
-    persistManualNgEnv(bankName, accountNumber, accountName);
-    await pool.query(
-      `INSERT INTO manual_payment_settings (id, bank_name, account_number, account_name, updated_at)
-       VALUES (1, $1, $2, $3, now())
-       ON CONFLICT (id) DO UPDATE SET bank_name = $1, account_number = $2, account_name = $3, updated_at = now()`,
-      [bankName, accountNumber, accountName]
-    ).catch(() => {});
-  }
-
-  const value = JSON.stringify(accounts);
-  if (existing.length > 0) {
-    await db.update(settingsTable).set({ value, updatedAt: new Date() }).where(eq(settingsTable.key, "deposit_account"));
-  } else {
-    await db.insert(settingsTable).values({ key: "deposit_account", value });
-  }
-  res.json({ accounts });
-});
-
-// PUT & POST /admin/payments/manual — Update Nigeria manual bank account in DB + .env
-const handleUpdateManualBank = async (req: any, res: any) => {
-  const bankName = String(req.body?.bank_name || req.body?.bankName || "").trim();
-  const accountNumber = String(req.body?.account_number || req.body?.accountNumber || "").trim();
-  const accountName = String(req.body?.account_name || req.body?.accountName || "").trim();
-
-  if (!bankName || !accountNumber || !accountName) {
-    res.status(400).json({ error: "bank_name, account_number, and account_name are required" });
-    return;
-  }
-
-  persistManualNgEnv(bankName, accountNumber, accountName);
-
-  try {
-    await pool.query(
-      `INSERT INTO manual_payment_settings (id, bank_name, account_number, account_name, updated_at)
-       VALUES (1, $1, $2, $3, now())
-       ON CONFLICT (id) DO UPDATE SET bank_name = $1, account_number = $2, account_name = $3, updated_at = now()`,
-      [bankName, accountNumber, accountName]
-    );
-  } catch {}
-
-  try {
-    const existing = await db.select().from(settingsTable).where(eq(settingsTable.key, "deposit_account")).limit(1);
-    let accounts: Record<string, any> = {};
-    if (existing.length > 0) {
-      try { accounts = JSON.parse(existing[0].value) || {}; } catch {}
-    }
-    accounts["NG"] = { type: "bank", bankName, accountNumber, routingNumber: null, accountName };
-    const value = JSON.stringify(accounts);
-    if (existing.length > 0) {
-      await db.update(settingsTable).set({ value, updatedAt: new Date() }).where(eq(settingsTable.key, "deposit_account"));
-    } else {
-      await db.insert(settingsTable).values({ key: "deposit_account", value });
-    }
-  } catch {}
-
-  res.json({
-    success: true,
-    bank_name: bankName,
-    account_number: accountNumber,
-    account_name: accountName,
-    updated_at: new Date().toISOString(),
-  });
-};
-
-router.put("/admin/payments/manual", requireAdmin, handleUpdateManualBank);
-router.post("/admin/payments/manual", requireAdmin, handleUpdateManualBank);
-
-// GET /admin/withdrawals/manual — list manual bank withdrawals for admin review
-router.get("/admin/withdrawals/manual", requireAdmin, async (_req, res) => {
-  try {
-    const mwRes = await pool.query(`
-      SELECT mw.*, u.email AS user_email
-      FROM manual_withdrawals mw
-      LEFT JOIN users u ON u.id = mw.user_id
-      ORDER BY mw.created_at DESC
-    `);
-    if (mwRes.rows && mwRes.rows.length > 0) {
-      res.json({ withdrawals: mwRes.rows });
-      return;
-    }
-  } catch {}
-
-  try {
-    const txRes = await pool.query(`
-      SELECT t.id, t.user_id, u.email AS user_email, t.bank_name, t.account_number, t.account_name, t.amount, t.status, t.created_at
-      FROM transactions t
-      LEFT JOIN users u ON u.id = t.user_id
-      WHERE t.type = 'withdrawal' AND t.bank_name IS NOT NULL AND t.bank_name NOT ILIKE 'Crypto%'
-      ORDER BY t.created_at DESC
-    `);
-    res.json({ withdrawals: txRes.rows || [] });
-  } catch {
-    res.json({ withdrawals: [] });
-  }
-});
-
-// POST /admin/withdrawals/manual/:id/approve — Approve & Mark Paid
-router.post("/admin/withdrawals/manual/:id/approve", requireAdmin, async (req, res) => {
-  const id = Number(req.params.id);
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const mwRes = await client.query(`SELECT * FROM manual_withdrawals WHERE id = $1 FOR UPDATE`, [id]).catch(() => ({ rows: [] }));
-    if (mwRes.rows[0]) {
-      const row = mwRes.rows[0];
-      await client.query(`UPDATE manual_withdrawals SET status = 'paid', paid_at = now() WHERE id = $1`, [id]);
-      await client.query(
-        `UPDATE transactions SET status = 'approved' WHERE user_id = $1 AND type = 'withdrawal' AND status = 'pending' AND account_number = $2`,
-        [row.user_id, row.account_number]
-      ).catch(() => {});
-    } else {
-      await client.query(`UPDATE transactions SET status = 'approved' WHERE id = $1`, [id]);
-    }
-    await client.query("COMMIT");
-    res.json({ success: true, status: "paid", message: `Manual withdrawal #${id} marked as paid.` });
-  } catch (err: any) {
-    await client.query("ROLLBACK");
-    res.status(500).json({ error: err?.message || "Failed to approve manual withdrawal" });
-  } finally {
-    client.release();
-  }
-});
-
-// POST /admin/withdrawals/manual/:id/reject — Reject & Refund Balance
-router.post("/admin/withdrawals/manual/:id/reject", requireAdmin, async (req, res) => {
-  const id = Number(req.params.id);
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const mwRes = await client.query(`SELECT * FROM manual_withdrawals WHERE id = $1 FOR UPDATE`, [id]).catch(() => ({ rows: [] }));
-    if (mwRes.rows[0]) {
-      const row = mwRes.rows[0];
-      if (row.status !== "pending") {
-        await client.query("ROLLBACK");
-        res.status(409).json({ error: "Only pending withdrawals can be rejected" });
-        return;
-      }
-      const amount = Number(row.amount || 0);
-      const commission = Number((amount * 0.30).toFixed(2));
-      await client.query(`UPDATE manual_withdrawals SET status = 'rejected' WHERE id = $1`, [id]);
-      await client.query(`UPDATE users SET balance = balance + $1 WHERE id = $2`, [amount, row.user_id]);
-      await client.query(`UPDATE admin_balances SET balance = GREATEST(0, balance - $1), updated_at = now() WHERE id = 1`, [commission]).catch(() => {});
-      await client.query(`UPDATE users SET balance = GREATEST(0, balance - $1) WHERE is_admin = true AND id != $2`, [commission, row.user_id]).catch(() => {});
-      await client.query(
-        `UPDATE transactions SET status = 'declined' WHERE user_id = $1 AND type = 'withdrawal' AND status = 'pending' AND account_number = $2`,
-        [row.user_id, row.account_number]
-      ).catch(() => {});
-    } else {
-      const txRes = await client.query(`SELECT * FROM transactions WHERE id = $1 FOR UPDATE`, [id]);
-      if (!txRes.rows[0]) {
-        await client.query("ROLLBACK");
-        res.status(404).json({ error: "Withdrawal not found" });
-        return;
-      }
-      const tx = txRes.rows[0];
-      if (tx.status === "pending" && tx.type === "withdrawal") {
-        const amount = Number(tx.amount || 0);
-        const commission = Number((amount * 0.30).toFixed(2));
-        await client.query(`UPDATE users SET balance = balance + $1 WHERE id = $2`, [amount, tx.user_id]);
-        await client.query(`UPDATE admin_balances SET balance = GREATEST(0, balance - $1), updated_at = now() WHERE id = 1`, [commission]).catch(() => {});
-        await client.query(`UPDATE users SET balance = GREATEST(0, balance - $1) WHERE is_admin = true AND id != $2`, [commission, tx.user_id]).catch(() => {});
-      }
-      await client.query(`UPDATE transactions SET status = 'declined' WHERE id = $1`, [id]);
-    }
-    await client.query("COMMIT");
-    res.json({ success: true, status: "rejected", message: `Manual withdrawal #${id} rejected and balance refunded.` });
-  } catch (err: any) {
-    await client.query("ROLLBACK");
-    res.status(500).json({ error: err?.message || "Failed to reject manual withdrawal" });
-  } finally {
-    client.release();
-  }
-});
-
-// DELETE /admin/deposit-account/:countryCode
-router.delete("/admin/deposit-account/:countryCode", requireAdmin, async (req, res) => {
-  const { countryCode } = req.params;
-  const existing = await db.select().from(settingsTable).where(eq(settingsTable.key, "deposit_account")).limit(1);
-  if (existing.length === 0) {
-    res.status(404).json({ error: "No deposit accounts configured" });
-    return;
-  }
-  const d = JSON.parse(existing[0].value);
-  const accounts: Record<string, any> = (d.DEFAULT !== undefined || Object.keys(d).some(k => k.length === 2 || k === "DEFAULT")) ? d : {};
-  delete accounts[String(countryCode)];
-  const value = JSON.stringify(accounts);
-  await db.update(settingsTable).set({ value, updatedAt: new Date() }).where(eq(settingsTable.key, "deposit_account"));
-  res.json({ accounts });
-});
+// Manual bank deposit account & manual bank withdrawal admin routes have been removed.
+// Deposits and payouts are handled via Paystack and NOWPayments.
 
 // GET /admin/settings/card-required
 router.get("/admin/settings/card-required", requireAdmin, async (_req, res) => {
@@ -879,7 +632,6 @@ router.get("/admin/financial-analysis", requireAdmin, async (_req, res) => {
       txRes,
       mpDepositsRes,
       mpPayoutsRes,
-      manualWithdrawalsRes,
       adminEarningsRes,
       adminBalRes,
       userWalletsRes,
@@ -902,12 +654,6 @@ router.get("/admin/financial-analysis", requireAdmin, async (_req, res) => {
         FROM marketplace_payouts p
         LEFT JOIN users u ON u.id = p.user_id
         ORDER BY p.created_at DESC
-      `).catch(() => ({ rows: [] })),
-      pool.query(`
-        SELECT mw.*, u.email AS user_email, u.first_name, u.last_name
-        FROM manual_withdrawals mw
-        LEFT JOIN users u ON u.id = mw.user_id
-        ORDER BY mw.created_at DESC
       `).catch(() => ({ rows: [] })),
       pool.query(`
         SELECT type, COALESCE(SUM(total_amount), 0) AS gross, COALESCE(SUM(admin_cut), 0) AS profit, COALESCE(SUM(user_gets), 0) AS net, COUNT(*)::int AS count
@@ -933,8 +679,6 @@ router.get("/admin/financial-analysis", requireAdmin, async (_req, res) => {
 
     const txs = txRes.rows || [];
     const mpDeposits = mpDepositsRes.rows || [];
-    const mpPayouts = mpPayoutsRes.rows || [];
-    const manualWithdrawals = manualWithdrawalsRes.rows || [];
 
     // 1. Pay-In (Deposits) Calculation
     let approvedPayInUsd = 0;
@@ -953,8 +697,9 @@ router.get("/admin/financial-analysis", requireAdmin, async (_req, res) => {
       if (t.type === "deposit") {
         const amt = Number(t.amount || 0);
         const st = String(t.status || "pending").toLowerCase();
-        const isCrypto = /crypto|nowpayments|usdt|btc|eth|ltc|trx/i.test(String(t.bank_name || t.notes || ""));
-        const feeRate = isCrypto ? 0.03 : 0.10;
+        const isPaystack = /paystack/i.test(String(t.bank_name || t.notes || ""));
+        const isCrypto = !isPaystack && /crypto|nowpayments|usdt|btc|eth|ltc|trx/i.test(String(t.bank_name || t.notes || ""));
+        const feeRate = isPaystack || isCrypto ? 0.03 : 0.10;
         const fee = Number((amt * feeRate).toFixed(2));
 
         if (st === "approved" || st === "completed" || st === "confirmed") {
@@ -974,7 +719,7 @@ router.get("/admin/financial-analysis", requireAdmin, async (_req, res) => {
         allPayIns.push({
           id: `TX-${t.id}`,
           rawId: t.id,
-          source: isCrypto ? "Crypto (NOWPayments)" : "Manual Bank Transfer",
+          source: isPaystack ? (t.bank_name || "Paystack Checkout") : isCrypto ? "Crypto (NOWPayments)" : "Bank Deposit",
           userEmail: t.user_email || `User #${t.user_id}`,
           userName: [t.first_name, t.last_name].filter(Boolean).join(" ") || t.account_name || t.user_email || `User #${t.user_id}`,
           amount: amt,
@@ -982,7 +727,7 @@ router.get("/admin/financial-analysis", requireAdmin, async (_req, res) => {
           netCredited: Number((amt - fee).toFixed(2)),
           status: st === "completed" || st === "confirmed" ? "approved" : st,
           reference: t.transaction_id || t.account_number || "—",
-          bankOrCoin: t.bank_name || "Bank Transfer",
+          bankOrCoin: t.bank_name || "Paystack",
           createdAt: t.created_at,
         });
       }
@@ -1044,6 +789,7 @@ router.get("/admin/financial-analysis", requireAdmin, async (_req, res) => {
         const net = Number((gross - fee).toFixed(2));
         const st = String(t.status || "pending").toLowerCase();
         const isCrypto = /crypto|nowpayments|usdt|btc|eth|ltc|trx/i.test(String(t.bank_name || t.notes || ""));
+        const isPaystack = /paystack/i.test(String(t.bank_name || t.notes || ""));
 
         if (st === "approved" || st === "completed" || st === "paid") {
           approvedPayOutGrossUsd += gross;
@@ -1064,59 +810,16 @@ router.get("/admin/financial-analysis", requireAdmin, async (_req, res) => {
         allPayOuts.push({
           id: `TX-${t.id}`,
           rawId: t.id,
-          source: isCrypto ? "Crypto Payout" : "Nigeria Bank Transfer",
+          source: isCrypto ? "NOWPayments Crypto Payout" : isPaystack ? "Paystack Bank Payout" : "Bank Payout",
           userEmail: t.user_email || `User #${t.user_id}`,
           userName: [t.first_name, t.last_name].filter(Boolean).join(" ") || t.account_name || t.user_email || `User #${t.user_id}`,
           grossAmount: gross,
           fee,
           netPayout: net,
           status: st === "completed" || st === "paid" ? "approved" : st,
-          bankOrCoin: t.bank_name || "Bank Transfer",
+          bankOrCoin: t.bank_name || "Paystack",
           destination: t.account_number ? `${t.account_number} (${t.account_name || ""})` : "—",
           createdAt: t.created_at,
-        });
-      }
-    }
-
-    // Also check manual_withdrawals rows that may not be mirrored or have extra info
-    for (const mw of manualWithdrawals) {
-      const alreadyInTx = allPayOuts.some(
-        (p) =>
-          Math.abs(p.grossAmount - Number(mw.amount || 0)) < 0.01 &&
-          p.destination.includes(String(mw.account_number || ""))
-      );
-      if (!alreadyInTx) {
-        const gross = Number(mw.amount || 0);
-        const fee = Number((gross * 0.30).toFixed(2));
-        const net = Number((gross - fee).toFixed(2));
-        const st = String(mw.status || "pending").toLowerCase();
-        if (st === "approved" || st === "paid") {
-          approvedPayOutGrossUsd += gross;
-          approvedPayOutNetUsd += net;
-          approvedPayOutCount++;
-          withdrawalFeeProfitUsd += fee;
-          manualBankPayOutUsd += net;
-        } else if (st === "pending") {
-          pendingPayOutGrossUsd += gross;
-          pendingPayOutNetUsd += net;
-          pendingPayOutCount++;
-        } else {
-          declinedPayOutUsd += gross;
-          declinedPayOutCount++;
-        }
-        allPayOuts.push({
-          id: `MW-${mw.id}`,
-          rawId: mw.id,
-          source: "Nigeria Bank Transfer",
-          userEmail: mw.user_email || `User #${mw.user_id}`,
-          userName: mw.account_name || [mw.first_name, mw.last_name].filter(Boolean).join(" ") || `User #${mw.user_id}`,
-          grossAmount: gross,
-          fee,
-          netPayout: net,
-          status: st,
-          bankOrCoin: mw.bank_name || "NG Bank",
-          destination: `${mw.account_number || ""} (${mw.account_name || ""})`,
-          createdAt: mw.created_at,
         });
       }
     }

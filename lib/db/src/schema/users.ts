@@ -58,6 +58,16 @@ export const usersTable = pgTable("users", {
   goldmailerEmail: text("goldmailer_email"),
   hasGoldmailerAccount: boolean("has_goldmailer_account").notNull().default(false),
   nameAgeUpdatedAt: timestamp("name_age_updated_at"),
+  // Paystack Bank Linking for Payouts
+  paystackBankCode: text("paystack_bank_code"),
+  paystackBankName: text("paystack_bank_name"),
+  paystackAccountNumber: text("paystack_account_number"),
+  paystackAccountName: text("paystack_account_name"),
+  paystackRecipientCode: text("paystack_recipient_code"),
+  paystackBankCountry: text("paystack_bank_country"),
+  paystackBankCurrency: text("paystack_bank_currency"),
+  paystackBankType: text("paystack_bank_type"),
+  paystackLinkedAt: timestamp("paystack_linked_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
