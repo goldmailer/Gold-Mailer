@@ -198,12 +198,14 @@ export function convertUsdToLocal(amountUsd: number, countryCode?: string | null
   const info = getCurrencyInfoForCountry(countryCode);
   const rate = getLiveRate(info.currencyCode);
   const localVal = val * rate;
-  
+
   let formatted = "";
   if (rate >= 100) {
-    formatted = Math.round(localVal).toLocaleString("en-US");
-  } else if (rate >= 1) {
-    formatted = localVal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (localVal > 0 && localVal < 10) {
+      formatted = localVal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    } else {
+      formatted = Math.round(localVal).toLocaleString("en-US");
+    }
   } else {
     formatted = localVal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
@@ -220,13 +222,34 @@ export function convertUsdToLocal(amountUsd: number, countryCode?: string | null
   };
 }
 
-export function formatDualBalance(amountUsd: number, countryCode?: string | null): string {
-  const val = Number(amountUsd) || 0;
-  const conv = convertUsdToLocal(val, countryCode);
-  if (conv.currencyCode === "USD") {
-    return `$${val.toFixed(2)} USD`;
+export function formatLocalValue(
+  amount: number,
+  symbol: string,
+  currencyCode: string,
+  rateVsUsd = 1,
+): string {
+  const val = Number(amount) || 0;
+  const isWholeLike =
+    rateVsUsd >= 100 ||
+    currencyCode === "NGN" ||
+    currencyCode === "JPY" ||
+    currencyCode === "XOF" ||
+    currencyCode === "XAF" ||
+    currencyCode === "KES";
+  if (isWholeLike && val >= 10) {
+    const rounded = Math.round(val * 100) % 100 === 0 ? Math.round(val) : Number(val.toFixed(2));
+    return `${symbol}${rounded.toLocaleString("en-US")}`;
   }
-  return `$${val.toFixed(2)} (≈ ${conv.symbol}${conv.formatted} ${conv.currencyCode})`;
+  return `${symbol}${val.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+export function formatLocalOnly(amountUsd: number, countryCode?: string | null): string {
+  const conv = convertUsdToLocal(amountUsd, countryCode);
+  return `${conv.symbol}${conv.formatted} ${conv.currencyCode}`;
+}
+
+export function formatDualBalance(amountUsd: number, countryCode?: string | null): string {
+  return formatLocalOnly(amountUsd, countryCode);
 }
 
 // React Hook for live reactive currency updates
@@ -251,7 +274,7 @@ export function useLiveCurrency(userCountry?: string | null) {
   );
 
   const formatDual = useCallback(
-    (amountUsd: number) => formatDualBalance(amountUsd, activeCountry),
+    (amountUsd: number) => formatLocalOnly(amountUsd, activeCountry),
     [activeCountry, currentRate]
   );
 
@@ -262,6 +285,7 @@ export function useLiveCurrency(userCountry?: string | null) {
     rate: currentRate,
     convert,
     formatDual,
+    formatLocal: formatDual,
     refreshRates: fetchLiveRates,
   };
 }

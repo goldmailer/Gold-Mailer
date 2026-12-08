@@ -231,9 +231,9 @@ export function Sidebar() {
 
           {/* User balance badge */}
           <Link href="/dashboard" className="px-3 py-1 rounded-xl bg-[#1a1a1a] border border-[#2a2a2a] text-right cursor-pointer hover:border-[#00ff88]/40 transition">
-            <p className="text-[10px] text-zinc-400 font-medium">Balance</p>
+            <p className="text-[10px] text-zinc-400 font-medium">Balance ({userBalanceConv.currencyCode})</p>
             <p className="text-xs font-black text-[#00ff88] tabular-nums leading-none">
-              ${Number(user?.balance ?? 0).toFixed(2)}
+              {userBalanceConv.symbol}{userBalanceConv.formatted}
             </p>
           </Link>
 
@@ -317,12 +317,7 @@ export function Sidebar() {
               </p>
               <p className="text-xs text-zinc-400 truncate">{user?.email}</p>
               <p className="text-xs font-bold text-[#00ff88] mt-0.5 tabular-nums">
-                ${Number(user?.balance ?? 0).toFixed(2)}
-                {userBalanceConv.currencyCode !== "USD" && (
-                  <span className="text-[10px] text-zinc-400 ml-1 font-normal">
-                    (≈ {userBalanceConv.symbol}{userBalanceConv.formatted})
-                  </span>
-                )}
+                {userBalanceConv.symbol}{userBalanceConv.formatted} {userBalanceConv.currencyCode}
               </p>
             </div>
             <User size={14} className="text-zinc-500 shrink-0" />

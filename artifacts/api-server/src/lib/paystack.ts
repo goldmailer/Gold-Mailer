@@ -7,10 +7,33 @@ export interface PaystackCountryConfig {
   currency: string;
   symbol: string;
   recipientType: string;
+  bankTypes: string[];
   paystackCountryParam: string;
+  paystackCountryAliases: string[];
   channels: string[];
   accountNumberLength?: number;
   supportsAccountResolution: boolean;
+}
+
+export const PAYSTACK_BANK_TYPE_LABELS: Record<string, string> = {
+  nuban: "Bank Account (NUBAN)",
+  ghipss: "Bank Account (GHIPSS)",
+  basa: "Bank Account (BASA)",
+  kepss: "Bank Account (KEPSS)",
+  mobile_money: "Mobile Money",
+  mobile_money_business: "Mobile Money Business (Paybill / Till)",
+  bank: "Bank Account",
+  eft: "EFT Bank",
+};
+
+export function formatPaystackBankType(type?: string | null): string {
+  const key = String(type || "").trim().toLowerCase();
+  if (!key) return "Bank Account";
+  if (PAYSTACK_BANK_TYPE_LABELS[key]) return PAYSTACK_BANK_TYPE_LABELS[key];
+  return key
+    .split("_")
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ");
 }
 
 export const PAYSTACK_SUPPORTED_COUNTRIES: Record<string, PaystackCountryConfig> = {
@@ -20,7 +43,9 @@ export const PAYSTACK_SUPPORTED_COUNTRIES: Record<string, PaystackCountryConfig>
     currency: "NGN",
     symbol: "₦",
     recipientType: "nuban",
+    bankTypes: ["nuban", "mobile_money"],
     paystackCountryParam: "nigeria",
+    paystackCountryAliases: ["nigeria", "ng"],
     channels: ["card", "bank", "ussd", "qr", "mobile_money", "bank_transfer"],
     accountNumberLength: 10,
     supportsAccountResolution: true,
@@ -31,7 +56,9 @@ export const PAYSTACK_SUPPORTED_COUNTRIES: Record<string, PaystackCountryConfig>
     currency: "GHS",
     symbol: "₵",
     recipientType: "ghipss",
+    bankTypes: ["ghipss", "mobile_money"],
     paystackCountryParam: "ghana",
+    paystackCountryAliases: ["ghana", "gh"],
     channels: ["card", "bank", "mobile_money"],
     supportsAccountResolution: true,
   },
@@ -41,7 +68,9 @@ export const PAYSTACK_SUPPORTED_COUNTRIES: Record<string, PaystackCountryConfig>
     currency: "ZAR",
     symbol: "R",
     recipientType: "basa",
+    bankTypes: ["basa"],
     paystackCountryParam: "south africa",
+    paystackCountryAliases: ["south africa", "za"],
     channels: ["card", "bank", "eft"],
     supportsAccountResolution: false,
   },
@@ -51,7 +80,9 @@ export const PAYSTACK_SUPPORTED_COUNTRIES: Record<string, PaystackCountryConfig>
     currency: "KES",
     symbol: "KSh",
     recipientType: "kepss",
+    bankTypes: ["kepss", "mobile_money", "mobile_money_business"],
     paystackCountryParam: "kenya",
+    paystackCountryAliases: ["kenya", "ke"],
     channels: ["card", "mobile_money"],
     supportsAccountResolution: false,
   },
@@ -61,8 +92,22 @@ export const PAYSTACK_SUPPORTED_COUNTRIES: Record<string, PaystackCountryConfig>
     currency: "XOF",
     symbol: "CFA",
     recipientType: "mobile_money",
+    bankTypes: ["mobile_money", "bank"],
     paystackCountryParam: "cote d'ivoire",
+    paystackCountryAliases: ["cote d'ivoire", "côte d'ivoire", "ivory coast", "ci"],
     channels: ["card", "mobile_money"],
+    supportsAccountResolution: false,
+  },
+  EG: {
+    countryCode: "EG",
+    name: "Egypt",
+    currency: "EGP",
+    symbol: "E£",
+    recipientType: "nuban",
+    bankTypes: ["nuban", "bank"],
+    paystackCountryParam: "egypt",
+    paystackCountryAliases: ["egypt", "eg"],
+    channels: ["card", "bank"],
     supportsAccountResolution: false,
   },
 };
@@ -72,8 +117,21 @@ export const DEPOSIT_FEE_RATE = 0.03; // 3% platform deposit fee
 export const WITHDRAW_COMMISSION_RATE = 0.30; // 30% platform withdrawal commission
 
 export function normalizeCountryCode(country?: string | null): string {
-  const c = String(country || "").trim().toUpperCase();
-  return c || "NG";
+  const raw = String(country || "").trim();
+  if (!raw) return "NG";
+  const upper = raw.toUpperCase();
+  if (PAYSTACK_SUPPORTED_COUNTRIES[upper]) return upper;
+  const lower = raw.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  for (const cfg of Object.values(PAYSTACK_SUPPORTED_COUNTRIES)) {
+    if (
+      cfg.paystackCountryAliases.some(
+        (a) => a.normalize("NFD").replace(/[\u0300-\u036f]/g, "") === lower,
+      )
+    ) {
+      return cfg.countryCode;
+    }
+  }
+  return upper;
 }
 
 export function isPaystackSupportedCountry(country?: string | null): boolean {
@@ -139,10 +197,10 @@ export function verifyPaystackSignature(rawBody: string, signature: string | und
   return false;
 }
 
-export async function paystackRequest<T = any>(
+export async function paystackRequestRaw<T = any>(
   endpoint: string,
   options: { method?: "GET" | "POST" | "DELETE"; body?: Record<string, any> } = {},
-): Promise<T> {
+): Promise<{ data: T; meta?: any }> {
   const secretKey = getPaystackSecretKey();
   if (!secretKey) {
     throw new Error("Paystack is not configured on this server (missing PAYSTACK_SECRET_KEY).");
@@ -167,7 +225,15 @@ export async function paystackRequest<T = any>(
     throw err;
   }
 
-  return payload.data as T;
+  return { data: payload.data as T, meta: payload.meta };
+}
+
+export async function paystackRequest<T = any>(
+  endpoint: string,
+  options: { method?: "GET" | "POST" | "DELETE"; body?: Record<string, any> } = {},
+): Promise<T> {
+  const { data } = await paystackRequestRaw<T>(endpoint, options);
+  return data;
 }
 
 /**

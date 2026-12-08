@@ -751,16 +751,14 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                             Total Task Budget Amount
                           </h3>
                           <p className="text-xs text-muted-foreground">
-                            Calculated based on {workersCount} workers at ${costPerWorker.toFixed(2)}/worker
+                            Calculated based on {workersCount} workers at {convert(costPerWorker).symbol}{convert(costPerWorker).formatted}/worker
                           </p>
                         </div>
                       </div>
                       <div className="text-right">
                         <div className="text-2xl font-black text-primary">
-                          ${totalBudget.toFixed(2)} <span className="text-xs font-semibold text-muted-foreground">USD</span>
-                        </div>
-                        <div className="text-xs font-bold text-muted-foreground">
-                          ≈ {localBudget.symbol}{localBudget.formatted} {localBudget.currencyCode}
+                          {localBudget.symbol}{localBudget.formatted}{" "}
+                          <span className="text-xs font-semibold text-muted-foreground">{localBudget.currencyCode}</span>
                         </div>
                       </div>
                     </div>
@@ -768,7 +766,7 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2 border-t border-white/10 text-xs">
                       <div className="bg-background/80 rounded-xl p-2.5 border border-white/5">
                         <span className="text-muted-foreground block text-[11px]">Pay per Worker</span>
-                        <span className="font-bold text-foreground">${costPerWorker.toFixed(2)}</span>
+                        <span className="font-bold text-foreground">{convert(costPerWorker).symbol}{convert(costPerWorker).formatted}</span>
                       </div>
                       <div className="bg-background/80 rounded-xl p-2.5 border border-white/5">
                         <span className="text-muted-foreground block text-[11px]">Workers Goal</span>
@@ -776,7 +774,7 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                       </div>
                       <div className="col-span-2 sm:col-span-1 bg-background/80 rounded-xl p-2.5 border border-white/5">
                         <span className="text-muted-foreground block text-[11px]">{walletLabel}</span>
-                        <span className="font-bold text-foreground">${walletBalance.toFixed(2)}</span>
+                        <span className="font-bold text-foreground">{convert(walletBalance).symbol}{convert(walletBalance).formatted}</span>
                       </div>
                     </div>
 
@@ -784,7 +782,7 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                       <div className="flex items-center gap-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 p-3 text-xs text-emerald-400 font-medium">
                         <CheckCircle2 size={16} className="shrink-0" />
                         <span>
-                          Sufficient funds available in your {walletLabel}. ${totalBudget.toFixed(2)} will be locked when you publish.
+                          Sufficient funds available in your {walletLabel}. {localBudget.symbol}{localBudget.formatted} will be locked when you publish.
                         </span>
                       </div>
                     ) : (
@@ -794,7 +792,7 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                           <div>
                             <p className="font-bold">Insufficient {walletLabel} balance</p>
                             <p className="text-[11px] text-amber-200/80">
-                              You need an additional ${balanceDifference.toFixed(2)} to fund this task.
+                              You need an additional {convert(balanceDifference).symbol}{convert(balanceDifference).formatted} to fund this task.
                             </p>
                           </div>
                         </div>

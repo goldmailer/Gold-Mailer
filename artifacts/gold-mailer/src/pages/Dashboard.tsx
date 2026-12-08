@@ -1051,13 +1051,11 @@ export default function Dashboard() {
               </div>
               <div className="mt-3 flex items-baseline gap-2">
                 <p className="text-3xl font-black text-white tracking-tight tabular-nums">
-                  ${Number(dashboardStats.totalDeposited).toFixed(2)}
+                  {convertCurrency(Number(dashboardStats.totalDeposited)).symbol}{convertCurrency(Number(dashboardStats.totalDeposited)).formatted}
                 </p>
-                {convertCurrency(Number(dashboardStats.totalDeposited)).currencyCode !== "USD" && (
-                  <span className="text-[11px] font-bold text-emerald-400">
-                    ≈ {convertCurrency(Number(dashboardStats.totalDeposited)).symbol}{convertCurrency(Number(dashboardStats.totalDeposited)).formatted}
-                  </span>
-                )}
+                <span className="text-[11px] font-bold text-emerald-400">
+                  {convertCurrency(Number(dashboardStats.totalDeposited)).currencyCode}
+                </span>
               </div>
             </div>
             <div className="mt-4 pt-3 border-t border-[#222222] flex items-center justify-between text-xs">
@@ -1089,13 +1087,11 @@ export default function Dashboard() {
               </div>
               <div className="mt-3 flex items-baseline gap-2">
                 <p data-testid="top-balance-card" className="text-3xl font-black text-white tracking-tight tabular-nums">
-                  ${liveBalance.toFixed(2)}
+                  {convertCurrency(liveBalance).symbol}{convertCurrency(liveBalance).formatted}
                 </p>
-                {convertCurrency(liveBalance).currencyCode !== "USD" && (
-                  <span className="text-[11px] font-bold text-[#00ff88]">
-                    ≈ {convertCurrency(liveBalance).symbol}{convertCurrency(liveBalance).formatted}
-                  </span>
-                )}
+                <span className="text-[11px] font-bold text-[#00ff88]">
+                  {convertCurrency(liveBalance).currencyCode}
+                </span>
               </div>
               <div className="mt-1 flex items-center gap-2 text-[11px] text-zinc-400">
                 <span className="inline-flex items-center gap-1 text-[#00ff88] font-semibold">
@@ -1127,13 +1123,11 @@ export default function Dashboard() {
               </div>
               <div className="mt-3 flex items-baseline gap-2">
                 <p className="text-3xl font-black text-white tracking-tight tabular-nums">
-                  ${Number(dashboardStats.totalWithdrawn).toFixed(2)}
+                  {convertCurrency(Number(dashboardStats.totalWithdrawn)).symbol}{convertCurrency(Number(dashboardStats.totalWithdrawn)).formatted}
                 </p>
-                {convertCurrency(Number(dashboardStats.totalWithdrawn)).currencyCode !== "USD" && (
-                  <span className="text-[11px] font-bold text-cyan-400">
-                    ≈ {convertCurrency(Number(dashboardStats.totalWithdrawn)).symbol}{convertCurrency(Number(dashboardStats.totalWithdrawn)).formatted}
-                  </span>
-                )}
+                <span className="text-[11px] font-bold text-cyan-400">
+                  {convertCurrency(Number(dashboardStats.totalWithdrawn)).currencyCode}
+                </span>
               </div>
             </div>
             <div className="mt-4 pt-3 border-t border-[#222222] flex items-center justify-between text-xs">
@@ -1162,13 +1156,11 @@ export default function Dashboard() {
               </div>
               <div className="mt-3 flex items-baseline gap-2">
                 <p className="text-3xl font-black text-white tracking-tight tabular-nums">
-                  ${Number(dashboardStats.advertisingWallet ?? (user as any)?.advertisingWallet ?? 0).toFixed(2)}
+                  {convertCurrency(Number(dashboardStats.advertisingWallet ?? (user as any)?.advertisingWallet ?? 0)).symbol}{convertCurrency(Number(dashboardStats.advertisingWallet ?? (user as any)?.advertisingWallet ?? 0)).formatted}
                 </p>
-                {convertCurrency(Number(dashboardStats.advertisingWallet ?? (user as any)?.advertisingWallet ?? 0)).currencyCode !== "USD" && (
-                  <span className="text-[11px] font-bold text-purple-400">
-                    ≈ {convertCurrency(Number(dashboardStats.advertisingWallet ?? (user as any)?.advertisingWallet ?? 0)).symbol}{convertCurrency(Number(dashboardStats.advertisingWallet ?? (user as any)?.advertisingWallet ?? 0)).formatted}
-                  </span>
-                )}
+                <span className="text-[11px] font-bold text-purple-400">
+                  {convertCurrency(Number(dashboardStats.advertisingWallet ?? (user as any)?.advertisingWallet ?? 0)).currencyCode}
+                </span>
               </div>
             </div>
             <div className="mt-4 pt-3 border-t border-[#222222] flex items-center justify-between text-xs">

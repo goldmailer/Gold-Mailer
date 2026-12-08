@@ -21,13 +21,17 @@ import {
   Search,
 } from "lucide-react";
 import { AdUnit } from "@/components/AdUnit";
+import { formatLocalValue, useLiveCurrency } from "@/lib/currency";
 
 interface PaymentConfig {
   countryCode: string;
+  countryName?: string;
   isPaystackSupported: boolean;
   supportedCountries: string[];
   depositGateway: "paystack" | "paystack_card";
   payoutGateway: "paystack" | "nowpayments";
+  nowpaymentsDepositEnabled?: boolean;
+  nowpaymentsPayoutEnabled?: boolean;
   paystackConfigured: boolean;
   currency: string;
   currencySymbol: string;
@@ -43,8 +47,14 @@ interface PaystackBank {
   name: string;
   code: string;
   type: string;
+  typeLabel?: string;
   currency: string;
   country: string;
+}
+
+interface BankTypeOption {
+  type: string;
+  label: string;
 }
 
 function getAuthHeaders(): Record<string, string> {
@@ -62,28 +72,34 @@ export default function Withdraw() {
   const { user, refreshUser } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const { currencyCode: fallbackCurr, currencySymbol: fallbackSym, rate: fallbackRate } = useLiveCurrency(user?.country);
 
   const [config, setConfig] = useState<PaymentConfig | null>(null);
   const [configLoading, setConfigLoading] = useState(true);
+  const [method, setMethod] = useState<"paystack" | "nowpayments">("paystack");
 
-  // Linked bank state (Paystack-supported countries)
+  // Linked bank state (Paystack-supported African countries only)
   const [linkedBank, setLinkedBank] = useState<LinkedBank | null>(user?.linkedBank || null);
   const [editingBank, setEditingBank] = useState(false);
   const [banks, setBanks] = useState<PaystackBank[]>([]);
+  const [bankTypes, setBankTypes] = useState<BankTypeOption[]>([]);
+  const [selectedBankTypeFilter, setSelectedBankTypeFilter] = useState<string>("all");
+  const [banksCountryCode, setBanksCountryCode] = useState<string>("");
   const [banksLoading, setBanksLoading] = useState(false);
   const [bankSearch, setBankSearch] = useState("");
-  const [selectedBankCode, setSelectedBankCode] = useState("");
+  const [selectedBankKey, setSelectedBankKey] = useState(""); // `${code}::${type}`
   const [accountNumber, setAccountNumber] = useState("");
   const [resolvedName, setResolvedName] = useState("");
   const [resolutionSupported, setResolutionSupported] = useState(true);
   const [resolvingAccount, setResolvingAccount] = useState(false);
   const [linkingBank, setLinkingBank] = useState(false);
 
-  // Withdrawal amount state
+  // Paystack payout amount state (user's own country currency)
   const [amountInput, setAmountInput] = useState("");
   const [submittingPayout, setSubmittingPayout] = useState(false);
 
-  // NOWPayments Crypto payout state (Non-Paystack countries)
+  // NOWPayments Crypto payout state (available for ALL countries, in user's own country currency)
+  const [cryptoAmountInput, setCryptoAmountInput] = useState("");
   const [cryptoCurrency, setCryptoCurrency] = useState("usdttrc20");
   const [cryptoAddress, setCryptoAddress] = useState("");
 
@@ -102,7 +118,10 @@ export default function Withdraw() {
     })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (active && data) setConfig(data);
+        if (active && data) {
+          setConfig(data);
+          setMethod(data.isPaystackSupported ? "paystack" : "nowpayments");
+        }
       })
       .catch(() => {})
       .finally(() => {
@@ -113,8 +132,29 @@ export default function Withdraw() {
     };
   }, [user?.country]);
 
-  // Fetch user's linked Paystack bank
+  const isSupported = config?.isPaystackSupported ?? (!user?.country || user.country.toUpperCase() === "NG");
+  const effectiveMethod = isSupported ? method : "nowpayments";
+  const localCurrency = config?.currency || fallbackCurr || "NGN";
+  const symbol = config?.currencySymbol || fallbackSym || "₦";
+  const localPerUsd = config?.localPerUsd || fallbackRate || 1;
+  const ngnRate = config?.ngnPerUsd || 1328.78;
+  const minUsd = config?.minWithdrawUsd ?? Number((1000 / ngnRate).toFixed(2));
+  const minLocal =
+    config?.minWithdrawLocal ??
+    (localCurrency === "NGN"
+      ? 1000
+      : localPerUsd >= 50
+        ? Math.ceil(minUsd * localPerUsd)
+        : Number((minUsd * localPerUsd).toFixed(2)));
+  const minLocalFormatted = formatLocalValue(minLocal, symbol, localCurrency, localPerUsd);
+  const commissionRate = config?.withdrawCommissionRate ?? 0.3;
+
+  // Fetch user's linked Paystack bank (only valid if it matches current country)
   useEffect(() => {
+    if (!isSupported) {
+      setLinkedBank(null);
+      return;
+    }
     fetch("/api/payments/paystack/linked-bank", {
       credentials: "include",
       headers: getAuthHeaders(),
@@ -122,61 +162,86 @@ export default function Withdraw() {
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (data && "linkedBank" in data) {
-          setLinkedBank(data.linkedBank || null);
+          const lb = data.linkedBank as LinkedBank | null;
+          if (lb && config?.countryCode && lb.country && lb.country.toUpperCase() !== config.countryCode.toUpperCase()) {
+            setLinkedBank(null);
+          } else {
+            setLinkedBank(lb || null);
+          }
         }
       })
       .catch(() => {});
-  }, [user?.id]);
+  }, [user?.id, isSupported, config?.countryCode]);
 
-  const isSupported = config?.isPaystackSupported ?? (!user?.country || user.country.toUpperCase() === "NG");
-  const localCurrency = config?.currency || (isSupported ? "NGN" : "USD");
-  const symbol = config?.currencySymbol || (localCurrency === "NGN" ? "₦" : "$");
-  const localPerUsd = config?.localPerUsd || config?.ngnPerUsd || 1328.78;
-  const ngnRate = config?.ngnPerUsd || 1328.78;
-  const minUsd = config?.minWithdrawUsd ?? Number((1000 / ngnRate).toFixed(2));
-  const minLocal = config?.minWithdrawLocal ?? (localCurrency === "NGN" ? 1000 : Math.ceil(minUsd * localPerUsd));
-  const commissionRate = config?.withdrawCommissionRate ?? 0.3;
-
-  // Load Paystack bank list when needed
+  // Reset cached bank list if user's country changes so another country's banks NEVER display
   useEffect(() => {
-    if (!isSupported || (linkedBank && !editingBank)) return;
-    if (banks.length > 0) return;
+    const activeCountry = (config?.countryCode || user?.country || "NG").toUpperCase();
+    if (banksCountryCode && banksCountryCode !== activeCountry) {
+      setBanks([]);
+      setBankTypes([]);
+      setSelectedBankKey("");
+      setSelectedBankTypeFilter("all");
+      setResolvedName("");
+    }
+  }, [config?.countryCode, user?.country, banksCountryCode]);
+
+  // Load ALL Paystack banks & bank types for the user's OWN supported African country ONLY
+  useEffect(() => {
+    if (!isSupported || effectiveMethod !== "paystack") return;
+    if (linkedBank && !editingBank) return;
+    const activeCountry = (config?.countryCode || user?.country || "NG").toUpperCase();
+    if (banks.length > 0 && banksCountryCode === activeCountry) return;
+
     setBanksLoading(true);
-    fetch(`/api/payments/paystack/banks?country=${encodeURIComponent(config?.countryCode || user?.country || "NG")}`, {
+    fetch(`/api/payments/paystack/banks?country=${encodeURIComponent(activeCountry)}`, {
       credentials: "include",
       headers: getAuthHeaders(),
     })
       .then(async (r) => {
         const data = await r.json();
         if (!r.ok) throw new Error(data.error || "Unable to load banks");
-        if (Array.isArray(data.banks)) setBanks(data.banks);
+        const respCountry = String(data.countryCode || activeCountry).toUpperCase();
+        // Enforce strict country isolation on the client as well
+        const strictCountryBanks = (Array.isArray(data.banks) ? data.banks : []).filter(
+          (b: PaystackBank) => String(b.country || respCountry).toUpperCase() === respCountry,
+        );
+        setBanks(strictCountryBanks);
+        setBankTypes(Array.isArray(data.bankTypes) ? data.bankTypes : []);
+        setBanksCountryCode(respCountry);
       })
       .catch((err: any) => {
         toast({
           title: "Bank List Unavailable",
-          description: err?.message || "Could not load Paystack bank list.",
+          description: err?.message || "Could not load Paystack bank list for your country.",
           variant: "destructive",
         });
       })
       .finally(() => setBanksLoading(false));
-  }, [isSupported, linkedBank, editingBank, banks.length, config?.countryCode, user?.country, toast]);
+  }, [isSupported, effectiveMethod, linkedBank, editingBank, banks.length, banksCountryCode, config?.countryCode, user?.country, toast]);
 
-  const selectedBank = useMemo(
-    () => banks.find((b) => b.code === selectedBankCode) || null,
-    [banks, selectedBankCode],
-  );
+  const selectedBank = useMemo(() => {
+    if (!selectedBankKey) return null;
+    const [code, type] = selectedBankKey.split("::");
+    return banks.find((b) => b.code === code && b.type === type) || null;
+  }, [banks, selectedBankKey]);
 
   const filteredBanks = useMemo(() => {
     const q = bankSearch.trim().toLowerCase();
-    if (!q) return banks;
-    return banks.filter((b) => b.name.toLowerCase().includes(q) || b.code.toLowerCase().includes(q));
-  }, [banks, bankSearch]);
+    return banks.filter((b) => {
+      if (selectedBankTypeFilter !== "all" && b.type !== selectedBankTypeFilter) return false;
+      if (!q) return true;
+      return (
+        b.name.toLowerCase().includes(q) ||
+        b.code.toLowerCase().includes(q) ||
+        (b.typeLabel || b.type).toLowerCase().includes(q)
+      );
+    });
+  }, [banks, bankSearch, selectedBankTypeFilter]);
 
-  const resolveBankAccount = async (bankCodeOverride?: string, acctOverride?: string) => {
-    const bCode = bankCodeOverride ?? selectedBankCode;
+  const resolveBankAccount = async (bankOverride?: PaystackBank | null, acctOverride?: string) => {
+    const bankObj = bankOverride ?? selectedBank;
     const acct = (acctOverride ?? accountNumber).replace(/\s+/g, "");
-    const bankObj = banks.find((b) => b.code === bCode);
-    if (!bCode || !acct) return;
+    if (!bankObj || !acct) return;
 
     setResolvingAccount(true);
     setResolvedName("");
@@ -189,10 +254,9 @@ export default function Withdraw() {
           ...getAuthHeaders(),
         },
         body: JSON.stringify({
-          bankCode: bCode,
+          bankCode: bankObj.code,
           accountNumber: acct,
-          bankType: bankObj?.type,
-          country: config?.countryCode || user?.country || "NG",
+          bankType: bankObj.type,
         }),
       });
       const data = await res.json();
@@ -217,14 +281,22 @@ export default function Withdraw() {
   // Auto-resolve Nigerian 10-digit NUBAN when bank & account number are complete
   useEffect(() => {
     const country = (config?.countryCode || user?.country || "NG").toUpperCase();
-    if (country === "NG" && selectedBankCode && /^\d{10}$/.test(accountNumber)) {
+    if (
+      country === "NG" &&
+      selectedBank &&
+      selectedBank.type === "nuban" &&
+      /^\d{10}$/.test(accountNumber)
+    ) {
       const timer = setTimeout(() => {
-        resolveBankAccount(selectedBankCode, accountNumber);
+        resolveBankAccount(selectedBank, accountNumber);
       }, 250);
       return () => clearTimeout(timer);
     }
+    if (selectedBank && (selectedBank.type === "mobile_money" || selectedBank.type === "mobile_money_business")) {
+      setResolutionSupported(false);
+    }
     return undefined;
-  }, [selectedBankCode, accountNumber, config?.countryCode, user?.country]);
+  }, [selectedBank, accountNumber, config?.countryCode, user?.country]);
 
   const handleLinkBank = async () => {
     if (!selectedBank || !accountNumber.trim()) {
@@ -234,7 +306,9 @@ export default function Withdraw() {
     if (!resolvedName.trim()) {
       toast({
         title: "Account name required",
-        description: "Verify your bank account first to confirm the account holder name.",
+        description: resolutionSupported
+          ? "Verify your bank account first to confirm the account holder name."
+          : "Enter the exact registered account holder name.",
         variant: "destructive",
       });
       return;
@@ -255,7 +329,6 @@ export default function Withdraw() {
           bankType: selectedBank.type,
           accountNumber: accountNumber.trim(),
           accountName: resolvedName.trim(),
-          country: config?.countryCode || user?.country || "NG",
         }),
       });
       const data = await res.json();
@@ -263,7 +336,7 @@ export default function Withdraw() {
 
       setLinkedBank(data.linkedBank);
       setEditingBank(false);
-      setSelectedBankCode("");
+      setSelectedBankKey("");
       setAccountNumber("");
       setResolvedName("");
       refreshUser();
@@ -302,40 +375,42 @@ export default function Withdraw() {
 
   const balanceUsd = Number(user?.balance ?? 0);
   const balanceLocal = Number((balanceUsd * localPerUsd).toFixed(2));
-  const numericInput = parseFloat(amountInput) || 0;
+  const balanceLocalFormatted = formatLocalValue(balanceLocal, symbol, localCurrency, localPerUsd);
+  const maxLocalInputValue =
+    localPerUsd >= 50 ? String(Math.floor(balanceLocal)) : balanceLocal.toFixed(2);
+  const inputStep = localPerUsd >= 50 ? "50" : localPerUsd >= 5 ? "1" : "0.01";
 
-  const usdGross = isSupported
-    ? Number((numericInput / localPerUsd).toFixed(2))
-    : Number(numericInput.toFixed(2));
-  const commissionUsd = Number((usdGross * commissionRate).toFixed(2));
-  const netPayoutUsd = Number((usdGross - commissionUsd).toFixed(2));
-  const netPayoutLocal = Number((netPayoutUsd * localPerUsd).toFixed(2));
+  // Paystack calculations in ONLY user's country currency
+  const numericLocalInput = parseFloat(amountInput) || 0;
+  const paystackCommissionLocal = Number((numericLocalInput * commissionRate).toFixed(2));
+  const paystackNetLocal = Number((numericLocalInput - paystackCommissionLocal).toFixed(2));
+  const belowMinPaystack = numericLocalInput + 0.001 < minLocal;
+  const exceedsBalancePaystack = numericLocalInput > balanceLocal + (localPerUsd >= 50 ? 1 : 0.02);
 
-  const belowMinimum = isSupported
-    ? localCurrency === "NGN"
-      ? numericInput < minLocal
-      : usdGross * ngnRate + 1 < 1000
-    : usdGross < minUsd && usdGross * ngnRate + 1 < 1000;
-
-  const exceedsBalance = usdGross > balanceUsd + 0.005;
+  // NOWPayments calculations in ONLY user's country currency (ALL countries)
+  const numericCryptoLocal = parseFloat(cryptoAmountInput) || 0;
+  const cryptoCommissionLocal = Number((numericCryptoLocal * commissionRate).toFixed(2));
+  const cryptoNetLocal = Number((numericCryptoLocal - cryptoCommissionLocal).toFixed(2));
+  const belowMinCrypto = numericCryptoLocal + 0.001 < minLocal;
+  const exceedsBalanceCrypto = numericCryptoLocal > balanceLocal + (localPerUsd >= 50 ? 1 : 0.02);
 
   const handlePaystackWithdraw = async () => {
     if (!linkedBank) {
       toast({ title: "Link your bank first", variant: "destructive" });
       return;
     }
-    if (belowMinimum) {
+    if (belowMinPaystack) {
       toast({
         title: "Below minimum withdrawal",
-        description: `Minimum withdrawal is ${symbol}${minLocal.toLocaleString()} ${localCurrency}.`,
+        description: `Minimum withdrawal is ${minLocalFormatted} ${localCurrency}.`,
         variant: "destructive",
       });
       return;
     }
-    if (exceedsBalance) {
+    if (exceedsBalancePaystack) {
       toast({
         title: "Insufficient Earning Wallet balance",
-        description: `Available balance: $${balanceUsd.toFixed(2)} USD (≈ ${symbol}${balanceLocal.toLocaleString()}).`,
+        description: `Available balance: ${balanceLocalFormatted} ${localCurrency}.`,
         variant: "destructive",
       });
       return;
@@ -351,7 +426,7 @@ export default function Withdraw() {
           ...getAuthHeaders(),
         },
         body: JSON.stringify({
-          amount: numericInput,
+          amount: numericLocalInput,
           inputCurrency: localCurrency,
         }),
       });
@@ -388,7 +463,8 @@ export default function Withdraw() {
           ...getAuthHeaders(),
         },
         body: JSON.stringify({
-          amount: Number(usdGross.toFixed(2)),
+          amount: Number(numericCryptoLocal.toFixed(2)),
+          inputCurrency: localCurrency,
           currency: cryptoCurrency,
           address: cryptoAddress.trim(),
         }),
@@ -428,6 +504,7 @@ export default function Withdraw() {
               onClick={() => {
                 setSuccessInfo(null);
                 setAmountInput("");
+                setCryptoAmountInput("");
                 setCryptoAddress("");
               }}
             >
@@ -449,12 +526,12 @@ export default function Withdraw() {
             <h1 className="mt-2 text-3xl font-black">Withdraw funds</h1>
             <p className="mt-2 text-sm text-muted-foreground">
               {isSupported
-                ? `Link your bank account via Paystack and cash out directly. Minimum withdrawal is ${symbol}${minLocal.toLocaleString()} ${localCurrency}.`
-                : `Withdraw your earnings via NOWPayments Crypto Payout. Minimum withdrawal is $${minUsd.toFixed(2)} USD (≈ ₦1,000).`}
+                ? `Withdraw via Paystack Bank Payout (${config?.countryName || config?.countryCode}) or NOWPayments Crypto. Minimum ${minLocalFormatted} ${localCurrency}.`
+                : `Withdraw your earnings via NOWPayments Crypto Payout (available worldwide). Minimum ${minLocalFormatted} ${localCurrency}.`}
             </p>
           </div>
           <div className="flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-2 text-xs font-semibold text-emerald-300">
-            <ShieldCheck size={14} /> {isSupported ? "Paystack Payouts" : "NOWPayments Crypto"}
+            <ShieldCheck size={14} /> {isSupported ? "Paystack + NOWPayments" : "NOWPayments Crypto"}
           </div>
         </header>
 
@@ -466,419 +543,531 @@ export default function Withdraw() {
               <span>Task Earning Wallet</span>
             </div>
             <span className="rounded-md bg-primary/15 px-2 py-0.5 text-[11px] font-bold text-primary">
-              Region: {config?.countryCode || user?.country || "NG"}
+              Country: {config?.countryName || config?.countryCode || user?.country || "NG"} · {localCurrency}
             </span>
           </div>
           <p className="mt-2 text-2xl sm:text-3xl font-black text-primary tabular-nums" data-testid="withdraw-available-balance">
-            {isSupported
-              ? `${symbol}${balanceLocal.toLocaleString()} ${localCurrency} ($${balanceUsd.toFixed(2)} USD)`
-              : `$${balanceUsd.toFixed(2)} USD`}
+            {balanceLocalFormatted} {localCurrency}
           </p>
-          {isSupported && (
-            <p className="mt-1 text-xs text-muted-foreground">
-              Live rate: $1.00 USD = {symbol}{Math.round(localPerUsd).toLocaleString()} {localCurrency}
-            </p>
-          )}
         </div>
 
         <div className="grid gap-5 lg:grid-cols-[1.15fr_.85fr]">
           <section className="rounded-3xl border border-border bg-card p-6 space-y-6">
             {configLoading ? (
               <div className="py-12 flex items-center justify-center gap-2 text-sm text-muted-foreground">
-                <Loader2 size={18} className="animate-spin text-primary" /> Loading payout gateway...
+                <Loader2 size={18} className="animate-spin text-primary" /> Loading payout gateways...
               </div>
-            ) : isSupported ? (
-              <>
-                {/* Step 1: Link Bank Account via Paystack */}
-                <div className="rounded-2xl border border-border bg-background/40 p-4 space-y-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
-                      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/15 text-primary">
-                        <Building2 size={18} />
-                      </span>
-                      <div>
-                        <h2 className="text-sm font-bold">Paystack Linked Bank Account</h2>
-                        <p className="text-[11px] text-muted-foreground">
-                          Verified transfer recipient required for instant bank payouts
-                        </p>
-                      </div>
-                    </div>
-                    {linkedBank && !editingBank && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-400">
-                        <Check size={12} /> Linked
-                      </span>
-                    )}
-                  </div>
-
-                  {linkedBank && !editingBank ? (
-                    <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-2">
-                      <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <div>
-                          <p className="text-xs text-muted-foreground">{linkedBank.bankName}</p>
-                          <p className="text-lg font-mono font-black text-foreground">
-                            {linkedBank.accountNumber}
-                          </p>
-                          <p className="text-xs font-bold text-emerald-400">{linkedBank.accountName}</p>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setEditingBank(true)}
-                            className="text-xs"
-                          >
-                            Change Bank
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            onClick={handleUnlinkBank}
-                            className="text-xs text-rose-400 hover:text-rose-300 hover:bg-rose-500/10"
-                          >
-                            <Unlink size={14} />
-                          </Button>
-                        </div>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      <div>
-                        <label className="mb-1.5 block text-xs font-semibold text-muted-foreground">
-                          Search & Select Bank ({localCurrency})
-                        </label>
-                        <div className="relative mb-2">
-                          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                          <Input
-                            value={bankSearch}
-                            onChange={(e) => setBankSearch(e.target.value)}
-                            placeholder="Search bank (e.g. OPay, Moniepoint, Kuda, GTBank...)"
-                            className="pl-8 h-9 text-xs"
-                          />
-                        </div>
-                        <select
-                          value={selectedBankCode}
-                          onChange={(e) => {
-                            setSelectedBankCode(e.target.value);
-                            setResolvedName("");
-                          }}
-                          disabled={banksLoading}
-                          className="w-full h-10 rounded-lg border border-border bg-background px-3 text-sm outline-none"
-                        >
-                          <option value="">
-                            {banksLoading ? "Loading banks from Paystack..." : "-- Select your bank --"}
-                          </option>
-                          {filteredBanks.map((bank) => (
-                            <option key={`${bank.code}:${bank.type}`} value={bank.code}>
-                              {bank.name}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="mb-1.5 block text-xs font-semibold text-muted-foreground">
-                          Account Number
-                        </label>
-                        <div className="flex gap-2">
-                          <Input
-                            value={accountNumber}
-                            maxLength={20}
-                            onChange={(e) => {
-                              const cleaned = e.target.value.replace(/\D/g, "");
-                              setAccountNumber(cleaned);
-                              setResolvedName("");
-                            }}
-                            placeholder={
-                              (config?.countryCode || "NG") === "NG"
-                                ? "10-digit NUBAN account number"
-                                : "Bank account / mobile money number"
-                            }
-                          />
-                          <Button
-                            type="button"
-                            variant="outline"
-                            disabled={!selectedBankCode || !accountNumber || resolvingAccount}
-                            onClick={() => resolveBankAccount()}
-                            className="shrink-0"
-                          >
-                            {resolvingAccount ? <Loader2 size={15} className="animate-spin" /> : "Verify"}
-                          </Button>
-                        </div>
-                      </div>
-
-                      {resolutionSupported ? (
-                        resolvedName && (
-                          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2.5 text-xs">
-                            <span className="text-muted-foreground">Verified Account Name: </span>
-                            <strong className="text-emerald-400">{resolvedName}</strong>
-                          </div>
-                        )
-                      ) : (
-                        <div>
-                          <label className="mb-1.5 block text-xs font-semibold text-muted-foreground">
-                            Account Holder Name
-                          </label>
-                          <Input
-                            value={resolvedName}
-                            onChange={(e) => setResolvedName(e.target.value)}
-                            placeholder="Exact registered account name"
-                          />
-                        </div>
-                      )}
-
-                      <div className="flex gap-2 pt-1">
-                        <Button
-                          type="button"
-                          onClick={handleLinkBank}
-                          disabled={linkingBank || !selectedBankCode || !accountNumber || !resolvedName}
-                          className="flex-1 bg-primary font-bold text-primary-foreground flex items-center justify-center gap-1.5"
-                        >
-                          {linkingBank ? (
-                            <>
-                              <Loader2 size={15} className="animate-spin" /> Linking Bank...
-                            </>
-                          ) : (
-                            <>
-                              <Link2 size={15} /> Link Bank via Paystack
-                            </>
-                          )}
-                        </Button>
-                        {linkedBank && (
-                          <Button type="button" variant="ghost" onClick={() => setEditingBank(false)}>
-                            Cancel
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Step 2: Paystack Bank Payout Amount */}
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Banknote size={18} className="text-primary" />
-                      <h2 className="font-bold text-sm">Paystack Bank Payout</h2>
-                    </div>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold text-emerald-400">
-                      <Zap size={10} /> Instant Transfer
-                    </span>
-                  </div>
-
-                  <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <label className="text-sm font-bold">Amount ({localCurrency})</label>
-                      <button
-                        type="button"
-                        onClick={() => setAmountInput(String(Math.floor(balanceLocal)))}
-                        className="text-xs font-bold text-primary hover:underline cursor-pointer"
-                      >
-                        Use Max ({symbol}{Math.floor(balanceLocal).toLocaleString()})
-                      </button>
-                    </div>
-                    <Input
-                      type="number"
-                      min={minLocal}
-                      step="50"
-                      value={amountInput}
-                      onChange={(e) => setAmountInput(e.target.value)}
-                      placeholder={`Enter amount in ${localCurrency} (min ${symbol}${minLocal.toLocaleString()})`}
-                      className="h-12 text-base font-semibold"
-                    />
-                    <div className="mt-2.5 flex flex-wrap gap-2">
-                      {(localCurrency === "NGN" ? [1000, 2500, 5000, 10000] : [minLocal, minLocal * 2, minLocal * 5]).map(
-                        (preset) => (
-                          <button
-                            key={preset}
-                            type="button"
-                            onClick={() => setAmountInput(String(preset))}
-                            className="rounded-lg border border-border bg-background/60 px-3 py-1 text-xs font-bold hover:border-primary/50 hover:text-primary transition-colors cursor-pointer"
-                          >
-                            {symbol}{preset.toLocaleString()}
-                          </button>
-                        ),
-                      )}
-                    </div>
-                  </div>
-
-                  {numericInput > 0 && (
-                    <div className="rounded-xl border border-primary/20 bg-primary/5 p-3.5 text-xs space-y-1.5">
-                      <div className="flex justify-between text-muted-foreground">
-                        <span>Withdrawal Amount</span>
-                        <span className="font-mono font-semibold text-foreground">
-                          {symbol}{numericInput.toLocaleString()} (${usdGross.toFixed(2)} USD)
-                        </span>
-                      </div>
-                      <div className="flex justify-between text-amber-400">
-                        <span>Administrator Commission (30% fee)</span>
-                        <span className="font-mono font-semibold">
-                          -${commissionUsd.toFixed(2)} USD
-                        </span>
-                      </div>
-                      <div className="flex justify-between border-t border-border/60 pt-1.5 font-bold text-[#00ff88]">
-                        <span>Net Payout to Bank (70%)</span>
-                        <span className="font-mono">
-                          {symbol}{netPayoutLocal.toLocaleString()} (${netPayoutUsd.toFixed(2)} USD)
-                        </span>
-                      </div>
-                    </div>
-                  )}
-
-                  {numericInput > 0 && belowMinimum && (
-                    <p className="text-xs font-semibold text-destructive">
-                      Minimum withdrawal is {symbol}{minLocal.toLocaleString()} {localCurrency}.
-                    </p>
-                  )}
-                  {numericInput > 0 && exceedsBalance && (
-                    <p className="text-xs font-semibold text-destructive">
-                      Amount exceeds your available balance (${balanceUsd.toFixed(2)} USD).
-                    </p>
-                  )}
-
-                  <Button
-                    type="button"
-                    onClick={handlePaystackWithdraw}
-                    disabled={
-                      submittingPayout ||
-                      !linkedBank ||
-                      numericInput <= 0 ||
-                      belowMinimum ||
-                      exceedsBalance
-                    }
-                    className="w-full h-12 bg-primary font-bold text-primary-foreground flex items-center justify-center gap-2"
-                  >
-                    {submittingPayout ? (
-                      <>
-                        <Loader2 size={16} className="animate-spin" /> Sending Paystack Payout...
-                      </>
-                    ) : (
-                      <>
-                        <ArrowUpRight size={16} /> Withdraw to Linked Bank via Paystack
-                      </>
-                    )}
-                  </Button>
-                </div>
-              </>
             ) : (
-              /* Non-Paystack Countries -> NOWPayments Crypto Payout ONLY */
-              <div className="space-y-5">
-                <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4">
-                  <div className="flex items-center justify-between">
-                    <p className="font-bold flex items-center gap-2 text-sm">
-                      <WalletCards size={18} className="text-primary" /> NOWPayments Crypto Payout
-                    </p>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-400">
-                      <Zap size={11} /> Crypto Payout
-                    </span>
-                  </div>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Your region uses NOWPayments crypto payouts. Minimum withdrawal is{" "}
-                    <strong>${minUsd.toFixed(2)} USD</strong> (equivalent to ₦1,000).
-                  </p>
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <label className="text-sm font-bold">Amount (USD)</label>
+              <>
+                {/* Gateway Switcher: Supported African countries see Paystack + NOWPayments; other countries see NOWPayments */}
+                <div className={`grid gap-3 ${isSupported ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1"}`}>
+                  {isSupported && (
                     <button
                       type="button"
-                      onClick={() => setAmountInput(balanceUsd.toFixed(2))}
-                      className="text-xs font-bold text-primary hover:underline cursor-pointer"
+                      onClick={() => setMethod("paystack")}
+                      className={
+                        "rounded-2xl border p-3.5 text-left transition-colors cursor-pointer " +
+                        (effectiveMethod === "paystack"
+                          ? "border-primary bg-primary/10"
+                          : "border-border hover:border-primary/40")
+                      }
                     >
-                      Use Max (${balanceUsd.toFixed(2)})
+                      <div className="flex items-center justify-between mb-1.5">
+                        <Banknote size={18} className="text-primary" />
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
+                          <Zap size={10} /> Instant Bank
+                        </span>
+                      </div>
+                      <p className="text-xs font-bold">Paystack Bank Payout</p>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        {config?.countryName || config?.countryCode} ({localCurrency}) · Min {minLocalFormatted}
+                      </p>
                     </button>
-                  </div>
-                  <Input
-                    type="number"
-                    min={minUsd}
-                    step="0.01"
-                    value={amountInput}
-                    onChange={(e) => setAmountInput(e.target.value)}
-                    placeholder={`Enter amount in USD (min $${minUsd.toFixed(2)})`}
-                    className="h-12 text-base font-semibold"
-                  />
-                </div>
-
-                {numericInput > 0 && (
-                  <div className="rounded-xl border border-primary/20 bg-primary/5 p-3.5 text-xs space-y-1.5">
-                    <div className="flex justify-between text-muted-foreground">
-                      <span>Withdrawal Amount</span>
-                      <span className="font-mono font-semibold text-foreground">${usdGross.toFixed(2)} USD</span>
-                    </div>
-                    <div className="flex justify-between text-amber-400">
-                      <span>Administrator Commission (30% fee)</span>
-                      <span className="font-mono font-semibold">-${commissionUsd.toFixed(2)} USD</span>
-                    </div>
-                    <div className="flex justify-between border-t border-border/60 pt-1.5 font-bold text-[#00ff88]">
-                      <span>Net Crypto Payout (70%)</span>
-                      <span className="font-mono">${netPayoutUsd.toFixed(2)} USD</span>
-                    </div>
-                  </div>
-                )}
-
-                {numericInput > 0 && belowMinimum && (
-                  <p className="text-xs font-semibold text-destructive">
-                    Minimum withdrawal is ${minUsd.toFixed(2)} USD (equivalent to ₦1,000).
-                  </p>
-                )}
-                {numericInput > 0 && exceedsBalance && (
-                  <p className="text-xs font-semibold text-destructive">
-                    Amount exceeds your available balance (${balanceUsd.toFixed(2)} USD).
-                  </p>
-                )}
-
-                <div>
-                  <label className="mb-2 block text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                    Select Crypto Network
-                  </label>
-                  <select
-                    value={cryptoCurrency}
-                    onChange={(e) => setCryptoCurrency(e.target.value)}
-                    className="w-full h-10 rounded-lg border border-border bg-background px-3 text-sm outline-none"
-                  >
-                    <option value="usdttrc20">USDT (TRC20)</option>
-                    <option value="btc">Bitcoin (BTC)</option>
-                    <option value="eth">Ethereum (ETH)</option>
-                    <option value="ltc">Litecoin (LTC)</option>
-                    <option value="trx">TRON (TRX)</option>
-                    <option value="sol">Solana (SOL)</option>
-                    <option value="ton">Toncoin (TON)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-2 block text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                    Destination Wallet Address
-                  </label>
-                  <Input
-                    value={cryptoAddress}
-                    onChange={(e) => setCryptoAddress(e.target.value)}
-                    placeholder="Enter your crypto wallet address"
-                  />
-                </div>
-
-                <Button
-                  className="w-full h-12 bg-primary font-bold text-primary-foreground"
-                  disabled={
-                    cryptoMutation.isPending ||
-                    numericInput <= 0 ||
-                    belowMinimum ||
-                    exceedsBalance ||
-                    !cryptoAddress.trim()
-                  }
-                  onClick={() => cryptoMutation.mutate()}
-                >
-                  {cryptoMutation.isPending ? (
-                    <span className="flex items-center gap-2">
-                      <Loader2 size={16} className="animate-spin" /> Processing Crypto Payout...
-                    </span>
-                  ) : (
-                    "Request NOWPayments Crypto Payout"
                   )}
-                </Button>
-              </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setMethod("nowpayments")}
+                    className={
+                      "rounded-2xl border p-3.5 text-left transition-colors cursor-pointer " +
+                      (effectiveMethod === "nowpayments"
+                        ? "border-primary bg-primary/10"
+                        : "border-border hover:border-primary/40")
+                    }
+                  >
+                    <div className="flex items-center justify-between mb-1.5">
+                      <WalletCards size={18} className="text-primary" />
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
+                        All Countries
+                      </span>
+                    </div>
+                    <p className="text-xs font-bold">NOWPayments Crypto Payout</p>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      USDT, BTC, ETH, LTC, TRX, SOL · Min {minLocalFormatted}
+                    </p>
+                  </button>
+                </div>
+
+                {effectiveMethod === "paystack" && isSupported ? (
+                  <>
+                    {/* Step 1: Link Bank Account via Paystack (Strictly user's OWN African country) */}
+                    <div className="rounded-2xl border border-border bg-background/40 p-4 space-y-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/15 text-primary">
+                            <Building2 size={18} />
+                          </span>
+                          <div>
+                            <h2 className="text-sm font-bold">
+                              Paystack Linked Account ({config?.countryName || config?.countryCode})
+                            </h2>
+                            <p className="text-[11px] text-muted-foreground">
+                              Showing only {config?.countryName || config?.countryCode} ({localCurrency}) institutions & channels
+                            </p>
+                          </div>
+                        </div>
+                        {linkedBank && !editingBank && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-400">
+                            <Check size={12} /> Linked
+                          </span>
+                        )}
+                      </div>
+
+                      {linkedBank && !editingBank ? (
+                        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-2">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <p className="text-xs text-muted-foreground">{linkedBank.bankName}</p>
+                                <span className="rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-bold uppercase text-primary">
+                                  {linkedBank.type}
+                                </span>
+                              </div>
+                              <p className="text-lg font-mono font-black text-foreground">
+                                {linkedBank.accountNumber}
+                              </p>
+                              <p className="text-xs font-bold text-emerald-400">{linkedBank.accountName}</p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setEditingBank(true)}
+                                className="text-xs"
+                              >
+                                Change Bank
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                onClick={handleUnlinkBank}
+                                className="text-xs text-rose-400 hover:text-rose-300 hover:bg-rose-500/10"
+                              >
+                                <Unlink size={14} />
+                              </Button>
+                            </div>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="space-y-3">
+                          {/* Filter by Paystack bank type for this African country */}
+                          {bankTypes.length > 0 && (
+                            <div>
+                              <label className="mb-1.5 block text-xs font-semibold text-muted-foreground">
+                                Account / Channel Type ({config?.countryName || config?.countryCode})
+                              </label>
+                              <div className="flex flex-wrap gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedBankTypeFilter("all");
+                                    setSelectedBankKey("");
+                                  }}
+                                  className={
+                                    "rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer " +
+                                    (selectedBankTypeFilter === "all"
+                                      ? "border-primary bg-primary/15 text-primary"
+                                      : "border-border text-muted-foreground hover:text-foreground")
+                                  }
+                                >
+                                  All Types ({banks.length})
+                                </button>
+                                {bankTypes.map((bt) => {
+                                  const count = banks.filter((b) => b.type === bt.type).length;
+                                  return (
+                                    <button
+                                      key={bt.type}
+                                      type="button"
+                                      onClick={() => {
+                                        setSelectedBankTypeFilter(bt.type);
+                                        setSelectedBankKey("");
+                                      }}
+                                      className={
+                                        "rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer " +
+                                        (selectedBankTypeFilter === bt.type
+                                          ? "border-primary bg-primary/15 text-primary"
+                                          : "border-border text-muted-foreground hover:text-foreground")
+                                      }
+                                    >
+                                      {bt.label} ({count})
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+
+                          <div>
+                            <label className="mb-1.5 block text-xs font-semibold text-muted-foreground">
+                              Search & Select {config?.countryName || config?.countryCode} Bank / Channel ({localCurrency})
+                            </label>
+                            <div className="relative mb-2">
+                              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                              <Input
+                                value={bankSearch}
+                                onChange={(e) => setBankSearch(e.target.value)}
+                                placeholder={`Search ${config?.countryName || ""} banks or mobile money...`}
+                                className="pl-8 h-9 text-xs"
+                              />
+                            </div>
+                            <select
+                              value={selectedBankKey}
+                              onChange={(e) => {
+                                setSelectedBankKey(e.target.value);
+                                setResolvedName("");
+                                setResolutionSupported(true);
+                              }}
+                              disabled={banksLoading}
+                              className="w-full h-10 rounded-lg border border-border bg-background px-3 text-sm outline-none"
+                            >
+                              <option value="">
+                                {banksLoading
+                                  ? `Loading ${config?.countryName || ""} banks from Paystack...`
+                                  : `-- Select from ${filteredBanks.length} ${config?.countryName || ""} institutions --`}
+                              </option>
+                              {filteredBanks.map((bank) => (
+                                <option key={`${bank.code}:${bank.type}`} value={`${bank.code}::${bank.type}`}>
+                                  {bank.name} [{bank.typeLabel || bank.type}]
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="mb-1.5 block text-xs font-semibold text-muted-foreground">
+                              {selectedBank?.type === "mobile_money" || selectedBank?.type === "mobile_money_business"
+                                ? "Mobile Money / Till Number"
+                                : "Account Number"}
+                            </label>
+                            <div className="flex gap-2">
+                              <Input
+                                value={accountNumber}
+                                maxLength={20}
+                                onChange={(e) => {
+                                  const cleaned = e.target.value.replace(/\D/g, "");
+                                  setAccountNumber(cleaned);
+                                  setResolvedName("");
+                                }}
+                                placeholder={
+                                  (config?.countryCode || "NG") === "NG" && selectedBank?.type !== "mobile_money"
+                                    ? "10-digit NUBAN account number"
+                                    : "Enter account or mobile money number"
+                                }
+                              />
+                              <Button
+                                type="button"
+                                variant="outline"
+                                disabled={!selectedBank || !accountNumber || resolvingAccount}
+                                onClick={() => resolveBankAccount()}
+                                className="shrink-0"
+                              >
+                                {resolvingAccount ? <Loader2 size={15} className="animate-spin" /> : "Verify"}
+                              </Button>
+                            </div>
+                          </div>
+
+                          {resolutionSupported ? (
+                            resolvedName && (
+                              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2.5 text-xs">
+                                <span className="text-muted-foreground">Verified Account Name: </span>
+                                <strong className="text-emerald-400">{resolvedName}</strong>
+                              </div>
+                            )
+                          ) : (
+                            <div>
+                              <label className="mb-1.5 block text-xs font-semibold text-muted-foreground">
+                                Account Holder Name
+                              </label>
+                              <Input
+                                value={resolvedName}
+                                onChange={(e) => setResolvedName(e.target.value)}
+                                placeholder="Exact registered account holder name"
+                              />
+                            </div>
+                          )}
+
+                          <div className="flex gap-2 pt-1">
+                            <Button
+                              type="button"
+                              onClick={handleLinkBank}
+                              disabled={linkingBank || !selectedBank || !accountNumber || !resolvedName}
+                              className="flex-1 bg-primary font-bold text-primary-foreground flex items-center justify-center gap-1.5"
+                            >
+                              {linkingBank ? (
+                                <>
+                                  <Loader2 size={15} className="animate-spin" /> Linking Account...
+                                </>
+                              ) : (
+                                <>
+                                  <Link2 size={15} /> Link Bank via Paystack
+                                </>
+                              )}
+                            </Button>
+                            {linkedBank && (
+                              <Button type="button" variant="ghost" onClick={() => setEditingBank(false)}>
+                                Cancel
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Step 2: Paystack Bank Payout Amount */}
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <Banknote size={18} className="text-primary" />
+                          <h2 className="font-bold text-sm">Paystack Payout Amount</h2>
+                        </div>
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold text-emerald-400">
+                          <Zap size={10} /> Instant Transfer
+                        </span>
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between mb-2">
+                          <label className="text-sm font-bold">Amount ({localCurrency})</label>
+                          <button
+                            type="button"
+                            onClick={() => setAmountInput(maxLocalInputValue)}
+                            className="text-xs font-bold text-primary hover:underline cursor-pointer"
+                          >
+                            Use Max ({balanceLocalFormatted})
+                          </button>
+                        </div>
+                        <Input
+                          type="number"
+                          min={minLocal}
+                          step={inputStep}
+                          value={amountInput}
+                          onChange={(e) => setAmountInput(e.target.value)}
+                          placeholder={`Enter amount in ${localCurrency} (min ${minLocalFormatted})`}
+                          className="h-12 text-base font-semibold"
+                        />
+                        <div className="mt-2.5 flex flex-wrap gap-2">
+                          {(localPerUsd >= 50
+                            ? [Math.round(minLocal), Math.round(minLocal * 2.5), Math.round(minLocal * 5), Math.round(minLocal * 10)]
+                            : [minLocal, Number((minLocal * 2).toFixed(2)), Number((minLocal * 5).toFixed(2))]
+                          ).map((preset) => (
+                            <button
+                              key={preset}
+                              type="button"
+                              onClick={() => setAmountInput(String(preset))}
+                              className="rounded-lg border border-border bg-background/60 px-3 py-1 text-xs font-bold hover:border-primary/50 hover:text-primary transition-colors cursor-pointer"
+                            >
+                              {formatLocalValue(preset, symbol, localCurrency, localPerUsd)}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {numericLocalInput > 0 && (
+                        <div className="rounded-xl border border-primary/20 bg-primary/5 p-3.5 text-xs space-y-1.5">
+                          <div className="flex justify-between text-muted-foreground">
+                            <span>Withdrawal Amount</span>
+                            <span className="font-mono font-semibold text-foreground">
+                              {formatLocalValue(numericLocalInput, symbol, localCurrency, localPerUsd)} {localCurrency}
+                            </span>
+                          </div>
+                          <div className="flex justify-between text-amber-400">
+                            <span>Administrator Commission (30% fee)</span>
+                            <span className="font-mono font-semibold">
+                              -{formatLocalValue(paystackCommissionLocal, symbol, localCurrency, localPerUsd)} {localCurrency}
+                            </span>
+                          </div>
+                          <div className="flex justify-between border-t border-border/60 pt-1.5 font-bold text-[#00ff88]">
+                            <span>Net Payout to Bank (70%)</span>
+                            <span className="font-mono">
+                              {formatLocalValue(paystackNetLocal, symbol, localCurrency, localPerUsd)} {localCurrency}
+                            </span>
+                          </div>
+                        </div>
+                      )}
+
+                      {numericLocalInput > 0 && belowMinPaystack && (
+                        <p className="text-xs font-semibold text-destructive">
+                          Minimum withdrawal is {minLocalFormatted} {localCurrency}.
+                        </p>
+                      )}
+                      {numericLocalInput > 0 && exceedsBalancePaystack && (
+                        <p className="text-xs font-semibold text-destructive">
+                          Amount exceeds your available balance ({balanceLocalFormatted} {localCurrency}).
+                        </p>
+                      )}
+
+                      <Button
+                        type="button"
+                        onClick={handlePaystackWithdraw}
+                        disabled={
+                          submittingPayout ||
+                          !linkedBank ||
+                          numericLocalInput <= 0 ||
+                          belowMinPaystack ||
+                          exceedsBalancePaystack
+                        }
+                        className="w-full h-12 bg-primary font-bold text-primary-foreground flex items-center justify-center gap-2"
+                      >
+                        {submittingPayout ? (
+                          <>
+                            <Loader2 size={16} className="animate-spin" /> Sending Paystack Payout...
+                          </>
+                        ) : (
+                          <>
+                            <ArrowUpRight size={16} /> Withdraw to Linked Bank via Paystack
+                          </>
+                        )}
+                      </Button>
+                    </div>
+                  </>
+                ) : (
+                  /* NOWPayments Crypto Payout — Available for ALL countries, strictly in user's country currency */
+                  <div className="space-y-5">
+                    <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4">
+                      <div className="flex items-center justify-between">
+                        <p className="font-bold flex items-center gap-2 text-sm">
+                          <WalletCards size={18} className="text-primary" /> NOWPayments Crypto Payout
+                        </p>
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-400">
+                          All Countries Worldwide
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Available for every country. Minimum withdrawal is{" "}
+                        <strong>{minLocalFormatted} {localCurrency}</strong>.
+                      </p>
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between mb-2">
+                        <label className="text-sm font-bold">Amount ({localCurrency})</label>
+                        <button
+                          type="button"
+                          onClick={() => setCryptoAmountInput(maxLocalInputValue)}
+                          className="text-xs font-bold text-primary hover:underline cursor-pointer"
+                        >
+                          Use Max ({balanceLocalFormatted})
+                        </button>
+                      </div>
+                      <Input
+                        type="number"
+                        min={minLocal}
+                        step={inputStep}
+                        value={cryptoAmountInput}
+                        onChange={(e) => setCryptoAmountInput(e.target.value)}
+                        placeholder={`Enter amount in ${localCurrency} (min ${minLocalFormatted})`}
+                        className="h-12 text-base font-semibold"
+                      />
+                    </div>
+
+                    {numericCryptoLocal > 0 && (
+                      <div className="rounded-xl border border-primary/20 bg-primary/5 p-3.5 text-xs space-y-1.5">
+                        <div className="flex justify-between text-muted-foreground">
+                          <span>Withdrawal Amount</span>
+                          <span className="font-mono font-semibold text-foreground">
+                            {formatLocalValue(numericCryptoLocal, symbol, localCurrency, localPerUsd)} {localCurrency}
+                          </span>
+                        </div>
+                        <div className="flex justify-between text-amber-400">
+                          <span>Administrator Commission (30% fee)</span>
+                          <span className="font-mono font-semibold">
+                            -{formatLocalValue(cryptoCommissionLocal, symbol, localCurrency, localPerUsd)} {localCurrency}
+                          </span>
+                        </div>
+                        <div className="flex justify-between border-t border-border/60 pt-1.5 font-bold text-[#00ff88]">
+                          <span>Net Crypto Payout (70%)</span>
+                          <span className="font-mono">
+                            {formatLocalValue(cryptoNetLocal, symbol, localCurrency, localPerUsd)} {localCurrency}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
+                    {numericCryptoLocal > 0 && belowMinCrypto && (
+                      <p className="text-xs font-semibold text-destructive">
+                        Minimum withdrawal is {minLocalFormatted} {localCurrency}.
+                      </p>
+                    )}
+                    {numericCryptoLocal > 0 && exceedsBalanceCrypto && (
+                      <p className="text-xs font-semibold text-destructive">
+                        Amount exceeds your available balance ({balanceLocalFormatted} {localCurrency}).
+                      </p>
+                    )}
+
+                    <div>
+                      <label className="mb-2 block text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                        Select Crypto Network
+                      </label>
+                      <select
+                        value={cryptoCurrency}
+                        onChange={(e) => setCryptoCurrency(e.target.value)}
+                        className="w-full h-10 rounded-lg border border-border bg-background px-3 text-sm outline-none"
+                      >
+                        <option value="usdttrc20">USDT (TRC20)</option>
+                        <option value="btc">Bitcoin (BTC)</option>
+                        <option value="eth">Ethereum (ETH)</option>
+                        <option value="ltc">Litecoin (LTC)</option>
+                        <option value="trx">TRON (TRX)</option>
+                        <option value="sol">Solana (SOL)</option>
+                        <option value="ton">Toncoin (TON)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="mb-2 block text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                        Destination Wallet Address
+                      </label>
+                      <Input
+                        value={cryptoAddress}
+                        onChange={(e) => setCryptoAddress(e.target.value)}
+                        placeholder="Enter your crypto wallet address"
+                      />
+                    </div>
+
+                    <Button
+                      className="w-full h-12 bg-primary font-bold text-primary-foreground"
+                      disabled={
+                        cryptoMutation.isPending ||
+                        numericCryptoLocal <= 0 ||
+                        belowMinCrypto ||
+                        exceedsBalanceCrypto ||
+                        !cryptoAddress.trim()
+                      }
+                      onClick={() => cryptoMutation.mutate()}
+                    >
+                      {cryptoMutation.isPending ? (
+                        <span className="flex items-center gap-2">
+                          <Loader2 size={16} className="animate-spin" /> Processing Crypto Payout...
+                        </span>
+                      ) : (
+                        "Request NOWPayments Crypto Payout"
+                      )}
+                    </Button>
+                  </div>
+                )}
+              </>
             )}
           </section>
 
@@ -892,15 +1081,17 @@ export default function Withdraw() {
               <h2 className="font-bold">Withdrawal checklist</h2>
               <ul className="mt-5 space-y-4 text-sm text-muted-foreground">
                 <li>
-                  Minimum withdrawal is <strong>₦1,000</strong> (or live USD equivalent).
+                  Minimum withdrawal is <strong>{minLocalFormatted} {localCurrency}</strong>.
+                </li>
+                <li>
+                  <strong>NOWPayments Crypto</strong> payouts are available in every country worldwide.
                 </li>
                 <li>
                   {isSupported
-                    ? "Supported countries must link a Paystack-verified bank account before requesting a bank payout."
-                    : "Non-Paystack countries withdraw exclusively via NOWPayments crypto payout."}
+                    ? `Paystack Bank Payouts show only institutions & channel types for ${config?.countryName || config?.countryCode}.`
+                    : "Paystack bank payouts are reserved for supported African countries."}
                 </li>
                 <li>A 30% administrator commission fee is automatically deducted from withdrawals.</li>
-                <li>Double-check your linked bank or wallet address before submitting.</li>
               </ul>
             </div>
           </aside>

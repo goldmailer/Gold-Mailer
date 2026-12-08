@@ -26,7 +26,7 @@ export function WalletSummary({ compact: _compact = false }: { compact?: boolean
     <div className="rounded-2xl border border-white/10 bg-[#1a1a1a] p-4">
       <div className="flex items-center justify-between text-xs text-[#888888]">
         <span className="flex items-center gap-2">
-          <Wallet size={14} className="text-[#00ff88]" /> Task Earning Wallet (USD)
+          <Wallet size={14} className="text-[#00ff88]" /> Task Earning Wallet ({conversion.currencyCode})
         </span>
         <Link href="/withdraw" className="text-[#888888] hover:text-[#00ff88] transition-colors">
           <ArrowUpRight size={14} />
@@ -36,17 +36,12 @@ export function WalletSummary({ compact: _compact = false }: { compact?: boolean
       <p className="mt-3 text-2xl font-black text-[#00ff88] tabular-nums">
         {isLoading
           ? "—"
-          : conversion.currencyCode !== "USD"
-          ? `Available: $${usdVal.toFixed(2)} (≈ ${conversion.symbol}${conversion.formatted} ${conversion.currencyCode})`
-          : `Available: $${usdVal.toFixed(2)} USD`}
+          : `${conversion.symbol}${conversion.formatted} ${conversion.currencyCode}`}
       </p>
 
       <p className="mt-1 text-[11px] text-[#888888] flex items-center gap-1">
         <Sparkles size={11} className="text-[#00ff88]" />
         Withdrawable via Bank Transfer or Crypto
-        {conversion.currencyCode !== "USD" && (
-          <span>· Live rate: 1 USD = {conversion.symbol}{conversion.rate.toLocaleString()}</span>
-        )}
       </p>
     </div>
   );

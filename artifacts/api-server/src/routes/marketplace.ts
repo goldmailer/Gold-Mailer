@@ -7,7 +7,9 @@ import { sendNewTaskBroadcastEmail } from "../lib/email";
 import { verifyTaskScreenshotWithExistingAI } from "../lib/ai-verify";
 import { getBlockedUserIds, notifyFollowersOnPost } from "./social-block-report";
 import { fetchLiveExchangeRates } from "../lib/exchange-rates";
-import { getMinUsdEquivalent, isPaystackSupportedCountry, normalizeCountryCode } from "../lib/paystack";
+import { getAppBaseUrl } from "../lib/paystack";
+import { formatCurrencyValue } from "../lib/country-currencies";
+import { computeCountryMinimums, getRateSafe } from "../lib/payment-settings";
 
 const router = Router();
 export function roundMoney(val: any): number {
@@ -1436,28 +1438,58 @@ router.post("/marketplace/my-tasks/:id/cancel", requireAuth, handleCancelTask);
 router.post("/my-tasks/:id/cancel", requireAuth, handleCancelTask);
 
 router.post("/payments/nowpayments/deposit", requireAuth, async (req, res) => {
-  const amount = getNumber(req.body?.amount);
+  const rawAmount = getNumber(req.body?.amount);
   const currency = String(req.body?.currency ?? "usd").toLowerCase();
   const apiKey = process.env.NOWPAYMENTS_API_KEY;
   if (!apiKey) {
     res.status(503).json({ error: "NowPayments is not configured yet" });
     return;
   }
-  if (!Number.isFinite(amount) || amount < 5) {
-    res.status(400).json({ error: "Deposit must be at least $5" });
+  const userRow = await pool.query(`SELECT country FROM users WHERE id = $1 LIMIT 1`, [req.session.userId]);
+  const userCountry = userRow.rows[0]?.country;
+  const { rates } = await fetchLiveExchangeRates();
+  const {
+    settings,
+    countryInfo,
+    localRate,
+    minDepositUsd,
+    minDepositLocal,
+  } = await computeCountryMinimums(userCountry, rates);
+
+  const inputCurrency = String(req.body?.inputCurrency || countryInfo.currencyCode).trim().toUpperCase();
+  const inputRate = getRateSafe(rates, inputCurrency);
+  const usdAmount = inputCurrency === "USD" ? roundMoney(rawAmount) : roundMoney(rawAmount / inputRate);
+  const userLocalAmount =
+    inputCurrency === countryInfo.currencyCode
+      ? Number(rawAmount.toFixed(2))
+      : Number((usdAmount * localRate).toFixed(2));
+
+  const belowMin =
+    !Number.isFinite(rawAmount) ||
+    rawAmount <= 0 ||
+    (countryInfo.currencyCode === settings.minDepositCurrency
+      ? userLocalAmount + 0.001 < minDepositLocal
+      : userLocalAmount + 0.001 < minDepositLocal && usdAmount + 0.005 < minDepositUsd);
+
+  if (belowMin) {
+    res.status(400).json({
+      error: `NOWPayments deposit must be at least ${formatCurrencyValue(minDepositLocal, countryInfo.currencySymbol, countryInfo.currencyCode, localRate)} ${countryInfo.currencyCode}.`,
+    });
     return;
   }
+
+  const appBase = getAppBaseUrl(req);
   const invoiceResponse = await fetch("https://api.nowpayments.io/v1/invoice", {
     method: "POST",
     headers: { "x-api-key": apiKey, "Content-Type": "application/json" },
     body: JSON.stringify({
-      price_amount: Number(amount.toFixed(2)),
+      price_amount: Number(usdAmount.toFixed(2)),
       price_currency: "usd",
       order_id: `advertising-${req.session.userId}-${Date.now()}`,
       order_description: "Task Nest Advertising Wallet deposit",
-      ipn_callback_url: `${req.protocol}://${req.get("host")}/api/webhooks/nowpayments`,
-      success_url: `${req.protocol}://${req.get("host")}/deposit?status=success`,
-      cancel_url: `${req.protocol}://${req.get("host")}/deposit?status=cancelled`,
+      ipn_callback_url: `${appBase}/api/webhooks/nowpayments`,
+      success_url: `${appBase}/deposit?gateway=nowpayments&status=success`,
+      cancel_url: `${appBase}/deposit?gateway=nowpayments&status=cancelled`,
       ...(currency !== "usd" ? { pay_currency: currency } : {}),
     }),
   });
@@ -1468,9 +1500,17 @@ router.post("/payments/nowpayments/deposit", requireAuth, async (req, res) => {
   }
   await pool.query(
     `INSERT INTO marketplace_deposits (user_id, invoice_id, amount, currency) VALUES ($1, $2, $3, $4)`,
-    [req.session.userId, String(invoice.id), amount, currency],
+    [req.session.userId, String(invoice.id), usdAmount, currency],
   );
-  res.json({ invoiceId: invoice.id, invoiceUrl: invoice.invoice_url, amount, currency });
+  res.json({
+    invoiceId: invoice.id,
+    invoiceUrl: invoice.invoice_url,
+    amount: usdAmount,
+    displayCurrency: countryInfo.currencyCode,
+    displaySymbol: countryInfo.currencySymbol,
+    displayAmount: userLocalAmount,
+    currency,
+  });
 });
 
 function sortObject(value: any): any {
@@ -1535,38 +1575,66 @@ router.post("/webhooks/nowpayments", async (req, res) => {
 });
 
 const handleCryptoPayout = async (req: any, res: any) => {
-  const amount = getNumber(req.body?.amount);
+  const rawAmount = getNumber(req.body?.amount);
   const payCurrency = String(req.body?.payCurrency ?? req.body?.currency ?? "usdttrc20").toLowerCase();
   const payoutAddress = String(req.body?.payoutAddress ?? req.body?.address ?? "").trim();
 
-  const userCountryRes = await pool.query(`SELECT country FROM users WHERE id = $1 LIMIT 1`, [req.session.userId]);
-  const userCountry = normalizeCountryCode(userCountryRes.rows[0]?.country);
-  if (isPaystackSupportedCountry(userCountry)) {
+  const userCountryRow = await pool.query(`SELECT country FROM users WHERE id = $1 LIMIT 1`, [req.session.userId]);
+  const userCountry = userCountryRow.rows[0]?.country;
+  const { rates } = await fetchLiveExchangeRates();
+  const {
+    settings,
+    countryInfo,
+    localRate,
+    minWithdrawUsd,
+    minWithdrawLocal,
+  } = await computeCountryMinimums(userCountry, rates);
+
+  const inputCurrency = String(req.body?.inputCurrency || countryInfo.currencyCode).trim().toUpperCase();
+  const inputRate = getRateSafe(rates, inputCurrency);
+  const usdGross = inputCurrency === "USD" ? roundMoney(rawAmount) : roundMoney(rawAmount / inputRate);
+  const userLocalAmount =
+    inputCurrency === countryInfo.currencyCode
+      ? Number(rawAmount.toFixed(2))
+      : Number((usdGross * localRate).toFixed(2));
+
+  const belowMin =
+    !Number.isFinite(rawAmount) ||
+    rawAmount <= 0 ||
+    (countryInfo.currencyCode === settings.minWithdrawCurrency
+      ? userLocalAmount + 0.001 < minWithdrawLocal
+      : userLocalAmount + 0.001 < minWithdrawLocal && usdGross + 0.005 < minWithdrawUsd);
+
+  if (belowMin || !payoutAddress) {
     res.status(400).json({
-      error: "Users in Paystack-supported countries must withdraw via their Paystack-linked bank account.",
+      error: `NOWPayments crypto withdrawals require at least ${formatCurrencyValue(minWithdrawLocal, countryInfo.currencySymbol, countryInfo.currencyCode, localRate)} ${countryInfo.currencyCode} and a valid crypto wallet address.`,
     });
     return;
   }
 
-  const { rates } = await fetchLiveExchangeRates();
-  const minUsd = getMinUsdEquivalent(rates);
-  if (!Number.isFinite(amount) || amount < minUsd || !payoutAddress) {
-    res.status(400).json({
-      error: `NOWPayments crypto withdrawals require at least $${minUsd.toFixed(2)} USD (₦1,000 equivalent) and a valid crypto wallet address.`,
-    });
-    return;
-  }
-  const total = Number(amount.toFixed(2));
-  const { adminCut, userAmount: userGets } = splitCommission(total, "withdrawal");
+  let total = Number(usdGross.toFixed(2));
+  let { adminCut, userAmount: userGets } = splitCommission(total, "withdrawal");
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     const user = await client.query(`SELECT balance FROM users WHERE id = $1 FOR UPDATE`, [req.session.userId]);
-    if (!user.rows[0] || Number(user.rows[0].balance) < total) {
-      await client.query("ROLLBACK");
-      res.status(402).json({ error: "Insufficient Earning Wallet balance" });
-      return;
+    const currentBal = Number(user.rows[0]?.balance || 0);
+    if (!user.rows[0] || currentBal < total) {
+      if (user.rows[0] && total - currentBal <= 0.02 && currentBal > 0) {
+        total = roundMoney(currentBal);
+        const recalculated = splitCommission(total, "withdrawal");
+        adminCut = recalculated.adminCut;
+        userGets = recalculated.userAmount;
+      } else {
+        await client.query("ROLLBACK");
+        res.status(402).json({ error: "Insufficient Earning Wallet balance" });
+        return;
+      }
     }
+    const localNet = Number((userGets * localRate).toFixed(2));
+    const formattedLocalNet = formatCurrencyValue(localNet, countryInfo.currencySymbol, countryInfo.currencyCode, localRate);
+    const formattedLocalFee = formatCurrencyValue(Number((adminCut * localRate).toFixed(2)), countryInfo.currencySymbol, countryInfo.currencyCode, localRate);
+
     await client.query(`UPDATE users SET balance = balance - $1, payout_address = $2 WHERE id = $3`, [total, payoutAddress, req.session.userId]);
     const payout = await client.query(
       `INSERT INTO marketplace_payouts (user_id, amount, user_amount, admin_cut, pay_currency, payout_address)
@@ -1579,7 +1647,7 @@ const handleCryptoPayout = async (req: any, res: any) => {
       [
         req.session.userId,
         total,
-        `NOWPayments crypto payout (${payCurrency.toUpperCase()}): $${userGets.toFixed(2)} after 30% administrator commission ($${adminCut.toFixed(2)} fee) [COMMISSION_APPLIED]`,
+        `NOWPayments crypto payout (${payCurrency.toUpperCase()}): ${formattedLocalNet} ${countryInfo.currencyCode} after 30% administrator commission (${formattedLocalFee} fee) [COMMISSION_APPLIED]`,
         `NOWPayments (${payCurrency.toUpperCase()})`,
         payoutAddress,
         payCurrency.toUpperCase(),
@@ -1638,7 +1706,11 @@ const handleCryptoPayout = async (req: any, res: any) => {
       total,
       userGets,
       adminCut,
+      localNet,
+      currency: countryInfo.currencyCode,
+      currencySymbol: countryInfo.currencySymbol,
       status: automatedStatus,
+      message: `NOWPayments crypto payout of ${formattedLocalNet} ${countryInfo.currencyCode} (${payCurrency.toUpperCase()}) submitted for processing.`,
     });
   } catch (error) {
     await client.query("ROLLBACK");

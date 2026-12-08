@@ -1494,7 +1494,7 @@ router.post("/admin/social-verifications/:id/check-bio", requireAdmin, async (re
     if (checkResult.verified) {
       const updated = await pool.query(
         `UPDATE social_verifications
-         SET verified = TRUE, status = 'verified\, verified_at = NOW(), manual_check_needed = FALSE,
+         SET verified = TRUE, status = 'verified', verified_at = NOW(), manual_check_needed = FALSE,
              failure_reason = NULL, bio_snippet = $1, updated_at = NOW()
          WHERE id = $2
          RETURNING *`,
@@ -1525,7 +1525,7 @@ router.post("/admin/social-verifications/:id/check-bio", requireAdmin, async (re
     } else {
       const updated = await pool.query(
         `UPDATE social_verifications
-         SET status = 'pending\, failure_reason = $1, bio_snippet = $2, updated_at = NOW()
+         SET status = 'pending', failure_reason = $1, bio_snippet = $2, updated_at = NOW()
          WHERE id = $3
          RETURNING *`,
         [checkResult.reason || "Code not found in bio", checkResult.bioSnippet || "", id]
@@ -1548,7 +1548,7 @@ router.post("/admin/social-verifications/:id/check-bio", requireAdmin, async (re
 router.post("/admin/social-verifications/check-all", requireAdmin, async (req, res) => {
   try {
     const pending = await pool.query(
-      `SELECT * FROM social_verifications WHERE status IN ('pending\, 'pending_verification\) AND verified = FALSE LIMIT 30`
+      `SELECT * FROM social_verifications WHERE status IN ('pending', 'pending_verification') AND verified = FALSE LIMIT 30`
     );
     const { verifyBioCode } = await import("../lib/social-verifier");
     let verifiedCount = 0;
@@ -1558,7 +1558,7 @@ router.post("/admin/social-verifications/check-all", requireAdmin, async (req, r
         if (checkResult.verified) {
           await pool.query(
             `UPDATE social_verifications
-             SET verified = TRUE, status = 'verified\, verified_at = NOW(), manual_check_needed = FALSE,
+             SET verified = TRUE, status = 'verified', verified_at = NOW(), manual_check_needed = FALSE,
                  failure_reason = NULL, bio_snippet = $1, updated_at = NOW()
              WHERE id = $2`,
             [checkResult.bioSnippet || row.code, row.id]
@@ -1577,6 +1577,73 @@ router.post("/admin/social-verifications/check-all", requireAdmin, async (req, r
     res.json({ success: true, processed: pending.rowCount, verified: verifiedCount });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || "Check all failed" });
+  }
+});
+
+// GET /api/admin/settings/payment-minimums — Read editable deposit & withdrawal minimums
+router.get("/admin/settings/payment-minimums", requireAdmin, async (_req, res) => {
+  try {
+    const { getPaymentMinimumSettings, getRateSafe } = await import("../lib/payment-settings");
+    const { fetchLiveExchangeRates } = await import("../lib/exchange-rates");
+    const [settings, rateData] = await Promise.all([
+      getPaymentMinimumSettings(),
+      fetchLiveExchangeRates(),
+    ]);
+    const ngnRate = getRateSafe(rateData.rates, "NGN");
+    res.json({
+      ...settings,
+      ngnPerUsd: ngnRate,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Failed to load payment minimums" });
+  }
+});
+
+// POST /api/admin/settings/payment-minimums — Save editable deposit & withdrawal minimums
+router.post("/admin/settings/payment-minimums", requireAdmin, async (req, res) => {
+  try {
+    const minDepositAmount = Number(req.body?.minDepositAmount);
+    const minWithdrawAmount = Number(req.body?.minWithdrawAmount);
+    const minDepositCurrency = String(req.body?.minDepositCurrency || "NGN").trim().toUpperCase();
+    const minWithdrawCurrency = String(req.body?.minWithdrawCurrency || "NGN").trim().toUpperCase();
+
+    if (!Number.isFinite(minDepositAmount) || minDepositAmount <= 0) {
+      res.status(400).json({ error: "Minimum deposit amount must be greater than 0." });
+      return;
+    }
+    if (!Number.isFinite(minWithdrawAmount) || minWithdrawAmount <= 0) {
+      res.status(400).json({ error: "Minimum withdrawal amount must be greater than 0." });
+      return;
+    }
+    if (minDepositCurrency !== "NGN" && minDepositCurrency !== "USD") {
+      res.status(400).json({ error: "Minimum deposit currency must be NGN or USD." });
+      return;
+    }
+    if (minWithdrawCurrency !== "NGN" && minWithdrawCurrency !== "USD") {
+      res.status(400).json({ error: "Minimum withdrawal currency must be NGN or USD." });
+      return;
+    }
+
+    const { savePaymentMinimumSettings, getRateSafe } = await import("../lib/payment-settings");
+    const { fetchLiveExchangeRates } = await import("../lib/exchange-rates");
+    const [saved, rateData] = await Promise.all([
+      savePaymentMinimumSettings({
+        minDepositAmount,
+        minDepositCurrency,
+        minWithdrawAmount,
+        minWithdrawCurrency,
+      }),
+      fetchLiveExchangeRates(),
+    ]);
+
+    res.json({
+      success: true,
+      ...saved,
+      ngnPerUsd: getRateSafe(rateData.rates, "NGN"),
+      message: "Deposit and withdrawal minimum settings updated successfully.",
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Failed to save payment minimums" });
   }
 });
 

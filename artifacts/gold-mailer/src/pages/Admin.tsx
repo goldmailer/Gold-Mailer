@@ -69,8 +69,8 @@ function TopUpModal({ userId, onClose }: { userId: number; onClose: () => void }
       <div className="bg-card border border-border rounded-2xl p-6 w-80 shadow-2xl">
         <h3 className="font-bold mb-4">Top Up Balance</h3>
         <div className="relative mb-4">
-          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground font-bold">₦</span>
-          <Input type="number" value={amount} onChange={e => setAmount(e.target.value)} placeholder="Amount" className="pl-7" />
+          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground font-bold">$</span>
+          <Input type="number" value={amount} onChange={e => setAmount(e.target.value)} placeholder="Amount (USD ledger)" className="pl-7" />
         </div>
         <div className="flex gap-2">
           <Button variant="outline" className="flex-1" onClick={onClose}>Cancel</Button>
@@ -235,8 +235,8 @@ export default function Admin() {
 
   const handleClearWallet = async (u: any) => {
     const balanceUsd = Number(u.balance) || 0;
-    const nairaFormatted = Math.round(balanceUsd * getLiveUsdToNgnRate()).toLocaleString("en-NG");
-    if (!confirm(`Clear ₦${nairaFormatted} to $0? This cannot be undone.`)) return;
+    const conv = convertUsdToLocal(balanceUsd, u.country);
+    if (!confirm(`Clear ${conv.symbol}${conv.formatted} ${conv.currencyCode} to 0? This cannot be undone.`)) return;
 
     setClearingUserId(u.id);
     try {
@@ -511,17 +511,81 @@ export default function Admin() {
   const [microjobFixedPrice, setMicrojobFixedPrice] = useState<string>("");
   const [savingSeparatePricing, setSavingSeparatePricing] = useState(false);
 
+  // Editable Deposit & Withdrawal Minimums setup
+  const [minDepositAmount, setMinDepositAmount] = useState<string>("1000");
+  const [minDepositCurrency, setMinDepositCurrency] = useState<"NGN" | "USD">("NGN");
+  const [minWithdrawAmount, setMinWithdrawAmount] = useState<string>("1000");
+  const [minWithdrawCurrency, setMinWithdrawCurrency] = useState<"NGN" | "USD">("NGN");
+  const [savingMinimums, setSavingMinimums] = useState(false);
+
   useEffect(() => {
     if (tab === "settings") {
-      fetch("/api/admin/settings/pricing-config")
+      const headers: Record<string, string> = {};
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+
+      fetch("/api/admin/settings/pricing-config", { credentials: "include", headers })
         .then((r) => r.json())
         .then((d) => {
           setTaskFixedPrice(d.taskPrice !== null && d.taskPrice !== undefined ? String(d.taskPrice) : "");
           setMicrojobFixedPrice(d.microjobPrice !== null && d.microjobPrice !== undefined ? String(d.microjobPrice) : "");
         })
         .catch(() => {});
+
+      fetch("/api/admin/settings/payment-minimums", { credentials: "include", headers })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (!d) return;
+          if (d.minDepositAmount !== undefined) setMinDepositAmount(String(d.minDepositAmount));
+          if (d.minDepositCurrency === "USD" || d.minDepositCurrency === "NGN") {
+            setMinDepositCurrency(d.minDepositCurrency);
+          }
+          if (d.minWithdrawAmount !== undefined) setMinWithdrawAmount(String(d.minWithdrawAmount));
+          if (d.minWithdrawCurrency === "USD" || d.minWithdrawCurrency === "NGN") {
+            setMinWithdrawCurrency(d.minWithdrawCurrency);
+          }
+        })
+        .catch(() => {});
     }
-  }, [tab]);
+  }, [tab, token]);
+
+  const handleSavePaymentMinimums = async () => {
+    const dep = Number(minDepositAmount);
+    const wd = Number(minWithdrawAmount);
+    if (!Number.isFinite(dep) || dep <= 0 || !Number.isFinite(wd) || wd <= 0) {
+      toast({
+        title: "Invalid Minimum Amount",
+        description: "Both minimum deposit and minimum withdrawal must be greater than 0.",
+        variant: "destructive",
+      });
+      return;
+    }
+    setSavingMinimums(true);
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      const res = await fetch("/api/admin/settings/payment-minimums", {
+        method: "POST",
+        credentials: "include",
+        headers,
+        body: JSON.stringify({
+          minDepositAmount: dep,
+          minDepositCurrency,
+          minWithdrawAmount: wd,
+          minWithdrawCurrency,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to save payment minimums");
+      toast({
+        title: "Payment Minimums Saved",
+        description: `Deposit min: ${minDepositCurrency === "NGN" ? "₦" : "$"}${dep.toLocaleString()} ${minDepositCurrency} · Withdrawal min: ${minWithdrawCurrency === "NGN" ? "₦" : "$"}${wd.toLocaleString()} ${minWithdrawCurrency}`,
+      });
+    } catch (err: any) {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } finally {
+      setSavingMinimums(false);
+    }
+  };
 
   const handleSaveSeparatePricing = async () => {
     setSavingSeparatePricing(true);
@@ -2088,17 +2152,16 @@ export default function Admin() {
                           <span className="font-mono text-xs bg-background px-2 py-1 rounded border border-border">{u.plainPassword ?? "—"}</span>
                         </td>
                         <td className="py-3 px-3">
-                          <span className="font-bold text-primary block">{fmt(Number(u.balance) || 0)}</span>
                           {(() => {
                             try {
-                              const conv = typeof convertUsdToLocal === "function" ? convertUsdToLocal(Number(u.balance) || 0, u.country) : null;
-                              return conv ? (
-                                <span className="text-[11px] text-muted-foreground">
-                                  ≈ {conv.symbol}{conv.formatted} {conv.currencyCode}
+                              const conv = convertUsdToLocal(Number(u.balance) || 0, u.country);
+                              return (
+                                <span className="font-bold text-primary block">
+                                  {conv.symbol}{conv.formatted} {conv.currencyCode}
                                 </span>
-                              ) : null;
+                              );
                             } catch {
-                              return null;
+                              return <span className="font-bold text-primary block">{fmt(Number(u.balance) || 0)}</span>;
                             }
                           })()}
                         </td>
@@ -2461,6 +2524,100 @@ export default function Admin() {
         {/* ── SETTINGS TAB ── */}
         {tab === "settings" && (
           <div className="max-w-lg space-y-8">
+
+            {/* ── Deposit & Withdrawal Minimum Setup ── */}
+            <div className="bg-card border border-border rounded-2xl p-6 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-bold text-lg mb-1">Deposit & Withdrawal Minimum Setup</h2>
+                  <p className="text-muted-foreground text-xs">
+                    Set the global minimum deposit and withdrawal limits. Each country automatically converts these minimums into its own local currency.
+                  </p>
+                </div>
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0">
+                  Editable Limits
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-foreground block">
+                    Minimum Deposit Amount
+                  </label>
+                  <div className="flex gap-2">
+                    <Input
+                      type="number"
+                      step="1"
+                      min="1"
+                      value={minDepositAmount}
+                      onChange={(e) => setMinDepositAmount(e.target.value)}
+                      placeholder="1000"
+                      className="text-sm font-semibold"
+                    />
+                    <select
+                      value={minDepositCurrency}
+                      onChange={(e) => setMinDepositCurrency(e.target.value === "USD" ? "USD" : "NGN")}
+                      className="h-10 rounded-lg border border-border bg-background px-2.5 text-xs font-bold outline-none"
+                    >
+                      <option value="NGN">₦ NGN</option>
+                      <option value="USD">$ USD</option>
+                    </select>
+                  </div>
+                  <p className="text-[10px] text-muted-foreground">Applied across Paystack & NOWPayments deposits</p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-foreground block">
+                    Minimum Withdrawal Amount
+                  </label>
+                  <div className="flex gap-2">
+                    <Input
+                      type="number"
+                      step="1"
+                      min="1"
+                      value={minWithdrawAmount}
+                      onChange={(e) => setMinWithdrawAmount(e.target.value)}
+                      placeholder="1000"
+                      className="text-sm font-semibold"
+                    />
+                    <select
+                      value={minWithdrawCurrency}
+                      onChange={(e) => setMinWithdrawCurrency(e.target.value === "USD" ? "USD" : "NGN")}
+                      className="h-10 rounded-lg border border-border bg-background px-2.5 text-xs font-bold outline-none"
+                    >
+                      <option value="NGN">₦ NGN</option>
+                      <option value="USD">$ USD</option>
+                    </select>
+                  </div>
+                  <p className="text-[10px] text-muted-foreground">Applied across Paystack & NOWPayments payouts</p>
+                </div>
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setMinDepositAmount("1000");
+                    setMinDepositCurrency("NGN");
+                    setMinWithdrawAmount("1000");
+                    setMinWithdrawCurrency("NGN");
+                  }}
+                  className="text-xs text-muted-foreground"
+                >
+                  Reset to ₦1,000
+                </Button>
+                <Button
+                  type="button"
+                  onClick={handleSavePaymentMinimums}
+                  disabled={savingMinimums}
+                  className="flex-1 bg-primary text-primary-foreground font-bold text-xs"
+                >
+                  {savingMinimums ? "Saving..." : "Save Minimum Limits"}
+                </Button>
+              </div>
+            </div>
 
             {/* ── Separate Pricing for Tasks vs Microjobs (Blank Default) ── */}
             <div className="bg-card border border-border rounded-2xl p-6 space-y-4">

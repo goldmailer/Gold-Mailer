@@ -3,19 +3,21 @@ import { randomBytes } from "node:crypto";
 import { pool } from "@workspace/db";
 import { requireAuth } from "../lib/auth-middleware";
 import { fetchLiveExchangeRates } from "../lib/exchange-rates";
+import { formatCurrencyValue, getCurrencyForCountry } from "../lib/country-currencies";
+import { computeCountryMinimums, getRateSafe } from "../lib/payment-settings";
 import {
   DEPOSIT_FEE_RATE,
-  MIN_NGN_AMOUNT,
   PAYSTACK_SUPPORTED_COUNTRIES,
   WITHDRAW_COMMISSION_RATE,
+  formatPaystackBankType,
   getAppBaseUrl,
-  getMinUsdEquivalent,
   getPaystackCountryConfig,
   getPaystackPublicKey,
   getPaystackSecretKey,
   isPaystackSupportedCountry,
   normalizeCountryCode,
   paystackRequest,
+  paystackRequestRaw,
   refundPaystackWithdrawal,
   roundMoney,
   settlePaystackDeposit,
@@ -28,13 +30,105 @@ interface CachedBank {
   name: string;
   code: string;
   type: string;
+  typeLabel: string;
   currency: string;
   country: string;
   slug?: string;
 }
 
-const bankListCache = new Map<string, { banks: CachedBank[]; fetchedAt: number }>();
+const bankListCache = new Map<string, { banks: CachedBank[]; bankTypes: Array<{ type: string; label: string }>; fetchedAt: number }>();
 const BANK_CACHE_TTL_MS = 30 * 60 * 1000;
+
+function doesBankBelongToCountry(bank: any, config: { paystackCountryParam: string; paystackCountryAliases: string[]; currency: string }): boolean {
+  if (!bank || !bank.code || !bank.name || bank.active === false || bank.is_deleted === true) {
+    return false;
+  }
+  if (bank.currency) {
+    const bankCurr = String(bank.currency).trim().toUpperCase();
+    if (bankCurr && bankCurr !== config.currency) return false;
+  }
+  if (bank.country) {
+    const bankCountry = String(bank.country)
+      .trim()
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+    const matchesCountry = config.paystackCountryAliases.some(
+      (alias) => alias.normalize("NFD").replace(/[\u0300-\u036f]/g, "") === bankCountry,
+    );
+    if (!matchesCountry) return false;
+  }
+  return true;
+}
+
+async function fetchAllPaystackBanksForCountry(config: NonNullable<ReturnType<typeof getPaystackCountryConfig>>) {
+  const seen = new Set<string>();
+  const banks: CachedBank[] = [];
+
+  const collectPages = async (baseQuery: string, fallbackType: string) => {
+    let nextCursor: string | null = null;
+    let page = 0;
+    while (page < 12) {
+      page++;
+      const cursorParam: string = nextCursor ? `&next=${encodeURIComponent(nextCursor)}` : "";
+      const resp: { data: any[]; meta?: { next?: string | null } } = await paystackRequestRaw<any[]>(
+        `/bank?${baseQuery}&use_cursor=true&perPage=100${cursorParam}`,
+      );
+      const list = Array.isArray(resp.data) ? resp.data : [];
+      for (const b of list) {
+        if (!doesBankBelongToCountry(b, config)) continue;
+        const resolvedType = String(b.type || fallbackType || config.recipientType).trim().toLowerCase();
+        const code = String(b.code).trim();
+        const key = `${code}:${resolvedType}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        banks.push({
+          name: String(b.name).trim(),
+          code,
+          type: resolvedType,
+          typeLabel: formatPaystackBankType(resolvedType),
+          currency: String(b.currency || config.currency).trim().toUpperCase(),
+          country: config.countryCode,
+          slug: b.slug ? String(b.slug) : undefined,
+        });
+      }
+      if (!resp.meta?.next || list.length === 0) break;
+      nextCursor = String(resp.meta.next);
+    }
+  };
+
+  // Fetch default list + every supported bank/wallet type for this African country
+  const queries: Array<{ query: string; fallbackType: string }> = [
+    {
+      query: `country=${encodeURIComponent(config.paystackCountryParam)}&currency=${encodeURIComponent(config.currency)}`,
+      fallbackType: config.recipientType,
+    },
+    ...config.bankTypes.map((t) => ({
+      query: `country=${encodeURIComponent(config.paystackCountryParam)}&currency=${encodeURIComponent(config.currency)}&type=${encodeURIComponent(t)}`,
+      fallbackType: t,
+    })),
+  ];
+
+  const results = await Promise.allSettled(
+    queries.map((q) => collectPages(q.query, q.fallbackType)),
+  );
+
+  // If every single Paystack call failed, surface the error
+  if (banks.length === 0 && results.every((r) => r.status === "rejected")) {
+    const firstErr = results.find((r): r is PromiseRejectedResult => r.status === "rejected")?.reason;
+    throw firstErr || new Error("Unable to fetch bank list from Paystack");
+  }
+
+  banks.sort((a, b) => a.name.localeCompare(b.name));
+
+  const typeMap = new Map<string, string>();
+  for (const b of banks) {
+    if (!typeMap.has(b.type)) typeMap.set(b.type, b.typeLabel);
+  }
+  const bankTypes = Array.from(typeMap.entries()).map(([type, label]) => ({ type, label }));
+
+  return { banks, bankTypes };
+}
 
 function mapLinkedBank(row: any) {
   if (!row?.paystack_recipient_code || !row?.paystack_account_number) return null;
@@ -54,41 +148,63 @@ function mapLinkedBank(row: any) {
 // GET /payments/config — Gateway capability & minimum rules for user's country
 router.get("/payments/config", async (req, res) => {
   try {
-    let userCountry = String(req.query.country || "").trim().toUpperCase();
-    if (!userCountry && req.session?.userId) {
+    let userCountry = "";
+    if (req.session?.userId) {
       const uRes = await pool.query(`SELECT country FROM users WHERE id = $1 LIMIT 1`, [req.session.userId]);
       userCountry = normalizeCountryCode(uRes.rows[0]?.country);
     }
-    if (!userCountry) userCountry = "NG";
+    if (!userCountry) {
+      userCountry = normalizeCountryCode(String(req.query.country || ""));
+    }
 
     const { rates } = await fetchLiveExchangeRates();
-    const ngnRate = Number(rates?.NGN) > 0 ? Number(rates.NGN) : 1328.78;
     const supported = isPaystackSupportedCountry(userCountry);
     const countryConfig = getPaystackCountryConfig(userCountry);
-    const minUsd = getMinUsdEquivalent(rates);
-    const localRate = countryConfig ? (Number(rates?.[countryConfig.currency]) || (countryConfig.currency === "NGN" ? ngnRate : 1)) : 1;
-    const minLocal = countryConfig
-      ? countryConfig.currency === "NGN"
-        ? MIN_NGN_AMOUNT
-        : Math.ceil(minUsd * localRate)
-      : minUsd;
+    const {
+      settings,
+      countryInfo,
+      ngnRate,
+      localRate,
+      minDepositUsd,
+      minWithdrawUsd,
+      minDepositLocal,
+      minWithdrawLocal,
+    } = await computeCountryMinimums(userCountry, rates);
 
     res.json({
-      countryCode: userCountry,
+      countryCode: countryInfo.countryCode || userCountry || "NG",
+      countryName: countryInfo.countryName || countryConfig?.name || userCountry,
       isPaystackSupported: supported,
       supportedCountries: Object.keys(PAYSTACK_SUPPORTED_COUNTRIES),
       depositGateway: supported ? "paystack" : "paystack_card",
       payoutGateway: supported ? "paystack" : "nowpayments",
+      nowpaymentsDepositEnabled: true,
+      nowpaymentsPayoutEnabled: true,
+      nowpaymentsConfigured: Boolean(process.env.NOWPAYMENTS_API_KEY?.trim()),
       paystackConfigured: Boolean(getPaystackSecretKey()),
       publicKey: getPaystackPublicKey(),
-      currency: countryConfig?.currency || "USD",
-      currencySymbol: countryConfig?.symbol || "$",
-      minDepositNgn: MIN_NGN_AMOUNT,
-      minWithdrawNgn: MIN_NGN_AMOUNT,
-      minDepositUsd: minUsd,
-      minWithdrawUsd: minUsd,
-      minDepositLocal: minLocal,
-      minWithdrawLocal: minLocal,
+      currency: countryInfo.currencyCode,
+      currencySymbol: countryInfo.currencySymbol,
+      minDepositNgn:
+        settings.minDepositCurrency === "NGN"
+          ? settings.minDepositAmount
+          : Math.round(minDepositUsd * ngnRate),
+      minWithdrawNgn:
+        settings.minWithdrawCurrency === "NGN"
+          ? settings.minWithdrawAmount
+          : Math.round(minWithdrawUsd * ngnRate),
+      minDepositUsd,
+      minWithdrawUsd,
+      minDepositLocal,
+      minWithdrawLocal,
+      minDepositSetting: {
+        amount: settings.minDepositAmount,
+        currency: settings.minDepositCurrency,
+      },
+      minWithdrawSetting: {
+        amount: settings.minWithdrawAmount,
+        currency: settings.minWithdrawCurrency,
+      },
       ngnPerUsd: ngnRate,
       localPerUsd: localRate,
       depositFeeRate: DEPOSIT_FEE_RATE,
@@ -99,76 +215,79 @@ router.get("/payments/config", async (req, res) => {
   }
 });
 
-// GET /payments/paystack/banks — List banks for a Paystack-supported country
+// GET /payments/paystack/banks — List ALL banks & bank types for the user's OWN Paystack-supported African country ONLY
 router.get("/payments/paystack/banks", requireAuth, async (req, res) => {
   try {
     const userRes = await pool.query(`SELECT country FROM users WHERE id = $1 LIMIT 1`, [req.session.userId]);
-    const countryCode = normalizeCountryCode(String(req.query.country || userRes.rows[0]?.country || "NG"));
-    const config = getPaystackCountryConfig(countryCode);
-    if (!config) {
-      res.status(400).json({ error: `Bank linking via Paystack is not supported for country (${countryCode}).` });
-      return;
-    }
-
-    const cached = bankListCache.get(countryCode);
-    if (cached && Date.now() - cached.fetchedAt < BANK_CACHE_TTL_MS && cached.banks.length > 0) {
-      res.json({ countryCode, currency: config.currency, banks: cached.banks });
-      return;
-    }
-
-    const data = await paystackRequest<any[]>(
-      `/bank?country=${encodeURIComponent(config.paystackCountryParam)}&use_cursor=false&perPage=200`,
-    );
-    const seen = new Set<string>();
-    const banks: CachedBank[] = [];
-    for (const b of Array.isArray(data) ? data : []) {
-      if (!b?.code || !b?.name || b.active === false) continue;
-      const key = `${b.code}:${b.type || config.recipientType}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      banks.push({
-        name: String(b.name),
-        code: String(b.code),
-        type: String(b.type || config.recipientType),
-        currency: String(b.currency || config.currency),
-        country: countryCode,
-        slug: b.slug ? String(b.slug) : undefined,
+    const userCountryCode = normalizeCountryCode(userRes.rows[0]?.country);
+    const requestedCountry = req.query.country ? normalizeCountryCode(String(req.query.country)) : userCountryCode;
+    if (requestedCountry !== userCountryCode) {
+      res.status(403).json({
+        error: `You can only view and link banks for your registered country (${userCountryCode}).`,
       });
+      return;
     }
-    banks.sort((a, b) => a.name.localeCompare(b.name));
-    bankListCache.set(countryCode, { banks, fetchedAt: Date.now() });
 
-    res.json({ countryCode, currency: config.currency, banks });
+    const config = getPaystackCountryConfig(userCountryCode);
+    if (!config) {
+      res.status(400).json({
+        error: `Paystack bank linking is only available for supported African countries (${Object.keys(PAYSTACK_SUPPORTED_COUNTRIES).join(", ")}).`,
+      });
+      return;
+    }
+
+    const cached = bankListCache.get(userCountryCode);
+    if (cached && Date.now() - cached.fetchedAt < BANK_CACHE_TTL_MS && cached.banks.length > 0) {
+      res.json({
+        countryCode: userCountryCode,
+        countryName: config.name,
+        currency: config.currency,
+        bankTypes: cached.bankTypes,
+        banks: cached.banks,
+      });
+      return;
+    }
+
+    const { banks, bankTypes } = await fetchAllPaystackBanksForCountry(config);
+    bankListCache.set(userCountryCode, { banks, bankTypes, fetchedAt: Date.now() });
+
+    res.json({
+      countryCode: userCountryCode,
+      countryName: config.name,
+      currency: config.currency,
+      bankTypes,
+      banks,
+    });
   } catch (err: any) {
     res.status(502).json({ error: err?.message || "Unable to fetch bank list from Paystack" });
   }
 });
 
-// POST /payments/paystack/resolve-account — Verify account number & retrieve holder name via Paystack
+// POST /payments/paystack/resolve-account — Verify account number & retrieve holder name via Paystack (user's own supported country only)
 router.post("/payments/paystack/resolve-account", requireAuth, async (req, res) => {
   try {
     const userRes = await pool.query(`SELECT country FROM users WHERE id = $1 LIMIT 1`, [req.session.userId]);
-    const countryCode = normalizeCountryCode(req.body?.country || userRes.rows[0]?.country || "NG");
+    const countryCode = normalizeCountryCode(userRes.rows[0]?.country);
     const config = getPaystackCountryConfig(countryCode);
     if (!config) {
-      res.status(400).json({ error: `Bank verification is only available for Paystack-supported countries.` });
+      res.status(400).json({ error: `Bank verification is only available for Paystack-supported African countries.` });
       return;
     }
 
     const bankCode = String(req.body?.bankCode || "").trim();
     const accountNumber = String(req.body?.accountNumber || "").replace(/\s+/g, "").trim();
-    const bankType = String(req.body?.bankType || config.recipientType).trim();
+    const bankType = String(req.body?.bankType || config.recipientType).trim().toLowerCase();
 
     if (!bankCode || !accountNumber) {
       res.status(400).json({ error: "Bank and account number are required." });
       return;
     }
-    if (countryCode === "NG" && !/^\d{10}$/.test(accountNumber)) {
-      res.status(400).json({ error: "Nigeria bank account numbers must be 10 digits." });
+    if (countryCode === "NG" && bankType === "nuban" && !/^\d{10}$/.test(accountNumber)) {
+      res.status(400).json({ error: "Nigeria NUBAN bank account numbers must be 10 digits." });
       return;
     }
 
-    if (!config.supportsAccountResolution || bankType === "mobile_money") {
+    if (!config.supportsAccountResolution || bankType === "mobile_money" || bankType === "mobile_money_business") {
       res.json({
         resolutionSupported: false,
         accountNumber,
@@ -178,16 +297,20 @@ router.post("/payments/paystack/resolve-account", requireAuth, async (req, res) 
       return;
     }
 
-    const resolved = await paystackRequest<{ account_number: string; account_name: string; bank_id?: number }>(
-      `/bank/resolve?account_number=${encodeURIComponent(accountNumber)}&bank_code=${encodeURIComponent(bankCode)}`,
-    );
-
-    res.json({
-      resolutionSupported: true,
-      accountNumber: resolved.account_number || accountNumber,
-      accountName: resolved.account_name,
-      bankCode,
-    });
+    try {
+      const resolved = await paystackRequest<{ account_number: string; account_name: string; bank_id?: number }>(
+        `/bank/resolve?account_number=${encodeURIComponent(accountNumber)}&bank_code=${encodeURIComponent(bankCode)}`,
+      );
+      res.json({
+        resolutionSupported: true,
+        accountNumber: resolved.account_number || accountNumber,
+        accountName: resolved.account_name,
+        bankCode,
+      });
+    } catch (resolveErr: any) {
+      // If Paystack cannot resolve a specific non-standard institution type, fall back cleanly if non-NG nuban
+      res.status(400).json({ error: resolveErr?.message || "Could not verify this bank account number." });
+    }
   } catch (err: any) {
     res.status(400).json({ error: err?.message || "Could not verify this bank account number." });
   }
@@ -203,13 +326,24 @@ router.get("/payments/paystack/linked-bank", requireAuth, async (req, res) => {
        FROM users WHERE id = $1 LIMIT 1`,
       [req.session.userId],
     );
-    res.json({ linkedBank: mapLinkedBank(result.rows[0]) });
+    const row = result.rows[0];
+    const userCountry = normalizeCountryCode(row?.country);
+    const linkedBank = mapLinkedBank(row);
+    if (
+      !linkedBank ||
+      !isPaystackSupportedCountry(userCountry) ||
+      (linkedBank.country && normalizeCountryCode(linkedBank.country) !== userCountry)
+    ) {
+      res.json({ linkedBank: null });
+      return;
+    }
+    res.json({ linkedBank });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || "Failed to load linked bank" });
   }
 });
 
-// POST /payments/paystack/link-bank — Verify bank account & create Paystack transfer recipient
+// POST /payments/paystack/link-bank — Verify bank account & create Paystack transfer recipient (strictly user's own supported country)
 router.post("/payments/paystack/link-bank", requireAuth, async (req, res) => {
   try {
     const userRes = await pool.query(`SELECT id, country, first_name, last_name FROM users WHERE id = $1 LIMIT 1`, [
@@ -221,10 +355,10 @@ router.post("/payments/paystack/link-bank", requireAuth, async (req, res) => {
       return;
     }
 
-    const countryCode = normalizeCountryCode(req.body?.country || user.country || "NG");
+    const countryCode = normalizeCountryCode(user.country);
     const config = getPaystackCountryConfig(countryCode);
     if (!config) {
-      res.status(400).json({ error: "Bank linking is only available for Paystack-supported countries." });
+      res.status(400).json({ error: "Bank linking is only available for Paystack-supported African countries." });
       return;
     }
 
@@ -232,21 +366,48 @@ router.post("/payments/paystack/link-bank", requireAuth, async (req, res) => {
     const bankName = String(req.body?.bankName || "").trim();
     const accountNumber = String(req.body?.accountNumber || "").replace(/\s+/g, "").trim();
     const rawAccountName = String(req.body?.accountName || "").trim();
-    const allowedRecipientTypes = new Set(["nuban", "ghipss", "mobile_money", "basa", "kepss"]);
+    const allowedRecipientTypes = new Set([
+      "nuban",
+      "ghipss",
+      "mobile_money",
+      "mobile_money_business",
+      "basa",
+      "kepss",
+      "bank",
+    ]);
     const rawType = String(req.body?.bankType || config.recipientType).trim().toLowerCase();
     const recipientType = allowedRecipientTypes.has(rawType) ? rawType : config.recipientType;
+
+    // Ensure the selected bank actually belongs to the user's supported country
+    let cached = bankListCache.get(countryCode);
+    if (!cached) {
+      try {
+        const fetched = await fetchAllPaystackBanksForCountry(config);
+        bankListCache.set(countryCode, { ...fetched, fetchedAt: Date.now() });
+        cached = bankListCache.get(countryCode);
+      } catch {}
+    }
+    const matchedBank = cached?.banks.find(
+      (b) => b.code === bankCode && (b.type === recipientType || !req.body?.bankType),
+    );
+    if (cached && cached.banks.length > 0 && !matchedBank) {
+      res.status(400).json({
+        error: `Selected bank does not belong to your registered country (${config.name}).`,
+      });
+      return;
+    }
 
     if (!bankCode || !bankName || !accountNumber) {
       res.status(400).json({ error: "Bank name, bank code, and account number are required." });
       return;
     }
-    if (countryCode === "NG" && !/^\d{10}$/.test(accountNumber)) {
-      res.status(400).json({ error: "Nigeria bank account numbers must be exactly 10 digits." });
+    if (countryCode === "NG" && recipientType === "nuban" && !/^\d{10}$/.test(accountNumber)) {
+      res.status(400).json({ error: "Nigeria NUBAN bank account numbers must be exactly 10 digits." });
       return;
     }
 
     let verifiedAccountName = rawAccountName;
-    if (config.supportsAccountResolution && recipientType !== "mobile_money") {
+    if (config.supportsAccountResolution && recipientType !== "mobile_money" && recipientType !== "mobile_money_business") {
       const resolved = await paystackRequest<{ account_number: string; account_name: string }>(
         `/bank/resolve?account_number=${encodeURIComponent(accountNumber)}&bank_code=${encodeURIComponent(bankCode)}`,
       );
@@ -263,14 +424,15 @@ router.post("/payments/paystack/link-bank", requireAuth, async (req, res) => {
       }
     }
 
+    const effectiveType = matchedBank?.type || recipientType;
     const recipient = await paystackRequest<{ recipient_code: string; details?: any }>(`/transferrecipient`, {
       method: "POST",
       body: {
-        type: recipientType,
+        type: effectiveType,
         name: verifiedAccountName,
         account_number: accountNumber,
         bank_code: bankCode,
-        currency: config.currency,
+        currency: matchedBank?.currency || config.currency,
       },
     });
 
@@ -296,13 +458,13 @@ router.post("/payments/paystack/link-bank", requireAuth, async (req, res) => {
                  paystack_bank_currency, paystack_bank_type, paystack_linked_at`,
       [
         bankCode,
-        bankName,
+        matchedBank?.name || bankName,
         accountNumber,
         verifiedAccountName,
         recipient.recipient_code,
         countryCode,
-        config.currency,
-        recipientType,
+        matchedBank?.currency || config.currency,
+        effectiveType,
         req.session.userId,
       ],
     );
@@ -360,69 +522,49 @@ router.post("/payments/paystack/deposit", requireAuth, async (req, res) => {
     }
 
     const { rates } = await fetchLiveExchangeRates();
-    const ngnRate = Number(rates?.NGN) > 0 ? Number(rates.NGN) : 1328.78;
-    const minUsd = getMinUsdEquivalent(rates);
-
     const countryCode = normalizeCountryCode(user.country);
     const isSupported = isPaystackSupportedCountry(countryCode);
     const countryConfig = getPaystackCountryConfig(countryCode);
+    const {
+      settings,
+      countryInfo,
+      ngnRate,
+      localRate,
+      minDepositUsd,
+      minDepositLocal,
+    } = await computeCountryMinimums(countryCode, rates);
 
-    const inputCurrency = String(
-      req.body?.inputCurrency || (isSupported && countryConfig ? countryConfig.currency : "USD"),
-    )
+    const inputCurrency = String(req.body?.inputCurrency || countryInfo.currencyCode)
       .trim()
       .toUpperCase();
+    const inputRate = getRateSafe(rates, inputCurrency);
+
+    const usdGross =
+      inputCurrency === "USD" ? roundMoney(rawAmount) : roundMoney(rawAmount / inputRate);
+
+    const userLocalAmount =
+      inputCurrency === countryInfo.currencyCode
+        ? Number(rawAmount.toFixed(2))
+        : Number((usdGross * localRate).toFixed(2));
+
+    const belowMin =
+      countryInfo.currencyCode === settings.minDepositCurrency
+        ? userLocalAmount + 0.001 < minDepositLocal
+        : userLocalAmount + 0.001 < minDepositLocal && usdGross + 0.005 < minDepositUsd;
+
+    if (belowMin) {
+      res.status(400).json({
+        error: `Minimum deposit is ${formatCurrencyValue(minDepositLocal, countryInfo.currencySymbol, countryInfo.currencyCode, localRate)} ${countryInfo.currencyCode}.`,
+      });
+      return;
+    }
 
     let chargeCurrency = isSupported && countryConfig ? countryConfig.currency : "USD";
-    let localAmount = rawAmount;
-    let usdGross = rawAmount;
-    let exchangeRate = 1;
-
-    if (isSupported && countryConfig) {
-      const localRate =
-        countryConfig.currency === "NGN"
-          ? ngnRate
-          : Number(rates?.[countryConfig.currency]) > 0
-            ? Number(rates[countryConfig.currency])
-            : 1;
-      exchangeRate = localRate;
-
-      if (inputCurrency === "USD") {
-        usdGross = roundMoney(rawAmount);
-        localAmount = Number((usdGross * localRate).toFixed(2));
-      } else {
-        localAmount = Number(rawAmount.toFixed(2));
-        usdGross = roundMoney(localAmount / localRate);
-      }
-
-      if (countryCode === "NG") {
-        if (localAmount < MIN_NGN_AMOUNT) {
-          res.status(400).json({ error: `Minimum deposit is ₦${MIN_NGN_AMOUNT.toLocaleString()}.` });
-          return;
-        }
-      } else {
-        const ngnEquiv = usdGross * ngnRate;
-        if (ngnEquiv + 1 < MIN_NGN_AMOUNT) {
-          res.status(400).json({
-            error: `Minimum deposit is equivalent to ₦${MIN_NGN_AMOUNT.toLocaleString()} (~$${minUsd.toFixed(2)} USD).`,
-          });
-          return;
-        }
-      }
-    } else {
-      // Unsupported country -> Paystack Card-only deposit
-      usdGross = roundMoney(rawAmount);
-      const ngnEquiv = usdGross * ngnRate;
-      if (usdGross < minUsd && ngnEquiv + 1 < MIN_NGN_AMOUNT) {
-        res.status(400).json({
-          error: `Minimum card deposit is $${minUsd.toFixed(2)} USD (equivalent to ₦${MIN_NGN_AMOUNT.toLocaleString()}).`,
-        });
-        return;
-      }
-      chargeCurrency = "USD";
-      localAmount = usdGross;
-      exchangeRate = 1;
-    }
+    let chargeAmount =
+      isSupported && countryConfig
+        ? Number((usdGross * localRate).toFixed(2))
+        : usdGross;
+    let exchangeRate = isSupported && countryConfig ? localRate : 1;
 
     const usdFee = roundMoney(usdGross * DEPOSIT_FEE_RATE);
     const usdNet = roundMoney(usdGross - usdFee);
@@ -448,6 +590,8 @@ router.post("/payments/paystack/deposit", requireAuth, async (req, res) => {
               purpose: "advertising_wallet_deposit",
               countryCode,
               channelMode,
+              displayCurrency: countryInfo.currencyCode,
+              displayAmount: userLocalAmount,
               usdGross,
               usdFee,
               usdNet,
@@ -459,15 +603,16 @@ router.post("/payments/paystack/deposit", requireAuth, async (req, res) => {
 
     let initData: { authorization_url: string; access_code: string; reference: string };
     try {
-      initData = await initializeWithCurrency(chargeCurrency, localAmount);
+      initData = await initializeWithCurrency(chargeCurrency, chargeAmount);
     } catch (initErr: any) {
       // If merchant Paystack account does not have USD international settlement enabled yet,
       // fall back to NGN equivalent with card-only channel enabled so global cards still pay seamlessly.
       if (chargeCurrency === "USD" && /currency|not supported/i.test(String(initErr?.message || ""))) {
         chargeCurrency = "NGN";
         exchangeRate = ngnRate;
-        localAmount = Math.max(MIN_NGN_AMOUNT, Number((usdGross * ngnRate).toFixed(2)));
-        initData = await initializeWithCurrency("NGN", localAmount);
+        const minNgnFallback = Math.max(100, Math.round(minDepositUsd * ngnRate));
+        chargeAmount = Math.max(minNgnFallback, Number((usdGross * ngnRate).toFixed(2)));
+        initData = await initializeWithCurrency("NGN", chargeAmount);
       } else {
         throw initErr;
       }
@@ -477,7 +622,7 @@ router.post("/payments/paystack/deposit", requireAuth, async (req, res) => {
       `INSERT INTO paystack_transactions
          (user_id, type, reference, channel_mode, country_code, currency, local_amount, usd_gross, usd_fee, usd_net, exchange_rate, status)
        VALUES ($1, 'deposit', $2, $3, $4, $5, $6, $7, $8, $9, $10, 'pending')`,
-      [user.id, reference, channelMode, countryCode, chargeCurrency, localAmount, usdGross, usdFee, usdNet, exchangeRate],
+      [user.id, reference, channelMode, countryCode, chargeCurrency, chargeAmount, usdGross, usdFee, usdNet, exchangeRate],
     );
 
     res.json({
@@ -485,7 +630,10 @@ router.post("/payments/paystack/deposit", requireAuth, async (req, res) => {
       accessCode: initData.access_code,
       reference: initData.reference || reference,
       currency: chargeCurrency,
-      localAmount,
+      localAmount: chargeAmount,
+      displayCurrency: countryInfo.currencyCode,
+      displaySymbol: countryInfo.currencySymbol,
+      displayAmount: userLocalAmount,
       usdGross,
       usdFee,
       usdNet,
@@ -517,12 +665,22 @@ const handleVerifyDeposit = async (req: any, res: any) => {
       return;
     }
 
+    const { rates } = await fetchLiveExchangeRates();
+    const countryInfo = getCurrencyForCountry(ptx.country_code);
+    const localRate = getRateSafe(rates, countryInfo.currencyCode);
+    const usdNet = Number(ptx.usd_net || 0);
+    const displayNet = Number((usdNet * localRate).toFixed(2));
+
     if (ptx.status === "success" || ptx.status === "approved") {
       res.json({
         success: true,
         alreadySettled: true,
-        usdNet: Number(ptx.usd_net),
+        usdNet,
         usdGross: Number(ptx.usd_gross),
+        displayCurrency: countryInfo.currencyCode,
+        displaySymbol: countryInfo.currencySymbol,
+        displayNet,
+        displayNetFormatted: formatCurrencyValue(displayNet, countryInfo.currencySymbol, countryInfo.currencyCode, localRate),
         reference,
       });
       return;
@@ -549,6 +707,10 @@ const handleVerifyDeposit = async (req: any, res: any) => {
     res.json({
       success: true,
       ...settled,
+      displayCurrency: countryInfo.currencyCode,
+      displaySymbol: countryInfo.currencySymbol,
+      displayNet,
+      displayNetFormatted: formatCurrencyValue(displayNet, countryInfo.currencySymbol, countryInfo.currencyCode, localRate),
       reference,
     });
   } catch (err: any) {
@@ -588,6 +750,16 @@ router.post("/payments/paystack/withdraw", requireAuth, async (req, res) => {
       return;
     }
 
+    if (
+      user.paystack_bank_country &&
+      normalizeCountryCode(user.paystack_bank_country) !== countryCode
+    ) {
+      res.status(400).json({
+        error: `Your linked bank belongs to ${user.paystack_bank_country}, which does not match your current country (${config.name}). Please re-link a ${config.name} bank account.`,
+      });
+      return;
+    }
+
     const rawAmount = Number(req.body?.amount);
     if (!Number.isFinite(rawAmount) || rawAmount <= 0) {
       res.status(400).json({ error: "Please enter a valid withdrawal amount." });
@@ -595,46 +767,42 @@ router.post("/payments/paystack/withdraw", requireAuth, async (req, res) => {
     }
 
     const { rates } = await fetchLiveExchangeRates();
-    const ngnRate = Number(rates?.NGN) > 0 ? Number(rates.NGN) : 1328.78;
-    const minUsd = getMinUsdEquivalent(rates);
-    const payoutCurrency = user.paystack_bank_currency || config.currency;
-    const localRate =
-      payoutCurrency === "NGN"
-        ? ngnRate
-        : Number(rates?.[payoutCurrency]) > 0
-          ? Number(rates[payoutCurrency])
-          : 1;
+    const {
+      settings,
+      countryInfo,
+      localRate,
+      minWithdrawUsd,
+      minWithdrawLocal,
+    } = await computeCountryMinimums(countryCode, rates);
 
-    const inputCurrency = String(req.body?.inputCurrency || "USD").trim().toUpperCase();
-    let usdGross = rawAmount;
-    let localGross = rawAmount;
+    const payoutCurrency = user.paystack_bank_currency || config.currency || countryInfo.currencyCode;
+    const payoutRate = getRateSafe(rates, payoutCurrency);
+    const inputCurrency = String(req.body?.inputCurrency || payoutCurrency).trim().toUpperCase();
+    const inputRate = getRateSafe(rates, inputCurrency);
 
-    if (inputCurrency === "USD") {
-      usdGross = roundMoney(rawAmount);
-      localGross = Number((usdGross * localRate).toFixed(2));
-    } else {
-      localGross = Number(rawAmount.toFixed(2));
-      usdGross = roundMoney(localGross / localRate);
-    }
+    let usdGross =
+      inputCurrency === "USD" ? roundMoney(rawAmount) : roundMoney(rawAmount / inputRate);
+    let localGross =
+      inputCurrency === payoutCurrency
+        ? Number(rawAmount.toFixed(2))
+        : Number((usdGross * payoutRate).toFixed(2));
 
-    if (payoutCurrency === "NGN") {
-      if (localGross + 0.5 < MIN_NGN_AMOUNT) {
-        res.status(400).json({
-          error: `Minimum withdrawal is ₦${MIN_NGN_AMOUNT.toLocaleString()} (≈ $${minUsd.toFixed(2)} USD).`,
-        });
-        return;
-      }
-    } else if (usdGross * ngnRate + 1 < MIN_NGN_AMOUNT) {
+    const belowMin =
+      payoutCurrency === settings.minWithdrawCurrency
+        ? localGross + 0.001 < minWithdrawLocal
+        : localGross + 0.001 < minWithdrawLocal && usdGross + 0.005 < minWithdrawUsd;
+
+    if (belowMin) {
       res.status(400).json({
-        error: `Minimum withdrawal is equivalent to ₦${MIN_NGN_AMOUNT.toLocaleString()} (≈ $${minUsd.toFixed(2)} USD).`,
+        error: `Minimum withdrawal is ${formatCurrencyValue(minWithdrawLocal, countryInfo.currencySymbol, payoutCurrency, payoutRate)} ${payoutCurrency}.`,
       });
       return;
     }
 
-    const usdFee = roundMoney(usdGross * WITHDRAW_COMMISSION_RATE);
-    const usdNet = roundMoney(usdGross - usdFee);
-    const localNet = Number((usdNet * localRate).toFixed(2));
-    const minorUnits = Math.round(localNet * 100);
+    let usdFee = roundMoney(usdGross * WITHDRAW_COMMISSION_RATE);
+    let usdNet = roundMoney(usdGross - usdFee);
+    let localNet = Number((usdNet * payoutRate).toFixed(2));
+    let minorUnits = Math.round(localNet * 100);
     if (minorUnits < 100) {
       res.status(400).json({ error: "Net payout amount is too small to transfer." });
       return;
@@ -647,10 +815,18 @@ router.post("/payments/paystack/withdraw", requireAuth, async (req, res) => {
       await client.query("BEGIN");
       const locked = await client.query(`SELECT balance FROM users WHERE id = $1 FOR UPDATE`, [user.id]);
       const currentBal = Number(locked.rows[0]?.balance || 0);
-      if (currentBal < usdGross) {
-        await client.query("ROLLBACK");
-        res.status(400).json({ error: "Insufficient Earning Wallet balance." });
-        return;
+      if (usdGross > currentBal) {
+        if (usdGross - currentBal <= 0.02 && currentBal > 0) {
+          usdGross = roundMoney(currentBal);
+          usdFee = roundMoney(usdGross * WITHDRAW_COMMISSION_RATE);
+          usdNet = roundMoney(usdGross - usdFee);
+          localNet = Number((usdNet * payoutRate).toFixed(2));
+          minorUnits = Math.round(localNet * 100);
+        } else {
+          await client.query("ROLLBACK");
+          res.status(400).json({ error: "Insufficient Earning Wallet balance." });
+          return;
+        }
       }
 
       await client.query(`UPDATE users SET balance = balance - $1 WHERE id = $2`, [usdGross, user.id]);
@@ -669,11 +845,13 @@ router.post("/payments/paystack/withdraw", requireAuth, async (req, res) => {
           usdGross,
           usdFee,
           usdNet,
-          localRate,
+          payoutRate,
         ],
       );
 
-      const txNotes = `Paystack Payout (${payoutCurrency} ${localNet.toLocaleString()}): $${usdNet.toFixed(2)} net after 30% commission ($${usdFee.toFixed(2)} fee). [COMMISSION_APPLIED]`;
+      const formattedNet = formatCurrencyValue(localNet, countryInfo.currencySymbol, payoutCurrency, payoutRate);
+      const formattedFee = formatCurrencyValue(Number((usdFee * payoutRate).toFixed(2)), countryInfo.currencySymbol, payoutCurrency, payoutRate);
+      const txNotes = `Paystack Payout (${formattedNet} ${payoutCurrency}): ${formattedNet} net after 30% commission (${formattedFee} fee). [COMMISSION_APPLIED]`;
       await client.query(
         `INSERT INTO transactions (user_id, type, amount, status, transaction_id, bank_name, account_number, account_name, notes)
          VALUES ($1, 'withdrawal', $2, 'pending', $3, $4, $5, $6, $7)`,
@@ -731,20 +909,22 @@ router.post("/payments/paystack/withdraw", requireAuth, async (req, res) => {
         );
       }
 
+      const formattedNet = formatCurrencyValue(localNet, countryInfo.currencySymbol, payoutCurrency, payoutRate);
       res.status(201).json({
         success: true,
         reference,
         transferCode: transfer?.transfer_code || null,
         status: transferStatus === "success" ? "approved" : "pending",
         currency: payoutCurrency,
+        currencySymbol: countryInfo.currencySymbol,
         localNet,
         usdGross,
         usdFee,
         usdNet,
         message:
           transferStatus === "success"
-            ? `Payout of ${payoutCurrency} ${localNet.toLocaleString()} sent to ${user.paystack_bank_name} (${user.paystack_account_number}).`
-            : `Paystack transfer initiated (${payoutCurrency} ${localNet.toLocaleString()}) to ${user.paystack_bank_name}.`,
+            ? `Payout of ${formattedNet} ${payoutCurrency} sent to ${user.paystack_bank_name} (${user.paystack_account_number}).`
+            : `Paystack transfer initiated (${formattedNet} ${payoutCurrency}) to ${user.paystack_bank_name}.`,
       });
     } catch (paystackErr: any) {
       await refundPaystackWithdrawal(reference, "failed", { error: paystackErr?.message });

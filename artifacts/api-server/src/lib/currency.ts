@@ -1,6 +1,7 @@
 export type CountryCode = string;
 
 import { getRateForCurrency } from "./exchange-rates";
+import { formatCurrencyValue, getCurrencyForCountry } from "./country-currencies";
 
 // Dynamic helper instead of static fake rate
 export function getLiveUsdToNgnRate(): number {
@@ -44,12 +45,12 @@ export function getCountryConfig(_country?: string | null) {
 
 export function fmtAmount(amount: number, country?: string | null): string {
   const val = Number(amount) || 0;
-  if (country === "NG") {
-    const rate = getLiveUsdToNgnRate();
-    const ngn = Math.round(val * rate).toLocaleString("en-US");
-    return "$" + val.toFixed(2) + " (≈ ₦" + ngn + ")";
+  const info = getCurrencyForCountry(country);
+  if (info.currencyCode === "USD") {
+    return "$" + val.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
-  return "$" + val.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const rate = getRateForCurrency(info.currencyCode) || (info.currencyCode === "NGN" ? 1328.78 : 1);
+  return formatCurrencyValue(val * rate, info.currencySymbol, info.currencyCode, rate);
 }
 
 export function calcProfit(amount: number, country?: string | null): number {
