@@ -38,6 +38,8 @@ interface PaymentConfig {
   minWithdrawNgn: number;
   minWithdrawUsd: number;
   minWithdrawLocal: number;
+  nowpaymentsMinWithdrawUsd?: number;
+  nowpaymentsMinWithdrawLocal?: number;
   ngnPerUsd: number;
   localPerUsd: number;
   withdrawCommissionRate: number;
@@ -102,6 +104,10 @@ export default function Withdraw() {
   const [cryptoAmountInput, setCryptoAmountInput] = useState("");
   const [cryptoCurrency, setCryptoCurrency] = useState("usdttrc20");
   const [cryptoAddress, setCryptoAddress] = useState("");
+  const [npMinState, setNpMinState] = useState<{
+    minWithdrawLocal: number;
+    minWithdrawCrypto: number | null;
+  } | null>(null);
 
   // Success screen state
   const [successInfo, setSuccessInfo] = useState<{
@@ -132,6 +138,30 @@ export default function Withdraw() {
     };
   }, [user?.country]);
 
+  // Fetch live NOWPayments normal minimum withdrawal whenever selected coin or country changes
+  useEffect(() => {
+    let active = true;
+    const params = new URLSearchParams({ currency: cryptoCurrency });
+    if (user?.country) params.set("country", user.country);
+    fetch(`/api/payments/nowpayments/minimums?${params.toString()}`, {
+      credentials: "include",
+      headers: getAuthHeaders(),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (active && data?.minWithdrawLocal) {
+          setNpMinState({
+            minWithdrawLocal: Number(data.minWithdrawLocal),
+            minWithdrawCrypto: data.minWithdrawCrypto ? Number(data.minWithdrawCrypto) : null,
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [cryptoCurrency, user?.country]);
+
   const isSupported = config?.isPaystackSupported ?? (!user?.country || user.country.toUpperCase() === "NG");
   const effectiveMethod = isSupported ? method : "nowpayments";
   const localCurrency = config?.currency || fallbackCurr || "NGN";
@@ -147,6 +177,12 @@ export default function Withdraw() {
         ? Math.ceil(minUsd * localPerUsd)
         : Number((minUsd * localPerUsd).toFixed(2)));
   const minLocalFormatted = formatLocalValue(minLocal, symbol, localCurrency, localPerUsd);
+
+  const npFallbackLocal =
+    localPerUsd >= 50 ? Math.ceil(7.15 * localPerUsd) : Number((7.15 * localPerUsd).toFixed(2));
+  const cryptoMinLocal =
+    npMinState?.minWithdrawLocal ?? config?.nowpaymentsMinWithdrawLocal ?? npFallbackLocal;
+  const cryptoMinFormatted = formatLocalValue(cryptoMinLocal, symbol, localCurrency, localPerUsd);
   const commissionRate = config?.withdrawCommissionRate ?? 0.3;
 
   // Fetch user's linked Paystack bank (only valid if it matches current country)
@@ -387,11 +423,11 @@ export default function Withdraw() {
   const belowMinPaystack = numericLocalInput + 0.001 < minLocal;
   const exceedsBalancePaystack = numericLocalInput > balanceLocal + (localPerUsd >= 50 ? 1 : 0.02);
 
-  // NOWPayments calculations in ONLY user's country currency (ALL countries)
+  // NOWPayments calculations in ONLY user's country currency (ALL countries, NOWPayments normal minimum)
   const numericCryptoLocal = parseFloat(cryptoAmountInput) || 0;
   const cryptoCommissionLocal = Number((numericCryptoLocal * commissionRate).toFixed(2));
   const cryptoNetLocal = Number((numericCryptoLocal - cryptoCommissionLocal).toFixed(2));
-  const belowMinCrypto = numericCryptoLocal + 0.001 < minLocal;
+  const belowMinCrypto = numericCryptoLocal + 0.001 < cryptoMinLocal;
   const exceedsBalanceCrypto = numericCryptoLocal > balanceLocal + (localPerUsd >= 50 ? 1 : 0.02);
 
   const handlePaystackWithdraw = async () => {
@@ -526,8 +562,8 @@ export default function Withdraw() {
             <h1 className="mt-2 text-3xl font-black">Withdraw funds</h1>
             <p className="mt-2 text-sm text-muted-foreground">
               {isSupported
-                ? `Withdraw via Paystack Bank Payout (${config?.countryName || config?.countryCode}) or NOWPayments Crypto. Minimum ${minLocalFormatted} ${localCurrency}.`
-                : `Withdraw your earnings via NOWPayments Crypto Payout (available worldwide). Minimum ${minLocalFormatted} ${localCurrency}.`}
+                ? `Withdraw via Paystack Bank Transfer (${config?.countryName || config?.countryCode}, min ${minLocalFormatted} ${localCurrency}) or NOWPayments Crypto (min ${cryptoMinFormatted} ${localCurrency}).`
+                : `Withdraw your earnings via NOWPayments Crypto Payout (available worldwide, min ${cryptoMinFormatted} ${localCurrency}).`}
             </p>
           </div>
           <div className="flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-2 text-xs font-semibold text-emerald-300">
@@ -603,7 +639,7 @@ export default function Withdraw() {
                     </div>
                     <p className="text-xs font-bold">NOWPayments Crypto Payout</p>
                     <p className="text-[11px] text-muted-foreground mt-0.5">
-                      USDT, BTC, ETH, LTC, TRX, SOL · Min {minLocalFormatted}
+                      USDT, BTC, ETH, LTC, TRX, SOL · Min {cryptoMinFormatted}
                     </p>
                   </button>
                 </div>
@@ -955,8 +991,13 @@ export default function Withdraw() {
                         </span>
                       </div>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        Available for every country. Minimum withdrawal is{" "}
-                        <strong>{minLocalFormatted} {localCurrency}</strong>.
+                        Available for every country. NOWPayments normal minimum for{" "}
+                        <strong>{cryptoCurrency.toUpperCase()}</strong> is{" "}
+                        <strong>{cryptoMinFormatted} {localCurrency}</strong>
+                        {npMinState?.minWithdrawCrypto
+                          ? ` (net payout min ${npMinState.minWithdrawCrypto} ${cryptoCurrency.toUpperCase()})`
+                          : ""}
+                        .
                       </p>
                     </div>
 
@@ -973,11 +1014,11 @@ export default function Withdraw() {
                       </div>
                       <Input
                         type="number"
-                        min={minLocal}
+                        min={cryptoMinLocal}
                         step={inputStep}
                         value={cryptoAmountInput}
                         onChange={(e) => setCryptoAmountInput(e.target.value)}
-                        placeholder={`Enter amount in ${localCurrency} (min ${minLocalFormatted})`}
+                        placeholder={`Enter amount in ${localCurrency} (min ${cryptoMinFormatted})`}
                         className="h-12 text-base font-semibold"
                       />
                     </div>
@@ -1007,7 +1048,7 @@ export default function Withdraw() {
 
                     {numericCryptoLocal > 0 && belowMinCrypto && (
                       <p className="text-xs font-semibold text-destructive">
-                        Minimum withdrawal is {minLocalFormatted} {localCurrency}.
+                        NOWPayments normal minimum withdrawal for {cryptoCurrency.toUpperCase()} is {cryptoMinFormatted} {localCurrency}.
                       </p>
                     )}
                     {numericCryptoLocal > 0 && exceedsBalanceCrypto && (
@@ -1081,15 +1122,16 @@ export default function Withdraw() {
               <h2 className="font-bold">Withdrawal checklist</h2>
               <ul className="mt-5 space-y-4 text-sm text-muted-foreground">
                 <li>
-                  Minimum withdrawal is <strong>{minLocalFormatted} {localCurrency}</strong>.
+                  Paystack minimum withdrawal is <strong>{minLocalFormatted} {localCurrency}</strong>.
                 </li>
                 <li>
-                  <strong>NOWPayments Crypto</strong> payouts are available in every country worldwide.
+                  NOWPayments uses NOWPayments&apos; normal coin minimum (currently{" "}
+                  <strong>{cryptoMinFormatted} {localCurrency}</strong> for {cryptoCurrency.toUpperCase()}).
                 </li>
                 <li>
                   {isSupported
                     ? `Paystack Bank Payouts show only institutions & channel types for ${config?.countryName || config?.countryCode}.`
-                    : "Paystack bank payouts are reserved for supported African countries."}
+                    : "Paystack bank payouts are reserved for Nigeria and supported African countries."}
                 </li>
                 <li>A 30% administrator commission fee is automatically deducted from withdrawals.</li>
               </ul>

@@ -103,7 +103,7 @@ export async function savePaymentMinimumSettings(input: Partial<PaymentMinimumSe
   return next;
 }
 
-function roundLocalMinimum(rawLocal: number, currencyCode: string, localRate: number): number {
+export function roundLocalMinimum(rawLocal: number, currencyCode: string, localRate: number): number {
   if (currencyCode === "USD") {
     return Math.max(0.01, Math.round(rawLocal * 100) / 100);
   }

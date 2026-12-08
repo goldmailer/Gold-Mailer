@@ -38,7 +38,7 @@ export function Sidebar() {
   const [open, setOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const { user, logout } = useAuth();
-  const [location] = useLocation();
+  const [location, setLocation] = useLocation();
   const queryClient = useQueryClient();
   const { t } = useLanguage();
   const { convert: convertCurrency } = useLiveCurrency(user?.country);
@@ -52,6 +52,7 @@ export function Sidebar() {
     { href: "/surveys", label: "Surveys & Offers", icon: Layers },
     { href: "/deposit", label: "Deposit", icon: ArrowDownCircle },
     { href: "/withdraw", label: "Withdraw", icon: ArrowUpCircle },
+    { href: "/support", label: "Support Center", icon: MessageCircle },
     { href: "/inbox", label: "Inbox", icon: Bell, badge: unreadCount },
     { href: "/transactions", label: t("nav.transactions") || "Transactions", icon: List },
     { href: "/exchange", label: "Exchange", icon: ArrowLeftRight },
@@ -206,19 +207,23 @@ export function Sidebar() {
 
         {/* Right side controls */}
         <div className="flex items-center gap-3">
-          {/* Live Support Chat Button in Top Options Bar */}
-          <button
-            onClick={() => window.dispatchEvent(new CustomEvent("open-support-chat"))}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#00ff88]/40 bg-[#00ff88]/10 text-xs font-bold text-[#00ff88] hover:bg-[#00ff88]/20 transition-all cursor-pointer shadow-sm shadow-[#00ff88]/10"
-            title="Open 24/7 Live Support Chat"
+          {/* Live Support Center link in Top Options Bar */}
+          <Link
+            href="/support"
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer shadow-sm ${
+              location.startsWith("/support")
+                ? "border-[#00ff88] bg-[#00ff88] text-black shadow-[#00ff88]/20"
+                : "border-[#00ff88]/40 bg-[#00ff88]/10 text-[#00ff88] hover:bg-[#00ff88]/20 shadow-[#00ff88]/10"
+            }`}
+            title="Open Support Center"
           >
             <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#00ff88] opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-[#00ff88]"></span>
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-current opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-current"></span>
             </span>
             <MessageCircle size={14} />
-            <span>Live Support</span>
-          </button>
+            <span>Support</span>
+          </Link>
 
           <Link href="/inbox" className="relative p-2 rounded-xl bg-white/5 hover:bg-white/10 text-zinc-300 hover:text-white transition">
             <Bell size={16} />
@@ -267,6 +272,20 @@ export function Sidebar() {
       >
         <Menu size={20} />
       </button>
+
+      {/* MOBILE IN-APP SUPPORT BUTTON (navigates to /support tab, no popup) */}
+      <Link
+        href="/support"
+        className={`fixed top-4 right-4 z-40 flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold shadow-lg transition-all md:hidden ${
+          location.startsWith("/support")
+            ? "bg-[#00ff88] text-black border-[#00ff88]"
+            : "bg-[#141620] hover:bg-[#1a1d2c] border-[#00ff88]/40 text-[#00ff88]"
+        }`}
+        aria-label="Open Support Center"
+      >
+        <MessageCircle size={15} />
+        <span>Support</span>
+      </Link>
 
       {open && (
         <div
@@ -324,12 +343,12 @@ export function Sidebar() {
           </div>
         </Link>
 
-        {/* Live Support Chat Button at top of options */}
+        {/* Support Center Button at top of options */}
         <div className="p-3 border-b border-[#242424] shrink-0">
           <button
             onClick={() => {
               setOpen(false);
-              window.dispatchEvent(new CustomEvent("open-support-chat"));
+              setLocation("/support");
             }}
             className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500/20 to-[#00ff88]/15 border border-[#00ff88]/40 text-white font-extrabold text-xs hover:border-[#00ff88] hover:bg-[#00ff88]/25 transition cursor-pointer shadow-md shadow-[#00ff88]/10"
           >
@@ -339,7 +358,7 @@ export function Sidebar() {
                 <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#00ff88]"></span>
               </span>
               <MessageCircle size={16} className="text-[#00ff88]" />
-              <span>Live Support Chat</span>
+              <span>Support Center</span>
             </div>
             <span className="text-[9px] font-black uppercase tracking-wider text-black bg-[#00ff88] px-2 py-0.5 rounded-full">
               24/7 Live

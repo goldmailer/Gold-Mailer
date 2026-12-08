@@ -35,6 +35,8 @@ interface PaymentConfig {
   minDepositNgn: number;
   minDepositUsd: number;
   minDepositLocal: number;
+  nowpaymentsMinDepositUsd?: number;
+  nowpaymentsMinDepositLocal?: number;
   ngnPerUsd: number;
   localPerUsd: number;
   depositFeeRate: number;
@@ -69,6 +71,11 @@ export default function Deposit() {
   const [cryptoAmount, setCryptoAmount] = useState("");
   const [cryptoCurrency, setCryptoCurrency] = useState("usd");
   const [cryptoLoading, setCryptoLoading] = useState(false);
+  const [npMinState, setNpMinState] = useState<{
+    minDepositLocal: number;
+    minDepositCrypto: number | null;
+    source: string;
+  } | null>(null);
 
   // Paystack callback verification state
   const [verifyingCallback, setVerifyingCallback] = useState(false);
@@ -86,7 +93,10 @@ export default function Deposit() {
     })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (active && data) setConfig(data);
+        if (active && data) {
+          setConfig(data);
+          setMethod(data.isPaystackSupported ? "paystack" : "nowpayments");
+        }
       })
       .catch(() => {})
       .finally(() => {
@@ -96,6 +106,31 @@ export default function Deposit() {
       active = false;
     };
   }, [user?.country]);
+
+  // Fetch live NOWPayments normal minimum deposit when crypto coin or country changes
+  useEffect(() => {
+    let active = true;
+    const params = new URLSearchParams({ currency: cryptoCurrency });
+    if (user?.country) params.set("country", user.country);
+    fetch(`/api/payments/nowpayments/minimums?${params.toString()}`, {
+      credentials: "include",
+      headers: getAuthHeaders(),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (active && data?.minDepositLocal) {
+          setNpMinState({
+            minDepositLocal: Number(data.minDepositLocal),
+            minDepositCrypto: data.minDepositCrypto ? Number(data.minDepositCrypto) : null,
+            source: data.depositSource || "live",
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [cryptoCurrency, user?.country]);
 
   const isSupported = config?.isPaystackSupported ?? (!user?.country || user.country.toUpperCase() === "NG");
   const localCurrency = config?.currency || fallbackCurr || "NGN";
@@ -112,6 +147,12 @@ export default function Deposit() {
         ? Math.ceil(minUsd * localPerUsd)
         : Number((minUsd * localPerUsd).toFixed(2)));
   const minLocalFormatted = formatLocalValue(minLocal, symbol, localCurrency, localPerUsd);
+
+  const npFallbackLocal =
+    localPerUsd >= 50 ? Math.ceil(5 * localPerUsd) : Number((5 * localPerUsd).toFixed(2));
+  const cryptoMinLocal =
+    npMinState?.minDepositLocal ?? config?.nowpaymentsMinDepositLocal ?? npFallbackLocal;
+  const cryptoMinFormatted = formatLocalValue(cryptoMinLocal, symbol, localCurrency, localPerUsd);
 
   // Auto-verify when redirected back from Paystack checkout
   useEffect(() => {
@@ -171,7 +212,7 @@ export default function Deposit() {
   const numericCryptoInput = Number(cryptoAmount) || 0;
   const cryptoLocalFee = Number((numericCryptoInput * feeRate).toFixed(2));
   const cryptoLocalNet = Number((numericCryptoInput - cryptoLocalFee).toFixed(2));
-  const belowMinimumCrypto = numericCryptoInput + 0.001 < minLocal;
+  const belowMinimumCrypto = numericCryptoInput + 0.001 < cryptoMinLocal;
 
   const inputStep = localPerUsd >= 50 ? "50" : localPerUsd >= 5 ? "1" : "0.01";
 
@@ -188,6 +229,21 @@ export default function Deposit() {
           Number((minLocal * 2).toFixed(2)),
           Number((minLocal * 5).toFixed(2)),
           Number((minLocal * 10).toFixed(2)),
+        ];
+
+  const cryptoQuickPresets =
+    localPerUsd >= 50
+      ? [
+          Math.round(cryptoMinLocal),
+          Math.round(cryptoMinLocal * 2),
+          Math.round(cryptoMinLocal * 5),
+          Math.round(cryptoMinLocal * 10),
+        ]
+      : [
+          cryptoMinLocal,
+          Number((cryptoMinLocal * 2).toFixed(2)),
+          Number((cryptoMinLocal * 5).toFixed(2)),
+          Number((cryptoMinLocal * 10).toFixed(2)),
         ];
 
   const startPaystackCheckout = async () => {
@@ -236,7 +292,7 @@ export default function Deposit() {
     if (!Number.isFinite(numericCryptoInput) || numericCryptoInput <= 0 || belowMinimumCrypto) {
       toast({
         title: "Below minimum deposit",
-        description: `Minimum NOWPayments deposit is ${minLocalFormatted} ${localCurrency}.`,
+        description: `NOWPayments normal minimum deposit is ${cryptoMinFormatted} ${localCurrency}.`,
         variant: "destructive",
       });
       return;
@@ -334,8 +390,8 @@ export default function Deposit() {
             <h1 className="mt-2 text-3xl font-black">Deposit funds</h1>
             <p className="mt-2 max-w-xl text-sm text-muted-foreground">
               {isSupported
-                ? `Fund your wallet using Paystack Checkout (${config?.countryName || config?.countryCode}) or NOWPayments Crypto. Minimum ${minLocalFormatted} ${localCurrency}.`
-                : `Fund your wallet using Paystack Card Checkout or NOWPayments Crypto. Minimum ${minLocalFormatted} ${localCurrency}.`}
+                ? `Fund your wallet using Paystack Bank Transfer & Local Checkout (${config?.countryName || config?.countryCode}, min ${minLocalFormatted} ${localCurrency}) or NOWPayments Crypto (min ${cryptoMinFormatted} ${localCurrency}).`
+                : `Fund your wallet using NOWPayments Crypto (min ${cryptoMinFormatted} ${localCurrency}) or Paystack Card Checkout (min ${minLocalFormatted} ${localCurrency}).`}
             </p>
           </div>
           <div className="flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-2 text-xs font-semibold text-emerald-300">
@@ -553,8 +609,12 @@ export default function Deposit() {
                           </span>
                         </div>
                         <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
-                          Pay with USDT, Bitcoin, Ethereum, Litecoin, TRON, Solana, or Toncoin from any country. Minimum deposit is{" "}
-                          <strong>{minLocalFormatted} {localCurrency}</strong>.
+                          Pay with USDT, Bitcoin, Ethereum, Litecoin, TRON, Solana, or Toncoin from any country. Normal NOWPayments minimum is{" "}
+                          <strong>{cryptoMinFormatted} {localCurrency}</strong>
+                          {npMinState?.minDepositCrypto && cryptoCurrency !== "usd"
+                            ? ` (~${npMinState.minDepositCrypto} ${cryptoCurrency.toUpperCase()})`
+                            : ""}
+                          .
                         </p>
                       </div>
                     </div>
@@ -563,15 +623,15 @@ export default function Deposit() {
                       <div>
                         <div className="flex items-center justify-between mb-1.5">
                           <label className="text-xs font-bold">Amount ({localCurrency})</label>
-                          <span className="text-[11px] text-muted-foreground">Min {minLocalFormatted} {localCurrency}</span>
+                          <span className="text-[11px] text-muted-foreground">Min {cryptoMinFormatted} {localCurrency}</span>
                         </div>
                         <Input
                           type="number"
-                          min={minLocal}
+                          min={cryptoMinLocal}
                           step={inputStep}
                           value={cryptoAmount}
                           onChange={(e) => setCryptoAmount(e.target.value)}
-                          placeholder={`Amount in ${localCurrency} (min ${minLocalFormatted})`}
+                          placeholder={`Amount in ${localCurrency} (min ${cryptoMinFormatted})`}
                           className="h-11"
                         />
                       </div>
@@ -595,7 +655,7 @@ export default function Deposit() {
                     </div>
 
                     <div className="flex flex-wrap gap-2">
-                      {quickPresets.map((preset) => (
+                      {cryptoQuickPresets.map((preset) => (
                         <button
                           key={preset}
                           type="button"
@@ -632,7 +692,7 @@ export default function Deposit() {
 
                     {numericCryptoInput > 0 && belowMinimumCrypto && (
                       <p className="text-xs font-semibold text-destructive">
-                        Minimum NOWPayments deposit is {minLocalFormatted} {localCurrency}.
+                        NOWPayments normal minimum deposit is {cryptoMinFormatted} {localCurrency}.
                       </p>
                     )}
 
@@ -666,15 +726,15 @@ export default function Deposit() {
               </div>
               <ul className="mt-5 space-y-4 text-sm text-muted-foreground">
                 <li>
-                  Minimum deposit is <strong>{minLocalFormatted} {localCurrency}</strong>.
+                  Paystack minimum deposit is <strong>{minLocalFormatted} {localCurrency}</strong>.
                 </li>
                 <li>
-                  <strong>NOWPayments Crypto</strong> deposits work in every country worldwide.
+                  NOWPayments uses NOWPayments&apos; normal coin minimum (currently <strong>{cryptoMinFormatted} {localCurrency}</strong>).
                 </li>
                 <li>
                   {isSupported
-                    ? "Supported African countries have access to all Paystack Checkout channels (Card, Bank Transfer, USSD, Mobile Money)."
-                    : "Other countries use Paystack Card-only Checkout or NOWPayments Crypto."}
+                    ? "Nigeria & supported African countries accept Paystack Bank Transfer, Bank, USSD, Mobile Money, and Card."
+                    : "NOWPayments Crypto works in every country worldwide (and Paystack Card is available for card deposits)."}
                 </li>
                 <li>A 3% processing fee applies; the net amount credits directly to your Advertising Wallet.</li>
               </ul>

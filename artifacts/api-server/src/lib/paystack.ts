@@ -59,7 +59,7 @@ export const PAYSTACK_SUPPORTED_COUNTRIES: Record<string, PaystackCountryConfig>
     bankTypes: ["ghipss", "mobile_money"],
     paystackCountryParam: "ghana",
     paystackCountryAliases: ["ghana", "gh"],
-    channels: ["card", "bank", "mobile_money"],
+    channels: ["card", "bank", "bank_transfer", "mobile_money"],
     supportsAccountResolution: true,
   },
   ZA: {
@@ -83,7 +83,7 @@ export const PAYSTACK_SUPPORTED_COUNTRIES: Record<string, PaystackCountryConfig>
     bankTypes: ["kepss", "mobile_money", "mobile_money_business"],
     paystackCountryParam: "kenya",
     paystackCountryAliases: ["kenya", "ke"],
-    channels: ["card", "mobile_money"],
+    channels: ["card", "bank", "pesalink", "mobile_money"],
     supportsAccountResolution: false,
   },
   CI: {
@@ -95,7 +95,7 @@ export const PAYSTACK_SUPPORTED_COUNTRIES: Record<string, PaystackCountryConfig>
     bankTypes: ["mobile_money", "bank"],
     paystackCountryParam: "cote d'ivoire",
     paystackCountryAliases: ["cote d'ivoire", "côte d'ivoire", "ivory coast", "ci"],
-    channels: ["card", "mobile_money"],
+    channels: ["card", "bank", "mobile_money"],
     supportsAccountResolution: false,
   },
   EG: {

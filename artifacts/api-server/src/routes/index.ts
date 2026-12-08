@@ -23,6 +23,7 @@ import discoverRouter from "./discover";
 import socialVerificationRouter from "./social-verification";
 import socialBlockReportRouter from "./social-block-report";
 import paystackRouter from "./paystack";
+import chattercomRouter from "./chattercom";
 
 const router: IRouter = Router();
 
@@ -50,6 +51,7 @@ router.use(socialVerificationRouter);
 router.use("/api", socialVerificationRouter);
 router.use(socialBlockReportRouter);
 router.use(paystackRouter);
+router.use(chattercomRouter);
 
 router.use(monetagRouter);
 router.use(webhooksRouter);

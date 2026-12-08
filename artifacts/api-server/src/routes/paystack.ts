@@ -4,7 +4,12 @@ import { pool } from "@workspace/db";
 import { requireAuth } from "../lib/auth-middleware";
 import { fetchLiveExchangeRates } from "../lib/exchange-rates";
 import { formatCurrencyValue, getCurrencyForCountry } from "../lib/country-currencies";
-import { computeCountryMinimums, getRateSafe } from "../lib/payment-settings";
+import { computeCountryMinimums, getRateSafe, roundLocalMinimum } from "../lib/payment-settings";
+import {
+  getNowpaymentsDepositMinimumUsd,
+  getNowpaymentsWithdrawMinimumUsd,
+  normalizeNowpaymentsCoin,
+} from "../lib/nowpayments";
 import {
   DEPOSIT_FEE_RATE,
   PAYSTACK_SUPPORTED_COUNTRIES,
@@ -171,6 +176,21 @@ router.get("/payments/config", async (req, res) => {
       minWithdrawLocal,
     } = await computeCountryMinimums(userCountry, rates);
 
+    const [npDepMin, npWdMin] = await Promise.all([
+      getNowpaymentsDepositMinimumUsd("usdttrc20"),
+      getNowpaymentsWithdrawMinimumUsd("usdttrc20"),
+    ]);
+    const nowpaymentsMinDepositLocal = roundLocalMinimum(
+      npDepMin.minDepositUsd * localRate,
+      countryInfo.currencyCode,
+      localRate,
+    );
+    const nowpaymentsMinWithdrawLocal = roundLocalMinimum(
+      npWdMin.minWithdrawGrossUsd * localRate,
+      countryInfo.currencyCode,
+      localRate,
+    );
+
     res.json({
       countryCode: countryInfo.countryCode || userCountry || "NG",
       countryName: countryInfo.countryName || countryConfig?.name || userCountry,
@@ -197,6 +217,11 @@ router.get("/payments/config", async (req, res) => {
       minWithdrawUsd,
       minDepositLocal,
       minWithdrawLocal,
+      nowpaymentsMinDepositUsd: npDepMin.minDepositUsd,
+      nowpaymentsMinDepositLocal,
+      nowpaymentsMinWithdrawUsd: npWdMin.minWithdrawGrossUsd,
+      nowpaymentsMinWithdrawNetUsd: npWdMin.minWithdrawNetUsd,
+      nowpaymentsMinWithdrawLocal,
       minDepositSetting: {
         amount: settings.minDepositAmount,
         currency: settings.minDepositCurrency,
@@ -212,6 +237,53 @@ router.get("/payments/config", async (req, res) => {
     });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || "Failed to load payment configuration" });
+  }
+});
+
+// GET /payments/nowpayments/minimums — Live NOWPayments normal deposit & payout minimums in user's own currency
+router.get("/payments/nowpayments/minimums", async (req, res) => {
+  try {
+    let userCountry = "";
+    if (req.session?.userId) {
+      const uRes = await pool.query(`SELECT country FROM users WHERE id = $1 LIMIT 1`, [req.session.userId]);
+      userCountry = normalizeCountryCode(uRes.rows[0]?.country);
+    }
+    if (!userCountry) {
+      userCountry = normalizeCountryCode(String(req.query.country || ""));
+    }
+
+    const coin = normalizeNowpaymentsCoin(String(req.query.currency || "usdttrc20"));
+    const [{ rates }, depMin, wdMin] = await Promise.all([
+      fetchLiveExchangeRates(),
+      getNowpaymentsDepositMinimumUsd(coin),
+      getNowpaymentsWithdrawMinimumUsd(coin),
+    ]);
+
+    const countryInfo = getCurrencyForCountry(userCountry);
+    const localRate = getRateSafe(rates, countryInfo.currencyCode);
+    const minDepositLocal = roundLocalMinimum(depMin.minDepositUsd * localRate, countryInfo.currencyCode, localRate);
+    const minWithdrawLocal = roundLocalMinimum(wdMin.minWithdrawGrossUsd * localRate, countryInfo.currencyCode, localRate);
+
+    res.json({
+      currency: coin,
+      countryCode: countryInfo.countryCode,
+      userCurrency: countryInfo.currencyCode,
+      userSymbol: countryInfo.currencySymbol,
+      localPerUsd: localRate,
+      minDepositUsd: depMin.minDepositUsd,
+      minDepositLocal,
+      minDepositLocalFormatted: formatCurrencyValue(minDepositLocal, countryInfo.currencySymbol, countryInfo.currencyCode, localRate),
+      minDepositCrypto: depMin.minDepositCrypto,
+      depositSource: depMin.source,
+      minWithdrawNetUsd: wdMin.minWithdrawNetUsd,
+      minWithdrawUsd: wdMin.minWithdrawGrossUsd,
+      minWithdrawLocal,
+      minWithdrawLocalFormatted: formatCurrencyValue(minWithdrawLocal, countryInfo.currencySymbol, countryInfo.currencyCode, localRate),
+      minWithdrawCrypto: wdMin.minWithdrawCrypto,
+      withdrawSource: wdMin.source,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Failed to fetch NOWPayments minimums" });
   }
 });
 
@@ -573,46 +645,52 @@ router.post("/payments/paystack/deposit", requireAuth, async (req, res) => {
     const reference = `TN_DEP_${user.id}_${Date.now()}_${randomBytes(3).toString("hex").toUpperCase()}`;
     const callbackUrl = `${getAppBaseUrl(req)}/deposit?gateway=paystack`;
 
-    const initializeWithCurrency = async (curr: string, amt: number) => {
+    const initializeWithCurrency = async (curr: string, amt: number, customChannels?: string[] | null) => {
+      const bodyPayload: Record<string, any> = {
+        email: user.email,
+        amount: Math.round(amt * 100),
+        currency: curr,
+        reference,
+        callback_url: callbackUrl,
+        metadata: {
+          userId: user.id,
+          purpose: "advertising_wallet_deposit",
+          countryCode,
+          channelMode,
+          displayCurrency: countryInfo.currencyCode,
+          displayAmount: userLocalAmount,
+          usdGross,
+          usdFee,
+          usdNet,
+        },
+      };
+      if (customChannels && customChannels.length > 0) {
+        bodyPayload.channels = customChannels;
+      }
       return paystackRequest<{ authorization_url: string; access_code: string; reference: string }>(
         `/transaction/initialize`,
         {
           method: "POST",
-          body: {
-            email: user.email,
-            amount: Math.round(amt * 100),
-            currency: curr,
-            reference,
-            callback_url: callbackUrl,
-            channels,
-            metadata: {
-              userId: user.id,
-              purpose: "advertising_wallet_deposit",
-              countryCode,
-              channelMode,
-              displayCurrency: countryInfo.currencyCode,
-              displayAmount: userLocalAmount,
-              usdGross,
-              usdFee,
-              usdNet,
-            },
-          },
+          body: bodyPayload,
         },
       );
     };
 
     let initData: { authorization_url: string; access_code: string; reference: string };
     try {
-      initData = await initializeWithCurrency(chargeCurrency, chargeAmount);
+      initData = await initializeWithCurrency(chargeCurrency, chargeAmount, channels);
     } catch (initErr: any) {
-      // If merchant Paystack account does not have USD international settlement enabled yet,
-      // fall back to NGN equivalent with card-only channel enabled so global cards still pay seamlessly.
-      if (chargeCurrency === "USD" && /currency|not supported/i.test(String(initErr?.message || ""))) {
+      const errMsg = String(initErr?.message || "");
+      // If a specific channel isn't enabled on this merchant currency yet (e.g. pesalink/bank_transfer),
+      // let Paystack auto-select all enabled channels for that country (card, bank transfer, etc.)
+      if (isSupported && /channel/i.test(errMsg)) {
+        initData = await initializeWithCurrency(chargeCurrency, chargeAmount, null);
+      } else if (chargeCurrency === "USD" && /currency|not supported/i.test(errMsg)) {
         chargeCurrency = "NGN";
         exchangeRate = ngnRate;
         const minNgnFallback = Math.max(100, Math.round(minDepositUsd * ngnRate));
         chargeAmount = Math.max(minNgnFallback, Number((usdGross * ngnRate).toFixed(2)));
-        initData = await initializeWithCurrency("NGN", chargeAmount);
+        initData = await initializeWithCurrency("NGN", chargeAmount, channels);
       } else {
         throw initErr;
       }

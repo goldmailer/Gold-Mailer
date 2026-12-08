@@ -8,8 +8,14 @@ import { verifyTaskScreenshotWithExistingAI } from "../lib/ai-verify";
 import { getBlockedUserIds, notifyFollowersOnPost } from "./social-block-report";
 import { fetchLiveExchangeRates } from "../lib/exchange-rates";
 import { getAppBaseUrl } from "../lib/paystack";
-import { formatCurrencyValue } from "../lib/country-currencies";
-import { computeCountryMinimums, getRateSafe } from "../lib/payment-settings";
+import { formatCurrencyValue, getCurrencyForCountry } from "../lib/country-currencies";
+import { getRateSafe, roundLocalMinimum } from "../lib/payment-settings";
+import {
+  estimateUsdToCrypto,
+  getNowpaymentsDepositMinimumUsd,
+  getNowpaymentsWithdrawMinimumUsd,
+  normalizeNowpaymentsCoin,
+} from "../lib/nowpayments";
 
 const router = Router();
 export function roundMoney(val: any): number {
@@ -1439,7 +1445,7 @@ router.post("/my-tasks/:id/cancel", requireAuth, handleCancelTask);
 
 router.post("/payments/nowpayments/deposit", requireAuth, async (req, res) => {
   const rawAmount = getNumber(req.body?.amount);
-  const currency = String(req.body?.currency ?? "usd").toLowerCase();
+  const currency = normalizeNowpaymentsCoin(req.body?.currency);
   const apiKey = process.env.NOWPAYMENTS_API_KEY;
   if (!apiKey) {
     res.status(503).json({ error: "NowPayments is not configured yet" });
@@ -1447,14 +1453,15 @@ router.post("/payments/nowpayments/deposit", requireAuth, async (req, res) => {
   }
   const userRow = await pool.query(`SELECT country FROM users WHERE id = $1 LIMIT 1`, [req.session.userId]);
   const userCountry = userRow.rows[0]?.country;
-  const { rates } = await fetchLiveExchangeRates();
-  const {
-    settings,
-    countryInfo,
-    localRate,
-    minDepositUsd,
-    minDepositLocal,
-  } = await computeCountryMinimums(userCountry, rates);
+  const [{ rates }, depMin] = await Promise.all([
+    fetchLiveExchangeRates(),
+    getNowpaymentsDepositMinimumUsd(currency),
+  ]);
+
+  const countryInfo = getCurrencyForCountry(userCountry);
+  const localRate = getRateSafe(rates, countryInfo.currencyCode);
+  const minDepositUsd = depMin.minDepositUsd;
+  const minDepositLocal = roundLocalMinimum(minDepositUsd * localRate, countryInfo.currencyCode, localRate);
 
   const inputCurrency = String(req.body?.inputCurrency || countryInfo.currencyCode).trim().toUpperCase();
   const inputRate = getRateSafe(rates, inputCurrency);
@@ -1467,13 +1474,11 @@ router.post("/payments/nowpayments/deposit", requireAuth, async (req, res) => {
   const belowMin =
     !Number.isFinite(rawAmount) ||
     rawAmount <= 0 ||
-    (countryInfo.currencyCode === settings.minDepositCurrency
-      ? userLocalAmount + 0.001 < minDepositLocal
-      : userLocalAmount + 0.001 < minDepositLocal && usdAmount + 0.005 < minDepositUsd);
+    (userLocalAmount + 0.001 < minDepositLocal && usdAmount + 0.005 < minDepositUsd);
 
   if (belowMin) {
     res.status(400).json({
-      error: `NOWPayments deposit must be at least ${formatCurrencyValue(minDepositLocal, countryInfo.currencySymbol, countryInfo.currencyCode, localRate)} ${countryInfo.currencyCode}.`,
+      error: `NOWPayments normal minimum deposit${currency !== "usd" ? ` for ${currency.toUpperCase()}` : ""} is ${formatCurrencyValue(minDepositLocal, countryInfo.currencySymbol, countryInfo.currencyCode, localRate)} ${countryInfo.currencyCode}.`,
     });
     return;
   }
@@ -1576,19 +1581,20 @@ router.post("/webhooks/nowpayments", async (req, res) => {
 
 const handleCryptoPayout = async (req: any, res: any) => {
   const rawAmount = getNumber(req.body?.amount);
-  const payCurrency = String(req.body?.payCurrency ?? req.body?.currency ?? "usdttrc20").toLowerCase();
+  const payCurrency = normalizeNowpaymentsCoin(req.body?.payCurrency ?? req.body?.currency ?? "usdttrc20");
   const payoutAddress = String(req.body?.payoutAddress ?? req.body?.address ?? "").trim();
 
   const userCountryRow = await pool.query(`SELECT country FROM users WHERE id = $1 LIMIT 1`, [req.session.userId]);
   const userCountry = userCountryRow.rows[0]?.country;
-  const { rates } = await fetchLiveExchangeRates();
-  const {
-    settings,
-    countryInfo,
-    localRate,
-    minWithdrawUsd,
-    minWithdrawLocal,
-  } = await computeCountryMinimums(userCountry, rates);
+  const [{ rates }, wdMin] = await Promise.all([
+    fetchLiveExchangeRates(),
+    getNowpaymentsWithdrawMinimumUsd(payCurrency),
+  ]);
+
+  const countryInfo = getCurrencyForCountry(userCountry);
+  const localRate = getRateSafe(rates, countryInfo.currencyCode);
+  const minWithdrawUsd = wdMin.minWithdrawGrossUsd;
+  const minWithdrawLocal = roundLocalMinimum(minWithdrawUsd * localRate, countryInfo.currencyCode, localRate);
 
   const inputCurrency = String(req.body?.inputCurrency || countryInfo.currencyCode).trim().toUpperCase();
   const inputRate = getRateSafe(rates, inputCurrency);
@@ -1601,13 +1607,11 @@ const handleCryptoPayout = async (req: any, res: any) => {
   const belowMin =
     !Number.isFinite(rawAmount) ||
     rawAmount <= 0 ||
-    (countryInfo.currencyCode === settings.minWithdrawCurrency
-      ? userLocalAmount + 0.001 < minWithdrawLocal
-      : userLocalAmount + 0.001 < minWithdrawLocal && usdGross + 0.005 < minWithdrawUsd);
+    (userLocalAmount + 0.001 < minWithdrawLocal && usdGross + 0.005 < minWithdrawUsd);
 
   if (belowMin || !payoutAddress) {
     res.status(400).json({
-      error: `NOWPayments crypto withdrawals require at least ${formatCurrencyValue(minWithdrawLocal, countryInfo.currencySymbol, countryInfo.currencyCode, localRate)} ${countryInfo.currencyCode} and a valid crypto wallet address.`,
+      error: `NOWPayments normal minimum withdrawal for ${payCurrency.toUpperCase()} is ${formatCurrencyValue(minWithdrawLocal, countryInfo.currencySymbol, countryInfo.currencyCode, localRate)} ${countryInfo.currencyCode} (and requires a valid crypto wallet address).`,
     });
     return;
   }
@@ -1672,6 +1676,14 @@ const handleCryptoPayout = async (req: any, res: any) => {
         });
         const authData = (await authRes.json().catch(() => ({}))) as any;
         if (authRes.ok && authData?.token) {
+          const estimatedCrypto = await estimateUsdToCrypto(Number(userGets), payCurrency);
+          const withdrawalEntry: Record<string, any> = {
+            address: payoutAddress,
+            currency: payCurrency,
+            fiat_amount: Number(userGets.toFixed(2)),
+            fiat_currency: "usd",
+            amount: estimatedCrypto ?? Number(userGets.toFixed(6)),
+          };
           const payoutRes = await fetch("https://api.nowpayments.io/v1/payout", {
             method: "POST",
             headers: {
@@ -1681,7 +1693,7 @@ const handleCryptoPayout = async (req: any, res: any) => {
             },
             body: JSON.stringify({
               ipn_callback_url: `${req.protocol}://${req.get("host")}/api/webhooks/nowpayments`,
-              withdrawals: [{ address: payoutAddress, currency: payCurrency, amount: Number(userGets) }],
+              withdrawals: [withdrawalEntry],
             }),
             signal: AbortSignal.timeout(12000),
           });
@@ -1886,12 +1898,21 @@ router.post("/admin/marketplace/payouts/:id/approve", requireAdmin, async (req, 
       headers.Authorization = `Bearer ${authData.token}`;
     }
   }
+  const estimatedCrypto = await estimateUsdToCrypto(Number(row.user_amount), String(row.pay_currency));
   const apiResponse = await fetch("https://api.nowpayments.io/v1/payout", {
     method: "POST",
     headers,
     body: JSON.stringify({
       ipn_callback_url: `${req.protocol}://${req.get("host")}/api/webhooks/nowpayments`,
-      withdrawals: [{ address: row.payout_address, currency: row.pay_currency, amount: Number(row.user_amount) }],
+      withdrawals: [
+        {
+          address: row.payout_address,
+          currency: row.pay_currency,
+          fiat_amount: Number(Number(row.user_amount).toFixed(2)),
+          fiat_currency: "usd",
+          amount: estimatedCrypto ?? Number(Number(row.user_amount).toFixed(6)),
+        },
+      ],
     }),
   });
   const result = await apiResponse.json() as any;

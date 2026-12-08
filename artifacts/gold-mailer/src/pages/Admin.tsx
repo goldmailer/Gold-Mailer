@@ -2529,9 +2529,9 @@ export default function Admin() {
             <div className="bg-card border border-border rounded-2xl p-6 space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <h2 className="font-bold text-lg mb-1">Deposit & Withdrawal Minimum Setup</h2>
+                  <h2 className="font-bold text-lg mb-1">Paystack Deposit &amp; Withdrawal Minimum Setup</h2>
                   <p className="text-muted-foreground text-xs">
-                    Set the global minimum deposit and withdrawal limits. Each country automatically converts these minimums into its own local currency.
+                    Set the minimum deposit and withdrawal limits for Nigeria &amp; Paystack African countries (converted to each country&apos;s currency). NOWPayments uses NOWPayments&apos; normal live coin minimums automatically.
                   </p>
                 </div>
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0">
@@ -2563,7 +2563,7 @@ export default function Admin() {
                       <option value="USD">$ USD</option>
                     </select>
                   </div>
-                  <p className="text-[10px] text-muted-foreground">Applied across Paystack & NOWPayments deposits</p>
+                  <p className="text-[10px] text-muted-foreground">Applied to Paystack deposits (converted per country)</p>
                 </div>
 
                 <div className="space-y-1.5">
@@ -2589,7 +2589,7 @@ export default function Admin() {
                       <option value="USD">$ USD</option>
                     </select>
                   </div>
-                  <p className="text-[10px] text-muted-foreground">Applied across Paystack & NOWPayments payouts</p>
+                  <p className="text-[10px] text-muted-foreground">Applied to Paystack bank payouts (converted per country)</p>
                 </div>
               </div>
 

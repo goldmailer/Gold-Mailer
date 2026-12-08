@@ -50,6 +50,7 @@ const TYPE_CONFIG: Record<
   withdrawal_declined: { icon: XCircle, color: "text-red-400", bg: "bg-red-400/10 border-red-400/20" },
   new_task: { icon: Zap, color: "text-[#00ff88]", bg: "bg-[#00ff88]/10 border-[#00ff88]/20" },
   task_reminder: { icon: BellRing, color: "text-amber-400", bg: "bg-amber-400/10 border-amber-400/20" },
+  support: { icon: Mail, color: "text-[#00ff88]", bg: "bg-[#00ff88]/10 border-[#00ff88]/20" },
 };
 
 function timeAgo(ts: number) {
@@ -90,7 +91,14 @@ export function NotificationBell() {
             body: m.message || "",
             timestamp: m.createdAt ? new Date(m.createdAt).getTime() : Date.now(),
             read: Boolean(m.isRead),
-            link: m.type === "verify_email" || m.type === "reminder" ? "/verify-email" : (m.type === "new_task" || m.type === "task_reminder") ? "/tasks" : undefined,
+            link:
+              m.type === "verify_email" || m.type === "reminder"
+                ? "/verify-email"
+                : m.type === "new_task" || m.type === "task_reminder"
+                ? "/tasks"
+                : m.type === "support"
+                ? "/support"
+                : undefined,
           });
         }
       }

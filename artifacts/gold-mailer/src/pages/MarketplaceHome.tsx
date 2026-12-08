@@ -54,8 +54,8 @@ export default function MarketplaceHome() {
             </span>
           </Link>
           <div className="flex shrink-0 items-center gap-2">
-            <button
-              onClick={() => window.dispatchEvent(new CustomEvent("open-support-chat"))}
+            <Link
+              href="/support"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#00ff88]/40 bg-[#00ff88]/10 text-xs font-bold text-[#00ff88] hover:bg-[#00ff88]/20 transition cursor-pointer"
             >
               <span className="relative flex h-2 w-2">
@@ -63,8 +63,8 @@ export default function MarketplaceHome() {
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-[#00ff88]"></span>
               </span>
               <MessageCircle size={14} />
-              <span className="hidden sm:inline">Live Support</span>
-            </button>
+              <span className="hidden sm:inline">Support</span>
+            </Link>
             <Link
               href="/discover"
               className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#00ff88]/30 bg-[#00ff88]/10 text-xs font-bold text-[#00ff88] hover:bg-[#00ff88]/20 transition"
@@ -100,9 +100,8 @@ export default function MarketplaceHome() {
                 <div className="inline-flex items-center gap-2 rounded-full border border-[#00ff88]/30 bg-[#00ff88]/10 px-3 py-1.5 text-xs font-bold text-[#00ff88]">
                   <Sparkles size={14} /> The task marketplace that pays
                 </div>
-                <button
-                  type="button"
-                  onClick={() => window.dispatchEvent(new CustomEvent("open-support-chat"))}
+                <Link
+                  href="/support"
                   className="inline-flex items-center gap-2 rounded-full border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 px-3.5 py-1.5 text-xs font-extrabold text-[#00ff88] transition cursor-pointer shadow-sm shadow-[#00ff88]/20 hover:scale-105 active:scale-95"
                 >
                   <span className="relative flex h-2 w-2">
@@ -110,8 +109,8 @@ export default function MarketplaceHome() {
                     <span className="relative inline-flex rounded-full h-2 w-2 bg-[#00ff88]"></span>
                   </span>
                   <MessageCircle size={14} />
-                  <span>24/7 Live Support Chat</span>
-                </button>
+                  <span>24/7 Support Center</span>
+                </Link>
               </div>
               <h1 className="max-w-3xl text-[2.65rem] font-black leading-[1.05] tracking-[-0.03em] sm:text-6xl lg:text-7xl text-white">
                 Turn Your Spare Time Into <span className="text-[#00ff88]">Daily Income</span>

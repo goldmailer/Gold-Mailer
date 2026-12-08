@@ -252,6 +252,12 @@ function Router() {
       <Route path="/inbox">
         <ProtectedRoute><Inbox /></ProtectedRoute>
       </Route>
+      <Route path="/support">
+        <Inbox initialTab="support" />
+      </Route>
+      <Route path="/support-center">
+        <Inbox initialTab="support" />
+      </Route>
       <Route path="/privacy" component={Privacy} />
       <Route path="/terms" component={Terms} />
       <Route path="/about" component={About} />
