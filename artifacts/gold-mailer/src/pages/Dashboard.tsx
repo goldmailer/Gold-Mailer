@@ -172,6 +172,17 @@ export default function Dashboard() {
     }
     return "earning";
   });
+
+  useEffect(() => {
+    const onModeEvent = (e: any) => {
+      const next = e?.detail;
+      if (next === "advertising" || next === "earning") {
+        setDashboardMode(next);
+      }
+    };
+    window.addEventListener("tasknest-dashboard-mode-change", onModeEvent);
+    return () => window.removeEventListener("tasknest-dashboard-mode-change", onModeEvent);
+  }, []);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [adCampaignsFilter, setAdCampaignsFilter] = useState<"all" | "task" | "microjob">("all");
   const [advertiserCampaigns, setAdvertiserCampaigns] = useState<any[]>([]);
@@ -589,6 +600,7 @@ export default function Dashboard() {
                 onClick={() => {
                   setDashboardMode("earning");
                   localStorage.setItem("tasknest_dashboard_mode", "earning");
+                  window.dispatchEvent(new CustomEvent("tasknest-dashboard-mode-change", { detail: "earning" }));
                 }}
                 className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
                   dashboardMode === "earning"
@@ -604,6 +616,7 @@ export default function Dashboard() {
                 onClick={() => {
                   setDashboardMode("advertising");
                   localStorage.setItem("tasknest_dashboard_mode", "advertising");
+                  window.dispatchEvent(new CustomEvent("tasknest-dashboard-mode-change", { detail: "advertising" }));
                 }}
                 className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
                   dashboardMode === "advertising"

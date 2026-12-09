@@ -60,6 +60,7 @@ import About from "@/pages/About";
 import Ebook from "@/pages/Ebook";
 import Unsubscribe from "@/pages/Unsubscribe";
 import ConfirmUsername from "@/pages/ConfirmUsername";
+import Analysis from "@/pages/Analysis";
 import RatePopup from "@/components/RatePopup";
 
 const queryClient = new QueryClient({
@@ -247,6 +248,9 @@ function Router() {
       </Route>
       <Route path="/my-tasks">
         <ProtectedRoute><MyTasks /></ProtectedRoute>
+      </Route>
+      <Route path="/analysis">
+        <ProtectedRoute><Analysis /></ProtectedRoute>
       </Route>
       <Route path="/submissions">
         <ProtectedRoute><Submissions /></ProtectedRoute>

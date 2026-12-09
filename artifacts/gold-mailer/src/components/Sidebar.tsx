@@ -25,6 +25,9 @@ import {
   MessageCircle,
   ShieldCheck,
   ChevronRight,
+  BarChart3,
+  Briefcase,
+  Megaphone,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SupportChat } from "@/components/SupportChat";
@@ -44,6 +47,31 @@ export function Sidebar() {
   const { convert: convertCurrency } = useLiveCurrency(user?.country);
   const userBalanceConv = convertCurrency(Number(user?.balance ?? 0));
 
+  const [accountMode, setAccountMode] = useState<"earning" | "advertising">(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("tasknest_dashboard_mode");
+      if (saved === "advertising" || saved === "earning") return saved;
+    }
+    return "earning";
+  });
+
+  useEffect(() => {
+    const onModeChange = (e: any) => {
+      const next = e?.detail;
+      if (next === "advertising" || next === "earning") setAccountMode(next);
+    };
+    window.addEventListener("tasknest-dashboard-mode-change", onModeChange);
+    return () => window.removeEventListener("tasknest-dashboard-mode-change", onModeChange);
+  }, []);
+
+  const switchAccountMode = (next: "earning" | "advertising") => {
+    setAccountMode(next);
+    try {
+      localStorage.setItem("tasknest_dashboard_mode", next);
+    } catch {}
+    window.dispatchEvent(new CustomEvent("tasknest-dashboard-mode-change", { detail: next }));
+  };
+
   const navItems = [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/discover", label: "Discover", icon: Compass },
@@ -52,6 +80,7 @@ export function Sidebar() {
     { href: "/surveys", label: "Surveys & Offers", icon: Layers },
     { href: "/deposit", label: "Deposit", icon: ArrowDownCircle },
     { href: "/withdraw", label: "Withdraw", icon: ArrowUpCircle },
+    { href: "/analysis", label: "Campaign Analysis", icon: BarChart3 },
     { href: "/support", label: "Support Center", icon: MessageCircle },
     { href: "/inbox", label: "Inbox", icon: Bell, badge: unreadCount },
     { href: "/transactions", label: t("nav.transactions") || "Transactions", icon: List },
@@ -202,6 +231,14 @@ export function Sidebar() {
             >
               Settings
             </Link>
+            <Link
+              href="/analysis"
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${
+                location === "/analysis" ? "bg-amber-400/15 text-amber-300" : "text-zinc-300 hover:text-white hover:bg-white/5"
+              }`}
+            >
+              Analysis
+            </Link>
           </nav>
         </div>
 
@@ -273,19 +310,34 @@ export function Sidebar() {
         <Menu size={20} />
       </button>
 
-      {/* MOBILE IN-APP SUPPORT BUTTON (navigates to /support tab, no popup) */}
-      <Link
-        href="/support"
-        className={`fixed top-4 right-4 z-40 flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold shadow-lg transition-all md:hidden ${
-          location.startsWith("/support")
-            ? "bg-[#00ff88] text-black border-[#00ff88]"
-            : "bg-[#141620] hover:bg-[#1a1d2c] border-[#00ff88]/40 text-[#00ff88]"
-        }`}
-        aria-label="Open Support Center"
-      >
-        <MessageCircle size={15} />
-        <span>Support</span>
-      </Link>
+      {/* MOBILE TOP RIGHT OPTIONS: Discover + In-App Support */}
+      <div className="fixed top-4 right-4 z-40 flex items-center gap-2 md:hidden">
+        <Link
+          href="/discover"
+          className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold shadow-lg transition-all ${
+            location.startsWith("/discover")
+              ? "bg-[#00ff88] text-black border-[#00ff88]"
+              : "bg-[#141620] hover:bg-[#1a1d2c] border-[#262626] text-zinc-200 hover:border-[#00ff88]/40"
+          }`}
+          aria-label="Open Discover"
+        >
+          <Compass size={14} className={location.startsWith("/discover") ? "text-black" : "text-[#00ff88]"} />
+          <span>Discover</span>
+        </Link>
+
+        <Link
+          href="/support"
+          className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold shadow-lg transition-all ${
+            location.startsWith("/support")
+              ? "bg-[#00ff88] text-black border-[#00ff88]"
+              : "bg-[#141620] hover:bg-[#1a1d2c] border-[#00ff88]/40 text-[#00ff88]"
+          }`}
+          aria-label="Open Support Center"
+        >
+          <MessageCircle size={15} />
+          <span>Support</span>
+        </Link>
+      </div>
 
       {open && (
         <div
@@ -342,6 +394,34 @@ export function Sidebar() {
             <User size={14} className="text-zinc-500 shrink-0" />
           </div>
         </Link>
+
+        {/* Account Mode Switcher in Options Bar */}
+        <div className="px-3 pt-3 pb-1 shrink-0">
+          <div className="grid grid-cols-2 p-1 rounded-xl bg-[#161616] border border-[#262626] gap-1">
+            <button
+              type="button"
+              onClick={() => switchAccountMode("earning")}
+              className={`flex items-center justify-center gap-1.5 py-2 rounded-lg text-[11px] font-black transition-all cursor-pointer ${
+                accountMode === "earning"
+                  ? "bg-[#00ff88] text-black shadow"
+                  : "text-zinc-400 hover:text-white"
+              }`}
+            >
+              <Briefcase size={12} /> Earning
+            </button>
+            <button
+              type="button"
+              onClick={() => switchAccountMode("advertising")}
+              className={`flex items-center justify-center gap-1.5 py-2 rounded-lg text-[11px] font-black transition-all cursor-pointer ${
+                accountMode === "advertising"
+                  ? "bg-amber-400 text-black shadow"
+                  : "text-zinc-400 hover:text-white"
+              }`}
+            >
+              <Megaphone size={12} /> Advertising
+            </button>
+          </div>
+        </div>
 
         {/* Support Center Button at top of options */}
         <div className="p-3 border-b border-[#242424] shrink-0">
