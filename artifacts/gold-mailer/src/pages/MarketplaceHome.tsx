@@ -389,6 +389,17 @@ export default function MarketplaceHome() {
                     Install / Download App
                   </Button>
                 )}
+                {appDownloadInfo?.appetize?.playUrl && (
+                  <a
+                    href={appDownloadInfo.appetize.playUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 rounded-xl border border-[#00ff88]/40 bg-[#00ff88]/10 hover:bg-[#00ff88]/20 text-[#00ff88] font-bold text-xs px-4 h-11 transition-colors"
+                  >
+                    <PlayCircle size={16} />
+                    Try Live Android Preview
+                  </a>
+                )}
                 <Button
                   type="button"
                   variant="outline"
@@ -656,6 +667,30 @@ export default function MarketplaceHome() {
               >
                 <Download size={16} /> Download TaskNest APK
               </a>
+            )}
+
+            {appDownloadInfo?.appetize?.playUrl && (
+              <div className="space-y-2.5">
+                <a
+                  href={appDownloadInfo.appetize.playUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-[#00ff88]/40 bg-[#00ff88]/10 hover:bg-[#00ff88]/20 text-[#00ff88] font-bold text-xs py-2.5 transition-colors"
+                >
+                  <PlayCircle size={15} /> Try Live Android Preview (Appetize)
+                  <ExternalLink size={13} />
+                </a>
+                {appDownloadInfo.appetize.embedEnabled && appDownloadInfo.appetize.embedUrl && (
+                  <div className="rounded-xl overflow-hidden border border-[#262626] bg-black">
+                    <iframe
+                      src={appDownloadInfo.appetize.embedUrl}
+                      title="TaskNest Appetize Live Preview"
+                      className="w-full h-[380px]"
+                      sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+                    />
+                  </div>
+                )}
+              </div>
             )}
 
             <div className="space-y-3 text-xs text-zinc-300">

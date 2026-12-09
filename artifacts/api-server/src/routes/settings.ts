@@ -2,6 +2,13 @@ import { Router } from "express";
 import { adsSettingsTable, db, settingsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { requireAdmin } from "../lib/auth-middleware";
+import {
+  getAppetizeAdminConfig,
+  getAppetizePublicConfig,
+  saveAppetizeSettings,
+  syncAppetizeApps,
+  uploadAppBuildToAppetize,
+} from "../lib/appetize";
 
 const router = Router();
 
@@ -105,10 +112,13 @@ function sanitizeDownloadUrl(raw: unknown): string {
   return "";
 }
 
-// GET /settings/app-download — Public mobile app download & WebToNative metadata for hero page
+// GET /settings/app-download — Public mobile app download & WebToNative + Appetize metadata for hero page
 router.get("/settings/app-download", async (_req, res) => {
   try {
-    const row = await db.select().from(settingsTable).where(eq(settingsTable.key, "app_download_url")).limit(1);
+    const [row, appetize] = await Promise.all([
+      db.select().from(settingsTable).where(eq(settingsTable.key, "app_download_url")).limit(1),
+      getAppetizePublicConfig().catch(() => null),
+    ]);
     const dbUrl = row[0]?.value ? sanitizeDownloadUrl(row[0].value) : "";
     const envUrl = sanitizeDownloadUrl(process.env.APP_DOWNLOAD_URL);
     const downloadUrl = dbUrl || envUrl || "";
@@ -118,6 +128,7 @@ router.get("/settings/app-download", async (_req, res) => {
       loginUrl: "https://tasknest.name.ng/login",
       downloadUrl,
       hasDirectApk: Boolean(downloadUrl),
+      appetize,
     });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || "Failed to load app download settings" });
@@ -142,6 +153,77 @@ router.post("/admin/settings/app-download", requireAdmin, async (req, res) => {
     res.json({ success: true, downloadUrl: cleanUrl, appId: "6b190cac5619f3153d1bb235" });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || "Failed to save app download URL" });
+  }
+});
+
+// GET /admin/settings/appetize — Admin reads masked Appetize API config & cached app builds
+router.get("/admin/settings/appetize", requireAdmin, async (_req, res) => {
+  try {
+    const config = await getAppetizeAdminConfig();
+    res.json({ success: true, ...config });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Failed to load Appetize settings" });
+  }
+});
+
+// POST /admin/settings/appetize — Admin saves Appetize API token, publicKey/Play URL, and embed toggle
+router.post("/admin/settings/appetize", requireAdmin, async (req, res) => {
+  try {
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const result = await saveAppetizeSettings({
+      apiToken: typeof body.apiToken === "string" ? body.apiToken : undefined,
+      clearToken: body.clearToken === true,
+      publicKey: typeof body.publicKey === "string" ? body.publicKey : undefined,
+      embedEnabled: typeof body.embedEnabled === "boolean" ? body.embedEnabled : undefined,
+      autoSync: body.autoSync !== false,
+    });
+    res.json({
+      success: true,
+      ...result.adminConfig,
+      syncedAppsCount: result.syncedAppsCount,
+      syncWarning: result.syncWarning,
+    });
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || "Failed to save Appetize settings" });
+  }
+});
+
+// POST /admin/settings/appetize/sync — Live sync apps from https://api.appetize.io/v1/apps
+router.post("/admin/settings/appetize/sync", requireAdmin, async (req, res) => {
+  try {
+    const preferredKey = typeof req.body?.publicKey === "string" ? req.body.publicKey : undefined;
+    const synced = await syncAppetizeApps(preferredKey);
+    const config = await getAppetizeAdminConfig();
+    res.json({
+      success: true,
+      ...config,
+      syncedAppsCount: synced.apps.length,
+      selected: synced.selected,
+    });
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || "Failed to sync apps from Appetize" });
+  }
+});
+
+// POST /admin/settings/appetize/upload — Push a public HTTPS APK URL to Appetize API
+router.post("/admin/settings/appetize/upload", requireAdmin, async (req, res) => {
+  try {
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    let appUrl = String(body.appUrl || "").trim();
+    if (!appUrl) {
+      const row = await db.select().from(settingsTable).where(eq(settingsTable.key, "app_download_url")).limit(1);
+      appUrl = String(row[0]?.value || process.env.APP_DOWNLOAD_URL || "").trim();
+    }
+    const uploaded = await uploadAppBuildToAppetize({
+      appUrl,
+      platform: body.platform === "ios" ? "ios" : "android",
+      publicKey: typeof body.publicKey === "string" ? body.publicKey : undefined,
+      note: typeof body.note === "string" ? body.note : "Uploaded from TaskNest Admin",
+    });
+    const config = await getAppetizeAdminConfig();
+    res.json({ success: true, uploaded, ...config });
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || "Failed to upload build to Appetize" });
   }
 });
 

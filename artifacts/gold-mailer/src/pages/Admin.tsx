@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 import { ALL_COUNTRIES } from "@/lib/countries";
 import { taskTypes, TASK_PRICING_OPTIONS } from "@/lib/marketplace";
 import { useToast } from "@/hooks/use-toast";
-import { Trash2, Plus, Check, X, ArrowLeft, ArrowRight, Settings, Users, List, Pencil, ToggleLeft, ToggleRight, MessageSquare, Send, ShieldCheck, ClipboardList, Eye, Clock, Phone, DollarSign, Tv, Bell, Mail, Zap, BellRing, Loader2, Menu, BarChart3, TrendingUp, TrendingDown, Wallet, RefreshCw, Share2, ShieldAlert, Globe, ExternalLink } from "lucide-react";
+import { Trash2, Plus, Check, X, ArrowLeft, ArrowRight, Settings, Users, List, Pencil, ToggleLeft, ToggleRight, MessageSquare, Send, ShieldCheck, ClipboardList, Eye, Clock, Phone, DollarSign, Tv, Bell, Mail, Zap, BellRing, Loader2, Menu, BarChart3, TrendingUp, TrendingDown, Wallet, RefreshCw, Share2, ShieldAlert, Globe, ExternalLink, Smartphone, Key, Upload } from "lucide-react";
 import { Link } from "wouter";
 import { AdminSocialVerifications } from "@/components/AdminSocialVerifications";
 import { resetAdsSettingsCache, resetMasterAdsCache } from "@/components/AdUnit";
@@ -546,6 +546,43 @@ export default function Admin() {
   const [appDownloadUrl, setAppDownloadUrl] = useState<string>("");
   const [savingAppDownload, setSavingAppDownload] = useState(false);
 
+  const [appetizeTokenInput, setAppetizeTokenInput] = useState<string>("");
+  const [appetizePublicKeyInput, setAppetizePublicKeyInput] = useState<string>("");
+  const [appetizeEmbedEnabled, setAppetizeEmbedEnabled] = useState<boolean>(false);
+  const [appetizeHasToken, setAppetizeHasToken] = useState<boolean>(false);
+  const [appetizeMaskedToken, setAppetizeMaskedToken] = useState<string>("");
+  const [appetizeTokenSource, setAppetizeTokenSource] = useState<string>("none");
+  const [appetizePlayUrl, setAppetizePlayUrl] = useState<string>("");
+  const [appetizeMeta, setAppetizeMeta] = useState<any>(null);
+  const [appetizeApps, setAppetizeApps] = useState<any[]>([]);
+  const [savingAppetize, setSavingAppetize] = useState(false);
+  const [syncingAppetize, setSyncingAppetize] = useState(false);
+  const [uploadingAppetize, setUploadingAppetize] = useState(false);
+
+  const applyAppetizeResponse = (d: any) => {
+    if (!d) return;
+    setAppetizeHasToken(Boolean(d.hasToken));
+    setAppetizeMaskedToken(String(d.maskedToken || ""));
+    setAppetizeTokenSource(String(d.tokenSource || "none"));
+    setAppetizePublicKeyInput(String(d.publicKey || ""));
+    setAppetizeEmbedEnabled(Boolean(d.embedEnabled));
+    setAppetizePlayUrl(String(d.playUrl || ""));
+    setAppetizeMeta(
+      d.publicKey
+        ? {
+            appName: d.appName || "Task Nest - Earn by Completing",
+            bundle: d.bundle || "",
+            platform: d.platform || "android",
+            versionName: d.versionName || "",
+            updated: d.updated || "",
+            playUrl: d.playUrl || "",
+            embedUrl: d.embedUrl || "",
+          }
+        : null
+    );
+    if (Array.isArray(d.apps)) setAppetizeApps(d.apps);
+  };
+
   useEffect(() => {
     if (tab === "settings") {
       const headers: Record<string, string> = {};
@@ -556,6 +593,11 @@ export default function Admin() {
         .then((d) => {
           if (d?.downloadUrl !== undefined) setAppDownloadUrl(String(d.downloadUrl || ""));
         })
+        .catch(() => {});
+
+      fetch("/api/admin/settings/appetize", { credentials: "include", headers })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => applyAppetizeResponse(d))
         .catch(() => {});
 
       fetch("/api/admin/settings/pricing-config", { credentials: "include", headers })
@@ -772,6 +814,96 @@ export default function Admin() {
       toast({ title: "Error", description: err.message, variant: "destructive" });
     } finally {
       setSavingAppDownload(false);
+    }
+  };
+
+  const handleSaveAppetizeSettings = async () => {
+    setSavingAppetize(true);
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      const res = await fetch("/api/admin/settings/appetize", {
+        method: "POST",
+        credentials: "include",
+        headers,
+        body: JSON.stringify({
+          apiToken: appetizeTokenInput.trim() || undefined,
+          publicKey: appetizePublicKeyInput.trim(),
+          embedEnabled: appetizeEmbedEnabled,
+          autoSync: true,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed to save Appetize settings");
+      applyAppetizeResponse(data);
+      setAppetizeTokenInput("");
+      toast({
+        title: data.syncWarning ? "Appetize Saved (Sync Warning)" : "Appetize API Connected",
+        description: data.syncWarning
+          ? data.syncWarning
+          : data.playUrl
+            ? `Live Appetize Play URL active (${data.syncedAppsCount ?? 1} app synced).`
+            : "Appetize configuration saved.",
+        variant: data.syncWarning ? "destructive" : "default",
+      });
+    } catch (err: any) {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } finally {
+      setSavingAppetize(false);
+    }
+  };
+
+  const handleSyncAppetize = async (selectedKey?: string) => {
+    setSyncingAppetize(true);
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      const res = await fetch("/api/admin/settings/appetize/sync", {
+        method: "POST",
+        credentials: "include",
+        headers,
+        body: JSON.stringify({ publicKey: selectedKey || undefined }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed to sync Appetize apps");
+      applyAppetizeResponse(data);
+      toast({
+        title: "Appetize Apps Synced",
+        description: `Loaded ${data.syncedAppsCount || 0} app(s) from your Appetize account.`,
+      });
+    } catch (err: any) {
+      toast({ title: "Sync Failed", description: err.message, variant: "destructive" });
+    } finally {
+      setSyncingAppetize(false);
+    }
+  };
+
+  const handleUploadToAppetize = async () => {
+    setUploadingAppetize(true);
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      const res = await fetch("/api/admin/settings/appetize/upload", {
+        method: "POST",
+        credentials: "include",
+        headers,
+        body: JSON.stringify({
+          appUrl: appDownloadUrl.trim() || undefined,
+          publicKey: appetizePublicKeyInput.trim() || undefined,
+          platform: "android",
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed to upload build to Appetize");
+      applyAppetizeResponse(data);
+      toast({
+        title: "Build Pushed to Appetize",
+        description: `Updated live Appetize app ${data.uploaded?.publicKey || ""}.`,
+      });
+    } catch (err: any) {
+      toast({ title: "Upload Failed", description: err.message, variant: "destructive" });
+    } finally {
+      setUploadingAppetize(false);
     }
   };
 
@@ -3516,6 +3648,154 @@ export default function Admin() {
                 >
                   {savingAppDownload ? "Saving..." : "Save App Link"}
                 </Button>
+              </div>
+            </div>
+
+            {/* ── Appetize.io REST API Integration (Live Android App Preview) ── */}
+            <div className="bg-card border border-border rounded-2xl p-6 space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h2 className="font-bold text-lg mb-1 flex items-center gap-2">
+                    <Smartphone size={18} className="text-primary" />
+                    Appetize.io Live Preview API
+                  </h2>
+                  <p className="text-muted-foreground text-xs">
+                    Connect your Appetize API Token (<span className="font-mono text-foreground">tok_...</span>) to auto-sync your TaskNest Android build (<span className="font-mono text-foreground">b_...</span>) and add a live browser Android preview on the Hero Page.
+                  </p>
+                </div>
+                <span
+                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border shrink-0 ${
+                    appetizePlayUrl
+                      ? "bg-green-500/15 text-green-400 border-green-500/30"
+                      : appetizeHasToken
+                        ? "bg-yellow-500/15 text-yellow-400 border-yellow-500/30"
+                        : "bg-muted text-muted-foreground border-border"
+                  }`}
+                >
+                  {appetizePlayUrl
+                    ? "Live Preview Ready"
+                    : appetizeHasToken
+                      ? "Token Saved"
+                      : "Not Configured"}
+                </span>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
+                    <Key size={13} /> Appetize API Token
+                    {appetizeHasToken && (
+                      <span className="ml-auto font-mono text-[10px] text-green-400">
+                        {appetizeTokenSource === "env" ? "From .env" : appetizeMaskedToken || "Saved"}
+                      </span>
+                    )}
+                  </label>
+                  <Input
+                    type="password"
+                    autoComplete="off"
+                    placeholder={appetizeHasToken ? "Leave blank to keep saved token" : "tok_qn..."}
+                    value={appetizeTokenInput}
+                    onChange={(e) => setAppetizeTokenInput(e.target.value)}
+                    className="text-xs font-mono"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-muted-foreground">
+                    Appetize Public Key or Play URL
+                  </label>
+                  <Input
+                    type="text"
+                    placeholder="Auto-filled on sync (or paste https://appetize.io/app/b_...)"
+                    value={appetizePublicKeyInput}
+                    onChange={(e) => setAppetizePublicKeyInput(e.target.value)}
+                    className="text-xs font-mono"
+                  />
+                </div>
+              </div>
+
+              <Toggle
+                value={appetizeEmbedEnabled}
+                onChange={setAppetizeEmbedEnabled}
+                label="Enable inline Appetize iframe embed (requires paid Appetize plan; Play URL new-tab preview always works free)"
+              />
+
+              {appetizeMeta && appetizePlayUrl && (
+                <div className="rounded-xl border border-primary/30 bg-primary/5 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                  <div className="space-y-1 min-w-0">
+                    <p className="font-bold text-foreground truncate">{appetizeMeta.appName}</p>
+                    <p className="text-muted-foreground font-mono text-[11px] truncate">
+                      {appetizeMeta.bundle || "Android App"} · {appetizeMeta.platform?.toUpperCase()}
+                      {appetizeMeta.versionName ? ` · v${appetizeMeta.versionName}` : ""}
+                    </p>
+                  </div>
+                  <a
+                    href={appetizePlayUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground font-bold text-xs shrink-0 hover:opacity-90"
+                  >
+                    Open Appetize Play <ExternalLink size={12} />
+                  </a>
+                </div>
+              )}
+
+              {appetizeApps.length > 1 && (
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
+                    Select Active Appetize Build ({appetizeApps.length})
+                  </p>
+                  <div className="grid sm:grid-cols-2 gap-2">
+                    {appetizeApps.map((app) => (
+                      <button
+                        key={app.publicKey}
+                        type="button"
+                        onClick={() => handleSyncAppetize(app.publicKey)}
+                        className={`text-left p-2.5 rounded-lg border text-xs transition-colors ${
+                          app.publicKey === appetizePublicKeyInput
+                            ? "border-primary bg-primary/10 text-foreground"
+                            : "border-border bg-background/50 text-muted-foreground hover:border-primary/50"
+                        }`}
+                      >
+                        <p className="font-bold truncate">{app.appDisplayName || app.name}</p>
+                        <p className="font-mono text-[10px] truncate">{app.publicKey} · {app.bundle || app.platform}</p>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  onClick={handleSaveAppetizeSettings}
+                  disabled={savingAppetize}
+                  className="bg-primary text-primary-foreground font-bold text-xs"
+                >
+                  {savingAppetize ? "Saving & Syncing..." : "Save & Sync Appetize API"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => handleSyncAppetize()}
+                  disabled={syncingAppetize || !appetizeHasToken}
+                  className="text-xs font-semibold gap-1.5"
+                >
+                  <RefreshCw size={13} className={syncingAppetize ? "animate-spin" : ""} />
+                  {syncingAppetize ? "Syncing..." : "Refresh Apps"}
+                </Button>
+                {appDownloadUrl.trim() && appetizeHasToken && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleUploadToAppetize}
+                    disabled={uploadingAppetize}
+                    className="text-xs font-semibold gap-1.5"
+                  >
+                    <Upload size={13} />
+                    {uploadingAppetize ? "Uploading APK..." : "Push APK Link to Appetize"}
+                  </Button>
+                )}
               </div>
             </div>
 
