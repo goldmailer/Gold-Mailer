@@ -4,6 +4,7 @@ services:
     env: node
     plan: free
     region: oregon
+    healthCheckPath: /api/healthz
     buildCommand: 'pnpm install --no-frozen-lockfile --unsafe-perm && pnpm --filter @workspace/db run push && pnpm build'
     startCommand: 'pnpm start'
     envVars:

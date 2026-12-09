@@ -356,6 +356,26 @@ function RouteAnalyticsTracker() {
   return null;
 }
 
+function KeepAliveHeartbeat() {
+  useEffect(() => {
+    const ping = () => {
+      fetch("/api/healthz", { method: "GET", cache: "no-store", keepalive: true }).catch(() => {});
+    };
+    const timer = window.setInterval(ping, 4 * 60 * 1000);
+    const onResume = () => {
+      if (document.visibilityState === "visible") ping();
+    };
+    document.addEventListener("visibilitychange", onResume);
+    window.addEventListener("online", ping);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onResume);
+      window.removeEventListener("online", ping);
+    };
+  }, []);
+  return null;
+}
+
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -363,6 +383,7 @@ function App() {
         <TooltipProvider>
           <PageErrorBoundary>
           <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+            <KeepAliveHeartbeat />
             <RouteAnalyticsTracker />
             <NotificationPollerMount />
             <AdTagLoader />

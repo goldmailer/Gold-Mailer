@@ -32,6 +32,14 @@ const key = (process.env.RESEND_API_KEY || "").trim();
 const hasKey = Boolean(key && key !== "replace-in-deployment-secrets");
 console.log(`[BOOT] Server starting on port ${port}. RESEND_API_KEY present: ${hasKey ? "YES (starts with " + key.slice(0, 6) + "...)" : "NO"}`);
 
+process.on("unhandledRejection", (reason) => {
+  logger.warn({ reason }, "Unhandled promise rejection caught (server stayed alive)");
+});
+
+process.on("uncaughtException", (err) => {
+  logger.error({ err }, "Uncaught exception caught (server kept alive)");
+});
+
 async function startServer() {
   try {
     await ensureUsersSchema();
@@ -39,13 +47,20 @@ async function startServer() {
     logger.warn({ err }, "Schema migration warning on startup");
   }
 
-  app.listen(port, "0.0.0.0", (err) => {
+  const server = app.listen(port, "0.0.0.0", (err) => {
     if (err) {
       logger.error({ err }, "Error listening on port");
       process.exit(1);
     }
     logger.info({ port }, "Server listening");
+    import("./lib/keep-alive")
+      .then(({ startKeepAliveService }) => startKeepAliveService())
+      .catch((kaErr) => logger.warn({ kaErr }, "Keep-alive init warning"));
   });
+
+  // Prevent reverse-proxy 502 drops (Render/Cloudflare keep-alive window)
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
 }
 
 startServer();

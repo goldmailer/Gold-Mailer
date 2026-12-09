@@ -583,6 +583,23 @@ export default function Admin() {
     if (Array.isArray(d.apps)) setAppetizeApps(d.apps);
   };
 
+  const [keepAliveStatus, setKeepAliveStatus] = useState<any>(null);
+  const [keepAliveEnabled, setKeepAliveEnabled] = useState<boolean>(true);
+  const [keepAliveInterval, setKeepAliveInterval] = useState<string>("4");
+  const [keepAliveUrlsText, setKeepAliveUrlsText] = useState<string>("");
+  const [cronjobApiKeyInput, setCronjobApiKeyInput] = useState<string>("");
+  const [savingKeepAlive, setSavingKeepAlive] = useState(false);
+  const [pingingKeepAlive, setPingingKeepAlive] = useState(false);
+  const [settingUpCronjob, setSettingUpCronjob] = useState(false);
+
+  const applyKeepAliveResponse = (d: any) => {
+    if (!d) return;
+    setKeepAliveStatus(d);
+    if (typeof d.enabled === "boolean") setKeepAliveEnabled(d.enabled);
+    if (d.intervalMinutes !== undefined) setKeepAliveInterval(String(d.intervalMinutes));
+    if (Array.isArray(d.customUrls)) setKeepAliveUrlsText(d.customUrls.join("\n"));
+  };
+
   useEffect(() => {
     if (tab === "settings") {
       const headers: Record<string, string> = {};
@@ -598,6 +615,11 @@ export default function Admin() {
       fetch("/api/admin/settings/appetize", { credentials: "include", headers })
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => applyAppetizeResponse(d))
+        .catch(() => {});
+
+      fetch("/api/admin/keep-alive", { credentials: "include", headers })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => applyKeepAliveResponse(d))
         .catch(() => {});
 
       fetch("/api/admin/settings/pricing-config", { credentials: "include", headers })
@@ -904,6 +926,97 @@ export default function Admin() {
       toast({ title: "Upload Failed", description: err.message, variant: "destructive" });
     } finally {
       setUploadingAppetize(false);
+    }
+  };
+
+  const handleSaveKeepAlive = async () => {
+    setSavingKeepAlive(true);
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      const res = await fetch("/api/admin/keep-alive", {
+        method: "POST",
+        credentials: "include",
+        headers,
+        body: JSON.stringify({
+          enabled: keepAliveEnabled,
+          intervalMinutes: Number(keepAliveInterval) || 4,
+          customUrlsText: keepAliveUrlsText,
+          cronjobApiKey: cronjobApiKeyInput.trim() || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed to save keep-alive settings");
+      applyKeepAliveResponse(data);
+      setCronjobApiKeyInput("");
+      toast({
+        title: "24/7 Keep-Alive Saved",
+        description: `Heartbeat scheduled every ${data.intervalMinutes || 4} minute(s).`,
+      });
+    } catch (err: any) {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } finally {
+      setSavingKeepAlive(false);
+    }
+  };
+
+  const handlePingKeepAliveNow = async () => {
+    setPingingKeepAlive(true);
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      const res = await fetch("/api/admin/keep-alive/ping-now", {
+        method: "POST",
+        credentials: "include",
+        headers,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Ping failed");
+      applyKeepAliveResponse(data);
+      const okCount = (data.cycle?.results || []).filter((r: any) => r.ok).length;
+      const totalCount = (data.cycle?.results || []).length;
+      toast({
+        title: "Keep-Alive Ping Complete",
+        description: `${okCount}/${totalCount} public URL(s) awake · DB ping ${data.cycle?.dbLatencyMs ?? 0}ms`,
+      });
+    } catch (err: any) {
+      toast({ title: "Ping Failed", description: err.message, variant: "destructive" });
+    } finally {
+      setPingingKeepAlive(false);
+    }
+  };
+
+  const handleSetupCronjobMonitor = async () => {
+    setSettingUpCronjob(true);
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      if (cronjobApiKeyInput.trim()) {
+        await fetch("/api/admin/keep-alive", {
+          method: "POST",
+          credentials: "include",
+          headers,
+          body: JSON.stringify({ cronjobApiKey: cronjobApiKeyInput.trim() }),
+        });
+        setCronjobApiKeyInput("");
+      }
+      const res = await fetch("/api/admin/keep-alive/setup-cronjob", {
+        method: "POST",
+        credentials: "include",
+        headers,
+        body: JSON.stringify({}),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed to activate external monitor");
+      applyKeepAliveResponse(data);
+      toast({
+        title: "24/7 Cloud Monitor Active",
+        description: `External 5-minute pinger active for ${data.created?.url || "TaskNest"}.`,
+      });
+    } catch (err: any) {
+      toast({ title: "Monitor Setup Failed", description: err.message, variant: "destructive" });
+    } finally {
+      setSettingUpCronjob(false);
     }
   };
 
@@ -3796,6 +3909,161 @@ export default function Admin() {
                     {uploadingAppetize ? "Uploading APK..." : "Push APK Link to Appetize"}
                   </Button>
                 )}
+              </div>
+            </div>
+
+            {/* ── 24/7 Keep-Alive & Always-On Monitor ── */}
+            <div className="bg-card border border-border rounded-2xl p-6 space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h2 className="font-bold text-lg mb-1 flex items-center gap-2">
+                    <Zap size={18} className="text-green-400" />
+                    24/7 Always-On Keep-Alive Engine
+                  </h2>
+                  <p className="text-muted-foreground text-xs">
+                    Automatically runs a PostgreSQL warmup &amp; public HTTPS heartbeat every {keepAliveInterval || 4} minutes so TaskNest never goes idle or drops connections.
+                  </p>
+                </div>
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-green-500/15 text-green-400 border border-green-500/30 shrink-0">
+                  {keepAliveStatus?.running ? "Active 24/7" : "Standby"}
+                  {keepAliveStatus?.uptimeSeconds !== undefined
+                    ? ` · ${Math.floor(keepAliveStatus.uptimeSeconds / 3600)}h ${Math.floor((keepAliveStatus.uptimeSeconds % 3600) / 60)}m up`
+                    : ""}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                <div className="rounded-xl border border-border bg-background/50 p-3">
+                  <p className="text-muted-foreground text-[11px]">DB Heartbeat</p>
+                  <p className="font-bold text-foreground mt-0.5">
+                    {keepAliveStatus?.lastDbOk === false ? "Warning" : "Warm"}
+                    {keepAliveStatus?.lastDbLatencyMs !== null && keepAliveStatus?.lastDbLatencyMs !== undefined
+                      ? ` · ${keepAliveStatus.lastDbLatencyMs}ms`
+                      : ""}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-border bg-background/50 p-3">
+                  <p className="text-muted-foreground text-[11px]">Total Cycles</p>
+                  <p className="font-bold text-foreground mt-0.5">{keepAliveStatus?.totalPings ?? 0}</p>
+                </div>
+                <div className="rounded-xl border border-border bg-background/50 p-3">
+                  <p className="text-muted-foreground text-[11px]">Interval</p>
+                  <p className="font-bold text-foreground mt-0.5">Every {keepAliveStatus?.intervalMinutes ?? 4} min</p>
+                </div>
+                <div className="rounded-xl border border-border bg-background/50 p-3">
+                  <p className="text-muted-foreground text-[11px]">External Cloud Cron</p>
+                  <p className="font-bold text-foreground mt-0.5">
+                    {keepAliveStatus?.cronjob?.enabled ? "Active (5m)" : "Optional"}
+                  </p>
+                </div>
+              </div>
+
+              <Toggle
+                value={keepAliveEnabled}
+                onChange={setKeepAliveEnabled}
+                label="Keep TaskNest active 24 hours (auto-ping public health URL & warm PostgreSQL pool)"
+              />
+
+              <div className="grid sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-muted-foreground">
+                    Heartbeat Interval (Minutes)
+                  </label>
+                  <Select value={keepAliveInterval} onValueChange={setKeepAliveInterval}>
+                    <SelectTrigger className="text-xs">
+                      <SelectValue placeholder="4 minutes" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="2">Every 2 minutes</SelectItem>
+                      <SelectItem value="4">Every 4 minutes (Recommended)</SelectItem>
+                      <SelectItem value="5">Every 5 minutes</SelectItem>
+                      <SelectItem value="10">Every 10 minutes</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
+                    External 24/7 Cloud Monitor Key (cron-job.org)
+                    {keepAliveStatus?.cronjob?.hasApiKey && (
+                      <span className="ml-auto font-mono text-[10px] text-green-400">
+                        {keepAliveStatus.cronjob.maskedKey || "Saved"}
+                      </span>
+                    )}
+                  </label>
+                  <Input
+                    type="password"
+                    autoComplete="off"
+                    placeholder={
+                      keepAliveStatus?.cronjob?.hasApiKey
+                        ? "Leave blank to keep saved API key"
+                        : "Optional: paste free cron-job.org API key"
+                    }
+                    value={cronjobApiKeyInput}
+                    onChange={(e) => setCronjobApiKeyInput(e.target.value)}
+                    className="text-xs font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-muted-foreground">
+                  Extra Public Keep-Alive URLs (optional, one per line — e.g. Render URL)
+                </label>
+                <textarea
+                  rows={2}
+                  placeholder="https://your-app.onrender.com/api/healthz"
+                  value={keepAliveUrlsText}
+                  onChange={(e) => setKeepAliveUrlsText(e.target.value)}
+                  className="w-full rounded-lg border border-input bg-background px-3 py-2 text-xs font-mono"
+                />
+                {Array.isArray(keepAliveStatus?.lastResults) && keepAliveStatus.lastResults.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {keepAliveStatus.lastResults.map((r: any) => (
+                      <span
+                        key={r.url}
+                        className={`text-[10px] font-mono px-2 py-0.5 rounded-md border ${
+                          r.ok
+                            ? "bg-green-500/10 text-green-400 border-green-500/30"
+                            : "bg-yellow-500/10 text-yellow-400 border-yellow-500/30"
+                        }`}
+                      >
+                        {r.url.replace(/^https?:\/\//, "")} · {r.ok ? `${r.statusCode} (${r.latencyMs}ms)` : r.error || "Check"}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  onClick={handleSaveKeepAlive}
+                  disabled={savingKeepAlive}
+                  className="bg-primary text-primary-foreground font-bold text-xs"
+                >
+                  {savingKeepAlive ? "Saving..." : "Save 24/7 Keep-Alive"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handlePingKeepAliveNow}
+                  disabled={pingingKeepAlive}
+                  className="text-xs font-semibold gap-1.5"
+                >
+                  <RefreshCw size={13} className={pingingKeepAlive ? "animate-spin" : ""} />
+                  {pingingKeepAlive ? "Pinging..." : "Ping Now"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleSetupCronjobMonitor}
+                  disabled={settingUpCronjob || (!cronjobApiKeyInput.trim() && !keepAliveStatus?.cronjob?.hasApiKey)}
+                  className="text-xs font-semibold gap-1.5"
+                >
+                  <Globe size={13} />
+                  {settingUpCronjob ? "Activating..." : "Activate External 5-Min Cloud Pinger"}
+                </Button>
               </div>
             </div>
 

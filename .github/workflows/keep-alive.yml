@@ -1,0 +1,23 @@
+name: TaskNest 24/7 Keep-Alive
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping TaskNest Health Endpoints
+        env:
+          PRIMARY_URL: ${{ vars.KEEP_ALIVE_URL }}
+          RENDER_HEALTH_URL: ${{ vars.RENDER_HEALTH_URL }}
+        run: |
+          TARGET="${PRIMARY_URL:-https://tasknest.name.ng/api/healthz}"
+          echo "Pinging $TARGET ..."
+          curl -fsSL --retry 2 --max-time 20 "$TARGET"
+          if [ -n "$RENDER_HEALTH_URL" ]; then
+            echo "Pinging $RENDER_HEALTH_URL ..."
+            curl -fsSL --retry 2 --max-time 20 "$RENDER_HEALTH_URL"
+          fi
