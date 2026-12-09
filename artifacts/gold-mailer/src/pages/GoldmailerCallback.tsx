@@ -4,6 +4,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { Mail, RefreshCw, CheckCircle2, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { convertUsdToLocal, getLiveUsdToNgnRate } from "@/lib/currency";
 
 export default function GoldmailerCallback() {
   const [, setLocation] = useLocation();
@@ -55,10 +56,14 @@ export default function GoldmailerCallback() {
         login(data.user);
         setStatus("success");
 
+        const ngnRate = getLiveUsdToNgnRate() || 1328.78;
+        const bonusConv = convertUsdToLocal(50 / (ngnRate > 10 ? ngnRate : 1328.78), data.user?.country);
+        const bonusText = `${bonusConv.symbol}${bonusConv.formatted}`;
+
         toast({
-          title: data.bonusCredited ? "Connected! +₦50 Bonus Credited" : "Connected with Goldmailer.xyz",
+          title: data.bonusCredited ? `Connected! +${bonusText} Bonus Credited` : "Connected with Goldmailer.xyz",
           description: data.bonusCredited
-            ? "You received a ₦50 GoldMailer bonus! All notifications and security alerts are routed to your Goldmailer account."
+            ? `You received a ${bonusText} GoldMailer registration bonus! All notifications and security alerts are routed to your Goldmailer account.`
             : "All notifications and security alerts are routed to your Goldmailer account.",
         });
 

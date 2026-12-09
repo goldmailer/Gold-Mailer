@@ -835,60 +835,18 @@ router.post("/auth/goldmailer/callback", async (req, res) => {
         ? lastName
         : (isPlaceholderGoldmailerName(user.lastName) ? lastName : user.lastName);
 
-      let existingBonusCredit = 0;
-      if (!hadGoldmailerBefore) {
-        try {
-          const inboxCheck = await pool.query(
-            `SELECT 1 FROM user_inbox WHERE user_id = $1 AND type = 'goldmailer_welcome' LIMIT 1`,
-            [user.id]
-          );
-          if (inboxCheck.rows.length === 0) {
-            existingBonusCredit = await getGoldmailer50NgnBonusUsd();
-          }
-        } catch {}
-      }
-
-      if (existingBonusCredit > 0) {
-        await db
-          .update(usersTable)
-          .set({
-            signupMethod: "goldmailer",
-            goldmailerId: resolvedId,
-            goldmailerEmail: resolvedGmEmail,
-            hasGoldmailerAccount: true,
-            isVerified: true,
-            firstName: nextFirstName,
-            lastName: nextLastName,
-            balance: sql`${usersTable.balance} + ${existingBonusCredit}`,
-          })
-          .where(eq(usersTable.id, user.id));
-        user.balance = String((parseFloat(user.balance || "0") + existingBonusCredit).toFixed(2));
-        bonusCredited = true;
-        try {
-          await pool.query(
-            `INSERT INTO user_inbox (user_id, title, message, type) VALUES ($1, $2, $3, $4)`,
-            [
-              user.id,
-              "GoldMailer Linked! +₦50 Bonus",
-              "Your Goldmailer.xyz account has been linked and a ₦50 bonus has been added to your wallet.",
-              "goldmailer_welcome",
-            ]
-          );
-        } catch {}
-      } else {
-        await db
-          .update(usersTable)
-          .set({
-            signupMethod: "goldmailer",
-            goldmailerId: resolvedId,
-            goldmailerEmail: resolvedGmEmail,
-            hasGoldmailerAccount: true,
-            isVerified: true,
-            firstName: nextFirstName,
-            lastName: nextLastName,
-          })
-          .where(eq(usersTable.id, user.id));
-      }
+      await db
+        .update(usersTable)
+        .set({
+          signupMethod: "goldmailer",
+          goldmailerId: resolvedId,
+          goldmailerEmail: resolvedGmEmail,
+          hasGoldmailerAccount: true,
+          isVerified: true,
+          firstName: nextFirstName,
+          lastName: nextLastName,
+        })
+        .where(eq(usersTable.id, user.id));
 
       user.firstName = nextFirstName;
       user.lastName = nextLastName;
@@ -1013,39 +971,10 @@ router.get("/auth/goldmailer/callback", async (req, res) => {
           lastName: nextLastName,
         };
 
-        let existingBonusCredit = 0;
-        if (!hadGoldmailerBefore) {
-          try {
-            const inboxCheck = await pool.query(
-              `SELECT 1 FROM user_inbox WHERE user_id = $1 AND type = 'goldmailer_welcome' LIMIT 1`,
-              [user.id]
-            );
-            if (inboxCheck.rows.length === 0) {
-              existingBonusCredit = await getGoldmailer50NgnBonusUsd();
-            }
-          } catch {}
-        }
-
-        if (existingBonusCredit > 0) {
-          await pool.query(
-            "UPDATE users SET signup_method = 'goldmailer', goldmailer_id = $1, goldmailer_email = $2, has_goldmailer_account = true, is_verified = true, first_name = $3, last_name = $4, balance = balance + $5 WHERE id = $6",
-            [resolvedId, resolvedGmEmail, nextFirstName, nextLastName, existingBonusCredit, user.id]
-          ).catch(() => {});
-          await pool.query(
-            `INSERT INTO user_inbox (user_id, title, message, type) VALUES ($1, $2, $3, $4)`,
-            [
-              user.id,
-              "GoldMailer Linked! +₦50 Bonus",
-              "Your Goldmailer.xyz account has been linked and a ₦50 bonus has been added to your wallet.",
-              "goldmailer_welcome",
-            ]
-          ).catch(() => {});
-        } else {
-          await pool.query(
-            "UPDATE users SET signup_method = 'goldmailer', goldmailer_id = $1, goldmailer_email = $2, has_goldmailer_account = true, is_verified = true, first_name = $3, last_name = $4 WHERE id = $5",
-            [resolvedId, resolvedGmEmail, nextFirstName, nextLastName, user.id]
-          ).catch(() => {});
-        }
+        await pool.query(
+          "UPDATE users SET signup_method = 'goldmailer', goldmailer_id = $1, goldmailer_email = $2, has_goldmailer_account = true, is_verified = true, first_name = $3, last_name = $4 WHERE id = $5",
+          [resolvedId, resolvedGmEmail, nextFirstName, nextLastName, user.id]
+        ).catch(() => {});
       }
     } catch (err: any) {
       console.warn("[Goldmailer user lookup warning]:", err?.message);

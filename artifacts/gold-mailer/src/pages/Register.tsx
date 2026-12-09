@@ -10,6 +10,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { useToast } from "@/hooks/use-toast";
 import { useLanguage } from "@/i18n/LanguageContext";
 import { useAuth } from "@/contexts/AuthContext";
+import { useLiveCurrency, getLiveUsdToNgnRate } from "@/lib/currency";
 
 const formSchema = z.object({
   email: z.string().email("Please enter a valid email address"),
@@ -37,6 +38,10 @@ export default function Register() {
   const [agreed, setAgreed] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGoldmailerLoading, setIsGoldmailerLoading] = useState(false);
+  const { convert } = useLiveCurrency();
+  const ngnRate = getLiveUsdToNgnRate() || 1328.78;
+  const bonusConverted = convert(50 / (ngnRate > 10 ? ngnRate : 1328.78));
+  const goldmailerBonusText = `${bonusConverted.symbol}${bonusConverted.formatted}`;
 
   // Extract referral code from URL if present
   const searchParams = new URLSearchParams(window.location.search);
@@ -304,11 +309,11 @@ export default function Register() {
                 fontWeight: 800,
               }}
             >
-              +₦50 Bonus
+              +{goldmailerBonusText} Bonus
             </span>
           </a>
           <p className="text-center text-xs text-amber-400 font-semibold -mt-2">
-            Get a ₦50 bonus when you continue with GoldMailer!
+            New users get a {goldmailerBonusText} welcome bonus when registering with GoldMailer!
           </p>
 
           <p className="text-center text-sm text-muted-foreground pt-2 border-t border-border">
