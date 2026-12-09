@@ -137,8 +137,9 @@ export default function Deposit() {
   const symbol = config?.currencySymbol || fallbackSym || "₦";
   const feeRate = config?.depositFeeRate ?? 0.03;
   const localPerUsd = config?.localPerUsd || fallbackRate || 1;
+  const isNigeria = !user?.country || user.country.trim().toUpperCase() === "NG" || localCurrency === "NGN";
   const ngnRate = config?.ngnPerUsd || 1328.78;
-  const minUsd = config?.minDepositUsd ?? Number((1000 / ngnRate).toFixed(2));
+  const minUsd = config?.minDepositUsd ?? (isNigeria ? Number((1000 / ngnRate).toFixed(2)) : 1);
   const minLocal =
     config?.minDepositLocal ??
     (localCurrency === "NGN"

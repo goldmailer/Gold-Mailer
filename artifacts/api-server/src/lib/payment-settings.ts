@@ -4,19 +4,47 @@ import { getCurrencyForCountry } from "./country-currencies";
 
 export type MinimumBaseCurrency = "NGN" | "USD";
 
-export interface PaymentMinimumSettings {
+export interface OtherCountriesMinimumRule {
   minDepositAmount: number;
   minDepositCurrency: MinimumBaseCurrency;
   minWithdrawAmount: number;
   minWithdrawCurrency: MinimumBaseCurrency;
+}
+
+export interface CountryMinimumOverride {
+  minDepositAmount: number;
+  minDepositCurrency: string;
+  minWithdrawAmount: number;
+  minWithdrawCurrency: string;
+}
+
+export interface PaymentMinimumSettings {
+  // Nigeria (NG) ONLY limits (kept at top level for backwards compatibility)
+  minDepositAmount: number;
+  minDepositCurrency: MinimumBaseCurrency;
+  minWithdrawAmount: number;
+  minWithdrawCurrency: MinimumBaseCurrency;
+  // Default limits for all countries outside Nigeria
+  otherCountries: OtherCountriesMinimumRule;
+  // Optional per-country overrides keyed by uppercase 2-letter ISO code (excluding NG)
+  countryOverrides: Record<string, CountryMinimumOverride>;
   updatedAt?: string;
 }
+
+const DEFAULT_OTHER_COUNTRIES: OtherCountriesMinimumRule = {
+  minDepositAmount: 1,
+  minDepositCurrency: "USD",
+  minWithdrawAmount: 1,
+  minWithdrawCurrency: "USD",
+};
 
 const DEFAULT_MINIMUM_SETTINGS: PaymentMinimumSettings = {
   minDepositAmount: 1000,
   minDepositCurrency: "NGN",
   minWithdrawAmount: 1000,
   minWithdrawCurrency: "NGN",
+  otherCountries: { ...DEFAULT_OTHER_COUNTRIES },
+  countryOverrides: {},
 };
 
 const SETTING_KEY = "payment_minimums";
@@ -27,14 +55,59 @@ export function invalidatePaymentMinimumsCache() {
   cachedMinimums = null;
 }
 
-function sanitizeBaseCurrency(val: unknown): MinimumBaseCurrency {
-  return String(val || "").trim().toUpperCase() === "USD" ? "USD" : "NGN";
+function sanitizeBaseCurrency(val: unknown, fallback: MinimumBaseCurrency = "NGN"): MinimumBaseCurrency {
+  const upper = String(val || "").trim().toUpperCase();
+  if (upper === "USD") return "USD";
+  if (upper === "NGN") return "NGN";
+  return fallback;
 }
 
 function sanitizePositiveAmount(val: unknown, fallback: number): number {
   const n = Number(val);
   if (!Number.isFinite(n) || n <= 0) return fallback;
   return Math.round(n * 100) / 100;
+}
+
+export function sanitizeOverrideCurrency(val: unknown, countryCurrencyCode: string): string {
+  const upper = String(val || "").trim().toUpperCase();
+  const localUpper = String(countryCurrencyCode || "USD").trim().toUpperCase();
+  if (upper === "USD") return "USD";
+  if (upper === localUpper) return localUpper;
+  return localUpper || "USD";
+}
+
+function sanitizeOtherCountriesRule(
+  raw: unknown,
+  fallback: OtherCountriesMinimumRule = DEFAULT_OTHER_COUNTRIES,
+): OtherCountriesMinimumRule {
+  const obj = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  return {
+    minDepositAmount: sanitizePositiveAmount(obj.minDepositAmount, fallback.minDepositAmount),
+    minDepositCurrency: sanitizeBaseCurrency(obj.minDepositCurrency, fallback.minDepositCurrency),
+    minWithdrawAmount: sanitizePositiveAmount(obj.minWithdrawAmount, fallback.minWithdrawAmount),
+    minWithdrawCurrency: sanitizeBaseCurrency(obj.minWithdrawCurrency, fallback.minWithdrawCurrency),
+  };
+}
+
+function sanitizeCountryOverrides(raw: unknown): Record<string, CountryMinimumOverride> {
+  const result: Record<string, CountryMinimumOverride> = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return result;
+  for (const [rawCode, entry] of Object.entries(raw as Record<string, any>)) {
+    const info = getCurrencyForCountry(rawCode);
+    const code = info.countryCode;
+    if (!code || code === "NG" || code.length !== 2) continue;
+    if (!entry || typeof entry !== "object") continue;
+    const dep = Number(entry.minDepositAmount);
+    const wd = Number(entry.minWithdrawAmount);
+    if (!Number.isFinite(dep) || dep <= 0 || !Number.isFinite(wd) || wd <= 0) continue;
+    result[code] = {
+      minDepositAmount: Math.round(dep * 100) / 100,
+      minDepositCurrency: sanitizeOverrideCurrency(entry.minDepositCurrency, info.currencyCode),
+      minWithdrawAmount: Math.round(wd * 100) / 100,
+      minWithdrawCurrency: sanitizeOverrideCurrency(entry.minWithdrawCurrency, info.currencyCode),
+    };
+  }
+  return result;
 }
 
 export async function getPaymentMinimumSettings(): Promise<PaymentMinimumSettings> {
@@ -52,9 +125,11 @@ export async function getPaymentMinimumSettings(): Promise<PaymentMinimumSetting
       const parsed = JSON.parse(rows[0].value);
       const settings: PaymentMinimumSettings = {
         minDepositAmount: sanitizePositiveAmount(parsed?.minDepositAmount, DEFAULT_MINIMUM_SETTINGS.minDepositAmount),
-        minDepositCurrency: sanitizeBaseCurrency(parsed?.minDepositCurrency),
+        minDepositCurrency: sanitizeBaseCurrency(parsed?.minDepositCurrency, "NGN"),
         minWithdrawAmount: sanitizePositiveAmount(parsed?.minWithdrawAmount, DEFAULT_MINIMUM_SETTINGS.minWithdrawAmount),
-        minWithdrawCurrency: sanitizeBaseCurrency(parsed?.minWithdrawCurrency),
+        minWithdrawCurrency: sanitizeBaseCurrency(parsed?.minWithdrawCurrency, "NGN"),
+        otherCountries: sanitizeOtherCountriesRule(parsed?.otherCountries, DEFAULT_OTHER_COUNTRIES),
+        countryOverrides: sanitizeCountryOverrides(parsed?.countryOverrides),
         updatedAt: rows[0].updatedAt ? new Date(rows[0].updatedAt).toISOString() : undefined,
       };
       cachedMinimums = { value: settings, fetchedAt: Date.now() };
@@ -67,13 +142,26 @@ export async function getPaymentMinimumSettings(): Promise<PaymentMinimumSetting
   return DEFAULT_MINIMUM_SETTINGS;
 }
 
-export async function savePaymentMinimumSettings(input: Partial<PaymentMinimumSettings>): Promise<PaymentMinimumSettings> {
+export async function savePaymentMinimumSettings(
+  input: Partial<PaymentMinimumSettings>,
+): Promise<PaymentMinimumSettings> {
   const current = await getPaymentMinimumSettings();
   const next: PaymentMinimumSettings = {
     minDepositAmount: sanitizePositiveAmount(input.minDepositAmount, current.minDepositAmount),
-    minDepositCurrency: input.minDepositCurrency ? sanitizeBaseCurrency(input.minDepositCurrency) : current.minDepositCurrency,
+    minDepositCurrency: input.minDepositCurrency
+      ? sanitizeBaseCurrency(input.minDepositCurrency, current.minDepositCurrency)
+      : current.minDepositCurrency,
     minWithdrawAmount: sanitizePositiveAmount(input.minWithdrawAmount, current.minWithdrawAmount),
-    minWithdrawCurrency: input.minWithdrawCurrency ? sanitizeBaseCurrency(input.minWithdrawCurrency) : current.minWithdrawCurrency,
+    minWithdrawCurrency: input.minWithdrawCurrency
+      ? sanitizeBaseCurrency(input.minWithdrawCurrency, current.minWithdrawCurrency)
+      : current.minWithdrawCurrency,
+    otherCountries: input.otherCountries
+      ? sanitizeOtherCountriesRule(input.otherCountries, current.otherCountries)
+      : current.otherCountries,
+    countryOverrides:
+      input.countryOverrides !== undefined
+        ? sanitizeCountryOverrides(input.countryOverrides)
+        : current.countryOverrides,
     updatedAt: new Date().toISOString(),
   };
 
@@ -82,6 +170,8 @@ export async function savePaymentMinimumSettings(input: Partial<PaymentMinimumSe
     minDepositCurrency: next.minDepositCurrency,
     minWithdrawAmount: next.minWithdrawAmount,
     minWithdrawCurrency: next.minWithdrawCurrency,
+    otherCountries: next.otherCountries,
+    countryOverrides: next.countryOverrides,
   });
 
   const existing = await db
@@ -135,30 +225,64 @@ export function getRateSafe(rates: Record<string, number>, currencyCode: string)
   return fallbacks[code] || 1;
 }
 
-export async function computeCountryMinimums(countryCode: string | null | undefined, rates: Record<string, number>) {
+function amountToUsd(amount: number, currencyCode: string, rates: Record<string, number>): number {
+  const upper = String(currencyCode || "USD").toUpperCase();
+  if (upper === "USD") {
+    return Math.max(0.01, Math.round(amount * 100) / 100);
+  }
+  const rate = getRateSafe(rates, upper);
+  return Math.max(0.01, Math.round((amount / rate) * 100) / 100);
+}
+
+export async function computeCountryMinimums(
+  countryCode: string | null | undefined,
+  rates: Record<string, number>,
+) {
   const settings = await getPaymentMinimumSettings();
   const countryInfo = getCurrencyForCountry(countryCode);
   const ngnRate = getRateSafe(rates, "NGN");
   const localRate = getRateSafe(rates, countryInfo.currencyCode);
 
-  const minDepositUsd =
-    settings.minDepositCurrency === "USD"
-      ? settings.minDepositAmount
-      : Math.max(0.01, Math.round((settings.minDepositAmount / ngnRate) * 100) / 100);
+  const isNigeria = countryInfo.countryCode === "NG";
+  const override = !isNigeria ? settings.countryOverrides?.[countryInfo.countryCode] : undefined;
 
-  const minWithdrawUsd =
-    settings.minWithdrawCurrency === "USD"
-      ? settings.minWithdrawAmount
-      : Math.max(0.01, Math.round((settings.minWithdrawAmount / ngnRate) * 100) / 100);
+  let appliedRuleScope: "nigeria" | "country_override" | "other_countries";
+  let appliedDepositAmount: number;
+  let appliedDepositCurrency: string;
+  let appliedWithdrawAmount: number;
+  let appliedWithdrawCurrency: string;
+
+  if (isNigeria) {
+    appliedRuleScope = "nigeria";
+    appliedDepositAmount = settings.minDepositAmount;
+    appliedDepositCurrency = settings.minDepositCurrency;
+    appliedWithdrawAmount = settings.minWithdrawAmount;
+    appliedWithdrawCurrency = settings.minWithdrawCurrency;
+  } else if (override) {
+    appliedRuleScope = "country_override";
+    appliedDepositAmount = override.minDepositAmount;
+    appliedDepositCurrency = override.minDepositCurrency;
+    appliedWithdrawAmount = override.minWithdrawAmount;
+    appliedWithdrawCurrency = override.minWithdrawCurrency;
+  } else {
+    appliedRuleScope = "other_countries";
+    appliedDepositAmount = settings.otherCountries.minDepositAmount;
+    appliedDepositCurrency = settings.otherCountries.minDepositCurrency;
+    appliedWithdrawAmount = settings.otherCountries.minWithdrawAmount;
+    appliedWithdrawCurrency = settings.otherCountries.minWithdrawCurrency;
+  }
+
+  const minDepositUsd = amountToUsd(appliedDepositAmount, appliedDepositCurrency, rates);
+  const minWithdrawUsd = amountToUsd(appliedWithdrawAmount, appliedWithdrawCurrency, rates);
 
   const minDepositLocal =
-    countryInfo.currencyCode === settings.minDepositCurrency
-      ? settings.minDepositAmount
+    countryInfo.currencyCode === appliedDepositCurrency
+      ? appliedDepositAmount
       : roundLocalMinimum(minDepositUsd * localRate, countryInfo.currencyCode, localRate);
 
   const minWithdrawLocal =
-    countryInfo.currencyCode === settings.minWithdrawCurrency
-      ? settings.minWithdrawAmount
+    countryInfo.currencyCode === appliedWithdrawCurrency
+      ? appliedWithdrawAmount
       : roundLocalMinimum(minWithdrawUsd * localRate, countryInfo.currencyCode, localRate);
 
   return {
@@ -170,5 +294,10 @@ export async function computeCountryMinimums(countryCode: string | null | undefi
     minWithdrawUsd,
     minDepositLocal,
     minWithdrawLocal,
+    appliedRuleScope,
+    appliedDepositAmount,
+    appliedDepositCurrency,
+    appliedWithdrawAmount,
+    appliedWithdrawCurrency,
   };
 }

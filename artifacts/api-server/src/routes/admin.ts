@@ -1580,26 +1580,29 @@ router.post("/admin/social-verifications/check-all", requireAdmin, async (req, r
   }
 });
 
-// GET /api/admin/settings/payment-minimums — Read editable deposit & withdrawal minimums
+// GET /api/admin/settings/payment-minimums — Read Nigeria & other-country deposit/withdrawal minimums
 router.get("/admin/settings/payment-minimums", requireAdmin, async (_req, res) => {
   try {
     const { getPaymentMinimumSettings, getRateSafe } = await import("../lib/payment-settings");
+    const { getAllCountryCurrencies } = await import("../lib/country-currencies");
     const { fetchLiveExchangeRates } = await import("../lib/exchange-rates");
     const [settings, rateData] = await Promise.all([
       getPaymentMinimumSettings(),
       fetchLiveExchangeRates(),
     ]);
     const ngnRate = getRateSafe(rateData.rates, "NGN");
+    const countries = getAllCountryCurrencies().filter((c) => c.countryCode !== "NG");
     res.json({
       ...settings,
       ngnPerUsd: ngnRate,
+      countries,
     });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || "Failed to load payment minimums" });
   }
 });
 
-// POST /api/admin/settings/payment-minimums — Save editable deposit & withdrawal minimums
+// POST /api/admin/settings/payment-minimums — Save Nigeria & other-country deposit/withdrawal minimums
 router.post("/admin/settings/payment-minimums", requireAdmin, async (req, res) => {
   try {
     const minDepositAmount = Number(req.body?.minDepositAmount);
@@ -1608,20 +1611,129 @@ router.post("/admin/settings/payment-minimums", requireAdmin, async (req, res) =
     const minWithdrawCurrency = String(req.body?.minWithdrawCurrency || "NGN").trim().toUpperCase();
 
     if (!Number.isFinite(minDepositAmount) || minDepositAmount <= 0) {
-      res.status(400).json({ error: "Minimum deposit amount must be greater than 0." });
+      res.status(400).json({ error: "Nigeria minimum deposit amount must be greater than 0." });
       return;
     }
     if (!Number.isFinite(minWithdrawAmount) || minWithdrawAmount <= 0) {
-      res.status(400).json({ error: "Minimum withdrawal amount must be greater than 0." });
+      res.status(400).json({ error: "Nigeria minimum withdrawal amount must be greater than 0." });
       return;
     }
     if (minDepositCurrency !== "NGN" && minDepositCurrency !== "USD") {
-      res.status(400).json({ error: "Minimum deposit currency must be NGN or USD." });
+      res.status(400).json({ error: "Nigeria minimum deposit currency must be NGN or USD." });
       return;
     }
     if (minWithdrawCurrency !== "NGN" && minWithdrawCurrency !== "USD") {
-      res.status(400).json({ error: "Minimum withdrawal currency must be NGN or USD." });
+      res.status(400).json({ error: "Nigeria minimum withdrawal currency must be NGN or USD." });
       return;
+    }
+
+    let otherCountriesPayload:
+      | {
+          minDepositAmount: number;
+          minDepositCurrency: "NGN" | "USD";
+          minWithdrawAmount: number;
+          minWithdrawCurrency: "NGN" | "USD";
+        }
+      | undefined;
+
+    if (req.body?.otherCountries && typeof req.body.otherCountries === "object") {
+      const oc = req.body.otherCountries;
+      const ocDep = Number(oc.minDepositAmount);
+      const ocWd = Number(oc.minWithdrawAmount);
+      const ocDepCurr = String(oc.minDepositCurrency || "USD").trim().toUpperCase();
+      const ocWdCurr = String(oc.minWithdrawCurrency || "USD").trim().toUpperCase();
+
+      if (!Number.isFinite(ocDep) || ocDep <= 0) {
+        res.status(400).json({ error: "Other countries minimum deposit amount must be greater than 0." });
+        return;
+      }
+      if (!Number.isFinite(ocWd) || ocWd <= 0) {
+        res.status(400).json({ error: "Other countries minimum withdrawal amount must be greater than 0." });
+        return;
+      }
+      if (ocDepCurr !== "NGN" && ocDepCurr !== "USD") {
+        res.status(400).json({ error: "Other countries minimum deposit currency must be NGN or USD." });
+        return;
+      }
+      if (ocWdCurr !== "NGN" && ocWdCurr !== "USD") {
+        res.status(400).json({ error: "Other countries minimum withdrawal currency must be NGN or USD." });
+        return;
+      }
+      otherCountriesPayload = {
+        minDepositAmount: ocDep,
+        minDepositCurrency: ocDepCurr as "NGN" | "USD",
+        minWithdrawAmount: ocWd,
+        minWithdrawCurrency: ocWdCurr as "NGN" | "USD",
+      };
+    }
+
+    const { getAllCountryCurrencies, getCurrencyForCountry } = await import("../lib/country-currencies");
+    let countryOverridesPayload:
+      | Record<
+          string,
+          {
+            minDepositAmount: number;
+            minDepositCurrency: string;
+            minWithdrawAmount: number;
+            minWithdrawCurrency: string;
+          }
+        >
+      | undefined;
+
+    if (req.body?.countryOverrides !== undefined) {
+      if (
+        req.body.countryOverrides === null ||
+        typeof req.body.countryOverrides !== "object" ||
+        Array.isArray(req.body.countryOverrides)
+      ) {
+        res.status(400).json({ error: "Country overrides must be an object keyed by country code." });
+        return;
+      }
+      countryOverridesPayload = {};
+      for (const [rawCode, entry] of Object.entries(req.body.countryOverrides as Record<string, any>)) {
+        const info = getCurrencyForCountry(rawCode);
+        const code = info.countryCode;
+        if (!code || code.length !== 2) {
+          res.status(400).json({ error: `Invalid country code: ${rawCode}` });
+          return;
+        }
+        if (code === "NG") {
+          res.status(400).json({ error: "Nigeria uses the dedicated Nigeria setup above." });
+          return;
+        }
+        if (!entry || typeof entry !== "object") {
+          res.status(400).json({ error: `Invalid minimum rule for ${info.countryName}.` });
+          return;
+        }
+        const dep = Number(entry.minDepositAmount);
+        const wd = Number(entry.minWithdrawAmount);
+        const depCurr = String(entry.minDepositCurrency || "USD").trim().toUpperCase();
+        const wdCurr = String(entry.minWithdrawCurrency || "USD").trim().toUpperCase();
+        if (!Number.isFinite(dep) || dep <= 0 || !Number.isFinite(wd) || wd <= 0) {
+          res.status(400).json({
+            error: `Minimum deposit and withdrawal for ${info.countryName} must be greater than 0.`,
+          });
+          return;
+        }
+        if (depCurr !== "USD" && depCurr !== info.currencyCode) {
+          res.status(400).json({
+            error: `Deposit currency for ${info.countryName} must be ${info.currencyCode} or USD.`,
+          });
+          return;
+        }
+        if (wdCurr !== "USD" && wdCurr !== info.currencyCode) {
+          res.status(400).json({
+            error: `Withdrawal currency for ${info.countryName} must be ${info.currencyCode} or USD.`,
+          });
+          return;
+        }
+        countryOverridesPayload[code] = {
+          minDepositAmount: dep,
+          minDepositCurrency: depCurr,
+          minWithdrawAmount: wd,
+          minWithdrawCurrency: wdCurr,
+        };
+      }
     }
 
     const { savePaymentMinimumSettings, getRateSafe } = await import("../lib/payment-settings");
@@ -1632,15 +1744,19 @@ router.post("/admin/settings/payment-minimums", requireAdmin, async (req, res) =
         minDepositCurrency,
         minWithdrawAmount,
         minWithdrawCurrency,
+        ...(otherCountriesPayload ? { otherCountries: otherCountriesPayload } : {}),
+        ...(countryOverridesPayload !== undefined ? { countryOverrides: countryOverridesPayload } : {}),
       }),
       fetchLiveExchangeRates(),
     ]);
 
+    const countries = getAllCountryCurrencies().filter((c) => c.countryCode !== "NG");
     res.json({
       success: true,
       ...saved,
       ngnPerUsd: getRateSafe(rateData.rates, "NGN"),
-      message: "Deposit and withdrawal minimum settings updated successfully.",
+      countries,
+      message: "Nigeria and other-country minimum settings updated successfully.",
     });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || "Failed to save payment minimums" });

@@ -166,7 +166,6 @@ router.get("/payments/config", async (req, res) => {
     const supported = isPaystackSupportedCountry(userCountry);
     const countryConfig = getPaystackCountryConfig(userCountry);
     const {
-      settings,
       countryInfo,
       ngnRate,
       localRate,
@@ -174,6 +173,11 @@ router.get("/payments/config", async (req, res) => {
       minWithdrawUsd,
       minDepositLocal,
       minWithdrawLocal,
+      appliedRuleScope,
+      appliedDepositAmount,
+      appliedDepositCurrency,
+      appliedWithdrawAmount,
+      appliedWithdrawCurrency,
     } = await computeCountryMinimums(userCountry, rates);
 
     const [npDepMin, npWdMin] = await Promise.all([
@@ -206,12 +210,12 @@ router.get("/payments/config", async (req, res) => {
       currency: countryInfo.currencyCode,
       currencySymbol: countryInfo.currencySymbol,
       minDepositNgn:
-        settings.minDepositCurrency === "NGN"
-          ? settings.minDepositAmount
+        appliedDepositCurrency === "NGN"
+          ? appliedDepositAmount
           : Math.round(minDepositUsd * ngnRate),
       minWithdrawNgn:
-        settings.minWithdrawCurrency === "NGN"
-          ? settings.minWithdrawAmount
+        appliedWithdrawCurrency === "NGN"
+          ? appliedWithdrawAmount
           : Math.round(minWithdrawUsd * ngnRate),
       minDepositUsd,
       minWithdrawUsd,
@@ -223,12 +227,14 @@ router.get("/payments/config", async (req, res) => {
       nowpaymentsMinWithdrawNetUsd: npWdMin.minWithdrawNetUsd,
       nowpaymentsMinWithdrawLocal,
       minDepositSetting: {
-        amount: settings.minDepositAmount,
-        currency: settings.minDepositCurrency,
+        amount: appliedDepositAmount,
+        currency: appliedDepositCurrency,
+        scope: appliedRuleScope,
       },
       minWithdrawSetting: {
-        amount: settings.minWithdrawAmount,
-        currency: settings.minWithdrawCurrency,
+        amount: appliedWithdrawAmount,
+        currency: appliedWithdrawCurrency,
+        scope: appliedRuleScope,
       },
       ngnPerUsd: ngnRate,
       localPerUsd: localRate,
@@ -598,12 +604,12 @@ router.post("/payments/paystack/deposit", requireAuth, async (req, res) => {
     const isSupported = isPaystackSupportedCountry(countryCode);
     const countryConfig = getPaystackCountryConfig(countryCode);
     const {
-      settings,
       countryInfo,
       ngnRate,
       localRate,
       minDepositUsd,
       minDepositLocal,
+      appliedDepositCurrency,
     } = await computeCountryMinimums(countryCode, rates);
 
     const inputCurrency = String(req.body?.inputCurrency || countryInfo.currencyCode)
@@ -620,7 +626,7 @@ router.post("/payments/paystack/deposit", requireAuth, async (req, res) => {
         : Number((usdGross * localRate).toFixed(2));
 
     const belowMin =
-      countryInfo.currencyCode === settings.minDepositCurrency
+      countryInfo.currencyCode === appliedDepositCurrency
         ? userLocalAmount + 0.001 < minDepositLocal
         : userLocalAmount + 0.001 < minDepositLocal && usdGross + 0.005 < minDepositUsd;
 
@@ -846,11 +852,10 @@ router.post("/payments/paystack/withdraw", requireAuth, async (req, res) => {
 
     const { rates } = await fetchLiveExchangeRates();
     const {
-      settings,
       countryInfo,
-      localRate,
       minWithdrawUsd,
       minWithdrawLocal,
+      appliedWithdrawCurrency,
     } = await computeCountryMinimums(countryCode, rates);
 
     const payoutCurrency = user.paystack_bank_currency || config.currency || countryInfo.currencyCode;
@@ -866,7 +871,7 @@ router.post("/payments/paystack/withdraw", requireAuth, async (req, res) => {
         : Number((usdGross * payoutRate).toFixed(2));
 
     const belowMin =
-      payoutCurrency === settings.minWithdrawCurrency
+      payoutCurrency === appliedWithdrawCurrency
         ? localGross + 0.001 < minWithdrawLocal
         : localGross + 0.001 < minWithdrawLocal && usdGross + 0.005 < minWithdrawUsd;
 

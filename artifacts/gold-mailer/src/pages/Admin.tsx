@@ -511,11 +511,37 @@ export default function Admin() {
   const [microjobFixedPrice, setMicrojobFixedPrice] = useState<string>("");
   const [savingSeparatePricing, setSavingSeparatePricing] = useState(false);
 
-  // Editable Deposit & Withdrawal Minimums setup
+  // Editable Deposit & Withdrawal Minimums setup (Nigeria Only + Other Countries + Per-Country Overrides)
   const [minDepositAmount, setMinDepositAmount] = useState<string>("1000");
   const [minDepositCurrency, setMinDepositCurrency] = useState<"NGN" | "USD">("NGN");
   const [minWithdrawAmount, setMinWithdrawAmount] = useState<string>("1000");
   const [minWithdrawCurrency, setMinWithdrawCurrency] = useState<"NGN" | "USD">("NGN");
+  const [otherMinDepositAmount, setOtherMinDepositAmount] = useState<string>("1");
+  const [otherMinDepositCurrency, setOtherMinDepositCurrency] = useState<"NGN" | "USD">("USD");
+  const [otherMinWithdrawAmount, setOtherMinWithdrawAmount] = useState<string>("1");
+  const [otherMinWithdrawCurrency, setOtherMinWithdrawCurrency] = useState<"NGN" | "USD">("USD");
+  const [countryOverrides, setCountryOverrides] = useState<
+    Record<
+      string,
+      {
+        minDepositAmount: string;
+        minDepositCurrency: string;
+        minWithdrawAmount: string;
+        minWithdrawCurrency: string;
+      }
+    >
+  >({});
+  const [availableCountries, setAvailableCountries] = useState<
+    Array<{ countryCode: string; countryName: string; currencyCode: string; currencySymbol: string }>
+  >(() =>
+    ALL_COUNTRIES.filter((c) => c.code !== "NG").map((c) => ({
+      countryCode: c.code,
+      countryName: c.name,
+      currencyCode: c.currencyCode,
+      currencySymbol: c.currencySymbol,
+    })),
+  );
+  const [selectedOverrideCountry, setSelectedOverrideCountry] = useState<string>("");
   const [savingMinimums, setSavingMinimums] = useState(false);
 
   useEffect(() => {
@@ -543,22 +569,117 @@ export default function Admin() {
           if (d.minWithdrawCurrency === "USD" || d.minWithdrawCurrency === "NGN") {
             setMinWithdrawCurrency(d.minWithdrawCurrency);
           }
+          if (d.otherCountries && typeof d.otherCountries === "object") {
+            if (d.otherCountries.minDepositAmount !== undefined) {
+              setOtherMinDepositAmount(String(d.otherCountries.minDepositAmount));
+            }
+            if (d.otherCountries.minDepositCurrency === "USD" || d.otherCountries.minDepositCurrency === "NGN") {
+              setOtherMinDepositCurrency(d.otherCountries.minDepositCurrency);
+            }
+            if (d.otherCountries.minWithdrawAmount !== undefined) {
+              setOtherMinWithdrawAmount(String(d.otherCountries.minWithdrawAmount));
+            }
+            if (d.otherCountries.minWithdrawCurrency === "USD" || d.otherCountries.minWithdrawCurrency === "NGN") {
+              setOtherMinWithdrawCurrency(d.otherCountries.minWithdrawCurrency);
+            }
+          }
+          if (d.countryOverrides && typeof d.countryOverrides === "object") {
+            const mapped: Record<
+              string,
+              {
+                minDepositAmount: string;
+                minDepositCurrency: string;
+                minWithdrawAmount: string;
+                minWithdrawCurrency: string;
+              }
+            > = {};
+            for (const [code, entry] of Object.entries(d.countryOverrides as Record<string, any>)) {
+              if (!entry || typeof entry !== "object") continue;
+              mapped[code] = {
+                minDepositAmount: String(entry.minDepositAmount ?? "1"),
+                minDepositCurrency: String(entry.minDepositCurrency || "USD"),
+                minWithdrawAmount: String(entry.minWithdrawAmount ?? "1"),
+                minWithdrawCurrency: String(entry.minWithdrawCurrency || "USD"),
+              };
+            }
+            setCountryOverrides(mapped);
+          }
+          if (Array.isArray(d.countries) && d.countries.length > 0) {
+            setAvailableCountries(d.countries);
+          }
         })
         .catch(() => {});
     }
   }, [tab, token]);
 
+  const handleAddCountryOverride = () => {
+    const code = selectedOverrideCountry.trim().toUpperCase();
+    if (!code || code === "NG" || countryOverrides[code]) return;
+    const countryMeta = availableCountries.find((c) => c.countryCode === code);
+    const fallbackCurr = otherMinDepositCurrency === "USD" ? "USD" : (countryMeta?.currencyCode || "USD");
+    const fallbackWdCurr = otherMinWithdrawCurrency === "USD" ? "USD" : (countryMeta?.currencyCode || "USD");
+    setCountryOverrides((prev) => ({
+      ...prev,
+      [code]: {
+        minDepositAmount: otherMinDepositAmount || "1",
+        minDepositCurrency: fallbackCurr,
+        minWithdrawAmount: otherMinWithdrawAmount || "1",
+        minWithdrawCurrency: fallbackWdCurr,
+      },
+    }));
+    setSelectedOverrideCountry("");
+  };
+
   const handleSavePaymentMinimums = async () => {
     const dep = Number(minDepositAmount);
     const wd = Number(minWithdrawAmount);
+    const ocDep = Number(otherMinDepositAmount);
+    const ocWd = Number(otherMinWithdrawAmount);
     if (!Number.isFinite(dep) || dep <= 0 || !Number.isFinite(wd) || wd <= 0) {
       toast({
-        title: "Invalid Minimum Amount",
-        description: "Both minimum deposit and minimum withdrawal must be greater than 0.",
+        title: "Invalid Nigeria Limit",
+        description: "Nigeria minimum deposit and minimum withdrawal must be greater than 0.",
         variant: "destructive",
       });
       return;
     }
+    if (!Number.isFinite(ocDep) || ocDep <= 0 || !Number.isFinite(ocWd) || ocWd <= 0) {
+      toast({
+        title: "Invalid Other Countries Limit",
+        description: "Default other countries deposit and withdrawal minimums must be greater than 0.",
+        variant: "destructive",
+      });
+      return;
+    }
+    const normalizedOverrides: Record<
+      string,
+      {
+        minDepositAmount: number;
+        minDepositCurrency: string;
+        minWithdrawAmount: number;
+        minWithdrawCurrency: string;
+      }
+    > = {};
+    for (const [code, entry] of Object.entries(countryOverrides)) {
+      const cDep = Number(entry.minDepositAmount);
+      const cWd = Number(entry.minWithdrawAmount);
+      if (!Number.isFinite(cDep) || cDep <= 0 || !Number.isFinite(cWd) || cWd <= 0) {
+        const meta = availableCountries.find((c) => c.countryCode === code);
+        toast({
+          title: "Invalid Country Override",
+          description: `Minimum deposit and withdrawal for ${meta?.countryName || code} must be greater than 0.`,
+          variant: "destructive",
+        });
+        return;
+      }
+      normalizedOverrides[code] = {
+        minDepositAmount: cDep,
+        minDepositCurrency: entry.minDepositCurrency,
+        minWithdrawAmount: cWd,
+        minWithdrawCurrency: entry.minWithdrawCurrency,
+      };
+    }
+
     setSavingMinimums(true);
     try {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -572,13 +693,21 @@ export default function Admin() {
           minDepositCurrency,
           minWithdrawAmount: wd,
           minWithdrawCurrency,
+          otherCountries: {
+            minDepositAmount: ocDep,
+            minDepositCurrency: otherMinDepositCurrency,
+            minWithdrawAmount: ocWd,
+            minWithdrawCurrency: otherMinWithdrawCurrency,
+          },
+          countryOverrides: normalizedOverrides,
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to save payment minimums");
+      const overrideCount = Object.keys(normalizedOverrides).length;
       toast({
         title: "Payment Minimums Saved",
-        description: `Deposit min: ${minDepositCurrency === "NGN" ? "₦" : "$"}${dep.toLocaleString()} ${minDepositCurrency} · Withdrawal min: ${minWithdrawCurrency === "NGN" ? "₦" : "$"}${wd.toLocaleString()} ${minWithdrawCurrency}`,
+        description: `Nigeria: ${minDepositCurrency === "NGN" ? "₦" : "$"}${dep.toLocaleString()} / ${minWithdrawCurrency === "NGN" ? "₦" : "$"}${wd.toLocaleString()} · Other countries: ${otherMinDepositCurrency === "NGN" ? "₦" : "$"}${ocDep.toLocaleString()} / ${otherMinWithdrawCurrency === "NGN" ? "₦" : "$"}${ocWd.toLocaleString()}${overrideCount > 0 ? ` · ${overrideCount} custom country rule${overrideCount > 1 ? "s" : ""}` : ""}`,
       });
     } catch (err: any) {
       toast({ title: "Error", description: err.message, variant: "destructive" });
@@ -2523,15 +2652,15 @@ export default function Admin() {
 
         {/* ── SETTINGS TAB ── */}
         {tab === "settings" && (
-          <div className="max-w-lg space-y-8">
+          <div className="max-w-xl space-y-8">
 
             {/* ── Deposit & Withdrawal Minimum Setup ── */}
-            <div className="bg-card border border-border rounded-2xl p-6 space-y-4">
+            <div className="bg-card border border-border rounded-2xl p-6 space-y-5">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <h2 className="font-bold text-lg mb-1">Paystack Deposit &amp; Withdrawal Minimum Setup</h2>
+                  <h2 className="font-bold text-lg mb-1">Deposit &amp; Withdrawal Minimum Setup</h2>
                   <p className="text-muted-foreground text-xs">
-                    Set the minimum deposit and withdrawal limits for Nigeria &amp; Paystack African countries (converted to each country&apos;s currency). NOWPayments uses NOWPayments&apos; normal live coin minimums automatically.
+                    Set separate deposit and withdrawal minimums for Nigeria only vs. other countries. NOWPayments crypto checkout &amp; payouts automatically use live coin minimums.
                   </p>
                 </div>
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0">
@@ -2539,80 +2668,326 @@ export default function Admin() {
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-foreground block">
-                    Minimum Deposit Amount
-                  </label>
-                  <div className="flex gap-2">
-                    <Input
-                      type="number"
-                      step="1"
-                      min="1"
-                      value={minDepositAmount}
-                      onChange={(e) => setMinDepositAmount(e.target.value)}
-                      placeholder="1000"
-                      className="text-sm font-semibold"
-                    />
-                    <select
-                      value={minDepositCurrency}
-                      onChange={(e) => setMinDepositCurrency(e.target.value === "USD" ? "USD" : "NGN")}
-                      className="h-10 rounded-lg border border-border bg-background px-2.5 text-xs font-bold outline-none"
-                    >
-                      <option value="NGN">₦ NGN</option>
-                      <option value="USD">$ USD</option>
-                    </select>
+              {/* 1. Nigeria (NG Only) */}
+              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-foreground">Nigeria (NG Only)</h3>
+                    <p className="text-[11px] text-muted-foreground">
+                      Applies strictly to users registered in Nigeria.
+                    </p>
                   </div>
-                  <p className="text-[10px] text-muted-foreground">Applied to Paystack deposits (converted per country)</p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setMinDepositAmount("1000");
+                      setMinDepositCurrency("NGN");
+                      setMinWithdrawAmount("1000");
+                      setMinWithdrawCurrency("NGN");
+                    }}
+                    className="text-[11px] h-7 px-2.5 text-muted-foreground shrink-0"
+                  >
+                    Reset to ₦1,000
+                  </Button>
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-foreground block">
-                    Minimum Withdrawal Amount
-                  </label>
-                  <div className="flex gap-2">
-                    <Input
-                      type="number"
-                      step="1"
-                      min="1"
-                      value={minWithdrawAmount}
-                      onChange={(e) => setMinWithdrawAmount(e.target.value)}
-                      placeholder="1000"
-                      className="text-sm font-semibold"
-                    />
-                    <select
-                      value={minWithdrawCurrency}
-                      onChange={(e) => setMinWithdrawCurrency(e.target.value === "USD" ? "USD" : "NGN")}
-                      className="h-10 rounded-lg border border-border bg-background px-2.5 text-xs font-bold outline-none"
-                    >
-                      <option value="NGN">₦ NGN</option>
-                      <option value="USD">$ USD</option>
-                    </select>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-foreground block">
+                      Minimum Deposit (Nigeria)
+                    </label>
+                    <div className="flex gap-2">
+                      <Input
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        value={minDepositAmount}
+                        onChange={(e) => setMinDepositAmount(e.target.value)}
+                        placeholder="1000"
+                        className="text-sm font-semibold"
+                      />
+                      <select
+                        value={minDepositCurrency}
+                        onChange={(e) => setMinDepositCurrency(e.target.value === "USD" ? "USD" : "NGN")}
+                        className="h-10 rounded-lg border border-border bg-background px-2.5 text-xs font-bold outline-none"
+                      >
+                        <option value="NGN">₦ NGN</option>
+                        <option value="USD">$ USD</option>
+                      </select>
+                    </div>
                   </div>
-                  <p className="text-[10px] text-muted-foreground">Applied to Paystack bank payouts (converted per country)</p>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-foreground block">
+                      Minimum Withdrawal (Nigeria)
+                    </label>
+                    <div className="flex gap-2">
+                      <Input
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        value={minWithdrawAmount}
+                        onChange={(e) => setMinWithdrawAmount(e.target.value)}
+                        placeholder="1000"
+                        className="text-sm font-semibold"
+                      />
+                      <select
+                        value={minWithdrawCurrency}
+                        onChange={(e) => setMinWithdrawCurrency(e.target.value === "USD" ? "USD" : "NGN")}
+                        className="h-10 rounded-lg border border-border bg-background px-2.5 text-xs font-bold outline-none"
+                      >
+                        <option value="NGN">₦ NGN</option>
+                        <option value="USD">$ USD</option>
+                      </select>
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              <div className="flex gap-2 pt-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setMinDepositAmount("1000");
-                    setMinDepositCurrency("NGN");
-                    setMinWithdrawAmount("1000");
-                    setMinWithdrawCurrency("NGN");
-                  }}
-                  className="text-xs text-muted-foreground"
-                >
-                  Reset to ₦1,000
-                </Button>
+              {/* 2. Other Countries (Default) */}
+              <div className="rounded-xl border border-sky-500/30 bg-sky-500/5 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-foreground">Other Countries (Default)</h3>
+                    <p className="text-[11px] text-muted-foreground">
+                      Applies to all countries outside Nigeria (unless overridden below), converted to each user&apos;s currency.
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setOtherMinDepositAmount("1");
+                      setOtherMinDepositCurrency("USD");
+                      setOtherMinWithdrawAmount("1");
+                      setOtherMinWithdrawCurrency("USD");
+                    }}
+                    className="text-[11px] h-7 px-2.5 text-muted-foreground shrink-0"
+                  >
+                    Reset to $1
+                  </Button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-foreground block">
+                      Minimum Deposit (Other Countries)
+                    </label>
+                    <div className="flex gap-2">
+                      <Input
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        value={otherMinDepositAmount}
+                        onChange={(e) => setOtherMinDepositAmount(e.target.value)}
+                        placeholder="1"
+                        className="text-sm font-semibold"
+                      />
+                      <select
+                        value={otherMinDepositCurrency}
+                        onChange={(e) => setOtherMinDepositCurrency(e.target.value === "NGN" ? "NGN" : "USD")}
+                        className="h-10 rounded-lg border border-border bg-background px-2.5 text-xs font-bold outline-none"
+                      >
+                        <option value="USD">$ USD</option>
+                        <option value="NGN">₦ NGN</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-foreground block">
+                      Minimum Withdrawal (Other Countries)
+                    </label>
+                    <div className="flex gap-2">
+                      <Input
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        value={otherMinWithdrawAmount}
+                        onChange={(e) => setOtherMinWithdrawAmount(e.target.value)}
+                        placeholder="1"
+                        className="text-sm font-semibold"
+                      />
+                      <select
+                        value={otherMinWithdrawCurrency}
+                        onChange={(e) => setOtherMinWithdrawCurrency(e.target.value === "NGN" ? "NGN" : "USD")}
+                        className="h-10 rounded-lg border border-border bg-background px-2.5 text-xs font-bold outline-none"
+                      >
+                        <option value="USD">$ USD</option>
+                        <option value="NGN">₦ NGN</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* 3. Specific Country Overrides (Optional) */}
+              <div className="rounded-xl border border-border bg-background/40 p-4 space-y-3">
+                <div>
+                  <h3 className="text-sm font-bold text-foreground">Specific Country Rules (Optional)</h3>
+                  <p className="text-[11px] text-muted-foreground">
+                    Set custom deposit and withdrawal minimums for individual non-Nigeria countries (e.g., Ghana, Kenya, South Africa, UK, US).
+                  </p>
+                </div>
+
+                <div className="flex gap-2">
+                  <select
+                    value={selectedOverrideCountry}
+                    onChange={(e) => setSelectedOverrideCountry(e.target.value)}
+                    className="flex-1 h-9 rounded-lg border border-border bg-background px-3 text-xs font-medium outline-none"
+                  >
+                    <option value="">Select a country to customize...</option>
+                    {availableCountries
+                      .filter((c) => !countryOverrides[c.countryCode])
+                      .map((c) => (
+                        <option key={c.countryCode} value={c.countryCode}>
+                          {c.countryName} ({c.countryCode} · {c.currencyCode})
+                        </option>
+                      ))}
+                  </select>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleAddCountryOverride}
+                    disabled={!selectedOverrideCountry}
+                    className="h-9 px-3 text-xs font-semibold shrink-0"
+                  >
+                    <Plus size={14} className="mr-1" />
+                    Add Country
+                  </Button>
+                </div>
+
+                {Object.keys(countryOverrides).length > 0 && (
+                  <div className="space-y-2.5 pt-1">
+                    {Object.entries(countryOverrides).map(([code, rule]) => {
+                      const meta = availableCountries.find((c) => c.countryCode === code);
+                      const localCode = meta?.currencyCode || "USD";
+                      const localSym = meta?.currencySymbol || "$";
+                      const currencyChoices =
+                        localCode === "USD"
+                          ? [{ code: "USD", label: "$ USD" }]
+                          : [
+                              { code: localCode, label: `${localSym} ${localCode}` },
+                              { code: "USD", label: "$ USD" },
+                            ];
+
+                      return (
+                        <div
+                          key={code}
+                          className="rounded-lg border border-border bg-card p-3 space-y-2.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-foreground">
+                              {meta?.countryName || code} ({code})
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCountryOverrides((prev) => {
+                                  const next = { ...prev };
+                                  delete next[code];
+                                  return next;
+                                });
+                              }}
+                              className="text-xs text-red-400 hover:text-red-300 flex items-center gap-1"
+                            >
+                              <Trash2 size={13} />
+                              Remove
+                            </button>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div className="space-y-1">
+                              <label className="text-[11px] font-medium text-muted-foreground block">
+                                Min Deposit
+                              </label>
+                              <div className="flex gap-1.5">
+                                <Input
+                                  type="number"
+                                  step="0.01"
+                                  min="0.01"
+                                  value={rule.minDepositAmount}
+                                  onChange={(e) =>
+                                    setCountryOverrides((prev) => ({
+                                      ...prev,
+                                      [code]: { ...prev[code], minDepositAmount: e.target.value },
+                                    }))
+                                  }
+                                  className="h-8 text-xs font-semibold"
+                                />
+                                <select
+                                  value={rule.minDepositCurrency}
+                                  onChange={(e) =>
+                                    setCountryOverrides((prev) => ({
+                                      ...prev,
+                                      [code]: { ...prev[code], minDepositCurrency: e.target.value },
+                                    }))
+                                  }
+                                  className="h-8 rounded-md border border-border bg-background px-2 text-[11px] font-bold outline-none"
+                                >
+                                  {currencyChoices.map((opt) => (
+                                    <option key={opt.code} value={opt.code}>
+                                      {opt.label}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            </div>
+
+                            <div className="space-y-1">
+                              <label className="text-[11px] font-medium text-muted-foreground block">
+                                Min Withdrawal
+                              </label>
+                              <div className="flex gap-1.5">
+                                <Input
+                                  type="number"
+                                  step="0.01"
+                                  min="0.01"
+                                  value={rule.minWithdrawAmount}
+                                  onChange={(e) =>
+                                    setCountryOverrides((prev) => ({
+                                      ...prev,
+                                      [code]: { ...prev[code], minWithdrawAmount: e.target.value },
+                                    }))
+                                  }
+                                  className="h-8 text-xs font-semibold"
+                                />
+                                <select
+                                  value={rule.minWithdrawCurrency}
+                                  onChange={(e) =>
+                                    setCountryOverrides((prev) => ({
+                                      ...prev,
+                                      [code]: { ...prev[code], minWithdrawCurrency: e.target.value },
+                                    }))
+                                  }
+                                  className="h-8 rounded-md border border-border bg-background px-2 text-[11px] font-bold outline-none"
+                                >
+                                  {currencyChoices.map((opt) => (
+                                    <option key={opt.code} value={opt.code}>
+                                      {opt.label}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex gap-2 pt-1">
                 <Button
                   type="button"
                   onClick={handleSavePaymentMinimums}
                   disabled={savingMinimums}
-                  className="flex-1 bg-primary text-primary-foreground font-bold text-xs"
+                  className="w-full bg-primary text-primary-foreground font-bold text-xs"
                 >
                   {savingMinimums ? "Saving..." : "Save Minimum Limits"}
                 </Button>

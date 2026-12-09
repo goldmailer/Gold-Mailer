@@ -167,8 +167,9 @@ export default function Withdraw() {
   const localCurrency = config?.currency || fallbackCurr || "NGN";
   const symbol = config?.currencySymbol || fallbackSym || "₦";
   const localPerUsd = config?.localPerUsd || fallbackRate || 1;
+  const isNigeria = !user?.country || user.country.trim().toUpperCase() === "NG" || localCurrency === "NGN";
   const ngnRate = config?.ngnPerUsd || 1328.78;
-  const minUsd = config?.minWithdrawUsd ?? Number((1000 / ngnRate).toFixed(2));
+  const minUsd = config?.minWithdrawUsd ?? (isNigeria ? Number((1000 / ngnRate).toFixed(2)) : 1);
   const minLocal =
     config?.minWithdrawLocal ??
     (localCurrency === "NGN"

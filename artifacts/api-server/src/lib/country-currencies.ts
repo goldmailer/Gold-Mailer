@@ -209,6 +209,10 @@ BY_NAME.set("uk", BY_CODE.get("GB")!);
 BY_NAME.set("united states of america", BY_CODE.get("US")!);
 BY_NAME.set("usa", BY_CODE.get("US")!);
 
+export function getAllCountryCurrencies(): CountryCurrencyInfo[] {
+  return COUNTRY_CURRENCIES.slice();
+}
+
 export function getCurrencyForCountry(country?: string | null): CountryCurrencyInfo {
   const raw = String(country || "").trim();
   if (!raw) {
