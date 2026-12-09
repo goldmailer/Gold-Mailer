@@ -7,15 +7,28 @@ import {
   getActiveEmailProvider,
   getResendApiKey,
 } from "./email-provider";
+import { buildUnsubscribeUrl, type UnsubscribeCategory } from "./email-preferences";
 export { sendEmail, sendWithBrevo, sendWithResend, sendWithSmtp, getActiveEmailProvider, getResendApiKey };
 
 function escapeHtml(str: string): string {
-  return str
+  return String(str || "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#x27;");
+}
+
+function sanitizeHttpUrl(rawUrl: string, fallback = "https://tasknest.name.ng"): string {
+  const trimmed = String(rawUrl || "").trim();
+  if (!trimmed) return fallback;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return parsed.toString();
+    }
+  } catch {}
+  return fallback;
 }
 
 export function getFromAddress(): string {
@@ -53,7 +66,8 @@ export async function sendEmailViaResend(options: {
 const FROM = "Task Nest <noreply@tasknest.name.ng>";
 const ADMIN_EMAIL = "1xemailsupportbox@gmail.com";
 
-function baseHtml(title: string, preheader: string, bodyContent: string): string {
+function baseHtml(title: string, preheader: string, bodyContent: string, unsubscribeUrl?: string): string {
+  const safeUnsub = sanitizeHttpUrl(unsubscribeUrl || "https://tasknest.name.ng/unsubscribe", "https://tasknest.name.ng/unsubscribe");
   return `<!DOCTYPE html><html lang="en"><head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -98,10 +112,10 @@ function baseHtml(title: string, preheader: string, bodyContent: string): string
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                 <tr>
                   <td align="center" style="font-size:12px;color:#888888;">
-                    <a href="https://tasknest.name.ng/tasks" style="color:#00ff88;text-decoration:none;font-weight:700;margin:0 10px;">Browse Tasks</a> &bull;
-                    <a href="https://tasknest.name.ng/dashboard" style="color:#ffffff;text-decoration:none;font-weight:600;margin:0 10px;">Dashboard</a> &bull;
-                    <a href="https://tasknest.name.ng/about" style="color:#ffffff;text-decoration:none;font-weight:600;margin:0 10px;">About Task Nest</a> &bull;
-                    <a href="https://tasknest.name.ng/terms" style="color:#888888;text-decoration:none;margin:0 10px;">Terms</a>
+                    <a href="https://tasknest.name.ng/surveys" style="color:#00ff88;text-decoration:none;font-weight:700;margin:0 8px;">Surveys</a> &bull;
+                    <a href="https://tasknest.name.ng/tasks" style="color:#00ff88;text-decoration:none;font-weight:700;margin:0 8px;">Tasks</a> &bull;
+                    <a href="https://tasknest.name.ng/microjobs" style="color:#ffffff;text-decoration:none;font-weight:600;margin:0 8px;">Microjobs</a> &bull;
+                    <a href="https://tasknest.name.ng/dashboard" style="color:#ffffff;text-decoration:none;font-weight:600;margin:0 8px;">Dashboard</a>
                   </td>
                 </tr>
               </table>
@@ -113,8 +127,11 @@ function baseHtml(title: string, preheader: string, bodyContent: string): string
               <p style="margin:0 0 6px;font-size:12px;color:#888888;">
                 Need help? Contact our support desk at <a href="mailto:${ADMIN_EMAIL}" style="color:#00ff88;text-decoration:none;">${ADMIN_EMAIL}</a>
               </p>
-              <p style="margin:0;font-size:11px;color:#555555;">
+              <p style="margin:0 0 8px;font-size:11px;color:#555555;">
                 &copy; ${new Date().getFullYear()} Task Nest. All rights reserved. Connecting workers and advertisers worldwide.
+              </p>
+              <p style="margin:0;font-size:11px;color:#666666;">
+                <a href="${escapeHtml(safeUnsub)}" style="color:#888888;text-decoration:underline;">Manage Email Preferences / Unsubscribe</a>
               </p>
             </td>
           </tr>
@@ -125,9 +142,10 @@ function baseHtml(title: string, preheader: string, bodyContent: string): string
 </body></html>`;
 }
 
-function getSharedHeaders(ref: string) {
+function getSharedHeaders(ref: string, recipientEmail?: string, category?: UnsubscribeCategory) {
+  const unsubUrl = recipientEmail ? buildUnsubscribeUrl(recipientEmail, category) : "https://tasknest.name.ng/unsubscribe";
   return {
-    "List-Unsubscribe": `<mailto:${ADMIN_EMAIL}?subject=unsubscribe>, <https://tasknest.name.ng/unsubscribe>`,
+    "List-Unsubscribe": `<mailto:${ADMIN_EMAIL}?subject=unsubscribe>, <${unsubUrl}>`,
     "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
     "X-Entity-Ref-ID": `${ref}-${Date.now()}`,
     "X-Mailer": "Task Nest Notification System",
@@ -403,26 +421,31 @@ export const sendUserAccountVerifiedEmail = sendWelcomeEmail;
 export const sendInboxNotificationEmail = sendAdminMessageEmail;
 
 
-export async function sendNewTaskBroadcastEmail(users: Array<{ email: string; firstName?: string | null }>, task: { title: string; taskType: string; payPerTask: number; description: string; id: number }) {
-  if (!users || users.length === 0) return;
+export async function sendNewTaskBroadcastEmail(
+  users: Array<{ email: string; firstName?: string | null }>,
+  task: { title: string; taskType: string; itemType?: "task" | "microjob"; payPerTask: number; description: string; id: number }
+): Promise<{ sentCount: number }> {
+  if (!users || users.length === 0) return { sentCount: 0 };
+  const isMicrojob = task.itemType === "microjob";
+  const labelNoun = isMicrojob ? "Microjob" : "Task";
   const safeTitle = escapeHtml(task.title);
   const safeType = escapeHtml(task.taskType);
   const safePay = Number(task.payPerTask).toFixed(2);
   const safeDesc = escapeHtml(task.description);
-  const taskUrl = "https://tasknest.name.ng/tasks";
+  const taskUrl = isMicrojob ? "https://tasknest.name.ng/microjobs" : "https://tasknest.name.ng/tasks";
 
   const bodyContent = `
     <div style="text-align:left;margin-bottom:20px;">
       <span style="display:inline-block;background-color:rgba(0,255,136,0.15);color:#00ff88;font-size:11px;font-weight:800;letter-spacing:1.5px;padding:4px 10px;border-radius:20px;text-transform:uppercase;border:1px solid rgba(0,255,136,0.3);">
-        New Task Alert &bull; ${safeType}
+        New ${labelNoun} Alert &bull; ${safeType}
       </span>
-      <h1 style="margin:12px 0 6px;font-size:22px;font-weight:800;color:#ffffff;">New Paid Task Available! 🚀</h1>
+      <h1 style="margin:12px 0 6px;font-size:22px;font-weight:800;color:#ffffff;">New Paid ${labelNoun} Available!</h1>
       <p style="margin:0;font-size:14px;color:#a1a1aa;">
-        A new task has just been posted on Task Nest. Spots are limited, so start now to secure your reward!
+        A new ${labelNoun.toLowerCase()} has just been posted on Task Nest. Spots are limited, so start now to secure your reward!
       </p>
     </div>
 
-    <!-- Task Card in Email -->
+    <!-- Task/Job Card in Email -->
     <div style="background-color:#18181b;border:1px solid #00ff88;border-radius:14px;padding:24px;margin:20px 0;box-shadow:0 0 20px rgba(0,255,136,0.1);">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
         <tr>
@@ -448,11 +471,10 @@ export async function sendNewTaskBroadcastEmail(users: Array<{ email: string; fi
 
     <!-- Instructions / Next Steps -->
     <div style="background-color:#151515;border:1px solid #262626;border-radius:12px;padding:18px;margin-bottom:24px;">
-      <p style="margin:0 0 8px;font-size:13px;font-weight:700;color:#ffffff;">How to complete this task:</p>
+      <p style="margin:0 0 8px;font-size:13px;font-weight:700;color:#ffffff;">How to complete this ${labelNoun.toLowerCase()}:</p>
       <ol style="margin:0;padding-left:20px;font-size:12px;line-height:1.8;color:#a1a1aa;">
-        <li>Open the Task Nest marketplace and click <strong>Start Task</strong>.</li>
-        <li>Follow the specified instructions and perform the requested action.</li>
-        <li>Take a screenshot or copy your username as proof.</li>
+        <li>Open the Task Nest marketplace and click <strong>Start ${labelNoun}</strong>.</li>
+        <li>Follow the instructions and perform the requested action.</li>
         <li>Submit your proof to have $${safePay} credited directly to your balance!</li>
       </ol>
     </div>
@@ -460,25 +482,260 @@ export async function sendNewTaskBroadcastEmail(users: Array<{ email: string; fi
     <!-- CTA -->
     <div style="text-align:center;margin:28px 0 16px;">
       <a href="${taskUrl}" style="display:inline-block;background-color:#00ff88;color:#000000;font-size:15px;font-weight:800;text-decoration:none;padding:14px 34px;border-radius:10px;box-shadow:0 4px 15px rgba(0,255,136,0.3);">
-        Start Task Now &rarr;
+        Start ${labelNoun} Now &rarr;
       </a>
     </div>
   `;
 
+  let sentCount = 0;
   for (const user of users) {
     if (!user.email) continue;
     try {
+      const unsubUrl = buildUnsubscribeUrl(user.email, "tasks");
       await sendEmail({
         to: user.email,
-        subject: `New Task Alert: "${task.title}" — Earn $${safePay}`,
-        html: baseHtml("New Task Alert — Task Nest", `A new task "${task.title}" is available on Task Nest. Earn $${safePay}!`, bodyContent),
-        text: `New Task on Task Nest: ${task.title}. Reward: $${safePay}. Open ${taskUrl} to complete and earn.`,
-        headers: getSharedHeaders("task-alert"),
+        subject: `New ${labelNoun} Alert: "${task.title}" — Earn $${safePay}`,
+        html: baseHtml(`New ${labelNoun} Alert — Task Nest`, `A new ${labelNoun.toLowerCase()} "${task.title}" is available on Task Nest. Earn $${safePay}!`, bodyContent, unsubUrl),
+        text: `New ${labelNoun} on Task Nest: ${task.title}. Reward: $${safePay}. Open ${taskUrl} to complete and earn.\n\nUnsubscribe: ${unsubUrl}`,
+        headers: getSharedHeaders("task-alert", user.email, "tasks"),
       });
+      sentCount += 1;
     } catch {
       // Continue next user
     }
   }
+  return { sentCount };
+}
+
+export async function sendTasksAndJobsDigestEmail(
+  users: Array<{ email: string; firstName?: string | null }>,
+  items: Array<{ id: number; title: string; taskType: string; itemType: "task" | "microjob"; payPerTask: number; description: string }>
+): Promise<{ sentCount: number }> {
+  if (!users || users.length === 0 || !items || items.length === 0) return { sentCount: 0 };
+
+  const cardsHtml = items.slice(0, 6).map((item) => {
+    const isJob = item.itemType === "microjob";
+    const href = isJob ? "https://tasknest.name.ng/microjobs" : "https://tasknest.name.ng/tasks";
+    return `
+      <div style="background-color:#18181b;border:1px solid #27272a;border-radius:12px;padding:16px;margin-bottom:12px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+          <tr>
+            <td style="vertical-align:top;">
+              <span style="display:inline-block;background-color:${isJob ? "rgba(59,130,246,0.18)" : "rgba(0,255,136,0.15)"};color:${isJob ? "#60a5fa" : "#00ff88"};font-size:10px;font-weight:800;letter-spacing:1px;padding:3px 8px;border-radius:12px;text-transform:uppercase;">
+                ${isJob ? "Microjob" : "Task"} &bull; ${escapeHtml(item.taskType)}
+              </span>
+              <h3 style="margin:8px 0 6px;font-size:16px;font-weight:800;color:#ffffff;">${escapeHtml(item.title)}</h3>
+              <p style="margin:0 0 10px;font-size:12px;line-height:1.5;color:#a1a1aa;">${escapeHtml(item.description.slice(0, 140))}${item.description.length > 140 ? "..." : ""}</p>
+              <a href="${href}" style="color:#00ff88;font-size:12px;font-weight:700;text-decoration:none;">Open ${isJob ? "Microjobs" : "Tasks"} &rarr;</a>
+            </td>
+            <td style="vertical-align:top;text-align:right;padding-left:12px;">
+              <div style="background:#00ff88;color:#000000;font-size:15px;font-weight:900;padding:6px 12px;border-radius:8px;white-space:nowrap;">
+                +$${Number(item.payPerTask).toFixed(2)}
+              </div>
+            </td>
+          </tr>
+        </table>
+      </div>
+    `;
+  }).join("");
+
+  const bodyContent = `
+    <div style="margin-bottom:18px;">
+      <span style="display:inline-block;background-color:rgba(0,255,136,0.15);color:#00ff88;font-size:11px;font-weight:800;letter-spacing:1.5px;padding:4px 10px;border-radius:20px;text-transform:uppercase;border:1px solid rgba(0,255,136,0.3);">
+        Tasks &amp; Microjobs Alert
+      </span>
+      <h1 style="margin:12px 0 6px;font-size:22px;font-weight:800;color:#ffffff;">Fresh Paid Tasks &amp; Microjobs Open Now</h1>
+      <p style="margin:0;font-size:14px;color:#a1a1aa;line-height:1.6;">
+        New paid social tasks and microjobs are open on Task Nest. Claim your spots before worker limits fill up.
+      </p>
+    </div>
+    ${cardsHtml}
+    <div style="text-align:center;margin:24px 0 8px;">
+      <a href="https://tasknest.name.ng/tasks" style="display:inline-block;background-color:#00ff88;color:#000000;font-size:14px;font-weight:800;text-decoration:none;padding:12px 24px;border-radius:10px;margin:4px;">
+        Browse Tasks &rarr;
+      </a>
+      <a href="https://tasknest.name.ng/microjobs" style="display:inline-block;background-color:#1f2937;color:#ffffff;border:1px solid #374151;font-size:14px;font-weight:800;text-decoration:none;padding:12px 24px;border-radius:10px;margin:4px;">
+        Browse Microjobs &rarr;
+      </a>
+    </div>
+  `;
+
+  let sentCount = 0;
+  for (const user of users) {
+    if (!user.email) continue;
+    try {
+      const unsubUrl = buildUnsubscribeUrl(user.email, "tasks");
+      await sendEmail({
+        to: user.email,
+        subject: `TaskNest Jobs Alert: ${items.length} Paid Tasks & Microjobs Open Now`,
+        html: baseHtml("Tasks & Microjobs Alert — Task Nest", "Fresh paid tasks and microjobs are live on Task Nest.", bodyContent, unsubUrl),
+        text: `Fresh paid tasks & microjobs on Task Nest:\n` +
+          items.slice(0, 6).map((i) => `- [${i.itemType.toUpperCase()}] ${i.title} (+$${Number(i.payPerTask).toFixed(2)})`).join("\n") +
+          `\n\nTasks: https://tasknest.name.ng/tasks\nMicrojobs: https://tasknest.name.ng/microjobs\nUnsubscribe: ${unsubUrl}`,
+        headers: getSharedHeaders("tasks-jobs-digest", user.email, "tasks"),
+      });
+      sentCount += 1;
+    } catch {
+      // Continue
+    }
+  }
+  return { sentCount };
+}
+
+export async function sendNewSurveyBroadcastEmail(
+  users: Array<{ email: string; firstName?: string | null }>,
+  surveys: Array<{ id: string; title: string; category: string; reward: string; time: string; provider: string }>
+): Promise<{ sentCount: number }> {
+  if (!users || users.length === 0 || !surveys || surveys.length === 0) return { sentCount: 0 };
+
+  const cardsHtml = surveys.slice(0, 5).map((s) => `
+    <div style="background-color:#18181b;border:1px solid #27272a;border-radius:12px;padding:16px;margin-bottom:12px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+        <tr>
+          <td style="vertical-align:top;">
+            <span style="display:inline-block;background-color:rgba(0,255,136,0.14);color:#00ff88;font-size:10px;font-weight:800;letter-spacing:1px;padding:3px 8px;border-radius:12px;text-transform:uppercase;">
+              ${escapeHtml(s.provider)} &bull; ${escapeHtml(s.category)}
+            </span>
+            <h3 style="margin:8px 0 4px;font-size:16px;font-weight:800;color:#ffffff;">${escapeHtml(s.title)}</h3>
+            <p style="margin:0;font-size:12px;color:#a1a1aa;">Estimated time: ${escapeHtml(s.time)}</p>
+          </td>
+          <td style="vertical-align:top;text-align:right;padding-left:12px;">
+            <div style="background:#00ff88;color:#000000;font-size:16px;font-weight:900;padding:7px 12px;border-radius:8px;white-space:nowrap;">
+              ${escapeHtml(s.reward)}
+            </div>
+          </td>
+        </tr>
+      </table>
+    </div>
+  `).join("");
+
+  const bodyContent = `
+    <div style="margin-bottom:18px;">
+      <span style="display:inline-block;background-color:rgba(0,255,136,0.15);color:#00ff88;font-size:11px;font-weight:800;letter-spacing:1.5px;padding:4px 10px;border-radius:20px;text-transform:uppercase;border:1px solid rgba(0,255,136,0.3);">
+        New Survey Alert &bull; Instant Payouts
+      </span>
+      <h1 style="margin:12px 0 6px;font-size:22px;font-weight:800;color:#ffffff;">New Paid Surveys Are Ready For You!</h1>
+      <p style="margin:0;font-size:14px;color:#a1a1aa;line-height:1.6;">
+        New research surveys from our active survey partners are available now. Complete them directly on Task Nest for instant balance credits.
+      </p>
+    </div>
+    ${cardsHtml}
+    <div style="text-align:center;margin:26px 0 10px;">
+      <a href="https://tasknest.name.ng/surveys" style="display:inline-block;background-color:#00ff88;color:#000000;font-size:15px;font-weight:800;text-decoration:none;padding:14px 34px;border-radius:10px;box-shadow:0 4px 15px rgba(0,255,136,0.3);">
+        Take Paid Surveys Now &rarr;
+      </a>
+    </div>
+  `;
+
+  let sentCount = 0;
+  for (const user of users) {
+    if (!user.email) continue;
+    try {
+      const unsubUrl = buildUnsubscribeUrl(user.email, "surveys");
+      await sendEmail({
+        to: user.email,
+        subject: `New Paid Surveys Live on TaskNest (Earn ${surveys[0]?.reward || "Rewards"})`,
+        html: baseHtml("New Paid Surveys — Task Nest", `New paid surveys are ready on Task Nest!`, bodyContent, unsubUrl),
+        text: `New Paid Surveys Available on Task Nest!\n\n` +
+          surveys.slice(0, 5).map((s) => `- ${s.title} (${s.reward} · ${s.time})`).join("\n") +
+          `\n\nStart earning: https://tasknest.name.ng/surveys\nUnsubscribe: ${unsubUrl}`,
+        headers: getSharedHeaders("survey-alert", user.email, "surveys"),
+      });
+      sentCount += 1;
+    } catch {
+      // Continue
+    }
+  }
+  return { sentCount };
+}
+
+export async function sendDailyWorldNewsEmail(
+  users: Array<{ email: string; firstName?: string | null }>,
+  articles: Array<{ title: string; link: string; source: string; summary: string; publishedAt?: string }>,
+  highlights?: { openTasksCount?: number; openMicrojobsCount?: number }
+): Promise<{ sentCount: number }> {
+  if (!users || users.length === 0 || !articles || articles.length === 0) return { sentCount: 0 };
+
+  const todayLabel = new Date().toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+
+  const newsHtml = articles.slice(0, 6).map((art) => {
+    const safeLink = sanitizeHttpUrl(art.link, "https://tasknest.name.ng");
+    return `
+      <div style="background-color:#18181b;border:1px solid #27272a;border-radius:12px;padding:16px;margin-bottom:12px;">
+        <span style="display:inline-block;background-color:rgba(0,255,136,0.12);color:#00ff88;font-size:10px;font-weight:800;letter-spacing:1px;padding:3px 8px;border-radius:10px;text-transform:uppercase;">
+          ${escapeHtml(art.source)}
+        </span>
+        <h3 style="margin:8px 0 6px;font-size:15px;font-weight:800;line-height:1.4;color:#ffffff;">
+          ${escapeHtml(art.title)}
+        </h3>
+        ${art.summary ? `<p style="margin:0 0 10px;font-size:12px;line-height:1.6;color:#a1a1aa;">${escapeHtml(art.summary)}</p>` : ""}
+        <a href="${escapeHtml(safeLink)}" style="color:#00ff88;font-size:12px;font-weight:700;text-decoration:none;">
+          Read Full Story &rarr;
+        </a>
+      </div>
+    `;
+  }).join("");
+
+  const openTasks = Number(highlights?.openTasksCount || 0);
+  const openJobs = Number(highlights?.openMicrojobsCount || 0);
+
+  const bodyContent = `
+    <div style="margin-bottom:20px;">
+      <span style="display:inline-block;background-color:rgba(0,255,136,0.15);color:#00ff88;font-size:11px;font-weight:800;letter-spacing:1.5px;padding:4px 10px;border-radius:20px;text-transform:uppercase;border:1px solid rgba(0,255,136,0.3);">
+        Daily Worldwide Random News &bull; ${escapeHtml(todayLabel)}
+      </span>
+      <h1 style="margin:12px 0 6px;font-size:22px;font-weight:800;color:#ffffff;">Today&apos;s Global News Briefing</h1>
+      <p style="margin:0;font-size:14px;color:#a1a1aa;line-height:1.6;">
+        Here is your random daily selection of international headlines from around the world, paired with today&apos;s earning opportunities on Task Nest.
+      </p>
+    </div>
+
+    ${newsHtml}
+
+    <div style="background-color:#151515;border:1px solid rgba(0,255,136,0.28);border-radius:14px;padding:18px;margin-top:20px;text-align:center;">
+      <p style="margin:0 0 6px;font-size:12px;font-weight:800;letter-spacing:1px;color:#00ff88;text-transform:uppercase;">
+        Ready to Earn Today?
+      </p>
+      <p style="margin:0 0 14px;font-size:13px;color:#d4d4d8;">
+        ${openTasks > 0 || openJobs > 0
+          ? `${openTasks} paid tasks &amp; ${openJobs} microjobs plus live partner surveys are open right now.`
+          : "Live paid surveys, social tasks, and microjobs are open on your dashboard."}
+      </p>
+      <a href="https://tasknest.name.ng/surveys" style="display:inline-block;background-color:#00ff88;color:#000000;font-size:13px;font-weight:800;text-decoration:none;padding:10px 18px;border-radius:10px;margin:4px;">
+        Open Surveys &rarr;
+      </a>
+      <a href="https://tasknest.name.ng/tasks" style="display:inline-block;background-color:#262626;color:#ffffff;font-size:13px;font-weight:800;text-decoration:none;padding:10px 18px;border-radius:10px;margin:4px;">
+        Tasks &amp; Microjobs &rarr;
+      </a>
+    </div>
+  `;
+
+  let sentCount = 0;
+  for (const user of users) {
+    if (!user.email) continue;
+    try {
+      const unsubUrl = buildUnsubscribeUrl(user.email, "news");
+      await sendEmail({
+        to: user.email,
+        subject: `TaskNest Daily World News — ${articles[0]?.title.slice(0, 60) || todayLabel}`,
+        html: baseHtml(`Daily Worldwide News — ${todayLabel}`, `Today's random world headlines & earning highlights on Task Nest.`, bodyContent, unsubUrl),
+        text: `TaskNest Daily Worldwide News (${todayLabel})\n\n` +
+          articles.slice(0, 6).map((a, idx) => `${idx + 1}. [${a.source}] ${a.title}\n${a.link}`).join("\n\n") +
+          `\n\nEarn on TaskNest: https://tasknest.name.ng/surveys\nUnsubscribe: ${unsubUrl}`,
+        headers: getSharedHeaders("daily-world-news", user.email, "news"),
+      });
+      sentCount += 1;
+    } catch {
+      // Continue
+    }
+  }
+  return { sentCount };
 }
 
 export async function sendUnverifiedReminderEmail(email: string, code: string) {

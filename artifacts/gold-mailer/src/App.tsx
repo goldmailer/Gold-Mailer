@@ -58,6 +58,7 @@ import NotFound from "@/pages/not-found";
 import { Privacy, Terms } from "@/pages/Legal";
 import About from "@/pages/About";
 import Ebook from "@/pages/Ebook";
+import Unsubscribe from "@/pages/Unsubscribe";
 import ConfirmUsername from "@/pages/ConfirmUsername";
 import RatePopup from "@/components/RatePopup";
 
@@ -263,6 +264,7 @@ function Router() {
       <Route path="/terms" component={Terms} />
       <Route path="/about" component={About} />
       <Route path="/ebook" component={Ebook} />
+      <Route path="/unsubscribe" component={Unsubscribe} />
       <Route path="/admin-login" component={AdminLogin} />
       <Route path="/admin/email">
         <AdminRoute><AdminEmail /></AdminRoute>

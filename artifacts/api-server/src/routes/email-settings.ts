@@ -16,6 +16,12 @@ import {
   isProviderConfigured,
   type EmailProvider,
 } from "../lib/email-provider";
+import {
+  getNotificationJobsStatus,
+  runNewSurveyNotificationJob,
+  runTasksAndJobsDigestJob,
+  runDailyWorldNewsJob,
+} from "../lib/notification-jobs";
 
 const router = Router();
 
@@ -335,6 +341,63 @@ router.post(["/admin/email-settings/test", "/email-settings/test"], requireAdmin
       success: false,
       error: err?.message || "Failed to dispatch test email",
     });
+  }
+});
+
+// GET /api/admin/notifications/status
+router.get(["/admin/notifications/status", "/notifications/status"], requireAdmin, async (_req, res) => {
+  try {
+    const status = await getNotificationJobsStatus();
+    res.json({ success: true, ...status });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Failed to load notification status" });
+  }
+});
+
+// POST /api/admin/notifications/send-surveys
+router.post(["/admin/notifications/send-surveys", "/notifications/send-surveys"], requireAdmin, async (_req, res) => {
+  try {
+    const result = await runNewSurveyNotificationJob({ force: true, initiatedBy: "admin" });
+    res.json({
+      success: true,
+      message: `Sent new survey alert to ${result.sentCount} subscriber(s) (${result.surveysCount} live surveys).`,
+      ...result,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Failed to dispatch new survey notifications" });
+  }
+});
+
+// POST /api/admin/notifications/send-tasks-jobs
+router.post(["/admin/notifications/send-tasks-jobs", "/notifications/send-tasks-jobs"], requireAdmin, async (_req, res) => {
+  try {
+    const result = await runTasksAndJobsDigestJob({ initiatedBy: "admin" });
+    res.json({
+      success: true,
+      message:
+        result.itemsCount === 0
+          ? "No open approved tasks or microjobs available to broadcast right now."
+          : `Sent tasks & microjobs alert (${result.itemsCount} items) to ${result.sentCount} subscriber(s).`,
+      ...result,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Failed to dispatch tasks & jobs notifications" });
+  }
+});
+
+// POST /api/admin/notifications/send-world-news
+router.post(["/admin/notifications/send-world-news", "/notifications/send-world-news"], requireAdmin, async (_req, res) => {
+  try {
+    const result = await runDailyWorldNewsJob({ force: true, initiatedBy: "admin" });
+    res.json({
+      success: true,
+      message: result.skipped
+        ? result.reason || "No world news articles could be fetched."
+        : `Sent daily random worldwide news (${result.articlesCount} stories) to ${result.sentCount} subscriber(s).`,
+      ...result,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Failed to dispatch daily world news" });
   }
 });
 

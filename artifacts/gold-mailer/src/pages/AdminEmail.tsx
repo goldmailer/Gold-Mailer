@@ -18,6 +18,10 @@ import {
   ChevronUp,
   RotateCcw,
   Lock,
+  Globe,
+  Briefcase,
+  ClipboardList,
+  BellRing,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -281,6 +285,126 @@ export default function AdminEmail() {
       toast({
         title: "Test Email Failed",
         description: err.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  const {
+    data: notifStatus,
+    isLoading: loadingNotifStatus,
+    refetch: refetchNotifStatus,
+  } = useQuery<{
+    subscribers: {
+      totalVerified: number;
+      surveys: number;
+      tasksAndJobs: number;
+      worldNews: number;
+    };
+    recentLogs: Array<{
+      id: number;
+      key: string;
+      category: string;
+      title: string;
+      recipientCount: number;
+      createdAt: string;
+    }>;
+    previewWorldNews: Array<{
+      title: string;
+      link: string;
+      source: string;
+      summary: string;
+    }>;
+  }>({
+    queryKey: ["admin-notifications-status"],
+    queryFn: async () => {
+      const res = await fetch("/api/admin/notifications/status", {
+        credentials: "include",
+        headers: getAuthHeaders(),
+      });
+      if (!res.ok) throw new Error("Failed to load broadcast status");
+      return res.json();
+    },
+  });
+
+  const broadcastMutation = useMutation({
+    mutationFn: async (kind: "surveys" | "tasks-jobs" | "world-news") => {
+      const res = await fetch(`/api/admin/notifications/send-${kind}`, {
+        method: "POST",
+        credentials: "include",
+        headers: getAuthHeaders(),
+        body: JSON.stringify({}),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Broadcast failed");
+      return data;
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["admin-notifications-status"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-email-settings"] });
+      toast({
+        title: "Broadcast Dispatched",
+        description: data.message || "Notification emails dispatched successfully.",
+      });
+    },
+    onError: (err: any) => {
+      toast({
+        title: "Broadcast Failed",
+        description: err.message || "Could not send notification broadcast",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const [pushTitle, setPushTitle] = useState("");
+  const [pushBody, setPushBody] = useState("");
+  const [pushUrl, setPushUrl] = useState("/tasks");
+
+  const { data: pushStats, refetch: refetchPushStats } = useQuery<{
+    totalSubscriptions: number;
+    distinctUsers: number;
+  }>({
+    queryKey: ["admin-push-status"],
+    queryFn: async () => {
+      const res = await fetch("/api/admin/push/status", {
+        credentials: "include",
+        headers: getAuthHeaders(),
+      });
+      if (!res.ok) throw new Error("Failed to load push stats");
+      return res.json();
+    },
+  });
+
+  const sendPushMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch("/api/admin/push/send", {
+        method: "POST",
+        credentials: "include",
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          title: pushTitle.trim(),
+          body: pushBody.trim(),
+          url: pushUrl,
+          alsoInbox: true,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Push broadcast failed");
+      return data;
+    },
+    onSuccess: (data) => {
+      setPushTitle("");
+      setPushBody("");
+      refetchPushStats();
+      toast({
+        title: "Push Broadcast Sent",
+        description: data.message || "Push notifications delivered.",
+      });
+    },
+    onError: (err: any) => {
+      toast({
+        title: "Push Broadcast Failed",
+        description: err.message || "Could not send push notification",
         variant: "destructive",
       });
     },
@@ -851,6 +975,185 @@ export default function AdminEmail() {
               )}
             </div>
           )}
+        </section>
+
+        {/* Automated Email Broadcasts & Daily Random Worldwide News */}
+        <section className="rounded-3xl border border-[#262626] bg-[#141414] p-6 space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#222] pb-4">
+            <div>
+              <div className="flex items-center gap-2">
+                <Globe size={18} className="text-[#00ff88]" />
+                <h3 className="text-lg font-black text-white">
+                  Surveys, Tasks &amp; Jobs, and Daily Random World News Emails
+                </h3>
+              </div>
+              <p className="text-xs text-zinc-400 mt-0.5">
+                Automatically runs on schedule and respects each user&apos;s Settings &amp; Unsubscribe preferences.
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => refetchNotifStatus()}
+              disabled={loadingNotifStatus}
+              className="border-[#2e2e2e] bg-[#181818] text-xs font-semibold"
+            >
+              <RefreshCw size={13} className={loadingNotifStatus ? "animate-spin mr-1" : "mr-1"} /> Refresh Stats
+            </Button>
+          </div>
+
+          <div className="grid md:grid-cols-3 gap-4">
+            <div className="rounded-2xl border border-[#262626] bg-[#0f0f11] p-4 flex flex-col justify-between gap-3">
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-bold text-[#00ff88] uppercase">Survey Alerts</span>
+                  <ClipboardList size={16} className="text-[#00ff88]" />
+                </div>
+                <p className="text-2xl font-black text-white">{notifStatus?.subscribers?.surveys ?? "—"}</p>
+                <p className="text-[11px] text-zinc-400">Subscribed verified users · Auto-runs every 12h</p>
+              </div>
+              <Button
+                size="sm"
+                disabled={broadcastMutation.isPending}
+                onClick={() => broadcastMutation.mutate("surveys")}
+                className="w-full bg-[#00ff88] text-black hover:bg-[#00dd77] font-extrabold text-xs rounded-xl h-9"
+              >
+                Send Survey Alert Now
+              </Button>
+            </div>
+
+            <div className="rounded-2xl border border-[#262626] bg-[#0f0f11] p-4 flex flex-col justify-between gap-3">
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-bold text-blue-400 uppercase">Tasks &amp; Microjobs</span>
+                  <Briefcase size={16} className="text-blue-400" />
+                </div>
+                <p className="text-2xl font-black text-white">{notifStatus?.subscribers?.tasksAndJobs ?? "—"}</p>
+                <p className="text-[11px] text-zinc-400">Subscribed users · Sent on post + digest</p>
+              </div>
+              <Button
+                size="sm"
+                disabled={broadcastMutation.isPending}
+                onClick={() => broadcastMutation.mutate("tasks-jobs")}
+                className="w-full bg-blue-500 hover:bg-blue-600 text-white font-extrabold text-xs rounded-xl h-9"
+              >
+                Send Tasks &amp; Jobs Digest
+              </Button>
+            </div>
+
+            <div className="rounded-2xl border border-[#262626] bg-[#0f0f11] p-4 flex flex-col justify-between gap-3">
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-bold text-amber-400 uppercase">Daily World News</span>
+                  <Globe size={16} className="text-amber-400" />
+                </div>
+                <p className="text-2xl font-black text-white">{notifStatus?.subscribers?.worldNews ?? "—"}</p>
+                <p className="text-[11px] text-zinc-400">Subscribed users · Random daily digest at 07:00 UTC</p>
+              </div>
+              <Button
+                size="sm"
+                disabled={broadcastMutation.isPending}
+                onClick={() => broadcastMutation.mutate("world-news")}
+                className="w-full bg-amber-400 hover:bg-amber-300 text-black font-extrabold text-xs rounded-xl h-9"
+              >
+                Send Random World News
+              </Button>
+            </div>
+          </div>
+
+          {notifStatus?.previewWorldNews && notifStatus.previewWorldNews.length > 0 && (
+            <div className="rounded-2xl border border-[#222] bg-[#0a0a0a] p-4 space-y-2.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">
+                Live Random Worldwide News Preview
+              </p>
+              <div className="space-y-2">
+                {notifStatus.previewWorldNews.slice(0, 4).map((art, i) => (
+                  <div key={i} className="flex items-start justify-between gap-3 text-xs border-b border-[#1c1c1c] last:border-0 pb-2 last:pb-0">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase text-[#00ff88]">{art.source}</span>
+                      <p className="text-zinc-200 font-semibold leading-snug">{art.title}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {notifStatus?.recentLogs && notifStatus.recentLogs.length > 0 && (
+            <div className="rounded-2xl border border-[#222] bg-[#0a0a0a] p-4 space-y-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">Recent Email Broadcasts</p>
+              <div className="space-y-1.5 text-xs">
+                {notifStatus.recentLogs.slice(0, 6).map((log) => (
+                  <div key={log.id} className="flex items-center justify-between gap-2 py-1 border-b border-[#1a1a1a] last:border-0">
+                    <span className="text-zinc-200 truncate">{log.title}</span>
+                    <span className="text-[#00ff88] font-bold shrink-0">{log.recipientCount} sent</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* TaskNest Web Push Notifications Broadcast */}
+        <section className="rounded-3xl border border-[#262626] bg-[#141414] p-6 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#222] pb-4">
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <BellRing size={18} className="text-[#00ff88]" />
+                <h3 className="text-lg font-black text-white">TaskNest Push Notifications</h3>
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#00ff88]/15 text-[#00ff88] border border-[#00ff88]/30">
+                  {pushStats?.totalSubscriptions ?? 0} Registered Devices
+                </span>
+              </div>
+              <p className="text-xs text-zinc-400 mt-0.5">
+                Send real background Web Push alerts to subscribed users across desktop, mobile PWA, and browser.
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => refetchPushStats()}
+              className="border-[#2e2e2e] bg-[#181818] text-xs font-semibold"
+            >
+              <RefreshCw size={13} className="mr-1" /> Refresh Devices
+            </Button>
+          </div>
+
+          <div className="grid md:grid-cols-3 gap-3">
+            <Input
+              value={pushTitle}
+              onChange={(e) => setPushTitle(e.target.value)}
+              placeholder="Push notification title..."
+              className="md:col-span-2 bg-[#0a0a0a] border-[#2e2e2e] text-white text-sm h-10 rounded-xl"
+            />
+            <select
+              value={pushUrl}
+              onChange={(e) => setPushUrl(e.target.value)}
+              className="h-10 bg-[#0a0a0a] border border-[#2e2e2e] text-white text-xs font-medium rounded-xl px-3"
+            >
+              <option value="/tasks">Open Tasks (/tasks)</option>
+              <option value="/microjobs">Open Microjobs (/microjobs)</option>
+              <option value="/surveys">Open Surveys (/surveys)</option>
+              <option value="/dashboard">Open Dashboard (/dashboard)</option>
+              <option value="/inbox">Open Inbox (/inbox)</option>
+            </select>
+          </div>
+          <textarea
+            rows={3}
+            value={pushBody}
+            onChange={(e) => setPushBody(e.target.value)}
+            placeholder="Push notification message..."
+            className="w-full rounded-xl bg-[#0a0a0a] border border-[#2e2e2e] text-white text-sm p-3 focus:outline-none focus:border-[#00ff88]"
+          />
+          <div className="flex justify-end">
+            <Button
+              disabled={sendPushMutation.isPending || !pushTitle.trim() || !pushBody.trim()}
+              onClick={() => sendPushMutation.mutate()}
+              className="bg-[#00ff88] text-black hover:bg-[#00dd77] font-extrabold rounded-xl h-10 px-6 text-xs gap-1.5"
+            >
+              <BellRing size={14} /> {sendPushMutation.isPending ? "Sending Push..." : "Broadcast Push Now"}
+            </Button>
+          </div>
         </section>
       </main>
     </div>

@@ -616,8 +616,23 @@ pool.query(`
      "user_id" integer PRIMARY KEY REFERENCES "users"("id") ON DELETE CASCADE,
      "daily_update" boolean NOT NULL DEFAULT true,
      "new_task_alert" boolean NOT NULL DEFAULT true,
+     "new_survey_alert" boolean NOT NULL DEFAULT true,
+     "daily_world_news" boolean NOT NULL DEFAULT true,
      "updated_at" timestamp NOT NULL DEFAULT now()
    );
+   ALTER TABLE "email_preferences" ADD COLUMN IF NOT EXISTS "new_survey_alert" boolean NOT NULL DEFAULT true;
+   ALTER TABLE "email_preferences" ADD COLUMN IF NOT EXISTS "daily_world_news" boolean NOT NULL DEFAULT true;
+
+   CREATE TABLE IF NOT EXISTS "email_notification_logs" (
+     "id" serial PRIMARY KEY,
+     "notification_key" text NOT NULL UNIQUE,
+     "category" text NOT NULL,
+     "title" text NOT NULL,
+     "recipient_count" integer NOT NULL DEFAULT 0,
+     "metadata" jsonb,
+     "created_at" timestamp NOT NULL DEFAULT now()
+   );
+   CREATE INDEX IF NOT EXISTS "IDX_email_notification_logs_created_at" ON "email_notification_logs" ("created_at");
 
    CREATE TABLE IF NOT EXISTS "email_settings" (
      "id" serial PRIMARY KEY,
@@ -664,6 +679,20 @@ pool.query(`
    CREATE INDEX IF NOT EXISTS "IDX_site_page_views_created_at" ON "site_page_views" ("created_at");
    CREATE INDEX IF NOT EXISTS "IDX_site_page_views_visitor_id" ON "site_page_views" ("visitor_id");
    CREATE INDEX IF NOT EXISTS "IDX_site_page_views_path" ON "site_page_views" ("path");
+
+   CREATE TABLE IF NOT EXISTS "push_subscriptions" (
+     "id" serial PRIMARY KEY,
+     "user_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+     "endpoint" text NOT NULL UNIQUE,
+     "p256dh" text NOT NULL,
+     "auth" text NOT NULL,
+     "user_agent" text,
+     "device_label" text,
+     "created_at" timestamp NOT NULL DEFAULT now(),
+     "updated_at" timestamp NOT NULL DEFAULT now(),
+     "last_used_at" timestamp
+   );
+   CREATE INDEX IF NOT EXISTS "IDX_push_subscriptions_user_id" ON "push_subscriptions" ("user_id");
 `)
   .then(() => pool.query(`
     DO $$

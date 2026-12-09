@@ -543,11 +543,20 @@ export default function Admin() {
   );
   const [selectedOverrideCountry, setSelectedOverrideCountry] = useState<string>("");
   const [savingMinimums, setSavingMinimums] = useState(false);
+  const [appDownloadUrl, setAppDownloadUrl] = useState<string>("");
+  const [savingAppDownload, setSavingAppDownload] = useState(false);
 
   useEffect(() => {
     if (tab === "settings") {
       const headers: Record<string, string> = {};
       if (token) headers["Authorization"] = `Bearer ${token}`;
+
+      fetch("/api/settings/app-download")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d?.downloadUrl !== undefined) setAppDownloadUrl(String(d.downloadUrl || ""));
+        })
+        .catch(() => {});
 
       fetch("/api/admin/settings/pricing-config", { credentials: "include", headers })
         .then((r) => r.json())
@@ -740,6 +749,32 @@ export default function Admin() {
     }
   };
 
+  const handleSaveAppDownloadUrl = async () => {
+    setSavingAppDownload(true);
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      const res = await fetch("/api/admin/settings/app-download", {
+        method: "POST",
+        credentials: "include",
+        headers,
+        body: JSON.stringify({ downloadUrl: appDownloadUrl.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed to save download URL");
+      toast({
+        title: "App Download Link Saved",
+        description: data.downloadUrl
+          ? "The Hero Page Download TaskNest button now links directly to your APK / App URL."
+          : "Cleared direct APK URL. Hero page will show instant mobile install prompt.",
+      });
+    } catch (err: any) {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } finally {
+      setSavingAppDownload(false);
+    }
+  };
+
   const { data: supportChats, refetch: refetchChats } = useQuery({
     queryKey: ["admin-support-chats"],
     queryFn: async () => {
@@ -886,6 +921,96 @@ export default function Admin() {
       toast({ title: "Error", description: e.message, variant: "destructive" });
     } finally {
       setSmtpSaving(false);
+    }
+  };
+
+  const [broadcastBusy, setBroadcastBusy] = useState<string | null>(null);
+  const { data: notifJobsStatus, refetch: refetchNotifJobs } = useQuery({
+    queryKey: ["admin-notifications-status-inline"],
+    queryFn: async () => {
+      const res = await fetch("/api/admin/notifications/status", {
+        credentials: "include",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) return null;
+      return res.json();
+    },
+    enabled: tab === "email",
+  });
+
+  const handleSendNotificationBroadcast = async (kind: "surveys" | "tasks-jobs" | "world-news") => {
+    setBroadcastBusy(kind);
+    try {
+      const res = await fetch(`/api/admin/notifications/send-${kind}`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        toast({ title: "Broadcast Dispatched", description: data.message || "Notification emails sent." });
+        refetchNotifJobs();
+        refetchEmailSettings();
+      } else {
+        toast({ title: "Broadcast Failed", description: data.error || "Could not send broadcast", variant: "destructive" });
+      }
+    } catch (e: any) {
+      toast({ title: "Error", description: e.message, variant: "destructive" });
+    } finally {
+      setBroadcastBusy(null);
+    }
+  };
+
+  const [pushTitle, setPushTitle] = useState("");
+  const [pushBody, setPushBody] = useState("");
+  const [pushUrl, setPushUrl] = useState("/tasks");
+  const [pushSending, setPushSending] = useState(false);
+
+  const { data: adminPushStatus, refetch: refetchAdminPush } = useQuery({
+    queryKey: ["admin-push-status-inline"],
+    queryFn: async () => {
+      const res = await fetch("/api/admin/push/status", {
+        credentials: "include",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) return null;
+      return res.json();
+    },
+    enabled: tab === "email",
+  });
+
+  const handleSendAdminPushBroadcast = async () => {
+    if (!pushTitle.trim() || !pushBody.trim()) {
+      toast({ title: "Enter push title and message", variant: "destructive" });
+      return;
+    }
+    setPushSending(true);
+    try {
+      const res = await fetch("/api/admin/push/send", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({
+          title: pushTitle.trim(),
+          body: pushBody.trim(),
+          url: pushUrl.trim() || "/tasks",
+          alsoInbox: true,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        toast({ title: "Push Notification Sent!", description: data.message || "Broadcast dispatched." });
+        setPushTitle("");
+        setPushBody("");
+        refetchAdminPush();
+      } else {
+        toast({ title: "Push Broadcast Failed", description: data.error || "Could not dispatch push notification", variant: "destructive" });
+      }
+    } catch (e: any) {
+      toast({ title: "Error", description: e.message, variant: "destructive" });
+    } finally {
+      setPushSending(false);
     }
   };
 
@@ -3362,6 +3487,38 @@ export default function Admin() {
               </div>
             </div>
 
+            {/* ── TaskNest Mobile App Download URL (WebToNative ID: 6b190cac5619f3153d1bb235) ── */}
+            <div className="bg-card border border-border rounded-2xl p-6 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-bold text-lg mb-1">TaskNest Mobile App Download (Hero Page)</h2>
+                  <p className="text-muted-foreground text-xs">
+                    Paste your WebToNative APK / Google Play / Direct download link for App ID <span className="font-mono text-primary">6b190cac5619f3153d1bb235</span>. Visitors clicking &ldquo;Download TaskNest&rdquo; on the Hero Page will download it directly.
+                  </p>
+                </div>
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-primary/15 text-primary border border-primary/30 shrink-0">
+                  Hero CTA
+                </span>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <Input
+                  type="url"
+                  placeholder="https://... (e.g. direct TaskNest APK or Store URL)"
+                  value={appDownloadUrl}
+                  onChange={(e) => setAppDownloadUrl(e.target.value)}
+                  className="flex-1 text-xs"
+                />
+                <Button
+                  type="button"
+                  onClick={handleSaveAppDownloadUrl}
+                  disabled={savingAppDownload}
+                  className="bg-primary text-primary-foreground font-bold text-xs shrink-0"
+                >
+                  {savingAppDownload ? "Saving..." : "Save App Link"}
+                </Button>
+              </div>
+            </div>
+
             <div className="bg-card border border-border rounded-2xl p-6 space-y-4">
               <div>
                 <h2 className="font-bold text-lg mb-1">Marketplace Task Pricing & Tags</h2>
@@ -4455,6 +4612,150 @@ export default function Admin() {
                     <Send size={13} /> {emailTesting ? "Dispatching..." : "Send Test (Auto Failover)"}
                   </Button>
                 </div>
+              </div>
+            </div>
+
+            {/* Automated Email Alerts & Daily Random Worldwide News */}
+            <div className="bg-card border border-border rounded-3xl p-6 shadow-sm space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-border">
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <Globe size={20} className="text-primary" />
+                    <h3 className="text-lg font-black">Surveys, Tasks &amp; Jobs, and Daily World News Emails</h3>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Dispatches automated and manual alerts to opted-in users via your 3-tier failover email pipeline.
+                  </p>
+                </div>
+                <Button variant="outline" size="sm" onClick={() => refetchNotifJobs()} className="text-xs gap-1.5">
+                  <RefreshCw size={13} /> Refresh
+                </Button>
+              </div>
+
+              <div className="grid md:grid-cols-3 gap-4">
+                <div className="rounded-2xl border border-border bg-background/60 p-4 space-y-3">
+                  <div>
+                    <span className="text-[11px] font-bold uppercase text-primary">New Surveys Alert</span>
+                    <p className="text-2xl font-black mt-1">{notifJobsStatus?.subscribers?.surveys ?? "—"}</p>
+                    <p className="text-xs text-muted-foreground">Subscribed users · Runs automatically every 12h</p>
+                  </div>
+                  <Button
+                    size="sm"
+                    disabled={broadcastBusy !== null}
+                    onClick={() => handleSendNotificationBroadcast("surveys")}
+                    className="w-full font-bold text-xs"
+                  >
+                    {broadcastBusy === "surveys" ? "Sending..." : "Send Survey Alert Now"}
+                  </Button>
+                </div>
+
+                <div className="rounded-2xl border border-border bg-background/60 p-4 space-y-3">
+                  <div>
+                    <span className="text-[11px] font-bold uppercase text-blue-400">Tasks &amp; Microjobs Alert</span>
+                    <p className="text-2xl font-black mt-1">{notifJobsStatus?.subscribers?.tasksAndJobs ?? "—"}</p>
+                    <p className="text-xs text-muted-foreground">Subscribed users · Sent on new posts + manual digest</p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={broadcastBusy !== null}
+                    onClick={() => handleSendNotificationBroadcast("tasks-jobs")}
+                    className="w-full font-bold text-xs"
+                  >
+                    {broadcastBusy === "tasks-jobs" ? "Sending..." : "Send Tasks & Jobs Digest"}
+                  </Button>
+                </div>
+
+                <div className="rounded-2xl border border-border bg-background/60 p-4 space-y-3">
+                  <div>
+                    <span className="text-[11px] font-bold uppercase text-amber-400">Daily Random World News</span>
+                    <p className="text-2xl font-black mt-1">{notifJobsStatus?.subscribers?.worldNews ?? "—"}</p>
+                    <p className="text-xs text-muted-foreground">Subscribed users · Daily random global digest</p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={broadcastBusy !== null}
+                    onClick={() => handleSendNotificationBroadcast("world-news")}
+                    className="w-full font-bold text-xs"
+                  >
+                    {broadcastBusy === "world-news" ? "Sending..." : "Send Random World News"}
+                  </Button>
+                </div>
+              </div>
+
+              {Array.isArray(notifJobsStatus?.previewWorldNews) && notifJobsStatus.previewWorldNews.length > 0 && (
+                <div className="rounded-2xl border border-border bg-background/40 p-4 space-y-2">
+                  <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                    Today&apos;s Random Worldwide News Preview
+                  </p>
+                  <div className="space-y-1.5">
+                    {notifJobsStatus.previewWorldNews.slice(0, 4).map((art: any, idx: number) => (
+                      <div key={idx} className="text-xs flex items-baseline gap-2 border-b border-border/50 last:border-0 pb-1.5 last:pb-0">
+                        <span className="text-[10px] font-bold uppercase text-primary shrink-0">[{art.source}]</span>
+                        <span className="text-foreground/90">{art.title}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Instant TaskNest Push Notification Broadcast */}
+            <div className="bg-card border border-border rounded-3xl p-6 shadow-sm space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-border">
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <BellRing size={20} className="text-primary" />
+                    <h3 className="text-lg font-black">TaskNest Web Push Notifications</h3>
+                    <span className="text-xs px-2.5 py-0.5 rounded-full bg-primary/15 text-primary border border-primary/30 font-bold">
+                      {adminPushStatus?.totalSubscriptions ?? 0} Active Devices ({adminPushStatus?.distinctUsers ?? 0} Users)
+                    </span>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Send instant background push notifications to subscribed browsers, mobile PWAs, and Android users.
+                  </p>
+                </div>
+                <Button variant="outline" size="sm" onClick={() => refetchAdminPush()} className="text-xs gap-1.5">
+                  <RefreshCw size={13} /> Refresh
+                </Button>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-3">
+                <Input
+                  placeholder="Push notification title (e.g. New High-Paying Tasks Open!)"
+                  value={pushTitle}
+                  onChange={(e) => setPushTitle(e.target.value)}
+                  className="h-10 text-xs"
+                />
+                <select
+                  value={pushUrl}
+                  onChange={(e) => setPushUrl(e.target.value)}
+                  className="h-10 rounded-md border border-input bg-background px-3 text-xs font-medium"
+                >
+                  <option value="/tasks">Open Tasks Feed (/tasks)</option>
+                  <option value="/microjobs">Open Microjobs Feed (/microjobs)</option>
+                  <option value="/surveys">Open Surveys &amp; Offers (/surveys)</option>
+                  <option value="/dashboard">Open Dashboard (/dashboard)</option>
+                  <option value="/inbox">Open User Inbox (/inbox)</option>
+                </select>
+              </div>
+              <textarea
+                rows={3}
+                placeholder="Push notification message body..."
+                value={pushBody}
+                onChange={(e) => setPushBody(e.target.value)}
+                className="w-full rounded-xl border border-input bg-background p-3 text-xs focus:outline-none focus:ring-1 focus:ring-primary"
+              />
+              <div className="flex justify-end">
+                <Button
+                  size="sm"
+                  disabled={pushSending || !pushTitle.trim() || !pushBody.trim()}
+                  onClick={handleSendAdminPushBroadcast}
+                  className="font-extrabold text-xs gap-1.5 px-5 h-9"
+                >
+                  <BellRing size={14} /> {pushSending ? "Broadcasting Push..." : "Send Push Broadcast Now"}
+                </Button>
               </div>
             </div>
           </div>

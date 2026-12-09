@@ -68,17 +68,196 @@ export function getUnreadCount(): number {
   return getStored().filter((n) => !n.read).length;
 }
 
+function getAuthHeaders(includeJson = false): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (includeJson) headers["Content-Type"] = "application/json";
+  if (typeof window !== "undefined") {
+    const token =
+      localStorage.getItem("token") ||
+      localStorage.getItem("authToken") ||
+      localStorage.getItem("access_token") ||
+      sessionStorage.getItem("token") ||
+      "";
+    if (token) headers["Authorization"] = `Bearer ${token}`;
+  }
+  return headers;
+}
+
+function urlBase64ToUint8Array(base64String: string): Uint8Array {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
+
+export function isWebPushSupported(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    "Notification" in window &&
+    "serviceWorker" in navigator &&
+    "PushManager" in window
+  );
+}
+
+export async function getTaskNestPushRegistration(): Promise<ServiceWorkerRegistration | null> {
+  if (typeof window === "undefined" || !("serviceWorker" in navigator)) return null;
+  try {
+    const reg = await navigator.serviceWorker.register("/tasknest-push-sw.js", {
+      scope: "/tasknest-push/",
+    });
+    if (reg.active) return reg;
+    await new Promise<void>((resolve) => {
+      const worker = reg.installing || reg.waiting;
+      if (!worker) {
+        resolve();
+        return;
+      }
+      const timer = setTimeout(resolve, 4000);
+      worker.addEventListener("statechange", () => {
+        if (worker.state === "activated") {
+          clearTimeout(timer);
+          resolve();
+        }
+      });
+    });
+    return reg;
+  } catch {
+    return null;
+  }
+}
+
+export async function getExistingPushSubscription(): Promise<PushSubscription | null> {
+  if (!isWebPushSupported()) return null;
+  try {
+    const existingReg = await navigator.serviceWorker.getRegistration("/tasknest-push/");
+    const reg = existingReg || (await getTaskNestPushRegistration());
+    if (!reg || !reg.pushManager) return null;
+    return await reg.pushManager.getSubscription();
+  } catch {
+    return null;
+  }
+}
+
+export async function subscribeToTaskNestPush(userId?: number): Promise<{
+  ok: boolean;
+  permission: NotificationPermission | "unsupported";
+  error?: string;
+}> {
+  if (typeof window === "undefined" || !("Notification" in window)) {
+    return { ok: false, permission: "unsupported", error: "Browser notifications are not supported on this device." };
+  }
+
+  let permission = Notification.permission;
+  if (permission === "default") {
+    try {
+      permission = await Notification.requestPermission();
+    } catch {
+      permission = "denied";
+    }
+  }
+
+  if (permission !== "granted") {
+    return {
+      ok: false,
+      permission,
+      error: permission === "denied" ? "Notifications are blocked in your browser settings." : "Permission was dismissed.",
+    };
+  }
+
+  // Register WebToNative / OneSignal external user ID if running inside WebToNative wrapper
+  try {
+    const w = window as any;
+    if (userId && w.WTN?.OneSignal?.setExternalUserId) {
+      w.WTN.OneSignal.setExternalUserId(String(userId));
+    }
+  } catch {}
+
+  if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+    return { ok: true, permission };
+  }
+
+  try {
+    const keyRes = await fetch("/api/push/vapid-public-key", { credentials: "include" });
+    const keyData = await keyRes.json().catch(() => ({}));
+    if (!keyRes.ok || !keyData.publicKey) {
+      return { ok: false, permission, error: keyData.error || "Could not load push server key." };
+    }
+
+    const reg = await getTaskNestPushRegistration();
+    if (!reg || !reg.pushManager) {
+      return { ok: false, permission, error: "Could not start push service worker." };
+    }
+
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(keyData.publicKey) as BufferSource,
+      });
+    }
+
+    const saveRes = await fetch("/api/push/subscribe", {
+      method: "POST",
+      credentials: "include",
+      headers: getAuthHeaders(true),
+      body: JSON.stringify({ subscription: sub.toJSON() }),
+    });
+    if (!saveRes.ok) {
+      const errData = await saveRes.json().catch(() => ({}));
+      return { ok: false, permission, error: errData.error || "Failed to register push device." };
+    }
+    return { ok: true, permission };
+  } catch (err: any) {
+    return { ok: false, permission, error: err?.message || "Push registration failed." };
+  }
+}
+
+export async function unsubscribeFromTaskNestPush(): Promise<boolean> {
+  try {
+    const sub = await getExistingPushSubscription();
+    const endpoint = sub?.endpoint;
+    if (sub) {
+      await sub.unsubscribe().catch(() => {});
+    }
+    await fetch("/api/push/unsubscribe", {
+      method: "POST",
+      credentials: "include",
+      headers: getAuthHeaders(true),
+      body: JSON.stringify({ endpoint }),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function sendTestTaskNestPush(): Promise<{ ok: boolean; message: string }> {
+  try {
+    const sub = await getExistingPushSubscription();
+    const res = await fetch("/api/push/test", {
+      method: "POST",
+      credentials: "include",
+      headers: getAuthHeaders(true),
+      body: JSON.stringify({ endpoint: sub?.endpoint }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { ok: false, message: data.error || "Could not send test push." };
+    }
+    return { ok: true, message: data.message || "Test push dispatched!" };
+  } catch (err: any) {
+    return { ok: false, message: err?.message || "Network error sending test push." };
+  }
+}
+
 // Browser Push Notification Helpers
 export async function requestBrowserPushPermission(): Promise<NotificationPermission> {
-  if (typeof window === "undefined" || !("Notification" in window)) {
-    return "denied";
-  }
-  try {
-    const result = await Notification.requestPermission();
-    return result;
-  } catch {
-    return "denied";
-  }
+  const res = await subscribeToTaskNestPush();
+  return res.permission === "unsupported" ? "denied" : res.permission;
 }
 
 export function getBrowserPushPermission(): NotificationPermission | "unsupported" {
@@ -88,24 +267,54 @@ export function getBrowserPushPermission(): NotificationPermission | "unsupporte
   return Notification.permission;
 }
 
-// Fire a native browser push notification if permitted
+// Fire a native browser/PWA push notification if permitted
 export function fireBrowserPushNotification(title: string, body: string, url: string = "/tasks") {
-  if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
-    try {
-      const notif = new Notification(title, {
-        body,
-        icon: "/favicon.ico",
-        badge: "/favicon.ico",
-        tag: `gm-${Date.now()}`,
-      });
-      notif.onclick = () => {
-        window.focus();
-        window.location.href = url;
-      };
-    } catch {
-      // Fallback for environments with restricted worker/notification contexts
-    }
+  if (typeof window === "undefined" || !("Notification" in window) || Notification.permission !== "granted") {
+    return;
   }
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker
+      .getRegistration("/tasknest-push/")
+      .then((reg) => {
+        if (reg && reg.showNotification) {
+          return reg.showNotification(title, {
+            body,
+            icon: "/icon-192.png",
+            badge: "/icon-192.png",
+            tag: `gm-${Date.now()}`,
+            data: { url },
+          });
+        }
+        throw new Error("no-sw-reg");
+      })
+      .catch(() => {
+        try {
+          const notif = new Notification(title, {
+            body,
+            icon: "/icon-192.png",
+            badge: "/icon-192.png",
+            tag: `gm-${Date.now()}`,
+          });
+          notif.onclick = () => {
+            window.focus();
+            window.location.href = url;
+          };
+        } catch {}
+      });
+    return;
+  }
+  try {
+    const notif = new Notification(title, {
+      body,
+      icon: "/icon-192.png",
+      badge: "/icon-192.png",
+      tag: `gm-${Date.now()}`,
+    });
+    notif.onclick = () => {
+      window.focus();
+      window.location.href = url;
+    };
+  } catch {}
 }
 
 // Singleton interval to avoid multiple pollers running
@@ -248,6 +457,11 @@ export function useNotificationPoller() {
 
   useEffect(() => {
     if (!user) return;
+
+    // If user previously granted browser notifications, silently register/refresh their Web Push endpoint
+    if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
+      subscribeToTaskNestPush(user.id).catch(() => {});
+    }
 
     // First run: initialize state without firing old notifications
     if (!initialized.current) {

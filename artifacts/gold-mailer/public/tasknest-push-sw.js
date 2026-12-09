@@ -1,0 +1,75 @@
+self.addEventListener("install", () => {
+  self.skipWaiting();
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(self.clients.claim());
+});
+
+self.addEventListener("push", (event) => {
+  let payload = {
+    title: "TaskNest Alert",
+    body: "You have a new TaskNest notification.",
+    url: "/tasks",
+    tag: "tasknest-push",
+    icon: "/icon-192.png",
+    badge: "/icon-192.png",
+  };
+
+  if (event.data) {
+    try {
+      const parsed = event.data.json();
+      payload = {
+        ...payload,
+        ...parsed,
+      };
+    } catch {
+      try {
+        payload.body = event.data.text() || payload.body;
+      } catch {}
+    }
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: payload.icon || "/icon-192.png",
+      badge: payload.badge || "/icon-192.png",
+      tag: payload.tag || "tasknest-push",
+      vibrate: [120, 60, 120],
+      data: { url: payload.url || "/tasks" },
+    })
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const rawUrl = (event.notification.data && event.notification.data.url) || "/tasks";
+  let targetUrl = "/tasks";
+  try {
+    const resolved = new URL(rawUrl, self.location.origin);
+    if (resolved.protocol === "https:" || resolved.protocol === "http:") {
+      targetUrl = resolved.toString();
+    }
+  } catch {
+    targetUrl = new URL("/tasks", self.location.origin).toString();
+  }
+
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        if ("focus" in client) {
+          client.focus();
+          if ("navigate" in client && typeof client.navigate === "function") {
+            return client.navigate(targetUrl);
+          }
+          return client;
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+      return undefined;
+    })
+  );
+});

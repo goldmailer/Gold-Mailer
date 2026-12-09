@@ -1,6 +1,7 @@
+import { useState, useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, ChevronRight, PlayCircle, ShieldCheck, Sparkles, Users, WalletCards, Zap, Compass, Coins, Clock, Crown, ExternalLink, MessageCircle, Eye, BarChart3, TrendingUp } from "lucide-react";
+import { ArrowRight, ChevronRight, PlayCircle, ShieldCheck, Sparkles, Users, WalletCards, Zap, Compass, Coins, Clock, Crown, ExternalLink, MessageCircle, Eye, BarChart3, TrendingUp, Download, Smartphone, X, CheckCircle2 } from "lucide-react";
 import { SupportChat } from "@/components/SupportChat";
 import { Button } from "@/components/ui/button";
 import { AdUnit } from "@/components/AdUnit";
@@ -31,6 +32,46 @@ const TRUST_BADGES = [
 
 export default function MarketplaceHome() {
   const [, setLocation] = useLocation();
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<any>(null);
+  const [downloadModalOpen, setDownloadModalOpen] = useState(false);
+
+  useEffect(() => {
+    const handler = (e: any) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(e);
+    };
+    window.addEventListener("beforeinstallprompt", handler);
+    return () => window.removeEventListener("beforeinstallprompt", handler);
+  }, []);
+
+  const { data: appDownloadInfo } = useQuery({
+    queryKey: ["public-app-download"],
+    queryFn: async () => {
+      const res = await fetch("/api/settings/app-download");
+      if (!res.ok) return null;
+      return res.json();
+    },
+    staleTime: 60_000,
+  });
+
+  const handleDownloadApp = async () => {
+    const directUrl = String(appDownloadInfo?.downloadUrl || "").trim();
+    if (directUrl) {
+      window.open(directUrl, "_blank", "noopener,noreferrer");
+      return;
+    }
+    if (deferredInstallPrompt) {
+      try {
+        await deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice?.outcome === "accepted") {
+          setDeferredInstallPrompt(null);
+          return;
+        }
+      } catch {}
+    }
+    setDownloadModalOpen(true);
+  };
 
   const { data: heroAnalytics } = useQuery({
     queryKey: ["public-hero-analytics"],
@@ -135,13 +176,21 @@ export default function MarketplaceHome() {
                 <TrustpilotMini theme="dark" height="24px" />
               </div>
 
-              {/* Hero Action Buttons: [Start Earning Free] [Watch How It Works] */}
+              {/* Hero Action Buttons: [Start Earning Free] [Download TaskNest] [Watch How It Works] */}
               <div className="mt-8 flex flex-wrap items-center gap-3.5">
                 <Button
                   onClick={() => setLocation("/register")}
                   className="h-12 bg-[#00ff88] hover:bg-[#00dd77] font-black text-black px-7 rounded-xl shadow-lg shadow-[#00ff88]/20 text-sm sm:text-base transition-all hover:scale-[1.02] active:scale-[0.98]"
                 >
                   Start Earning Free
+                </Button>
+                <Button
+                  type="button"
+                  onClick={handleDownloadApp}
+                  className="h-12 border border-[#00ff88]/40 bg-[#00ff88]/10 hover:bg-[#00ff88]/20 text-[#00ff88] font-black px-6 rounded-xl text-sm sm:text-base inline-flex items-center gap-2 transition-all hover:scale-[1.02] active:scale-[0.98]"
+                >
+                  <Download size={18} />
+                  Download TaskNest
                 </Button>
                 <Button
                   variant="outline"
@@ -291,6 +340,64 @@ export default function MarketplaceHome() {
                   })()}
                 </div>
               )}
+            </div>
+          </div>
+
+          {/* Download TaskNest Mobile App Banner on Hero Page */}
+          <div className="relative mx-auto mt-8 max-w-7xl">
+            <div className="rounded-2xl border border-[#00ff88]/30 bg-gradient-to-r from-[#121a16] via-[#141414] to-[#121212] p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-5 shadow-xl">
+              <div className="flex items-start gap-4">
+                <div className="w-12 h-12 rounded-2xl bg-[#00ff88] text-black flex items-center justify-center shrink-0 shadow-lg shadow-[#00ff88]/25">
+                  <Smartphone size={24} />
+                </div>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#00ff88]/15 text-[#00ff88] border border-[#00ff88]/30">
+                      Mobile App · Android &amp; iOS
+                    </span>
+                    <span className="text-[11px] font-mono text-zinc-400">
+                      App ID: {appDownloadInfo?.appId || "6b190cac5619f3153d1bb235"}
+                    </span>
+                  </div>
+                  <h3 className="mt-1.5 text-lg sm:text-xl font-black text-white">
+                    Download the TaskNest App
+                  </h3>
+                  <p className="text-xs sm:text-sm text-[#a1a1aa] mt-0.5 max-w-2xl">
+                    Get faster access to paid surveys, daily tasks, microjobs, instant balance alerts, and 24/7 support straight from your phone home screen.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                {appDownloadInfo?.downloadUrl ? (
+                  <a
+                    href={appDownloadInfo.downloadUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#00ff88] hover:bg-[#00dd77] text-black font-black text-sm px-5 py-3 shadow-lg shadow-[#00ff88]/25 transition-all hover:scale-[1.02]"
+                  >
+                    <Download size={17} />
+                    Download APK / App
+                  </a>
+                ) : (
+                  <Button
+                    type="button"
+                    onClick={handleDownloadApp}
+                    className="h-11 rounded-xl bg-[#00ff88] hover:bg-[#00dd77] text-black font-black text-sm px-5 shadow-lg shadow-[#00ff88]/25 inline-flex items-center gap-2"
+                  >
+                    <Download size={17} />
+                    Install / Download App
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setDownloadModalOpen(true)}
+                  className="h-11 rounded-xl border-[#2a2a2a] bg-[#181818] hover:bg-[#222222] text-zinc-200 font-bold text-xs px-4"
+                >
+                  Install Guide
+                </Button>
+              </div>
             </div>
           </div>
 
@@ -507,6 +614,92 @@ export default function MarketplaceHome() {
         </div>
       </footer>
       <SupportChat />
+
+      {/* Download TaskNest Mobile App Modal */}
+      {downloadModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+          onClick={() => setDownloadModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-[#262626] bg-[#121212] p-6 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-xl bg-[#00ff88] text-black flex items-center justify-center font-black">
+                  <Smartphone size={22} />
+                </div>
+                <div>
+                  <h3 className="text-lg font-black text-white">Download TaskNest App</h3>
+                  <p className="text-[11px] font-mono text-[#00ff88]">
+                    App ID: {appDownloadInfo?.appId || "6b190cac5619f3153d1bb235"}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDownloadModalOpen(false)}
+                className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10"
+                aria-label="Close download modal"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {appDownloadInfo?.downloadUrl && (
+              <a
+                href={appDownloadInfo.downloadUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#00ff88] hover:bg-[#00dd77] text-black font-black text-sm py-3 shadow-lg shadow-[#00ff88]/25"
+              >
+                <Download size={16} /> Download TaskNest APK
+              </a>
+            )}
+
+            <div className="space-y-3 text-xs text-zinc-300">
+              <div className="rounded-xl border border-[#262626] bg-[#171717] p-3.5 space-y-1.5">
+                <p className="font-bold text-white flex items-center gap-1.5">
+                  <CheckCircle2 size={14} className="text-[#00ff88]" /> Android (Chrome)
+                </p>
+                <p className="text-zinc-400 leading-relaxed">
+                  Tap the browser menu <strong>(&vellip;)</strong> in the top-right corner and choose <strong>Add to Home screen</strong> or <strong>Install app</strong> to launch TaskNest like a native app.
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#262626] bg-[#171717] p-3.5 space-y-1.5">
+                <p className="font-bold text-white flex items-center gap-1.5">
+                  <CheckCircle2 size={14} className="text-[#00ff88]" /> iPhone / iPad (Safari)
+                </p>
+                <p className="text-zinc-400 leading-relaxed">
+                  Tap the <strong>Share</strong> icon at the bottom of Safari, scroll down, and tap <strong>Add to Home Screen</strong>.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex gap-2 pt-1">
+              <Button
+                type="button"
+                onClick={() => {
+                  setDownloadModalOpen(false);
+                  setLocation("/login");
+                }}
+                className="flex-1 bg-[#00ff88] hover:bg-[#00dd77] text-black font-black text-xs h-10 rounded-xl"
+              >
+                Open TaskNest Login
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setDownloadModalOpen(false)}
+                className="border-[#262626] text-zinc-300 hover:text-white text-xs h-10 rounded-xl"
+              >
+                Close
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

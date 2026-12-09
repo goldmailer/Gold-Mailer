@@ -312,6 +312,21 @@ router.post("/admin/transactions/:id/approve", requireAdmin, async (req, res) =>
   const txAmount = Number(t?.amount || tx.amount || 0);
   const txNet = Number(t?.net_amount || t?.amount || tx.amount || 0);
 
+  import("../lib/web-push")
+    .then(({ sendWebPushToUsers }) =>
+      sendWebPushToUsers([Number(t.user_id)], {
+        title: t.type === "deposit" ? "Deposit Approved!" : "Withdrawal Approved!",
+        body:
+          t.type === "deposit"
+            ? `Your deposit of $${txAmount.toFixed(2)} has been credited to your TaskNest wallet.`
+            : `Your withdrawal of $${txNet.toFixed(2)} has been approved and processed.`,
+        url: "/transactions",
+        category: "account",
+        tag: `tx-approved-${t.id}`,
+      })
+    )
+    .catch(() => {});
+
   
   res.json({
     id: t.id,
@@ -1370,7 +1385,20 @@ router.post("/admin/tasks/push-reminder", requireAdmin, async (_req, res) => {
       [title, message]
     );
 
-    // 4. Send email notification reminder to top active users if mailer is configured
+    // 4. Send real Web Push notification to all subscribed devices & email reminder
+    let pushSentCount = 0;
+    try {
+      const { sendWebPushToAll } = await import("../lib/web-push");
+      const pushRes = await sendWebPushToAll({
+        title,
+        body: message,
+        url: "/tasks",
+        category: "tasks",
+        tag: `task-reminder-${Date.now()}`,
+      });
+      pushSentCount = pushRes.sentCount;
+    } catch {}
+
     try {
       const { sendInboxNotificationEmail } = await import("../lib/email");
       for (const u of eligibleUsers.rows.slice(0, 50)) {
@@ -1383,10 +1411,11 @@ router.post("/admin/tasks/push-reminder", requireAdmin, async (_req, res) => {
     res.json({
       success: true,
       count: eligibleUsers.rows.length,
+      pushSentCount,
       tasksCount,
       totalSlots,
       totalEarnings,
-      message: `Push notification reminder sent to ${eligibleUsers.rows.length} user(s) for ${tasksCount} available task(s)!`,
+      message: `Push notification reminder sent to ${eligibleUsers.rows.length} user(s) (${pushSentCount} push devices) for ${tasksCount} available task(s)!`,
     });
   } catch (err: any) {
     console.error("Error pushing task reminders:", err);

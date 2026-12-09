@@ -92,4 +92,57 @@ router.put("/settings/ads", requireAdmin, async (req, res) => {
   res.json(next);
 });
 
+function sanitizeDownloadUrl(raw: unknown): string {
+  const val = String(raw || "").trim();
+  if (!val) return "";
+  if (val.startsWith("/")) return val.slice(0, 500);
+  try {
+    const parsed = new URL(val);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return parsed.toString().slice(0, 500);
+    }
+  } catch {}
+  return "";
+}
+
+// GET /settings/app-download — Public mobile app download & WebToNative metadata for hero page
+router.get("/settings/app-download", async (_req, res) => {
+  try {
+    const row = await db.select().from(settingsTable).where(eq(settingsTable.key, "app_download_url")).limit(1);
+    const dbUrl = row[0]?.value ? sanitizeDownloadUrl(row[0].value) : "";
+    const envUrl = sanitizeDownloadUrl(process.env.APP_DOWNLOAD_URL);
+    const downloadUrl = dbUrl || envUrl || "";
+    res.json({
+      appName: "Task Nest - Earn by Completing",
+      appId: "6b190cac5619f3153d1bb235",
+      loginUrl: "https://tasknest.name.ng/login",
+      downloadUrl,
+      hasDirectApk: Boolean(downloadUrl),
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Failed to load app download settings" });
+  }
+});
+
+// POST /admin/settings/app-download — Admin updates APK / Store / WebToNative download URL
+router.post("/admin/settings/app-download", requireAdmin, async (req, res) => {
+  try {
+    const raw = req.body?.downloadUrl;
+    const cleanUrl = sanitizeDownloadUrl(raw);
+    if (String(raw || "").trim() && !cleanUrl) {
+      res.status(400).json({ error: "Download URL must start with https://, http://, or /" });
+      return;
+    }
+    const existing = await db.select().from(settingsTable).where(eq(settingsTable.key, "app_download_url")).limit(1);
+    if (existing[0]) {
+      await db.update(settingsTable).set({ value: cleanUrl }).where(eq(settingsTable.key, "app_download_url"));
+    } else {
+      await db.insert(settingsTable).values({ key: "app_download_url", value: cleanUrl });
+    }
+    res.json({ success: true, downloadUrl: cleanUrl, appId: "6b190cac5619f3153d1bb235" });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Failed to save app download URL" });
+  }
+});
+
 export default router;

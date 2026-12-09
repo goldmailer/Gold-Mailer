@@ -4,6 +4,13 @@ import { db, pool, usersTable, transactionsTable, otpCodesTable } from "@workspa
 import { eq, sum, count, and, sql, gt } from "drizzle-orm";
 import { requireAuth } from "../lib/auth-middleware";
 import { sendVerificationEmail } from "../lib/email";
+import {
+  getUserEmailPreferences,
+  updateUserEmailPreferences,
+  verifyUnsubscribeToken,
+  applyEmailUnsubscribe,
+  type UnsubscribeCategory,
+} from "../lib/email-preferences";
 
 async function checkHasDeposited(userId: number): Promise<boolean> {
   const result = await db
@@ -479,6 +486,148 @@ router.post("/user/socials", requireAuth, async (req, res) => {
       whatsapp: updateData.whatsapp ?? "",
     },
   });
+});
+
+// GET /user/email-preferences
+router.get("/user/email-preferences", requireAuth, async (req, res) => {
+  try {
+    const prefs = await getUserEmailPreferences(req.session.userId!);
+    res.json({
+      ...prefs,
+      daily_update: prefs.dailyUpdate,
+      new_task_alert: prefs.newTaskAlert,
+      new_survey_alert: prefs.newSurveyAlert,
+      daily_world_news: prefs.dailyWorldNews,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Failed to load email preferences" });
+  }
+});
+
+// PUT /user/email-preferences
+router.put("/user/email-preferences", requireAuth, async (req, res) => {
+  try {
+    const b = req.body || {};
+    const prefs = await updateUserEmailPreferences(req.session.userId!, {
+      dailyUpdate: b.dailyUpdate ?? b.daily_update,
+      newTaskAlert: b.newTaskAlert ?? b.new_task_alert,
+      newSurveyAlert: b.newSurveyAlert ?? b.new_survey_alert,
+      dailyWorldNews: b.dailyWorldNews ?? b.daily_world_news,
+    });
+    res.json({
+      success: true,
+      ...prefs,
+      daily_update: prefs.dailyUpdate,
+      new_task_alert: prefs.newTaskAlert,
+      new_survey_alert: prefs.newSurveyAlert,
+      daily_world_news: prefs.dailyWorldNews,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Failed to update email preferences" });
+  }
+});
+
+function parseUnsubscribeCategory(raw: unknown): UnsubscribeCategory {
+  const clean = String(raw || "all").trim().toLowerCase();
+  if (clean === "surveys" || clean === "tasks" || clean === "news") return clean;
+  return "all";
+}
+
+// GET /email/unsubscribe — verify token or authenticated session and return user's alert preferences
+router.get("/email/unsubscribe", async (req, res) => {
+  try {
+    const emailParam = String(req.query?.e || req.query?.email || "").trim().toLowerCase();
+    const sigParam = String(req.query?.sig || "").trim();
+
+    if (emailParam && sigParam) {
+      if (!verifyUnsubscribeToken(emailParam, sigParam)) {
+        res.status(403).json({ error: "Invalid or expired unsubscribe link" });
+        return;
+      }
+      const userRes = await pool.query(`SELECT id, email FROM users WHERE LOWER(email) = $1 LIMIT 1`, [emailParam]);
+      if (!userRes.rows[0]) {
+        res.status(404).json({ error: "Subscriber account not found" });
+        return;
+      }
+      const prefs = await getUserEmailPreferences(Number(userRes.rows[0].id));
+      res.json({ valid: true, email: userRes.rows[0].email, preferences: prefs });
+      return;
+    }
+
+    if (req.session?.userId) {
+      const userRes = await pool.query(`SELECT id, email FROM users WHERE id = $1 LIMIT 1`, [req.session.userId]);
+      if (userRes.rows[0]) {
+        const prefs = await getUserEmailPreferences(Number(userRes.rows[0].id));
+        res.json({ valid: true, email: userRes.rows[0].email, preferences: prefs });
+        return;
+      }
+    }
+
+    res.status(400).json({ error: "Missing unsubscribe token or active session" });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Failed to load unsubscribe settings" });
+  }
+});
+
+// POST /email/unsubscribe — apply unsubscribe via HMAC token or authenticated session
+router.post("/email/unsubscribe", async (req, res) => {
+  try {
+    const b = req.body || {};
+    const emailParam = String(b.email || b.e || req.query?.e || "").trim().toLowerCase();
+    const sigParam = String(b.sig || req.query?.sig || "").trim();
+    const category = parseUnsubscribeCategory(b.category || b.cat || req.query?.cat);
+
+    // Explicit preference patch if passed
+    const hasExplicitPatch =
+      b.newSurveyAlert !== undefined ||
+      b.newTaskAlert !== undefined ||
+      b.dailyWorldNews !== undefined ||
+      b.dailyUpdate !== undefined;
+
+    if (emailParam && sigParam) {
+      if (!verifyUnsubscribeToken(emailParam, sigParam)) {
+        res.status(403).json({ error: "Invalid or expired unsubscribe signature" });
+        return;
+      }
+      const userRes = await pool.query(`SELECT id, email FROM users WHERE LOWER(email) = $1 LIMIT 1`, [emailParam]);
+      if (!userRes.rows[0]) {
+        res.status(404).json({ error: "Subscriber not found" });
+        return;
+      }
+      const prefs = hasExplicitPatch
+        ? await updateUserEmailPreferences(Number(userRes.rows[0].id), {
+            newSurveyAlert: b.newSurveyAlert,
+            newTaskAlert: b.newTaskAlert,
+            dailyWorldNews: b.dailyWorldNews,
+            dailyUpdate: b.dailyUpdate,
+          })
+        : (await applyEmailUnsubscribe(emailParam, category)).preferences;
+      res.json({ success: true, email: userRes.rows[0].email, category, preferences: prefs });
+      return;
+    }
+
+    if (req.session?.userId) {
+      const userRes = await pool.query(`SELECT id, email FROM users WHERE id = $1 LIMIT 1`, [req.session.userId]);
+      if (!userRes.rows[0]) {
+        res.status(404).json({ error: "User not found" });
+        return;
+      }
+      const prefs = hasExplicitPatch
+        ? await updateUserEmailPreferences(Number(userRes.rows[0].id), {
+            newSurveyAlert: b.newSurveyAlert,
+            newTaskAlert: b.newTaskAlert,
+            dailyWorldNews: b.dailyWorldNews,
+            dailyUpdate: b.dailyUpdate,
+          })
+        : (await applyEmailUnsubscribe(userRes.rows[0].email, category)).preferences;
+      res.json({ success: true, email: userRes.rows[0].email, category, preferences: prefs });
+      return;
+    }
+
+    res.status(401).json({ error: "Sign in or use your email unsubscribe link to update alert preferences" });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Failed to update subscription" });
+  }
 });
 
 export default router;

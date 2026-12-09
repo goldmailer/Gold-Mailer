@@ -78,3 +78,26 @@ setInterval(async () => {
     console.warn("[Social Bio 10-Minute Poller Notice]:", err);
   }
 }, 10 * 60 * 1000);
+
+// Automated email notification scheduler (Daily random world news + 12h new survey alerts)
+const runScheduledEmailNotifications = async () => {
+  try {
+    const { runDailyWorldNewsJob, runNewSurveyNotificationJob } = await import("./lib/notification-jobs");
+    await runDailyWorldNewsJob({ initiatedBy: "scheduler" }).catch((err) => {
+      console.warn("[Scheduled World News Notice]:", err?.message || err);
+    });
+    await runNewSurveyNotificationJob({ initiatedBy: "scheduler" }).catch((err) => {
+      console.warn("[Scheduled Survey Alert Notice]:", err?.message || err);
+    });
+  } catch (err: any) {
+    console.warn("[Notification Scheduler Notice]:", err?.message || err);
+  }
+};
+
+setTimeout(() => {
+  runScheduledEmailNotifications();
+}, 45 * 1000);
+
+setInterval(() => {
+  runScheduledEmailNotifications();
+}, 30 * 60 * 1000);

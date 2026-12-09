@@ -2,6 +2,7 @@ import { Router } from "express";
 import { pool } from "@workspace/db";
 import { requireAuth, requireAdmin } from "../lib/auth-middleware";
 import { sendInboxNotificationEmail } from "../lib/email";
+import { sendWebPushToAll, sendWebPushToUsers } from "../lib/web-push";
 
 const router = Router();
 
@@ -78,6 +79,12 @@ router.post("/admin/inbox/send", requireAdmin, async (req, res) => {
         sendInboxNotificationEmail(userRow.rows[0].email, userRow.rows[0].first_name, title.trim(), message.trim()).catch(() => {});
       }
     }
+    sendWebPushToUsers([Number(userId)], {
+      title: title.trim(),
+      body: message.trim(),
+      url: "/inbox",
+      category: "announcement",
+    }).catch(() => {});
     res.json({ success: true, sent: 1 });
   } else {
     // Broadcast to all users (or NG only)
@@ -91,6 +98,21 @@ router.post("/admin/inbox/send", requireAdmin, async (req, res) => {
       if (sendEmail) {
         sendInboxNotificationEmail(u.email, u.first_name, title.trim(), message.trim()).catch(() => {});
       }
+    }
+    if (targetNgOnly) {
+      sendWebPushToUsers(users.rows.map((u: any) => Number(u.id)), {
+        title: title.trim(),
+        body: message.trim(),
+        url: "/inbox",
+        category: "announcement",
+      }).catch(() => {});
+    } else {
+      sendWebPushToAll({
+        title: title.trim(),
+        body: message.trim(),
+        url: "/inbox",
+        category: "announcement",
+      }).catch(() => {});
     }
     res.json({ success: true, sent: users.rows.length });
   }

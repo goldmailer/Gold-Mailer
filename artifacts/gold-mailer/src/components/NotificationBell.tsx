@@ -19,7 +19,8 @@ import {
   getNotifications,
   markAllRead,
   type Notification as LocalNotification,
-  requestBrowserPushPermission,
+  subscribeToTaskNestPush,
+  sendTestTaskNestPush,
   getBrowserPushPermission,
 } from "@/hooks/useNotifications";
 import { useAuth } from "@/contexts/AuthContext";
@@ -69,6 +70,7 @@ export function NotificationBell() {
   const [open, setOpen] = useState(false);
   const [notifications, setNotifications] = useState<CombinedNotification[]>([]);
   const [pushPerm, setPushPerm] = useState<string>(() => getBrowserPushPermission());
+  const [pushBusy, setPushBusy] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -218,26 +220,48 @@ export function NotificationBell() {
 
           <div className="max-h-96 overflow-y-auto divide-y divide-[#222222]">
             {/* Browser Push Notification Opt-in Banner */}
-            {pushPerm === "default" && (
-              <div className="p-3 bg-gradient-to-r from-violet-950/50 to-purple-950/40 border-b border-violet-500/20 flex items-center justify-between gap-2">
+            {pushPerm === "default" ? (
+              <div className="p-3 bg-gradient-to-r from-[#00ff88]/10 to-emerald-950/40 border-b border-[#00ff88]/20 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <BellRing size={15} className="text-violet-400 shrink-0" />
-                  <p className="text-[11px] text-zinc-300">
-                    Get browser push alerts when new tasks are posted
+                  <BellRing size={15} className="text-[#00ff88] shrink-0" />
+                  <p className="text-[11px] text-zinc-200">
+                    Enable instant TaskNest push alerts for new tasks, surveys &amp; payouts
                   </p>
                 </div>
                 <button
                   type="button"
+                  disabled={pushBusy}
                   onClick={async () => {
-                    const res = await requestBrowserPushPermission();
-                    setPushPerm(res);
+                    setPushBusy(true);
+                    const res = await subscribeToTaskNestPush(user?.id);
+                    setPushPerm(res.permission);
+                    setPushBusy(false);
                   }}
-                  className="px-2.5 py-1 text-[10px] bg-violet-600 hover:bg-violet-500 text-white font-black rounded-lg transition shrink-0 cursor-pointer shadow-sm"
+                  className="px-2.5 py-1 text-[10px] bg-[#00ff88] hover:bg-[#00dd77] text-black font-black rounded-lg transition shrink-0 cursor-pointer shadow-sm"
                 >
-                  Enable Push
+                  {pushBusy ? "Enabling..." : "Enable Push"}
                 </button>
               </div>
-            )}
+            ) : pushPerm === "granted" ? (
+              <div className="px-3.5 py-2 bg-[#00ff88]/5 border-b border-[#00ff88]/15 flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-[#00ff88] flex items-center gap-1.5">
+                  <BellRing size={12} /> TaskNest Push Active
+                </span>
+                <button
+                  type="button"
+                  disabled={pushBusy}
+                  onClick={async () => {
+                    setPushBusy(true);
+                    await subscribeToTaskNestPush(user?.id);
+                    await sendTestTaskNestPush();
+                    setPushBusy(false);
+                  }}
+                  className="text-[10px] font-bold text-zinc-300 hover:text-[#00ff88] underline cursor-pointer"
+                >
+                  {pushBusy ? "Sending..." : "Test Push"}
+                </button>
+              </div>
+            ) : null}
             {/* Unverified Account Alert Banner */}
             {user && !user.isVerified && (
               <Link href="/verify-email" onClick={() => setOpen(false)}>

@@ -4,6 +4,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { pool } from "@workspace/db";
 import { requireAdmin, requireAuth } from "../lib/auth-middleware";
 import { sendNewTaskBroadcastEmail } from "../lib/email";
+import { sendWebPushToAll } from "../lib/web-push";
+import { getUserEmailPreferences, updateUserEmailPreferences } from "../lib/email-preferences";
 import { verifyTaskScreenshotWithExistingAI } from "../lib/ai-verify";
 import { getBlockedUserIds, notifyFollowersOnPost } from "./social-block-report";
 import { fetchLiveExchangeRates } from "../lib/exchange-rates";
@@ -421,8 +423,21 @@ const handleCreateTask = async (req: any, res: any) => {
           [notifTitle, notifMessage, req.session.userId]
         );
 
+        sendWebPushToAll({
+          title: notifTitle,
+          body: notifMessage,
+          url: taskRecord.item_type === "microjob" ? "/microjobs" : "/tasks",
+          category: "tasks",
+          tag: `task-${taskRecord.id}`,
+        }).catch(() => {});
+
         const usersResult = await pool.query(
-          `SELECT email, first_name FROM users WHERE is_verified = true AND is_banned = false AND email IS NOT NULL LIMIT 500`
+          `SELECT u.email, u.first_name
+           FROM users u
+           LEFT JOIN email_preferences ep ON ep.user_id = u.id
+           WHERE u.is_verified = true AND u.is_banned = false AND u.email IS NOT NULL
+             AND COALESCE(ep.new_task_alert, true) = true
+           LIMIT 500`
         );
         if (usersResult.rows.length > 0) {
           await sendNewTaskBroadcastEmail(
@@ -431,6 +446,7 @@ const handleCreateTask = async (req: any, res: any) => {
               id: taskRecord.id,
               title: taskRecord.title,
               taskType: taskRecord.task_type,
+              itemType: taskRecord.item_type === "microjob" ? "microjob" : "task",
               payPerTask: Number(taskRecord.pay_per_task),
               description: taskRecord.description,
             }
@@ -699,8 +715,21 @@ const handleAiAutoPostMultiTasks = async (req: any, res: any) => {
             [notifTitle, notifMessage, userId]
           );
 
+          sendWebPushToAll({
+            title: notifTitle,
+            body: notifMessage,
+            url: first.item_type === "microjob" ? "/microjobs" : "/tasks",
+            category: "tasks",
+            tag: `tasks-batch-${first.id}`,
+          }).catch(() => {});
+
           const usersResult = await pool.query(
-            `SELECT email, first_name FROM users WHERE is_verified = true AND is_banned = false AND email IS NOT NULL LIMIT 500`
+            `SELECT u.email, u.first_name
+             FROM users u
+             LEFT JOIN email_preferences ep ON ep.user_id = u.id
+             WHERE u.is_verified = true AND u.is_banned = false AND u.email IS NOT NULL
+               AND COALESCE(ep.new_task_alert, true) = true
+             LIMIT 500`
           );
           if (usersResult.rows.length > 0) {
             sendNewTaskBroadcastEmail(
@@ -709,6 +738,7 @@ const handleAiAutoPostMultiTasks = async (req: any, res: any) => {
                 id: first.id,
                 title: count === 1 ? first.title : `${count} New Tasks Available to Earn`,
                 taskType: first.task_type,
+                itemType: first.item_type === "microjob" ? "microjob" : "task",
                 payPerTask: Number(first.pay_per_task || 0.70),
                 description: notifMessage,
               }
@@ -1735,19 +1765,31 @@ router.post("/marketplace/payouts", requireAuth, handleCryptoPayout);
 router.post("/payments/nowpayments/withdraw", requireAuth, handleCryptoPayout);
 
 router.get("/marketplace/preferences", requireAuth, async (req, res) => {
-  const result = await pool.query(`SELECT daily_update, new_task_alert FROM email_preferences WHERE user_id = $1`, [req.session.userId]);
-  res.json(result.rows[0] ?? { daily_update: true, new_task_alert: true });
+  const prefs = await getUserEmailPreferences(req.session.userId!);
+  res.json({
+    ...prefs,
+    daily_update: prefs.dailyUpdate,
+    new_task_alert: prefs.newTaskAlert,
+    new_survey_alert: prefs.newSurveyAlert,
+    daily_world_news: prefs.dailyWorldNews,
+  });
 });
 
 router.put("/marketplace/preferences", requireAuth, async (req, res) => {
-  const daily = req.body?.dailyUpdate !== false;
-  const alerts = req.body?.newTaskAlert !== false;
-  await pool.query(
-    `INSERT INTO email_preferences (user_id, daily_update, new_task_alert) VALUES ($1, $2, $3)
-     ON CONFLICT (user_id) DO UPDATE SET daily_update = EXCLUDED.daily_update, new_task_alert = EXCLUDED.new_task_alert, updated_at = now()`,
-    [req.session.userId, daily, alerts],
-  );
-  res.json({ dailyUpdate: daily, newTaskAlert: alerts });
+  const b = req.body || {};
+  const prefs = await updateUserEmailPreferences(req.session.userId!, {
+    dailyUpdate: b.dailyUpdate ?? b.daily_update,
+    newTaskAlert: b.newTaskAlert ?? b.new_task_alert,
+    newSurveyAlert: b.newSurveyAlert ?? b.new_survey_alert,
+    dailyWorldNews: b.dailyWorldNews ?? b.daily_world_news,
+  });
+  res.json({
+    ...prefs,
+    daily_update: prefs.dailyUpdate,
+    new_task_alert: prefs.newTaskAlert,
+    new_survey_alert: prefs.newSurveyAlert,
+    daily_world_news: prefs.dailyWorldNews,
+  });
 });
 
 router.get("/admin/marketplace/tasks", requireAdmin, async (_req, res) => {

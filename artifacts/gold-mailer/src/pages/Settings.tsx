@@ -9,9 +9,17 @@ import { useToast } from "@/hooks/use-toast";
 import { useLanguage } from "@/i18n/LanguageContext";
 import { SUPPORTED_LANGUAGES, LANGUAGE_NAMES } from "@/i18n/LanguageContext";
 import { ALL_COUNTRIES } from "@/lib/countries";
-import { User, Mail, Lock, Globe, Eye, EyeOff, ShieldCheck, CheckCircle2, Clock, AlertTriangle, MessageSquare, LogOut, Share2, ExternalLink, UserX, Loader2, RefreshCw } from "lucide-react";
+import { User, Mail, Lock, Globe, Eye, EyeOff, ShieldCheck, CheckCircle2, Clock, AlertTriangle, MessageSquare, LogOut, Share2, ExternalLink, UserX, Loader2, RefreshCw, Bell, BellRing, Send } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getGetMeQueryKey } from "@workspace/api-client-react";
+import {
+  getBrowserPushPermission,
+  getExistingPushSubscription,
+  subscribeToTaskNestPush,
+  unsubscribeFromTaskNestPush,
+  sendTestTaskNestPush,
+  isWebPushSupported,
+} from "@/hooks/useNotifications";
 
 export default function Settings() {
   const { user, login, logout } = useAuth();
@@ -70,9 +78,125 @@ export default function Settings() {
     }
   };
 
+  // Email Notification Preferences state
+  const [emailPrefs, setEmailPrefs] = useState({
+    newSurveyAlert: true,
+    newTaskAlert: true,
+    dailyWorldNews: true,
+    dailyUpdate: true,
+  });
+  const [loadingEmailPrefs, setLoadingEmailPrefs] = useState(false);
+  const [savingEmailPrefs, setSavingEmailPrefs] = useState(false);
+
+  const fetchEmailPrefs = async () => {
+    setLoadingEmailPrefs(true);
+    try {
+      const token =
+        localStorage.getItem("token") ||
+        localStorage.getItem("authToken") ||
+        localStorage.getItem("access_token") ||
+        "";
+      const headers: Record<string, string> = {};
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      const res = await fetch("/api/user/email-preferences", { credentials: "include", headers });
+      if (res.ok) {
+        const data = await res.json();
+        setEmailPrefs({
+          newSurveyAlert: data.newSurveyAlert !== false,
+          newTaskAlert: data.newTaskAlert !== false,
+          dailyWorldNews: data.dailyWorldNews !== false,
+          dailyUpdate: data.dailyUpdate !== false,
+        });
+      }
+    } catch {
+      // ignore
+    } finally {
+      setLoadingEmailPrefs(false);
+    }
+  };
+
+  const saveEmailPrefs = async () => {
+    setSavingEmailPrefs(true);
+    try {
+      const token =
+        localStorage.getItem("token") ||
+        localStorage.getItem("authToken") ||
+        localStorage.getItem("access_token") ||
+        "";
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      const res = await fetch("/api/user/email-preferences", {
+        method: "PUT",
+        credentials: "include",
+        headers,
+        body: JSON.stringify(emailPrefs),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast({ title: "Save failed", description: data.error || "Could not update notification preferences", variant: "destructive" });
+        return;
+      }
+      toast({ title: "Notification preferences saved", description: "Your survey, tasks & jobs, and daily world news email alerts are updated." });
+    } catch {
+      toast({ title: "Network error", description: "Failed to save email preferences", variant: "destructive" });
+    } finally {
+      setSavingEmailPrefs(false);
+    }
+  };
+
+  // Browser & App Push Notification state
+  const [pushPerm, setPushPerm] = useState<string>(() => getBrowserPushPermission());
+  const [pushSubscribed, setPushSubscribed] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushTestSending, setPushTestSending] = useState(false);
+
+  const refreshPushState = async () => {
+    setPushPerm(getBrowserPushPermission());
+    try {
+      const sub = await getExistingPushSubscription();
+      setPushSubscribed(Boolean(sub));
+    } catch {
+      setPushSubscribed(false);
+    }
+  };
+
   useEffect(() => {
     fetchBlockedUsers();
+    fetchEmailPrefs();
+    refreshPushState();
   }, []);
+
+  const handleEnablePush = async () => {
+    setPushBusy(true);
+    const res = await subscribeToTaskNestPush(user?.id);
+    setPushBusy(false);
+    setPushPerm(res.permission);
+    if (res.ok) {
+      setPushSubscribed(true);
+      toast({ title: "Push Notifications Enabled", description: "You will now receive instant alerts for new tasks, surveys, news, and account updates." });
+    } else {
+      toast({ title: "Could not enable push", description: res.error || "Please allow notifications in your browser settings.", variant: "destructive" });
+    }
+  };
+
+  const handleDisablePush = async () => {
+    setPushBusy(true);
+    await unsubscribeFromTaskNestPush();
+    setPushSubscribed(false);
+    setPushBusy(false);
+    toast({ title: "Push Notifications Paused", description: "This device will no longer receive background push alerts." });
+  };
+
+  const handleTestPush = async () => {
+    setPushTestSending(true);
+    const res = await sendTestTaskNestPush();
+    setPushTestSending(false);
+    if (res.ok) {
+      toast({ title: "Test Push Sent!", description: res.message });
+    } else {
+      toast({ title: "Test Push Failed", description: res.message, variant: "destructive" });
+    }
+  };
 
   const handleUnblock = async (blockedUserId: number, username: string) => {
     setUnblockingId(blockedUserId);
@@ -563,6 +687,155 @@ export default function Settings() {
                 Manage Social Accounts <ExternalLink size={13} />
               </Link>
             </div>
+          </div>
+
+          {/* Push Notifications (Device & App Alerts) Card */}
+          <div className="bg-card border border-border rounded-2xl p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#00ff88]/15 border border-[#00ff88]/30 flex items-center justify-center text-[#00ff88]">
+                  <BellRing size={18} />
+                </div>
+                <div>
+                  <h2 className="font-bold flex items-center gap-2">
+                    TaskNest Push Notifications
+                    {pushPerm === "granted" && pushSubscribed ? (
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#00ff88]/15 text-[#00ff88] border border-[#00ff88]/30">
+                        Active on Device
+                      </span>
+                    ) : pushPerm === "denied" ? (
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-red-500/15 text-red-400 border border-red-500/30">
+                        Blocked in Browser
+                      </span>
+                    ) : (
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-muted text-muted-foreground border border-border">
+                        Not Enabled
+                      </span>
+                    )}
+                  </h2>
+                  <p className="text-xs text-muted-foreground">
+                    Instant background device alerts for new tasks, microjobs, live surveys, world news &amp; wallet updates
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {pushPerm === "unsupported" ? (
+              <p className="text-xs text-muted-foreground rounded-xl border border-border bg-muted/30 p-3">
+                Push notifications are not supported by this browser. Try opening TaskNest in Chrome, Edge, Safari (installed PWA), or the Android app.
+              </p>
+            ) : pushPerm === "denied" ? (
+              <p className="text-xs text-amber-400 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3">
+                Browser notifications are blocked for this site. Enable Notifications in your browser site settings and refresh to activate TaskNest push alerts.
+              </p>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {!pushSubscribed || pushPerm !== "granted" ? (
+                  <Button
+                    type="button"
+                    disabled={pushBusy || !isWebPushSupported()}
+                    onClick={handleEnablePush}
+                    className="bg-[#00ff88] text-black hover:bg-[#00dd77] font-extrabold text-xs h-9 px-5 rounded-xl cursor-pointer gap-1.5"
+                  >
+                    <BellRing size={14} /> {pushBusy ? "Enabling..." : "Enable Push Notifications"}
+                  </Button>
+                ) : (
+                  <>
+                    <Button
+                      type="button"
+                      disabled={pushTestSending}
+                      onClick={handleTestPush}
+                      className="bg-[#00ff88] text-black hover:bg-[#00dd77] font-extrabold text-xs h-9 px-4 rounded-xl cursor-pointer gap-1.5"
+                    >
+                      <Send size={13} /> {pushTestSending ? "Sending Test..." : "Send Test Push"}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={pushBusy}
+                      onClick={handleDisablePush}
+                      className="border-border text-xs font-bold h-9 px-4 rounded-xl cursor-pointer"
+                    >
+                      {pushBusy ? "Updating..." : "Disable on This Device"}
+                    </Button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Email Notifications & Daily Digest Card */}
+          <div className="bg-card border border-border rounded-2xl p-6 space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-[#00ff88]/15 border border-[#00ff88]/30 flex items-center justify-center text-[#00ff88]">
+                <Bell size={18} />
+              </div>
+              <div>
+                <h2 className="font-bold">Email Notifications & Daily Digest</h2>
+                <p className="text-xs text-muted-foreground">
+                  Choose which alerts TaskNest sends to {user?.email}
+                </p>
+              </div>
+            </div>
+
+            {loadingEmailPrefs ? (
+              <div className="py-4 text-xs text-muted-foreground flex items-center gap-2">
+                <Loader2 size={14} className="animate-spin text-primary" /> Loading email preferences...
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {[
+                  {
+                    key: "newSurveyAlert" as const,
+                    title: "New Survey Notifications",
+                    desc: "Get notified by email whenever high-paying surveys from CPX Research or Prime Surveys go live.",
+                  },
+                  {
+                    key: "newTaskAlert" as const,
+                    title: "Tasks & Microjobs Notifications",
+                    desc: "Receive instant alerts when new paid tasks or microjobs are posted on the marketplace.",
+                  },
+                  {
+                    key: "dailyWorldNews" as const,
+                    title: "Daily Random Worldwide News Digest",
+                    desc: "Start your day with curated random international world news headlines plus top earning opportunities.",
+                  },
+                ].map((opt) => (
+                  <label
+                    key={opt.key}
+                    className="flex items-start justify-between gap-4 rounded-xl border border-border bg-muted/30 p-3.5 cursor-pointer hover:border-primary/40 transition"
+                  >
+                    <div>
+                      <p className="text-sm font-bold text-foreground">{opt.title}</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">{opt.desc}</p>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={emailPrefs[opt.key]}
+                      onChange={(e) =>
+                        setEmailPrefs((prev) => ({
+                          ...prev,
+                          [opt.key]: e.target.checked,
+                          dailyUpdate: opt.key === "dailyWorldNews" ? e.target.checked : prev.dailyUpdate,
+                        }))
+                      }
+                      className="mt-1 h-4 w-4 accent-[#00ff88] cursor-pointer shrink-0"
+                    />
+                  </label>
+                ))}
+
+                <div className="flex justify-end pt-1">
+                  <Button
+                    type="button"
+                    disabled={savingEmailPrefs}
+                    onClick={saveEmailPrefs}
+                    className="bg-[#00ff88] text-black hover:bg-[#00dd77] font-extrabold text-xs h-9 px-5 rounded-xl cursor-pointer"
+                  >
+                    {savingEmailPrefs ? "Saving..." : "Save Email Preferences"}
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Change email */}
