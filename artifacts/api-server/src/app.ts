@@ -632,6 +632,38 @@ pool.query(`
    INSERT INTO "email_settings" (id, active_provider, sender_email, sender_name, fallback_enabled)
    VALUES (1, 'brevo', 'noreply@tasknest.name.ng', 'TaskNest', true)
    ON CONFLICT (id) DO NOTHING;
+
+   ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "provider_order" text NOT NULL DEFAULT 'brevo,resend,smtp';
+   ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "resend_daily_limit" integer NOT NULL DEFAULT 100;
+   ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "smtp_daily_limit" integer NOT NULL DEFAULT 500;
+   ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "brevo_sent_today" integer NOT NULL DEFAULT 0;
+   ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "resend_sent_today" integer NOT NULL DEFAULT 0;
+   ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "smtp_sent_today" integer NOT NULL DEFAULT 0;
+   ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "quota_reset_date" text;
+   ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "exhausted_providers" text NOT NULL DEFAULT '';
+   ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "last_failover_reason" text;
+   ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "last_failover_at" timestamp;
+   ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "smtp_host" text;
+   ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "smtp_port" integer DEFAULT 587;
+   ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "smtp_secure" boolean NOT NULL DEFAULT false;
+   ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "smtp_user" text;
+   ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "smtp_pass" text;
+   ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "smtp_from_email" text;
+   ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "smtp_from_name" text;
+
+   CREATE TABLE IF NOT EXISTS "site_page_views" (
+     "id" serial PRIMARY KEY,
+     "visitor_id" text NOT NULL,
+     "path" text NOT NULL,
+     "referrer" text,
+     "user_agent" text,
+     "user_id" integer REFERENCES "users"("id") ON DELETE SET NULL,
+     "country" text,
+     "created_at" timestamp NOT NULL DEFAULT now()
+   );
+   CREATE INDEX IF NOT EXISTS "IDX_site_page_views_created_at" ON "site_page_views" ("created_at");
+   CREATE INDEX IF NOT EXISTS "IDX_site_page_views_visitor_id" ON "site_page_views" ("visitor_id");
+   CREATE INDEX IF NOT EXISTS "IDX_site_page_views_path" ON "site_page_views" ("path");
 `)
   .then(() => pool.query(`
     DO $$

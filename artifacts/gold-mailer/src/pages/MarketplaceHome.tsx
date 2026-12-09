@@ -1,5 +1,6 @@
 import { Link, useLocation } from "wouter";
-import { ArrowRight, ChevronRight, PlayCircle, ShieldCheck, Sparkles, Users, WalletCards, Zap, Compass, Coins, Clock, Crown, ExternalLink, MessageCircle } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowRight, ChevronRight, PlayCircle, ShieldCheck, Sparkles, Users, WalletCards, Zap, Compass, Coins, Clock, Crown, ExternalLink, MessageCircle, Eye, BarChart3, TrendingUp } from "lucide-react";
 import { SupportChat } from "@/components/SupportChat";
 import { Button } from "@/components/ui/button";
 import { AdUnit } from "@/components/AdUnit";
@@ -30,6 +31,17 @@ const TRUST_BADGES = [
 
 export default function MarketplaceHome() {
   const [, setLocation] = useLocation();
+
+  const { data: heroAnalytics } = useQuery({
+    queryKey: ["public-hero-analytics"],
+    queryFn: async () => {
+      const res = await fetch("/api/analytics/public-summary");
+      if (!res.ok) return null;
+      return res.json();
+    },
+    refetchInterval: 30000,
+    staleTime: 15000,
+  });
 
   const scrollToHowItWorks = () => {
     const el = document.getElementById("how-it-works");
@@ -165,6 +177,123 @@ export default function MarketplaceHome() {
             </div>
           </div>
 
+          {/* Live Visitor & Site Analytics Panel on Hero Page */}
+          <div className="relative mx-auto mt-12 max-w-7xl">
+            <div className="rounded-2xl border border-[#262626] bg-[#121212]/90 backdrop-blur-sm p-5 sm:p-6 shadow-xl">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-[#222222]">
+                <div className="flex items-center gap-2.5">
+                  <span className="relative flex h-2.5 w-2.5">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#00ff88] opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#00ff88]"></span>
+                  </span>
+                  <BarChart3 size={16} className="text-[#00ff88]" />
+                  <h2 className="text-sm font-black uppercase tracking-wider text-white">
+                    Live Site &amp; Visitor Analysis
+                  </h2>
+                </div>
+                <span className="text-[11px] font-mono text-[#888888]">
+                  Real-time page views &amp; visitor activity (GA4)
+                </span>
+              </div>
+
+              <div className="mt-4 grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="rounded-xl border border-[#222222] bg-[#161616] p-3.5">
+                  <div className="flex items-center justify-between text-xs text-[#888888]">
+                    <span>Total Page Views</span>
+                    <Eye size={14} className="text-[#00ff88]" />
+                  </div>
+                  <p className="mt-1 text-xl sm:text-2xl font-black text-white tabular-nums">
+                    {Number(heroAnalytics?.totalPageViews ?? 0).toLocaleString()}
+                  </p>
+                  <p className="mt-0.5 text-[11px] font-semibold text-[#00ff88] tabular-nums">
+                    +{Number(heroAnalytics?.todayPageViews ?? 0).toLocaleString()} today
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-[#222222] bg-[#161616] p-3.5">
+                  <div className="flex items-center justify-between text-xs text-[#888888]">
+                    <span>Unique Visitors</span>
+                    <Users size={14} className="text-sky-400" />
+                  </div>
+                  <p className="mt-1 text-xl sm:text-2xl font-black text-white tabular-nums">
+                    {Number(heroAnalytics?.totalUniqueVisitors ?? 0).toLocaleString()}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-sky-400 font-semibold tabular-nums">
+                    {Number(heroAnalytics?.todayUniqueVisitors ?? 0).toLocaleString()} visiting today
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-[#222222] bg-[#161616] p-3.5">
+                  <div className="flex items-center justify-between text-xs text-[#888888]">
+                    <span>Last 7 Days</span>
+                    <TrendingUp size={14} className="text-purple-400" />
+                  </div>
+                  <p className="mt-1 text-xl sm:text-2xl font-black text-white tabular-nums">
+                    {Number(heroAnalytics?.last7dPageViews ?? 0).toLocaleString()}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#888888] tabular-nums">
+                    {Number(heroAnalytics?.last7dUniqueVisitors ?? 0).toLocaleString()} unique visitors
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-[#222222] bg-[#161616] p-3.5">
+                  <div className="flex items-center justify-between text-xs text-[#888888]">
+                    <span>Active Community</span>
+                    <ShieldCheck size={14} className="text-amber-400" />
+                  </div>
+                  <p className="mt-1 text-xl sm:text-2xl font-black text-white tabular-nums">
+                    {Number(heroAnalytics?.activeMembers ?? 0).toLocaleString()}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-amber-400 font-semibold tabular-nums">
+                    {Number(heroAnalytics?.approvedPayoutsCount ?? 0).toLocaleString()} payouts processed
+                  </p>
+                </div>
+              </div>
+
+              {Array.isArray(heroAnalytics?.dailySeries) && heroAnalytics.dailySeries.length > 0 && (
+                <div className="mt-4 pt-4 border-t border-[#222222]">
+                  <div className="flex items-center justify-between text-[11px] text-[#888888] mb-2.5">
+                    <span className="font-semibold text-zinc-300">7-Day Page Views &amp; Visitors</span>
+                    <span className="font-mono">
+                      30d: {Number(heroAnalytics?.last30dPageViews ?? 0).toLocaleString()} views ·{" "}
+                      {Number(heroAnalytics?.last30dUniqueVisitors ?? 0).toLocaleString()} visitors
+                    </span>
+                  </div>
+                  {(() => {
+                    const series: Array<{ date: string; label: string; pageViews: number; uniqueVisitors: number }> =
+                      heroAnalytics.dailySeries;
+                    const maxViews = Math.max(...series.map((d) => d.pageViews), 1);
+                    return (
+                      <div className="grid grid-cols-7 gap-2 items-end h-20">
+                        {series.map((day) => {
+                          const heightPct = day.pageViews > 0 ? Math.max(14, Math.round((day.pageViews / maxViews) * 100)) : 6;
+                          return (
+                            <div
+                              key={day.date}
+                              className="flex flex-col items-center justify-end h-full gap-1 group"
+                              title={`${day.date}: ${day.pageViews} views, ${day.uniqueVisitors} visitors`}
+                            >
+                              <span className="text-[10px] font-mono text-zinc-400 group-hover:text-[#00ff88] transition-colors tabular-nums">
+                                {day.pageViews}
+                              </span>
+                              <div className="w-full max-w-[36px] flex-1 flex items-end">
+                                <div
+                                  className="w-full rounded-t-md bg-gradient-to-t from-[#00ff88]/50 to-[#00ff88] transition-all"
+                                  style={{ height: `${heightPct}%` }}
+                                />
+                              </div>
+                              <span className="text-[10px] font-semibold text-[#888888]">{day.label}</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
+            </div>
+          </div>
+
           <div className="relative mx-auto mt-10 flex min-w-0 justify-center">
             <AdUnit
               placement="hero"
@@ -297,7 +426,7 @@ export default function MarketplaceHome() {
                 </div>
                 <h3 className="text-lg font-bold text-white">500+ Daily Tasks & Surveys</h3>
                 <p className="mt-2 text-sm text-[#888888] leading-relaxed">
-                  From CPX Research surveys and BitLabs offers to social media micro-tasks, earn on tasks you already do daily.
+                  From CPX Research and Prime Surveys to social media micro-tasks, earn on tasks you already do daily.
                 </p>
               </div>
               <div className="rounded-2xl border border-[#262626] bg-[#1a1a1a] p-6 hover:border-[#00ff88]/40 transition-colors">

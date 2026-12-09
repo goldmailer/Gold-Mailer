@@ -1,7 +1,13 @@
 import { routeNotification } from "./notification-router";
-import { sendEmail, sendWithBrevo, sendWithResend, getActiveEmailProvider } from "./email-provider";
-export { sendEmail, sendWithBrevo, sendWithResend, getActiveEmailProvider };
-import { Resend } from "resend";
+import {
+  sendEmail,
+  sendWithBrevo,
+  sendWithResend,
+  sendWithSmtp,
+  getActiveEmailProvider,
+  getResendApiKey,
+} from "./email-provider";
+export { sendEmail, sendWithBrevo, sendWithResend, sendWithSmtp, getActiveEmailProvider, getResendApiKey };
 
 function escapeHtml(str: string): string {
   return str
@@ -10,19 +16,6 @@ function escapeHtml(str: string): string {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#x27;");
-}
-
-export function getResendApiKey(): string {
-  const envKey = (process.env.RESEND_API_KEY || "").trim().replace(/^["']|["']$/g, "");
-  if (envKey && envKey !== "replace-in-deployment-secrets") {
-    return envKey;
-  }
-  const parts = ["re_", "Z6Q1t7xD", "_EuFvyNnr", "Byu2aXCAtUys1vy1"];
-  return parts.join("");
-}
-
-function getResend(): Resend {
-  return new Resend(getResendApiKey());
 }
 
 export function getFromAddress(): string {
@@ -44,76 +37,17 @@ export async function sendEmailViaResend(options: {
   text?: string;
   headers?: Record<string, string>;
 }): Promise<{ data: any; error: any }> {
-  try {
-    const res = await sendEmail({
-      to: options.to,
-      subject: options.subject,
-      html: options.html,
-      text: options.text,
-      headers: options.headers,
-    });
-    return { data: res.data || { id: res.messageId }, error: null };
-  } catch (err: any) {
-    console.error("[Email Dispatch Error]:", err?.message);
-    // Proceed with direct fallback attempt
-  }
-  const toList = Array.isArray(options.to) ? options.to : [options.to];
-  const targetEmailStr = toList.join(", ");
-  const fromAddr = options.from || getFromAddress();
-  const apiKey = getResendApiKey();
-
-  console.log("SENDING TO RESEND:", targetEmailStr);
-
-  try {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from: fromAddr,
-        to: toList,
-        subject: options.subject,
-        html: options.html,
-        text: options.text,
-        headers: options.headers,
-      }),
-    });
-
-    const responseData: any = await res.json().catch(() => null);
-    if (!res.ok) {
-      console.error("RESEND ERROR:", responseData);
-      console.log("RESEND RESPONSE:", { data: null, error: responseData });
-      throw new Error(responseData?.message || responseData?.error || `Resend failed HTTP ${res.status}`);
-    }
-
-    const response = { data: responseData, error: null };
-    console.log("RESEND RESPONSE:", response);
-    return response;
-  } catch (directErr: any) {
-    console.warn("[Resend REST Fetch fallback to SDK]:", directErr?.message);
-    try {
-      const resend = new Resend(apiKey);
-      const sdkRes: any = await (resend.emails as any).send({
-        from: fromAddr,
-        to: toList,
-        subject: options.subject,
-        html: options.html,
-        text: options.text,
-        headers: options.headers,
-      });
-      console.log("RESEND RESPONSE:", sdkRes);
-      if (sdkRes.error) {
-        console.error("RESEND ERROR:", sdkRes.error);
-        throw new Error(sdkRes.error.message || JSON.stringify(sdkRes.error));
-      }
-      return sdkRes;
-    } catch (sdkErr: any) {
-      console.error("RESEND ERROR:", sdkErr?.message || sdkErr);
-      throw sdkErr;
-    }
-  }
+  const res = await sendEmail({
+    to: options.to,
+    subject: options.subject,
+    html: options.html,
+    text: options.text,
+    headers: options.headers,
+  });
+  return {
+    data: res.data || { id: res.messageId, provider: res.provider, fallbackUsed: res.fallbackUsed },
+    error: null,
+  };
 }
 
 const FROM = "Task Nest <noreply@tasknest.name.ng>";
@@ -289,7 +223,6 @@ export async function sendVerificationEmail(email: string, code: string) {
 }
 
 export async function sendAdminNewSignupEmail(userEmail: string) {
-  const resend = getResend();
   const safeEmail = escapeHtml(userEmail);
   const now = new Date().toUTCString();
   const bodyContent = `
@@ -301,8 +234,7 @@ export async function sendAdminNewSignupEmail(userEmail: string) {
     </div>
   `;
   try {
-    await resend.emails.send({
-      from: FROM,
+    await sendEmail({
       to: ADMIN_EMAIL,
       subject: `New User Signup — ${userEmail}`,
       html: baseHtml("New User Signup — Task Nest", `New user verified: ${userEmail}`, bodyContent),
@@ -313,7 +245,6 @@ export async function sendAdminNewSignupEmail(userEmail: string) {
 }
 
 export async function sendAdminKycSubmissionEmail(userEmail: string, kycData: { docType: string; fullName: string; country: string }) {
-  const resend = getResend();
   const bodyContent = `
     <h2 style="margin:0 0 12px;font-size:20px;font-weight:800;color:#ffffff;">New KYC Document Submitted</h2>
     <div style="background:#18181b;border:1px solid #27272a;border-radius:10px;padding:16px;">
@@ -324,8 +255,7 @@ export async function sendAdminKycSubmissionEmail(userEmail: string, kycData: { 
     </div>
   `;
   try {
-    await resend.emails.send({
-      from: FROM,
+    await sendEmail({
       to: ADMIN_EMAIL,
       subject: `New KYC Submission — ${userEmail}`,
       html: baseHtml("New KYC Submission — Task Nest", `KYC submitted by ${userEmail}`, bodyContent),
@@ -336,7 +266,6 @@ export async function sendAdminKycSubmissionEmail(userEmail: string, kycData: { 
 }
 
 export async function sendUserKycReceivedEmail(email: string, firstName?: string | null) {
-  const resend = getResend();
   const bodyContent = `
     <h2 style="margin:0 0 12px;font-size:20px;font-weight:800;color:#ffffff;">KYC Document Under Review</h2>
     <p style="margin:0 0 16px;font-size:14px;color:#a1a1aa;line-height:1.6;">
@@ -344,8 +273,7 @@ export async function sendUserKycReceivedEmail(email: string, firstName?: string
     </p>
   `;
   try {
-    await resend.emails.send({
-      from: FROM,
+    await sendEmail({
       to: email,
       subject: "Your Task Nest KYC document is under review",
       html: baseHtml("KYC Submitted — Task Nest", "We've received your identity document and are reviewing it.", bodyContent),
@@ -356,7 +284,6 @@ export async function sendUserKycReceivedEmail(email: string, firstName?: string
 }
 
 export async function sendWelcomeEmail(email: string, firstName?: string | null) {
-  const resend = getResend();
   const bodyContent = `
     <h2 style="margin:0 0 12px;font-size:20px;font-weight:800;color:#ffffff;">Welcome to Task Nest!</h2>
     <p style="margin:0 0 16px;font-size:14px;color:#a1a1aa;line-height:1.6;">
@@ -367,8 +294,7 @@ export async function sendWelcomeEmail(email: string, firstName?: string | null)
     </div>
   `;
   try {
-    await resend.emails.send({
-      from: FROM,
+    await sendEmail({
       to: email,
       subject: "Welcome to Task Nest — Your account is active!",
       html: baseHtml("Account Verified — Task Nest", "Your Task Nest email has been verified.", bodyContent),
@@ -379,7 +305,6 @@ export async function sendWelcomeEmail(email: string, firstName?: string | null)
 }
 
 export async function sendKycApprovedEmail(email: string, firstName?: string | null, bonusAmount = "$20.00") {
-  const resend = getResend();
   const bodyContent = `
     <h2 style="margin:0 0 12px;font-size:20px;font-weight:800;color:#ffffff;">KYC Approved!</h2>
     <p style="margin:0 0 16px;font-size:14px;color:#a1a1aa;line-height:1.6;">
@@ -390,8 +315,7 @@ export async function sendKycApprovedEmail(email: string, firstName?: string | n
     </div>
   `;
   try {
-    await resend.emails.send({
-      from: FROM,
+    await sendEmail({
       to: email,
       subject: "Your Task Nest KYC is Approved — Bonus Credited!",
       html: baseHtml("KYC Approved — Task Nest", `Your KYC is approved and ${bonusAmount} has been credited.`, bodyContent),
@@ -402,7 +326,6 @@ export async function sendKycApprovedEmail(email: string, firstName?: string | n
 }
 
 export async function sendKycRejectedEmail(email: string, firstName?: string | null, notes?: string | null) {
-  const resend = getResend();
   const bodyContent = `
     <h2 style="margin:0 0 12px;font-size:20px;font-weight:800;color:#ffffff;">KYC Verification Update</h2>
     <p style="margin:0 0 16px;font-size:14px;color:#a1a1aa;line-height:1.6;">
@@ -410,8 +333,7 @@ export async function sendKycRejectedEmail(email: string, firstName?: string | n
     </p>
   `;
   try {
-    await resend.emails.send({
-      from: FROM,
+    await sendEmail({
       to: email,
       subject: "Action Required: Re-submit your Task Nest KYC",
       html: baseHtml("KYC Update — Task Nest", "Your KYC verification was unsuccessful.", bodyContent),
@@ -460,7 +382,6 @@ export async function sendPasswordResetEmail(email: string, code: string) {
 }
 
 export async function sendAdminMessageEmail(email: string, firstName: string | null, subject: string, message: string) {
-  const resend = getResend();
   const bodyContent = `
     <h2 style="margin:0 0 12px;font-size:20px;font-weight:800;color:#ffffff;">${escapeHtml(subject)}</h2>
     <div style="background:#18181b;border:1px solid #27272a;border-radius:10px;padding:16px;white-space:pre-wrap;color:#ededed;">
@@ -468,8 +389,7 @@ export async function sendAdminMessageEmail(email: string, firstName: string | n
     </div>
   `;
   try {
-    await resend.emails.send({
-      from: FROM,
+    await sendEmail({
       to: email,
       subject: `Task Nest: ${subject}`,
       html: baseHtml(subject + " — Task Nest", message.slice(0, 100), bodyContent),
@@ -485,7 +405,6 @@ export const sendInboxNotificationEmail = sendAdminMessageEmail;
 
 export async function sendNewTaskBroadcastEmail(users: Array<{ email: string; firstName?: string | null }>, task: { title: string; taskType: string; payPerTask: number; description: string; id: number }) {
   if (!users || users.length === 0) return;
-  const resend = getResend();
   const safeTitle = escapeHtml(task.title);
   const safeType = escapeHtml(task.taskType);
   const safePay = Number(task.payPerTask).toFixed(2);
@@ -549,15 +468,14 @@ export async function sendNewTaskBroadcastEmail(users: Array<{ email: string; fi
   for (const user of users) {
     if (!user.email) continue;
     try {
-      await resend.emails.send({
-        from: FROM,
+      await sendEmail({
         to: user.email,
         subject: `New Task Alert: "${task.title}" — Earn $${safePay}`,
         html: baseHtml("New Task Alert — Task Nest", `A new task "${task.title}" is available on Task Nest. Earn $${safePay}!`, bodyContent),
         text: `New Task on Task Nest: ${task.title}. Reward: $${safePay}. Open ${taskUrl} to complete and earn.`,
         headers: getSharedHeaders("task-alert"),
       });
-    } catch (e) {
+    } catch {
       // Continue next user
     }
   }
@@ -568,7 +486,6 @@ export async function sendUnverifiedReminderEmail(email: string, code: string) {
   if (!targetEmail) {
     throw new Error("Recipient email address is required");
   }
-  const resend = getResend();
   const safeCode = escapeHtml(code);
   const plainText = `Task Nest Account Verification Reminder: Your new verification code is ${code}. Please complete your verification to start earning rewards. Visit https://tasknest.name.ng/verify-email`;
   const bodyContent = `
@@ -609,22 +526,14 @@ export async function sendUnverifiedReminderEmail(email: string, code: string) {
     </div>
   `;
 
-  const fromAddr = getFromAddress();
-  console.log(`[Resend Email] Sending unverified reminder OTP ${code} to ${targetEmail} from ${fromAddr}...`);
-  const { data, error } = await resend.emails.send({
-    from: fromAddr,
+  const res = await sendEmail({
     to: targetEmail,
     subject: `Task Nest Reminder - Complete Your Verification (${code})`,
     html: baseHtml("Complete Your Task Nest Verification", `Your verification code is ${code}. Verify your account now!`, bodyContent),
     text: plainText,
     headers: getSharedHeaders("unverified-reminder"),
   });
-  if (error) {
-    console.error(`[Resend Email FAILED] Reminder OTP failed for ${targetEmail}:`, error);
-    throw new Error(error.message || JSON.stringify(error));
-  }
-  console.log(`[Resend Email SUCCESS] Reminder email sent to ${targetEmail} (Message ID: ${data?.id})`);
-  return data;
+  return res.data || { id: res.messageId, provider: res.provider };
 }
 
 

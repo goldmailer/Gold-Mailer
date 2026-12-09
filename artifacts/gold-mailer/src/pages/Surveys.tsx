@@ -27,12 +27,12 @@ export interface SurveyItem {
   title: string;
   reward: string;
   time: string;
-  provider: "BitLabs" | "CPX" | "Prime Surveys";
+  provider: "CPX" | "Prime Surveys";
   url: string;
 }
 
 export interface ProviderInfo {
-  id: "bitlabs" | "cpx" | "prime";
+  id: "cpx" | "prime";
   name: string;
   badge: string;
   color: string;
@@ -74,7 +74,6 @@ export default function Surveys() {
     return "1";
   }, [user]);
 
-  const bitlabsRealCount = surveys.filter((s) => s.provider === "BitLabs").length;
   const cpxRealCount = surveys.filter((s) => s.provider === "CPX").length;
 
   const providers: ProviderInfo[] = [
@@ -88,20 +87,7 @@ export default function Surveys() {
       rewardRange: "$0.30 - $3.00",
       avgTime: "8 - 20 mins",
       description: "Huge inventory of global market research surveys with high completion approval and partial compensation.",
-      getUrl: (uid) => `/api/surveys/cpx-direct?userId=${uid}`,
-    },
-    {
-      id: "bitlabs",
-      name: "BitLabs",
-      badge: bitlabsRealCount > 0 ? "Top Rated" : "Global Router",
-      color: "#00d2ff",
-      iconBg: "bg-[#00d2ff]/10 text-[#00d2ff] border-[#00d2ff]/30",
-      availableCount: bitlabsRealCount > 0 ? `${bitlabsRealCount} Available` : "Global Router",
-      rewardRange: "$0.25 - $2.50",
-      avgTime: "5 - 15 mins",
-      description: "Leading global market research provider with qualifications and automated credit upon completion.",
-      getUrl: (uid) =>
-        `https://web.bitlabs.ai/?token=${import.meta.env.VITE_BITLABS_TOKEN || "81fdaa8f-fd8c-41e7-9010-459713b88e45"}&uid=${uid}`,
+      getUrl: (uid) => `/api/surveys/cpx-direct?userId=${encodeURIComponent(uid)}`,
     },
     {
       id: "prime",
@@ -173,7 +159,7 @@ export default function Surveys() {
     fetchLiveSurveys();
   }, [fetchLiveSurveys]);
 
-  const cpxDirectUrl = `https://offers.cpx-research.com/index.php?app_id=${import.meta.env.VITE_CPX_APP_ID || "36554"}&ext_user_id=${encodeURIComponent(realUserId)}`;
+  const cpxDirectUrl = `/api/surveys/cpx-direct?userId=${encodeURIComponent(realUserId)}&email=${encodeURIComponent(user?.email || "")}`;
 
   return (
     <div className="min-h-screen bg-[#0a0a0a] text-zinc-100 flex">
@@ -229,7 +215,7 @@ export default function Surveys() {
             </Button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {providers.map((provider) => (
               <div
                 key={provider.id}
@@ -294,7 +280,7 @@ export default function Surveys() {
                 <Zap size={18} className="text-[#00ff88]" /> Live Single Surveys
               </h2>
               <p className="text-xs text-zinc-400">
-                Direct single surveys matched live from BitLabs and CPX Research.
+                Direct single surveys matched live from CPX Research and Prime Surveys.
               </p>
             </div>
             <span className="text-xs font-semibold text-zinc-400">{surveys.length} Available</span>
@@ -303,7 +289,7 @@ export default function Surveys() {
           {loading ? (
             <div className="rounded-2xl border border-white/10 bg-[#141414] p-12 text-center">
               <RefreshCw size={28} className="animate-spin text-[#00ff88] mx-auto mb-3" />
-              <p className="text-sm text-zinc-300 font-semibold">Fetching live surveys from BitLabs & CPX...</p>
+              <p className="text-sm text-zinc-300 font-semibold">Fetching live surveys from CPX Research...</p>
               <p className="text-xs text-zinc-500 mt-1">Contacting verified market research providers</p>
             </div>
           ) : surveys.length === 0 ? (
@@ -311,17 +297,25 @@ export default function Surveys() {
               <div>
                 <p className="text-base font-bold text-white">No single surveys matching your region right now</p>
                 <p className="text-xs text-zinc-400 mt-1">
-                  CPX Research and BitLabs offerwalls have additional inventory available directly.
+                  CPX Research and Prime Surveys offerwalls have additional inventory available directly.
                 </p>
               </div>
-              <div>
+              <div className="flex flex-wrap items-center justify-center gap-3">
                 <a
                   href={cpxDirectUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-2 rounded-xl bg-[#ff8800] hover:bg-[#e07700] text-black px-6 py-3 text-xs font-black transition-all cursor-pointer shadow-lg shadow-[#ff8800]/20"
                 >
-                  Check CPX Direct <ExternalLink size={14} />
+                  Open CPX Direct <ExternalLink size={14} />
+                </a>
+                <a
+                  href={getPrimeOfferwallUrl(user?.id ?? realUserId, user?.email || "")}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#a855f7] hover:bg-[#9333ea] text-white px-6 py-3 text-xs font-black transition-all cursor-pointer shadow-lg shadow-[#a855f7]/20"
+                >
+                  Open Prime Surveys <ExternalLink size={14} />
                 </a>
               </div>
             </div>

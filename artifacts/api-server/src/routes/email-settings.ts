@@ -1,84 +1,112 @@
 import { Router } from "express";
 import { pool } from "@workspace/db";
+import { requireAdmin } from "../lib/auth-middleware";
 import {
   sendEmail,
   sendWithBrevo,
   sendWithResend,
-  getActiveEmailProvider,
+  sendWithSmtp,
+  getEmailFailoverState,
   setActiveEmailProvider,
+  resetEmailQuotaCounters,
+  parseProviderOrder,
+  normalizeProvider,
   getBrevoApiKey,
   getResendApiKey,
+  isProviderConfigured,
   type EmailProvider,
 } from "../lib/email-provider";
 
 const router = Router();
 
 // GET /api/admin/email-settings (and /api/email-settings)
-router.get(["/admin/email-settings", "/email-settings"], async (_req, res) => {
+router.get(["/admin/email-settings", "/email-settings"], requireAdmin, async (_req, res) => {
   try {
-    let activeProvider: EmailProvider = "brevo";
-    let senderEmail = "noreply@tasknest.name.ng";
-    let senderName = "TaskNest";
-    let fallbackEnabled = true;
-    let updatedAt = new Date().toISOString();
+    const state = await getEmailFailoverState();
+    const [hasBrevoKey, hasResendKey, hasSmtpConfig] = await Promise.all([
+      isProviderConfigured("brevo"),
+      isProviderConfigured("resend"),
+      isProviderConfigured("smtp"),
+    ]);
 
-    const row = await pool.query(
-      `SELECT * FROM email_settings WHERE id = 1 LIMIT 1`
-    ).catch(() => null);
-
-    if (row?.rows?.[0]) {
-      const data = row.rows[0];
-      activeProvider = (data.active_provider === "resend" ? "resend" : "brevo") as EmailProvider;
-      senderEmail = data.sender_email || senderEmail;
-      senderName = data.sender_name || senderName;
-      fallbackEnabled = data.fallback_enabled ?? true;
-      updatedAt = data.updated_at ? new Date(data.updated_at).toISOString() : updatedAt;
-    } else {
-      activeProvider = await getActiveEmailProvider();
-    }
-
-    const hasBrevoKey = Boolean(getBrevoApiKey());
-    const hasResendKey = Boolean(getResendApiKey());
+    const row = await pool
+      .query(`SELECT updated_at FROM email_settings WHERE id = 1 LIMIT 1`)
+      .catch(() => null);
+    const updatedAt = row?.rows?.[0]?.updated_at
+      ? new Date(row.rows[0].updated_at).toISOString()
+      : new Date().toISOString();
 
     res.json({
       success: true,
-      activeProvider,
-      provider: activeProvider,
-      fallbackEnabled,
-      senderEmail,
-      senderName,
+      activeProvider: state.activeProvider,
+      provider: state.activeProvider,
+      providerOrder: state.providerOrder,
+      fallbackEnabled: state.fallbackEnabled,
+      senderEmail: state.senderEmail,
+      senderName: state.senderName,
       domain: "tasknest.name.ng",
+      sentToday: state.sentToday,
+      limits: state.limits,
+      exhaustedProviders: state.exhaustedProviders,
+      quotaResetDate: state.quotaResetDate,
+      lastFailoverReason: state.lastFailoverReason,
+      lastFailoverAt: state.lastFailoverAt,
+      smtpConfig: state.smtp,
       providers: {
         brevo: {
           id: "brevo",
           name: "Brevo (Sendinblue)",
-          dailyLimit: 300,
-          configured: hasBrevoKey,
-          senderEmail: "noreply@tasknest.name.ng",
-          senderName: "TaskNest",
+          dailyLimit: state.limits.brevo,
+          sentToday: state.sentToday.brevo,
+          exhausted: state.exhaustedProviders.includes("brevo"),
+          configured: hasBrevoKey && Boolean(getBrevoApiKey()),
+          senderEmail: state.senderEmail,
+          senderName: state.senderName,
           endpoint: "https://api.brevo.com/v3/smtp/email",
           features: [
-            "300 emails/day free tier",
-            "Direct SMTP & REST API v3",
-            "Automatic failover recipient",
+            `${state.limits.brevo} emails/day free tier`,
+            "Direct REST API v3",
+            "Auto-switches to Provider 2 when quota finishes",
           ],
           domainNotice:
-            "Domain authentication on tasknest.name.ng (SPF & DKIM) is required in Brevo dashboard for 100% deliverability. Auto-failover will route through Resend if Brevo is restricted.",
+            "Domain authentication on tasknest.name.ng (SPF & DKIM) is recommended in Brevo dashboard. Auto-failover routes to Resend -> SMTP if quota runs out.",
         },
         resend: {
           id: "resend",
           name: "Resend",
-          dailyLimit: 100,
-          configured: hasResendKey,
-          senderEmail: "noreply@tasknest.name.ng",
-          senderName: "TaskNest",
+          dailyLimit: state.limits.resend,
+          sentToday: state.sentToday.resend,
+          exhausted: state.exhaustedProviders.includes("resend"),
+          configured: hasResendKey && Boolean(getResendApiKey()),
+          senderEmail: state.senderEmail,
+          senderName: state.senderName,
           endpoint: "https://api.resend.com/emails",
           features: [
-            "100 emails/day free tier",
+            `${state.limits.resend} emails/day free tier`,
             "Official Resend SDK & REST",
-            "Automatic failover recipient",
+            "Auto-switches to SMTP (Provider 3) when quota finishes",
           ],
           domainNotice: "Configured for tasknest.name.ng via Resend API key.",
+        },
+        smtp: {
+          id: "smtp",
+          name: "Custom SMTP",
+          dailyLimit: state.limits.smtp,
+          sentToday: state.sentToday.smtp,
+          exhausted: state.exhaustedProviders.includes("smtp"),
+          configured: hasSmtpConfig,
+          senderEmail: state.smtp.fromEmail || state.senderEmail,
+          senderName: state.smtp.fromName || state.senderName,
+          endpoint: state.smtp.host ? `${state.smtp.host}:${state.smtp.port}` : "Not configured",
+          features: [
+            "Works with Gmail App Password, cPanel, Zoho & PrivateEmail",
+            "3rd fallback provider for OTP & verification codes",
+            "Encrypted TLS/SSL delivery via Nodemailer",
+          ],
+          domainNotice:
+            state.smtp.host
+              ? `Connected to ${state.smtp.host}:${state.smtp.port} (${state.smtp.secure ? "SSL/TLS" : "STARTTLS"}).`
+              : "Enter your SMTP host, port, username, and password/app password to activate Provider 3 failover.",
         },
       },
       updatedAt,
@@ -90,46 +118,115 @@ router.get(["/admin/email-settings", "/email-settings"], async (_req, res) => {
 });
 
 // POST /api/admin/email-settings (and /api/email-settings)
-router.post(["/admin/email-settings", "/email-settings"], async (req, res) => {
+router.post(["/admin/email-settings", "/email-settings"], requireAdmin, async (req, res) => {
   try {
-    const rawProvider = req.body?.activeProvider || req.body?.provider;
+    const rawProvider = req.body?.activeProvider ?? req.body?.provider;
     const fallbackEnabled = req.body?.fallbackEnabled;
+    const rawOrder = req.body?.providerOrder;
+    const smtp = req.body?.smtpConfig || req.body?.smtp;
+    const limits = req.body?.limits;
 
-    if (!rawProvider || (rawProvider !== "brevo" && rawProvider !== "resend")) {
-      res.status(400).json({ error: "Invalid activeProvider. Must be 'brevo' or 'resend'." });
-      return;
+    const current = await getEmailFailoverState();
+    let nextProvider: EmailProvider = current.activeProvider;
+    if (rawProvider !== undefined) {
+      const parsed = normalizeProvider(rawProvider);
+      if (!parsed) {
+        res.status(400).json({ error: "Invalid activeProvider. Must be 'brevo', 'resend', or 'smtp'." });
+        return;
+      }
+      nextProvider = parsed;
     }
 
-    const cleanProvider: EmailProvider = rawProvider;
-    const cleanFallback = fallbackEnabled !== undefined ? Boolean(fallbackEnabled) : true;
+    const cleanFallback = fallbackEnabled !== undefined ? Boolean(fallbackEnabled) : current.fallbackEnabled;
+    const nextOrder = rawOrder ? parseProviderOrder(rawOrder) : current.providerOrder;
 
-    // Update email_settings table
+    const brevoLimit = Math.max(1, Number(limits?.brevo ?? current.limits.brevo) || 300);
+    const resendLimit = Math.max(1, Number(limits?.resend ?? current.limits.resend) || 100);
+    const smtpLimit = Math.max(1, Number(limits?.smtp ?? current.limits.smtp) || 500);
+
+    // If manually activating a provider, clear it from today's exhausted list
+    const nextExhausted =
+      rawProvider !== undefined
+        ? current.exhaustedProviders.filter((p) => p !== nextProvider)
+        : current.exhaustedProviders;
+
+    // Optional SMTP fields update (preserve existing smtp_pass if not provided or masked)
+    const smtpHost = smtp?.host !== undefined ? String(smtp.host).trim() : undefined;
+    const smtpPort = smtp?.port !== undefined ? Math.min(65535, Math.max(1, Number(smtp.port) || 587)) : undefined;
+    const smtpSecure = smtp?.secure !== undefined ? Boolean(smtp.secure) : undefined;
+    const smtpUser = smtp?.user !== undefined ? String(smtp.user).trim() : undefined;
+    const rawPass = smtp?.pass !== undefined ? String(smtp.pass) : undefined;
+    const smtpPass = rawPass && !/^[•*]+$/.test(rawPass.trim()) ? rawPass : undefined;
+    const smtpFromEmail = smtp?.fromEmail !== undefined ? String(smtp.fromEmail).trim() : undefined;
+    const smtpFromName = smtp?.fromName !== undefined ? String(smtp.fromName).trim() : undefined;
+
     await pool.query(
-      `INSERT INTO email_settings (id, active_provider, fallback_enabled, updated_at) 
-       VALUES (1, $1, $2, now()) 
-       ON CONFLICT (id) DO UPDATE SET 
-         active_provider = EXCLUDED.active_provider, 
-         fallback_enabled = EXCLUDED.fallback_enabled, 
+      `INSERT INTO email_settings (
+         id, active_provider, fallback_enabled, provider_order,
+         brevo_daily_limit, resend_daily_limit, smtp_daily_limit,
+         exhausted_providers, updated_at
+       )
+       VALUES (1, $1, $2, $3, $4, $5, $6, $7, now())
+       ON CONFLICT (id) DO UPDATE SET
+         active_provider = EXCLUDED.active_provider,
+         fallback_enabled = EXCLUDED.fallback_enabled,
+         provider_order = EXCLUDED.provider_order,
+         brevo_daily_limit = EXCLUDED.brevo_daily_limit,
+         resend_daily_limit = EXCLUDED.resend_daily_limit,
+         smtp_daily_limit = EXCLUDED.smtp_daily_limit,
+         exhausted_providers = EXCLUDED.exhausted_providers,
          updated_at = now()`,
-      [cleanProvider, cleanFallback]
-    ).catch(async () => {
-      await setActiveEmailProvider(cleanProvider);
+      [
+        nextProvider,
+        cleanFallback,
+        nextOrder.join(","),
+        brevoLimit,
+        resendLimit,
+        smtpLimit,
+        nextExhausted.join(","),
+      ]
+    );
+
+    if (smtp && typeof smtp === "object") {
+      await pool.query(
+        `UPDATE email_settings SET
+           smtp_host = COALESCE($1, smtp_host),
+           smtp_port = COALESCE($2, smtp_port),
+           smtp_secure = COALESCE($3, smtp_secure),
+           smtp_user = COALESCE($4, smtp_user),
+           smtp_pass = COALESCE($5, smtp_pass),
+           smtp_from_email = COALESCE($6, smtp_from_email),
+           smtp_from_name = COALESCE($7, smtp_from_name),
+           updated_at = now()
+         WHERE id = 1`,
+        [
+          smtpHost ?? null,
+          smtpPort ?? null,
+          smtpSecure ?? null,
+          smtpUser ?? null,
+          smtpPass ?? null,
+          smtpFromEmail ?? null,
+          smtpFromName ?? null,
+        ]
+      );
+    }
+
+    await setActiveEmailProvider(nextProvider, {
+      clearExhaustedForProvider: rawProvider !== undefined,
     });
 
-    // Sync to settings table
-    await pool.query(
-      `INSERT INTO settings (key, value, updated_at) 
-       VALUES ('active_email_provider', $1, now()) 
-       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
-      [cleanProvider]
-    ).catch(() => null);
+    const updated = await getEmailFailoverState();
 
     res.json({
       success: true,
-      message: `Active email provider switched to ${cleanProvider.toUpperCase()}`,
-      activeProvider: cleanProvider,
-      provider: cleanProvider,
-      fallbackEnabled: cleanFallback,
+      message: smtp
+        ? `Email & SMTP settings saved. Active provider: ${updated.activeProvider.toUpperCase()}`
+        : `Active email provider switched to ${updated.activeProvider.toUpperCase()}`,
+      activeProvider: updated.activeProvider,
+      provider: updated.activeProvider,
+      providerOrder: updated.providerOrder,
+      fallbackEnabled: updated.fallbackEnabled,
+      smtpConfig: updated.smtp,
       updatedAt: new Date().toISOString(),
     });
   } catch (err: any) {
@@ -138,11 +235,38 @@ router.post(["/admin/email-settings", "/email-settings"], async (req, res) => {
   }
 });
 
+// POST /api/admin/email-settings/reset-quota
+router.post(["/admin/email-settings/reset-quota", "/email-settings/reset-quota"], requireAdmin, async (req, res) => {
+  try {
+    const provider = normalizeProvider(req.body?.provider) || undefined;
+    await resetEmailQuotaCounters(provider);
+    if (!provider) {
+      const state = await getEmailFailoverState();
+      await setActiveEmailProvider(state.providerOrder[0] || "brevo", {
+        clearExhaustedForProvider: true,
+        failoverReason: null,
+      });
+    }
+    const updated = await getEmailFailoverState();
+    res.json({
+      success: true,
+      message: provider
+        ? `Reset daily quota counter for ${provider.toUpperCase()}`
+        : "Reset daily quota counters for all email providers",
+      activeProvider: updated.activeProvider,
+      sentToday: updated.sentToday,
+      exhaustedProviders: updated.exhaustedProviders,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Failed to reset email quota" });
+  }
+});
+
 // POST /api/admin/email-settings/test
-router.post(["/admin/email-settings/test", "/email-settings/test"], async (req, res) => {
+router.post(["/admin/email-settings/test", "/email-settings/test"], requireAdmin, async (req, res) => {
   try {
     const toEmail = String(req.body?.to || req.body?.recipient || "1xemailsupportbox@gmail.com").trim();
-    const requestedProvider = String(req.body?.provider || "").toLowerCase().trim();
+    const requestedProvider = normalizeProvider(req.body?.provider);
 
     if (!toEmail || !toEmail.includes("@")) {
       res.status(400).json({ error: "Valid recipient email address is required" });
@@ -157,11 +281,10 @@ router.post(["/admin/email-settings/test", "/email-settings/test"], async (req, 
           <h2 style="margin: 0; color: #00ff88;">TaskNest Test Email</h2>
         </div>
         <p style="color: #d4d4d8; font-size: 14px; line-height: 1.6;">
-          This is a live test email from your TaskNest email provider toggle system.
+          This is a live test email from your TaskNest 3-provider email failover system (Brevo → Resend → SMTP).
         </p>
         <div style="background: #141414; border: 1px solid #333; border-radius: 8px; padding: 14px; margin: 16px 0;">
-          <p style="margin: 4px 0; font-size: 13px;"><strong>Provider:</strong> ${requestedProvider || "Auto (Current Active Provider)"}</p>
-          <p style="margin: 4px 0; font-size: 13px;"><strong>Sender:</strong> TaskNest &lt;noreply@tasknest.name.ng&gt;</p>
+          <p style="margin: 4px 0; font-size: 13px;"><strong>Provider Mode:</strong> ${requestedProvider ? requestedProvider.toUpperCase() : "Auto (Active + Failover)"}</p>
           <p style="margin: 4px 0; font-size: 13px;"><strong>Time:</strong> ${new Date().toUTCString()}</p>
         </div>
         <p style="color: #71717a; font-size: 12px;">If you received this message, your email dispatch pipeline is functioning properly!</p>
@@ -183,6 +306,13 @@ router.post(["/admin/email-settings/test", "/email-settings/test"], async (req, 
         html: testHtml,
         text: `TaskNest Live Email Test dispatched via Resend to ${toEmail}`,
       });
+    } else if (requestedProvider === "smtp") {
+      result = await sendWithSmtp({
+        to: toEmail,
+        subject: testSubject,
+        html: testHtml,
+        text: `TaskNest Live Email Test dispatched via SMTP to ${toEmail}`,
+      });
     } else {
       result = await sendEmail({
         to: toEmail,
@@ -194,7 +324,9 @@ router.post(["/admin/email-settings/test", "/email-settings/test"], async (req, 
 
     res.json({
       success: true,
-      message: `Test email sent successfully via ${result.provider.toUpperCase()}!`,
+      message: result.fallbackUsed
+        ? `Sent via ${result.provider.toUpperCase()} (auto-switched after primary provider error/quota)`
+        : `Test email sent successfully via ${result.provider.toUpperCase()}!`,
       details: result,
     });
   } catch (err: any) {

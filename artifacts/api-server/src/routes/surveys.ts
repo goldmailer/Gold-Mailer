@@ -2,8 +2,60 @@ import { Router } from "express";
 import crypto from "crypto";
 import { extractUserIdFromReq } from "../lib/auth-middleware";
 import { pool } from "@workspace/db";
+import { getPrimeOfferwallUrl } from "../lib/surveys/prime";
 
 const router = Router();
+
+let cachedPublicIp: { ip: string; expiresAt: number } | null = null;
+
+function isPrivateOrLocalIp(ip: string): boolean {
+  if (!ip) return true;
+  const clean = ip.replace(/^::ffff:/i, "").trim();
+  return (
+    clean === "::1" ||
+    clean === "127.0.0.1" ||
+    clean === "0.0.0.0" ||
+    clean.startsWith("10.") ||
+    clean.startsWith("192.168.") ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(clean) ||
+    clean.startsWith("fc") ||
+    clean.startsWith("fd") ||
+    clean.startsWith("fe80")
+  );
+}
+
+export async function resolveClientIp(req: any): Promise<string> {
+  const candidates = [
+    req.headers["cf-connecting-ip"],
+    req.headers["x-real-ip"],
+    String(req.headers["x-forwarded-for"] || "").split(",")[0],
+    req.ip,
+    req.socket?.remoteAddress,
+  ];
+  for (const cand of candidates) {
+    const clean = String(cand || "").replace(/^::ffff:/i, "").trim();
+    if (clean && !isPrivateOrLocalIp(clean)) {
+      return clean;
+    }
+  }
+
+  // Fallback for local/proxied environments where socket IP is private
+  if (cachedPublicIp && cachedPublicIp.expiresAt > Date.now()) {
+    return cachedPublicIp.ip;
+  }
+  try {
+    const resp = await fetch("https://api.ipify.org?format=json", {
+      signal: AbortSignal.timeout(3000),
+    });
+    const data: any = await resp.json().catch(() => null);
+    if (data?.ip && !isPrivateOrLocalIp(String(data.ip))) {
+      cachedPublicIp = { ip: String(data.ip), expiresAt: Date.now() + 15 * 60 * 1000 };
+      return cachedPublicIp.ip;
+    }
+  } catch {}
+
+  return "8.8.8.8";
+}
 
 // Auto-authenticated CPX redirect / direct URL
 export const getCpxRedirectUrl = (userId: string, email: string = "") => {
@@ -21,28 +73,7 @@ export const getCpxRedirectUrl = (userId: string, email: string = "") => {
 
 // Auto-authenticated Prime Surveys (TheoremReach) redirect / direct URL
 export const getPrimeRedirectUrl = (userId: string | number, email: string = "") => {
-  const apiKey =
-    process.env.PRIME_API_KEY ||
-    process.env.THEOREMREACH_API_KEY ||
-    "7538106903cd8f07c19ee71196d0";
-  const dynamicId = encodeURIComponent(String(userId ?? "").trim());
-  const dynamicEmail = encodeURIComponent(String(email ?? "").trim());
-  const dynamicTxId = Date.now().toString();
-  return `https://theoremreach.com/respondent_entry/direct?api_key=${apiKey}&user_id=${dynamicId}&email=${dynamicEmail}&tx_id=${dynamicTxId}`;
-};
-
-// Auto-authenticated BitLabs redirect / direct URL
-export const getBitlabsRedirectUrl = (userId: string, email: string = "") => {
-  const token =
-    process.env.BITLABS_API_TOKEN ||
-    process.env.BITLABS_TOKEN ||
-    process.env.BITLABS_APP_TOKEN ||
-    "81fdaa8f-fd8c-41e7-9010-459713b88e45";
-  const cleanUid = encodeURIComponent(String(userId || "1").trim());
-  const emailParam = email
-    ? `&email=${encodeURIComponent(email)}&username=${encodeURIComponent(email.split("@")[0] || cleanUid)}`
-    : "";
-  return `https://web.bitlabs.ai?token=${encodeURIComponent(token)}&uid=${cleanUid}&user_id=${cleanUid}${emailParam}`;
+  return getPrimeOfferwallUrl(userId, email);
 };
 
 // Direct redirects with auto-passed user credentials
@@ -91,28 +122,7 @@ router.get(
   }
 );
 
-router.get(["/surveys/bitlabs-direct", "/api/surveys/bitlabs-direct"], async (req: any, res: any) => {
-  const tokenUserId = extractUserIdFromReq(req);
-  const userId = String(
-    (req as any).user?.id ||
-      req.session?.userId ||
-      tokenUserId ||
-      req.query?.userId ||
-      req.query?.user_id ||
-      "1"
-  );
-  let userEmail = (req as any).user?.email || req.session?.userEmail || req.query?.email || "";
-  if (!userEmail && userId && userId !== "1") {
-    try {
-      const uRes = await pool.query("SELECT email FROM users WHERE id = $1 LIMIT 1", [Number(userId)]);
-      if (uRes.rows.length) userEmail = uRes.rows[0].email || "";
-    } catch {}
-  }
-  const targetUrl = getBitlabsRedirectUrl(userId, userEmail);
-  return res.redirect(302, targetUrl);
-});
-
-// GET /api/surveys/config — Returns authenticated URLs for all providers
+// GET /api/surveys/config — Returns authenticated URLs for active survey providers (CPX Research & Prime Surveys)
 router.get(["/surveys/config", "/api/surveys/config"], async (req: any, res: any) => {
   const tokenUserId = extractUserIdFromReq(req);
   const userId = String(
@@ -136,15 +146,15 @@ router.get(["/surveys/config", "/api/surveys/config"], async (req: any, res: any
     userId,
     email: userEmail,
     cpxHash,
+    activeProviders: ["cpx", "prime"],
     offerwalls: {
-      prime: getPrimeRedirectUrl(userId, userEmail),
       cpx: getCpxRedirectUrl(userId, userEmail),
-      bitlabs: getBitlabsRedirectUrl(userId, userEmail),
+      prime: getPrimeRedirectUrl(userId, userEmail),
     },
   });
 });
 
-// LIVE SURVEYS FETCHER: GET /api/surveys/fetch-live
+// LIVE SURVEYS FETCHER: GET /api/surveys/fetch-live (CPX Research live-api with required ip_user & user_agent)
 const handleFetchLiveSurveys = async (req: any, res: any) => {
   try {
     const tokenUserId = extractUserIdFromReq(req);
@@ -165,87 +175,46 @@ const handleFetchLiveSurveys = async (req: any, res: any) => {
       } catch {}
     }
 
-    const bitlabsToken =
-      process.env.BITLABS_API_TOKEN ||
-      process.env.BITLABS_TOKEN ||
-      process.env.BITLABS_APP_TOKEN ||
-      "81fdaa8f-fd8c-41e7-9010-459713b88e45";
-
     const cpxAppId = process.env.CPX_APP_ID || "36554";
     const cpxSecret = process.env.CPX_SECRET || "7pSyJPPfNZYNV2zLirffBdjnTt39SY67";
     const cpxHash =
       process.env.CPX_HASH ||
       crypto.createHash("md5").update(`${userId}-${cpxSecret}`).digest("hex");
 
-    console.log(`[Surveys Fetch] Starting live survey fetch for userId=${userId}, bitlabsToken=${bitlabsToken ? "present" : "missing"}, cpxAppId=${cpxAppId}`);
+    const clientIp = await resolveClientIp(req);
+    const userAgent = String(
+      req.headers["user-agent"] ||
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36"
+    );
 
-    // 1. Fetch from BitLabs (try standard v1 then fallback)
-    let bitlabs: any = null;
-    try {
-      bitlabs = await fetch(`https://api.bitlabs.ai/v1/client/surveys?uid=${userId}`, {
-        headers: { "X-Api-Token": bitlabsToken },
-        signal: AbortSignal.timeout(5000),
-      }).then((r) => r.json());
-    } catch (e: any) {
-      console.warn("[Surveys Fetch] BitLabs v1 error:", e?.message);
-    }
-
-    if (!bitlabs || bitlabs.status === "error" || !bitlabs.data) {
-      try {
-        const v2 = await fetch(`https://api.bitlabs.ai/v2/client/surveys?platform=WEB`, {
-          headers: {
-            "X-Api-Token": bitlabsToken,
-            "X-User-Id": userId,
-            Accept: "application/json",
-          },
-          signal: AbortSignal.timeout(5000),
-        }).then((r) => r.json());
-        if (v2 && (v2.data || v2.status === "success")) {
-          bitlabs = v2;
-        }
-      } catch {}
-    }
-
-    console.log("BITLABS RESULT:", JSON.stringify(bitlabs || null).slice(0, 500));
-
-    // 2. Fetch from CPX
     let cpx: any = null;
     try {
-      const cpxUrl = `https://offers.cpx-research.com/api2/get-surveys.php?app_id=${cpxAppId}&user_id=${userId}&hash=${cpxHash}`;
-      cpx = await fetch(cpxUrl, {
-        headers: { "User-Agent": "TaskNest" },
-        signal: AbortSignal.timeout(5000),
-      }).then((r) => r.json());
+      const liveUrl = `https://live-api.cpx-research.com/api/get-surveys.php?app_id=${encodeURIComponent(
+        cpxAppId
+      )}&ext_user_id=${encodeURIComponent(userId)}&output_method=api&ip_user=${encodeURIComponent(
+        clientIp
+      )}&user_agent=${encodeURIComponent(userAgent)}&secure_hash=${encodeURIComponent(cpxHash)}`;
+      const cpxRes = await fetch(liveUrl, {
+        headers: { "User-Agent": userAgent, Accept: "application/json" },
+        signal: AbortSignal.timeout(6000),
+      });
+      cpx = await cpxRes.json().catch(() => null);
     } catch (e: any) {
-      console.warn("[Surveys Fetch] CPX api2 error:", e?.message);
+      console.warn("[Surveys Fetch] CPX live-api error:", e?.message);
     }
 
-    if (!cpx || cpx.status === "error" || (!cpx.surveys && !Array.isArray(cpx))) {
-      try {
-        const liveUrl = `https://live-api.cpx-research.com/api/get-surveys.php?app_id=${cpxAppId}&ext_user_id=${userId}&output_method=api&secure_hash=${cpxHash}`;
-        const altCpx = await fetch(liveUrl, {
-          headers: { "User-Agent": "TaskNest" },
-          signal: AbortSignal.timeout(5000),
-        }).then((r) => r.json());
-        if (altCpx && (altCpx.surveys || Array.isArray(altCpx))) {
-          cpx = altCpx;
-        }
-      } catch {}
-    }
-
-    console.log("CPX RESULT:", JSON.stringify(cpx || null).slice(0, 500));
-
-    // 3. Merge both results into one array: { id, title, reward, time, provider: 'BitLabs' or 'CPX', url }
     const mergedSurveys: Array<{
       id: string;
       title: string;
+      category: string;
       reward: string;
       time: string;
-      provider: "BitLabs" | "CPX";
+      durationMinutes: number;
+      rating: number;
+      provider: "CPX";
       url: string;
     }> = [];
 
-    // Map CPX Surveys
     const cpxList =
       cpx?.status === "error" || cpx?.error
         ? []
@@ -255,59 +224,35 @@ const handleFetchLiveSurveys = async (req: any, res: any) => {
       for (const [idx, s] of cpxList.entries()) {
         const rawP = parseFloat(String(s.payout_publisher_usd || s.payout || s.cpi || "0"));
         if (!rawP || rawP <= 0) continue;
-        const payoutUsd = rawP > 10 ? rawP / 700 : rawP;
-        const loi = s.loi || s.durationMinutes || s.time || 12;
+        // Prefer payout_publisher_usd when present (USD), else convert 700 coins = $1.00
+        const pubUsd = parseFloat(String(s.payout_publisher_usd || "0"));
+        const payoutUsd = pubUsd > 0 ? pubUsd : rawP > 10 ? rawP / 700 : rawP;
+        const loi = Math.max(1, Math.round(Number(s.loi || s.durationMinutes || s.time || 10)));
         const sId = String(s.id || s.survey_id || idx + 1);
+        const category = s.category && s.category !== "General" ? String(s.category) : "Consumer Research";
         const directSurveyUrl =
-          s.href_new ||
           s.href ||
+          s.href_new ||
           `https://offers.cpx-research.com/index.php?app_id=${cpxAppId}&ext_user_id=${encodeURIComponent(
             userId
-          )}&survey_id=${encodeURIComponent(sId)}&secure_hash=${cpxHash}&hash=${cpxHash}&email=${encodeURIComponent(userEmail)}`;
+          )}&survey_id=${encodeURIComponent(sId)}&secure_hash=${cpxHash}&hash=${cpxHash}&email=${encodeURIComponent(
+            userEmail
+          )}`;
 
         mergedSurveys.push({
           id: `cpx-${sId}`,
-          title: s.title || `${s.category || "Consumer Research"} Survey #${sId.slice(-4) || idx + 1}`,
+          title: s.title || `${category} Survey #${sId.slice(-4) || idx + 1}`,
+          category,
           reward: `$${payoutUsd.toFixed(2)}`,
           time: `${loi} mins`,
+          durationMinutes: loi,
+          rating: Number(s.statistics_rating_avg) || 4.8,
           provider: "CPX",
           url: directSurveyUrl,
         });
       }
     }
 
-    // Map BitLabs Surveys
-    const bitlabsList =
-      !bitlabs || bitlabs?.status === "error" || bitlabs?.error
-        ? []
-        : bitlabs?.data?.surveys ||
-          bitlabs?.surveys ||
-          (Array.isArray(bitlabs?.data) ? bitlabs.data : Array.isArray(bitlabs) ? bitlabs : []);
-
-    if (Array.isArray(bitlabsList) && bitlabsList.length > 0) {
-      for (const [idx, s] of bitlabsList.entries()) {
-        const rawVal = parseFloat(String(s.cpi ?? s.value ?? s.reward ?? "0")) || 0;
-        if (rawVal <= 0) continue;
-        const payoutUsd = rawVal > 10 ? rawVal / 700 : rawVal;
-        const loi = s.loi || s.time || 10;
-        const sId = String(s.id || s.survey_id || idx + 1);
-        const directSurveyUrl =
-          s.click_url ||
-          s.url ||
-          getBitlabsRedirectUrl(userId, userEmail);
-
-        mergedSurveys.push({
-          id: `bitlabs-${sId}`,
-          title: s.title || `BitLabs Market Survey #${sId.slice(-4) || idx + 1}`,
-          reward: `$${payoutUsd.toFixed(2)}`,
-          time: `${loi} mins`,
-          provider: "BitLabs",
-          url: directSurveyUrl,
-        });
-      }
-    }
-
-    console.log(`[Surveys Fetch] Total live surveys merged: ${mergedSurveys.length}`);
     return res.json(mergedSurveys);
   } catch (err: any) {
     console.error("[Surveys fetch-live error]:", err);

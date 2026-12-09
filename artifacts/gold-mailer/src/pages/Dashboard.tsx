@@ -89,60 +89,8 @@ interface SurveyCardItem {
   payoutUsd: number;
   coins: number;
   rating?: number;
-  provider: "Prime Surveys" | "CPX" | "BitLabs";
+  provider: "Prime Surveys" | "CPX";
   href: string;
-}
-
-const BITLABS_TOKEN =
-  import.meta.env.VITE_BITLABS_TOKEN ||
-  import.meta.env.VITE_BITLABS_APP_TOKEN ||
-  import.meta.env.VITE_BITLABS_OFFERWALL_TOKEN ||
-  "81fdaa8f-fd8c-41e7-9010-459713b88e45";
-
-const BitLabsSDK = {
-  show: async ({ token, userId }: { token: string; userId: string | number }): Promise<SurveyCardItem[]> => {
-    const activeToken = token || BITLABS_TOKEN;
-    const uid = String(userId || "");
-    if (!activeToken || !uid || uid === "0") return [];
-    try {
-      const res = await fetch("https://api.bitlabs.ai/v2/client/surveys?platform=WEB", {
-        headers: {
-          "X-Api-Token": activeToken,
-          "X-User-Id": uid,
-          Accept: "application/json",
-        },
-      });
-      if (!res.ok) return [];
-      const json = await res.json();
-      const rawSurveys = json?.data?.surveys;
-      if (!Array.isArray(rawSurveys) || rawSurveys.length === 0) return [];
-      return rawSurveys.map((s: any, idx: number): SurveyCardItem => {
-        const rawVal = parseFloat(String(s.cpi ?? s.value ?? "0")) || 0;
-        const payoutUsd = rawVal > 10 ? Number((rawVal / 700).toFixed(2)) : Number(rawVal.toFixed(2));
-        const category =
-          typeof s.category === "object" && s.category?.name
-            ? String(s.category.name)
-            : String(s.category || "Consumer Survey");
-        return {
-          id: String(s.id || `bl-${idx}`),
-          title: `${category} Survey #${String(s.id || idx + 101).slice(-4)}`,
-          category,
-          durationMinutes: Math.max(1, Math.round(Number(s.loi) || 5)),
-          payoutUsd: payoutUsd > 0 ? payoutUsd : 0.5,
-          rating: Number(s.rating) || 4.8,
-          href:
-            s.click_url ||
-            `https://web.bitlabs.ai?token=${encodeURIComponent(activeToken)}&uid=${encodeURIComponent(uid)}`,
-        };
-      });
-    } catch {
-      return [];
-    }
-  },
-};
-
-if (typeof window !== "undefined") {
-  (window as any).BitLabsSDK = BitLabsSDK;
 }
 
 function safeExtractDateStr(val: any): string {
@@ -165,9 +113,7 @@ export default function Dashboard() {
   const { convert: convertCurrency } = useLiveCurrency(user?.country);
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState<"overview" | "transactions" | "referrals">("overview");
-  const [surveyTab, setSurveyTab] = useState<"cpx" | "bitlabs" | "prime">(() =>
-    typeof window !== "undefined" && window.location.pathname.includes("bitlabs") ? "bitlabs" : "cpx"
-  );
+  const [surveyTab, setSurveyTab] = useState<"cpx" | "prime">("cpx");
   const [activeModalProvider, setActiveModalProvider] = useState<{
     id: string;
     name: string;
@@ -177,10 +123,15 @@ export default function Dashboard() {
   const [iframeLoading, setIframeLoading] = useState(true);
 
   const handleLaunchPrime = () => {
-    const dynamicId = encodeURIComponent(String(user?.id ?? "").trim());
-    const dynamicEmail = encodeURIComponent(String(user?.email ?? "").trim());
-    const dynamicTxId = Date.now().toString();
-    const url = `https://theoremreach.com/respondent_entry/direct?api_key=7538106903cd8f07c19ee71196d0&user_id=${dynamicId}&email=${dynamicEmail}&tx_id=${dynamicTxId}`;
+    if (!user?.id) {
+      toast({
+        title: "Account Loading",
+        description: "Please wait a moment for your user profile to load before launching Prime Surveys.",
+        variant: "destructive",
+      });
+      return;
+    }
+    const url = getPrimeOfferwallUrl(user.id, user.email || "");
     window.open(url, "_blank", "noopener,noreferrer");
   };
 
@@ -261,7 +212,6 @@ export default function Dashboard() {
   const [submissions, setSubmissions] = useState<SubmissionItem[]>([]);
   const [primeSurveys, setPrimeSurveys] = useState<SurveyCardItem[]>([]);
   const [cpxSurveys, setCpxSurveys] = useState<SurveyCardItem[]>([]);
-  const [bitlabsOffers, setBitlabsOffers] = useState<SurveyCardItem[]>([]);
   const [activeInlineSurvey, setActiveInlineSurvey] = useState<{
     url: string;
     title: string;
@@ -271,10 +221,9 @@ export default function Dashboard() {
   const [inlineLoading, setInlineLoading] = useState(false);
   const [iframeKey, setIframeKey] = useState(0);
   const [surveyConfig, setSurveyConfig] = useState<{
-    offerwalls?: { prime?: string; cpx?: string; bitlabs?: string };
+    offerwalls?: { prime?: string; cpx?: string };
     cpxHash?: string;
   }>({});
-  const [bitlabsToken, setBitlabsToken] = useState<string>(BITLABS_TOKEN);
   const [surveysLoading, setSurveysLoading] = useState(true);
   const [loading, setLoading] = useState(true);
 
@@ -283,7 +232,6 @@ export default function Dashboard() {
 
   const userId = user?.id ?? 0;
   const cpxDirectUrl = `/api/surveys/cpx-direct${user?.id ? "?userId=" + user.id : ""}`;
-  const bitlabsOfferwallUrl = `https://web.bitlabs.ai?token=${encodeURIComponent(bitlabsToken)}&uid=${encodeURIComponent(String(userId))}`;
 
   const fetchDashboardData = useCallback(async () => {
     try {
@@ -399,23 +347,8 @@ export default function Dashboard() {
             href: s.url,
           }));
 
-        const blItems: SurveyCardItem[] = list
-          .filter((s: any) => s.provider === "BitLabs")
-          .map((s: any) => ({
-            id: s.id,
-            title: s.title,
-            category: s.category || "BitLabs Survey",
-            durationMinutes: parseInt(s.time) || s.durationMinutes || 10,
-            payoutUsd: parseFloat(String(s.reward).replace(/[^0-9.]/g, "")) || 0.75,
-            coins: s.coins || Math.round((parseFloat(String(s.reward).replace(/[^0-9.]/g, "")) || 0.75) * 1000),
-            rating: s.rating || 4.8,
-            provider: "BitLabs" as const,
-            href: s.url,
-          }));
-
         setPrimeSurveys([]);
         setCpxSurveys(cpxItems);
-        setBitlabsOffers(blItems);
       }
     } catch (err) {
       console.error("Dashboard live surveys error:", err);
@@ -495,28 +428,7 @@ export default function Dashboard() {
     window.open(`https://api.whatsapp.com/send?text=${text}`, "_blank");
   };
 
-  const displayedBitlabsOffers: SurveyCardItem[] = bitlabsOffers;
-  const isBitlabsLive = displayedBitlabsOffers.length > 0;
-
   const surveyProviders = [
-    ...(isBitlabsLive
-      ? [
-          {
-            id: "bitlabs",
-            name: "BitLabs",
-            badge: "Instant Credit",
-            color: "#00d2ff",
-            iconBg: "bg-[#00d2ff]/10 text-[#00d2ff] border-[#00d2ff]/30",
-            availableCount: `${displayedBitlabsOffers.length} Surveys`,
-            rewardRange: "$0.25 - $2.50",
-            avgTime: "5 - 15m",
-            description: "Instant qualifications & auto balance credit",
-            getUrl: (uid: string) =>
-              surveyConfig?.offerwalls?.bitlabs ||
-              `https://web.bitlabs.ai?token=${encodeURIComponent(bitlabsToken)}&uid=${encodeURIComponent(uid)}&email=${encodeURIComponent(user?.email || "")}`,
-          },
-        ]
-      : []),
     {
       id: "cpx",
       name: "CPX Research",
@@ -529,7 +441,7 @@ export default function Dashboard() {
       description: "Global router with partial compensation",
       getUrl: (uid: string) =>
         surveyConfig?.offerwalls?.cpx ||
-        `/api/surveys/cpx-direct?userId=${uid}&email=${encodeURIComponent(user?.email || "")}`,
+        `/api/surveys/cpx-direct?userId=${encodeURIComponent(uid)}&email=${encodeURIComponent(user?.email || "")}`,
     },
     {
       id: "prime",
@@ -548,7 +460,6 @@ export default function Dashboard() {
 
   const cpxProvider = surveyProviders.find((p) => p.id === "cpx")!;
   const primeProvider = surveyProviders.find((p) => p.id === "prime")!;
-  const bitlabsProvider = surveyProviders.find((p) => p.id === "bitlabs");
 
   const handleOpenSurvey = (href: string) => {
     window.open(href, "_blank", "noopener,noreferrer");
@@ -1482,24 +1393,8 @@ export default function Dashboard() {
             </Link>
           </div>
 
-          {/* MOBILE: Small App-Sized Grid (3 columns on mobile, matching requested app icon look) */}
-          <div className="grid grid-cols-3 sm:hidden gap-2.5 mb-4">
-            {!isBitlabsLive && (
-              <div className="flex flex-col items-center justify-center p-3 rounded-2xl bg-[#141414] border border-[#262626] opacity-75 text-center relative overflow-hidden">
-                <span className="text-[8px] font-black uppercase text-amber-400 bg-amber-500/10 border border-amber-500/20 px-1.5 py-0.5 rounded-full mb-1.5 line-clamp-1">
-                  Under Review
-                </span>
-                <div className="w-12 h-12 rounded-2xl border flex items-center justify-center font-black text-sm mb-1.5 bg-[#00d2ff]/10 text-[#00d2ff] border-[#00d2ff]/30">
-                  BI
-                </div>
-                <span className="font-extrabold text-white text-[11px] leading-tight truncate w-full">
-                  BitLabs
-                </span>
-                <span className="text-[9px] font-semibold text-amber-400 mt-0.5">
-                  Coming soon
-                </span>
-              </div>
-            )}
+          {/* MOBILE: Small App-Sized Grid (2 columns for active providers) */}
+          <div className="grid grid-cols-2 sm:hidden gap-2.5 mb-4">
             {surveyProviders.map((provider) => (
               <button
                 key={provider.id}
@@ -1531,39 +1426,7 @@ export default function Dashboard() {
           </div>
 
           {/* TABLET / DESKTOP: Extended Responsive Provider Cards */}
-          <div className="hidden sm:grid sm:grid-cols-3 gap-3 mb-5">
-            {!isBitlabsLive && (
-              <div className="rounded-xl border border-[#262626] bg-[#141414] p-3.5 flex flex-col justify-between shadow-sm opacity-80">
-                <div>
-                  <div className="flex items-start justify-between gap-2 mb-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="h-8 w-8 rounded-xl border flex items-center justify-center font-black text-xs shrink-0 shadow-inner bg-[#00d2ff]/10 text-[#00d2ff] border-[#00d2ff]/30">
-                        BI
-                      </div>
-                      <div className="min-w-0">
-                        <h3 className="font-bold text-white text-xs sm:text-sm truncate">
-                          BitLabs
-                        </h3>
-                        <span className="text-[10px] text-amber-400 font-medium block">
-                          Under Review
-                        </span>
-                      </div>
-                    </div>
-                    <span className="rounded-full border border-amber-500/20 bg-amber-500/10 px-2 py-0.5 text-[9px] font-bold text-amber-400 shrink-0">
-                      Coming Soon
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-[#888888] mb-2.5 leading-snug">
-                    BitLabs is under review - coming soon
-                  </p>
-                </div>
-                <div className="pt-2 border-t border-[#222222] text-center">
-                  <span className="inline-flex w-full items-center justify-center rounded-lg bg-white/5 border border-white/10 text-zinc-400 font-semibold text-xs h-8">
-                    BitLabs is under review - coming soon
-                  </span>
-                </div>
-              </div>
-            )}
+          <div className="hidden sm:grid sm:grid-cols-2 gap-3 mb-5">
             {surveyProviders.map((provider) => (
               <div
                 key={provider.id}
@@ -1637,13 +1500,8 @@ export default function Dashboard() {
                 <span className="text-xs font-bold text-white uppercase tracking-wider">
                   Direct Survey Opportunities
                 </span>
-                {!isBitlabsLive && (
-                  <span className="text-[11px] font-semibold text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2.5 py-0.5 rounded-full">
-                    BitLabs is under review - coming soon
-                  </span>
-                )}
               </div>
-              {/* Provider Filter Pills: Dynamic counts, hide BitLabs pill if not live */}
+              {/* Provider Filter Pills */}
               <div className="flex items-center gap-1.5 bg-[#141414] p-1 rounded-xl border border-[#262626] w-fit">
                 <button
                   type="button"
@@ -1656,19 +1514,6 @@ export default function Dashboard() {
                 >
                   CPX ({cpxSurveys.length})
                 </button>
-                {isBitlabsLive && (
-                  <button
-                    type="button"
-                    onClick={() => setSurveyTab("bitlabs")}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                      surveyTab === "bitlabs"
-                        ? "bg-[#00ff88] text-black"
-                        : "text-[#888888] hover:text-white"
-                    }`}
-                  >
-                    BitLabs ({displayedBitlabsOffers.length})
-                  </button>
-                )}
                 <button
                   type="button"
                   onClick={() => setSurveyTab("prime")}
@@ -1695,10 +1540,10 @@ export default function Dashboard() {
                 ) : cpxSurveys.length === 0 ? (
                   <div className="rounded-2xl bg-[#141414] border border-[#262626] p-6 text-center space-y-3">
                     <p className="text-sm font-bold text-white">
-                      No surveys available right now, check back later
+                      No matched single surveys right now
                     </p>
                     <p className="text-xs text-[#888888] max-w-md mx-auto">
-                      BitLabs is under review - coming soon
+                      Launch the CPX Research offerwall directly or try Prime Surveys to qualify for new studies.
                     </p>
                     <Button
                       size="sm"
@@ -1749,64 +1594,7 @@ export default function Dashboard() {
               </div>
             )}
 
-            {/* BitLabs Offers Tab Content */}
-            {surveyTab === "bitlabs" && (
-              <div>
-                {surveysLoading ? (
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {[1, 2, 3].map((i) => (
-                      <div key={i} className="h-28 rounded-2xl bg-[#141414] border border-[#262626] animate-pulse" />
-                    ))}
-                  </div>
-                ) : displayedBitlabsOffers.length === 0 ? (
-                  <div className="rounded-2xl bg-[#141414] border border-[#262626] p-6 text-center space-y-2">
-                    <p className="text-sm font-bold text-white">
-                      BitLabs is under review - coming soon
-                    </p>
-                    <p className="text-xs text-[#888888] max-w-md mx-auto">
-                      No surveys available right now, check back later
-                    </p>
-                  </div>
-                ) : (
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {displayedBitlabsOffers.map((offer) => (
-                      <div
-                        key={offer.id}
-                        className="bg-[#141414] border border-[#262626] rounded-xl p-3 flex flex-col justify-between gap-2 hover:border-[#00ff88]/40 transition-colors"
-                      >
-                        <div>
-                          <div className="flex items-center justify-between gap-2 mb-1">
-                            <span className="text-[10px] font-bold text-[#888888] uppercase tracking-wider truncate">
-                              {offer.category}
-                            </span>
-                            <span className="inline-flex items-center gap-1 text-[11px] text-amber-400 font-semibold shrink-0">
-                              <Star size={11} className="fill-amber-400 text-amber-400" />
-                              {(offer.rating || 4.8).toFixed(1)}
-                            </span>
-                          </div>
-                          <p className="font-bold text-white text-xs line-clamp-1">{offer.title}</p>
-                          <p className="text-[11px] text-[#888888] mt-0.5 flex items-center gap-1">
-                            <Clock size={11} className="text-[#00ff88]" /> {offer.durationMinutes} mins
-                          </p>
-                        </div>
-                        <div className="pt-2 border-t border-[#222222] flex items-center justify-between gap-2">
-                          <span className="text-sm font-black text-[#00ff88]">
-                            +${Number(offer.payoutUsd).toFixed(2)}
-                          </span>
-                          <Button
-                            size="sm"
-                            onClick={() => handleOpenSurvey(offer.href)}
-                            className="h-7 px-3 text-[11px] bg-[#00ff88] text-black font-black hover:bg-[#00dd77] rounded-lg"
-                          >
-                            Take Offer <ExternalLink size={11} className="ml-1" />
-                          </Button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
+
 
             {/* Prime Surveys Tab Content */}
             {surveyTab === "prime" && (

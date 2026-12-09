@@ -2,6 +2,8 @@ import { Router, type Request, type Response } from "express";
 import crypto from "crypto";
 import { pool } from "@workspace/db";
 import { requireAuth } from "../lib/auth-middleware";
+import { resolveClientIp } from "./surveys";
+import { getPrimeOfferwallUrl, verifyPrimeHash } from "../lib/surveys/prime";
 
 const router = Router();
 
@@ -11,12 +13,16 @@ const CPX_SECRET = process.env.CPX_SECRET || "7pSyJPPfNZYNV2zLirffBdjnTt39SY67";
 const CPX_COIN_RATE = 700; // 700 Coins = $1.00 USD
 const CPX_BONUS_RATE = 70; // 70 Coins = $1.00 USD screenout bonus
 
-// BitLabs Configuration (Web Offerwall Token from BitLabs dashboard)
-const BITLABS_TOKEN = process.env.BITLABS_TOKEN || process.env.BITLABS_APP_TOKEN || '81fdaa8f-fd8c-41e7-9010-459713b88e45';
+// Prime Surveys (TheoremReach) Configuration
+const PRIME_SECRET_KEY = process.env.PRIME_SECRET_KEY || process.env.THEOREMREACH_SECRET_KEY || "";
+const PRIME_COIN_RATE = 700; // 700 Coins = $1.00 USD
+
+// Historical BitLabs Postback Verification Configuration (inactive as live offerwall)
+const BITLABS_TOKEN = process.env.BITLABS_TOKEN || process.env.BITLABS_APP_TOKEN || "";
 const BITLABS_OFFERWALL_TOKEN = BITLABS_TOKEN;
 const BITLABS_SECRET_KEY = process.env.BITLABS_SECRET_KEY || "";
 const BITLABS_S2S_KEY = process.env.BITLABS_S2S_KEY || "";
-const BITLABS_COIN_RATE = 700; // 700 Coins = $1.00 USD
+const BITLABS_COIN_RATE = 700;
 
 function md5(input: string): string {
   return crypto.createHash("md5").update(input).digest("hex");
@@ -378,6 +384,110 @@ router.get("/postback/bitlabs", handleBitlabsPostback);
 router.post("/postback/bitlabs", handleBitlabsPostback);
 
 /**
+ * 2B. PRIME SURVEYS (THEOREMREACH) POSTBACK HANDLER
+ * Route: GET / POST https://tasknest.name.ng/api/postback/prime (and /api/postback/theoremreach)
+ */
+async function handlePrimePostback(req: Request, res: Response) {
+  res.setHeader("Content-Type", "text/plain; charset=utf-8");
+
+  try {
+    const userIdRaw = String(req.query.user_id ?? req.body?.user_id ?? "").trim();
+    const rawTxId = String(req.query.tx_id ?? req.query.transaction_id ?? req.body?.tx_id ?? "").trim();
+    const rewardRaw = req.query.reward ?? req.query.currency ?? req.query.amount ?? req.body?.reward;
+    const hash = String(req.query.hash ?? req.body?.hash ?? "").trim();
+
+    if (!userIdRaw) {
+      res.status(400).send("Missing user_id");
+      return;
+    }
+
+    if (PRIME_SECRET_KEY) {
+      const fullUrl = `${req.protocol}://${req.get("host")}${req.originalUrl}`.replace(/([?&])hash=[^&]*/i, "").replace(/[?&]$/, "");
+      const expected = verifyPrimeHash(fullUrl, PRIME_SECRET_KEY);
+      if (hash && hash !== expected) {
+        res.status(401).send("Invalid hash");
+        return;
+      }
+    }
+
+    const txId = rawTxId || `tr_${userIdRaw}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const userId = parseInt(userIdRaw, 10);
+    const parsedReward = parseFloat(String(rewardRaw ?? "0")) || 0;
+    // TheoremReach sends coins/currency or USD; values > 10 treated as coins (700 coins = $1)
+    const usdCredit =
+      parsedReward > 10
+        ? Number((parsedReward / PRIME_COIN_RATE).toFixed(2))
+        : Number(parsedReward.toFixed(2));
+    const coins =
+      parsedReward > 10 ? Math.round(parsedReward) : Math.round(usdCredit * PRIME_COIN_RATE);
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS "prime_transactions" (
+        "id" serial PRIMARY KEY,
+        "tx_id" text NOT NULL UNIQUE,
+        "user_id" integer NOT NULL,
+        "amount_usd" numeric(15,4) NOT NULL DEFAULT 0,
+        "coins" integer NOT NULL DEFAULT 0,
+        "status" text NOT NULL DEFAULT 'completed',
+        "created_at" timestamp NOT NULL DEFAULT now()
+      );
+    `);
+
+    if (rawTxId) {
+      const existing = await pool.query(
+        `SELECT id FROM "prime_transactions" WHERE "tx_id" = $1 LIMIT 1`,
+        [txId]
+      );
+      if (existing.rows.length > 0) {
+        res.status(200).send("1");
+        return;
+      }
+    }
+
+    await pool.query(
+      `INSERT INTO "prime_transactions" ("tx_id", "user_id", "amount_usd", "coins", "status", "created_at")
+       VALUES ($1, $2, $3, $4, 'completed', now())`,
+      [txId, isNaN(userId) ? 0 : userId, usdCredit, coins]
+    );
+
+    if (!isNaN(userId) && usdCredit > 0) {
+      await pool.query(
+        `UPDATE "users"
+         SET "coins" = COALESCE("coins", 0) + $1,
+             "balance" = COALESCE("balance", 0) + $2
+         WHERE "id" = $3`,
+        [coins, usdCredit, userId]
+      );
+
+      await pool.query(
+        `INSERT INTO "transactions" ("user_id", "type", "amount", "status", "transaction_id", "notes", "created_at")
+         VALUES ($1, $2, $3, $4, $5, $6, now())`,
+        [userId, "survey_credit", usdCredit, "completed", txId, `Prime Surveys (+$${usdCredit.toFixed(2)})`]
+      ).catch(() => {});
+
+      await pool.query(
+        `INSERT INTO "user_inbox" ("user_id", "title", "message", "type", "created_at")
+         VALUES ($1, $2, $3, $4, now())`,
+        [
+          userId,
+          `You earned $${usdCredit.toFixed(2)}!`,
+          `You earned $${usdCredit.toFixed(2)}! Your Prime Surveys reward has been added to your balance.`,
+          "survey_credit",
+        ]
+      ).catch(() => {});
+    }
+
+    res.status(200).send("1");
+  } catch (err) {
+    console.error("Prime Surveys Postback Error:", err);
+    res.status(200).send("1");
+  }
+}
+
+router.get(["/postback/prime", "/postback/theoremreach"], handlePrimePostback);
+router.post(["/postback/prime", "/postback/theoremreach"], handlePrimePostback);
+
+/**
  * 3. LIVE SURVEYS & OFFERS API FOR TASKNEST CARDS ON DASHBOARD
  * Route: GET /api/offerwalls/config & GET /api/offerwalls/surveys
  */
@@ -385,7 +495,7 @@ async function fetchCpxLiveSurveys(userId: number, clientIp: string, userAgent: 
   if (!clientIp) return [];
   const url = `https://live-api.cpx-research.com/api/get-surveys.php?app_id=${CPX_APP_ID}&ext_user_id=${userId}&output_method=api&ip_user=${encodeURIComponent(clientIp)}&user_agent=${encodeURIComponent(userAgent)}&secure_hash=${secureHash}`;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 4500);
+  const timer = setTimeout(() => controller.abort(), 5000);
   try {
     const resp = await fetch(url, { signal: controller.signal });
     clearTimeout(timer);
@@ -393,8 +503,9 @@ async function fetchCpxLiveSurveys(userId: number, clientIp: string, userAgent: 
     const data: any = await resp.json();
     if (Array.isArray(data?.surveys) && data.surveys.length > 0) {
       return data.surveys.slice(0, 12).map((s: any, idx: number) => {
+        const pubUsd = parseFloat(String(s.payout_publisher_usd || "0")) || 0;
         const coins = parseFloat(String(s.payout || "0")) || 0;
-        const usd = Number((coins / CPX_COIN_RATE).toFixed(2));
+        const usd = pubUsd > 0 ? Number(pubUsd.toFixed(2)) : Number((coins / CPX_COIN_RATE).toFixed(2));
         const loi = Number(s.loi) || 5;
         const category = s.category && s.category !== "General" ? s.category : "Consumer Research";
         return {
@@ -402,7 +513,7 @@ async function fetchCpxLiveSurveys(userId: number, clientIp: string, userAgent: 
           title: `${category} Survey #${String(s.id || idx + 101).slice(-4)}`,
           category,
           durationMinutes: loi,
-          payoutUsd: usd > 0 ? usd : Number(parseFloat(String(s.payout_publisher_usd || 0.5)).toFixed(2)),
+          payoutUsd: usd > 0 ? usd : 0.5,
           rating: Number(s.statistics_rating_avg) || 4.6,
           ratingCount: Number(s.statistics_rating_count) || 42,
           href:
@@ -419,77 +530,23 @@ async function fetchCpxLiveSurveys(userId: number, clientIp: string, userAgent: 
   }
 }
 
-async function fetchBitlabsLiveSurveys(userId: number, clientIp: string, userAgent: string, token: string) {
-  if (!token) return [];
-  const ipParam = clientIp ? `&client_ip=${encodeURIComponent(clientIp)}` : "";
-  const url = `https://api.bitlabs.ai/v2/client/surveys?platform=WEB${ipParam}&client_user_agent=${encodeURIComponent(userAgent)}`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 4500);
-  try {
-    const resp = await fetch(url, {
-      headers: {
-        "X-Api-Token": token,
-        "X-User-Id": String(userId),
-        Accept: "application/json",
-      },
-      signal: controller.signal,
-    });
-    clearTimeout(timer);
-    if (!resp.ok) return [];
-    const data: any = await resp.json();
-    const rawSurveys = data?.data?.surveys;
-    if (Array.isArray(rawSurveys) && rawSurveys.length > 0) {
-      return rawSurveys.slice(0, 12).map((s: any, idx: number) => {
-        const rawVal = parseFloat(String(s.cpi ?? s.value ?? "0")) || 0;
-        const payoutUsd = rawVal > 10 ? Number((rawVal / BITLABS_COIN_RATE).toFixed(2)) : Number(rawVal.toFixed(2));
-        const category =
-          typeof s.category === "object" && s.category?.name
-            ? String(s.category.name)
-            : String(s.category || "Consumer Survey");
-        return {
-          id: String(s.id || `bl-${idx}`),
-          title: `${category} Survey #${String(s.id || idx + 101).slice(-4)}`,
-          category,
-          durationMinutes: Math.max(1, Math.round(Number(s.loi) || 5)),
-          payoutUsd: payoutUsd > 0 ? payoutUsd : 0.5,
-          rating: Number(s.rating) || 4.8,
-          href:
-            s.click_url ||
-            `https://web.bitlabs.ai?token=${encodeURIComponent(token)}&uid=${encodeURIComponent(String(userId))}`,
-        };
-      });
-    }
-    return [];
-  } catch {
-    clearTimeout(timer);
-    return [];
-  }
-}
-
 const handleOfferwallsConfig = async (req: Request, res: Response) => {
   try {
     const userId = req.session.userId!;
     const secureHash = md5(`${userId}-${CPX_SECRET}`);
     const cpxIframeUrl = `https://offers.cpx-research.com/index.php?app_id=${CPX_APP_ID}&ext_user_id=${userId}&secure_hash=${secureHash}&subId_1=&subId_2=`;
-    const bitlabsIframeUrl = `https://web.bitlabs.ai?token=${BITLABS_TOKEN}&uid=${userId}`;
-
-    const rawIp = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "")
-      .split(",")[0]
-      .trim();
-    const isLocalIp = !rawIp || rawIp === "::1" || rawIp === "127.0.0.1" || rawIp.startsWith("::ffff:127.");
-    const clientIp = isLocalIp ? "" : rawIp;
+    const clientIp = await resolveClientIp(req);
     const userAgent = String(req.headers["user-agent"] || "Mozilla/5.0");
 
-    const [userRes, cpxSurveys, bitlabsOffers] = await Promise.all([
+    const [userRes, cpxSurveys] = await Promise.all([
       pool.query(
         `SELECT id, email, first_name, balance, COALESCE(coins, 0) AS coins FROM "users" WHERE id = $1 LIMIT 1`,
         [userId]
       ),
       fetchCpxLiveSurveys(userId, clientIp, userAgent, secureHash),
-      fetchBitlabsLiveSurveys(userId, clientIp, userAgent, BITLABS_TOKEN),
     ]);
 
-    const userRow = userRes.rows[0] || { id: userId, balance: 0, coins: 0 };
+    const userRow = userRes.rows[0] || { id: userId, email: "", balance: 0, coins: 0 };
 
     res.json({
       userId,
@@ -501,10 +558,8 @@ const handleOfferwallsConfig = async (req: Request, res: Response) => {
         iframeUrl: cpxIframeUrl,
         surveys: cpxSurveys,
       },
-      bitlabs: {
-        token: BITLABS_TOKEN,
-        iframeUrl: bitlabsIframeUrl,
-        offers: bitlabsOffers,
+      prime: {
+        offerwallUrl: getPrimeOfferwallUrl(userId, userRow.email || ""),
       },
     });
   } catch (err: any) {

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLocation } from "wouter";
 import GoldmailerAuthorize from "@/pages/GoldmailerAuthorize";
@@ -194,10 +195,10 @@ function Router() {
         <ProtectedRoute><Surveys /></ProtectedRoute>
       </Route>
       <Route path="/dashboard/bitlabs">
-        <ProtectedRoute><Dashboard /></ProtectedRoute>
+        <ProtectedRoute><Surveys /></ProtectedRoute>
       </Route>
       <Route path="/bitlabs">
-        <ProtectedRoute><Dashboard /></ProtectedRoute>
+        <ProtectedRoute><Surveys /></ProtectedRoute>
       </Route>
       <Route path="/deposit">
         <ProtectedRoute><Deposit /></ProtectedRoute>
@@ -285,6 +286,74 @@ function NotificationPollerMount() {
 
 
 
+function getOrCreateVisitorId(): string {
+  if (typeof window === "undefined") return "ssr_visitor";
+  try {
+    const existing = localStorage.getItem("tn_visitor_id");
+    if (existing && existing.length >= 8) return existing;
+    const generated =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `tn_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+    localStorage.setItem("tn_visitor_id", generated);
+    return generated;
+  } catch {
+    return `tn_${Date.now().toString(36)}`;
+  }
+}
+
+function RouteAnalyticsTracker() {
+  const [location] = useLocation();
+  const isInitialMount = useRef(true);
+  const lastTrackedPath = useRef<string | null>(null);
+
+  useEffect(() => {
+    const cleanPath = (location || "/").split("?")[0].split("#")[0] || "/";
+    if (lastTrackedPath.current === cleanPath) return;
+    lastTrackedPath.current = cleanPath;
+
+    if (isInitialMount.current) {
+      isInitialMount.current = false;
+    } else {
+      try {
+        const w = window as any;
+        if (typeof w.gtag === "function") {
+          w.gtag("event", "page_view", {
+            page_path: cleanPath,
+            page_location: window.location.href,
+            page_title: document.title,
+          });
+        }
+      } catch {}
+    }
+
+    try {
+      const visitorId = getOrCreateVisitorId();
+      const token =
+        localStorage.getItem("token") ||
+        localStorage.getItem("authToken") ||
+        localStorage.getItem("access_token") ||
+        "";
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+
+      fetch("/api/analytics/pageview", {
+        method: "POST",
+        headers,
+        credentials: "include",
+        keepalive: true,
+        body: JSON.stringify({
+          visitorId,
+          path: cleanPath,
+          referrer: document.referrer || "",
+        }),
+      }).catch(() => {});
+    } catch {}
+  }, [location]);
+
+  return null;
+}
+
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -292,6 +361,7 @@ function App() {
         <TooltipProvider>
           <PageErrorBoundary>
           <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+            <RouteAnalyticsTracker />
             <NotificationPollerMount />
             <AdTagLoader />
             <PopunderAd />

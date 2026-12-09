@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 import { ALL_COUNTRIES } from "@/lib/countries";
 import { taskTypes, TASK_PRICING_OPTIONS } from "@/lib/marketplace";
 import { useToast } from "@/hooks/use-toast";
-import { Trash2, Plus, Check, X, ArrowLeft, ArrowRight, Settings, Users, List, Pencil, ToggleLeft, ToggleRight, MessageSquare, Send, ShieldCheck, ClipboardList, Eye, Clock, Phone, DollarSign, Tv, Bell, Mail, Zap, BellRing, Loader2, Menu, BarChart3, TrendingUp, TrendingDown, Wallet, RefreshCw, Share2, ShieldAlert } from "lucide-react";
+import { Trash2, Plus, Check, X, ArrowLeft, ArrowRight, Settings, Users, List, Pencil, ToggleLeft, ToggleRight, MessageSquare, Send, ShieldCheck, ClipboardList, Eye, Clock, Phone, DollarSign, Tv, Bell, Mail, Zap, BellRing, Loader2, Menu, BarChart3, TrendingUp, TrendingDown, Wallet, RefreshCw, Share2, ShieldAlert, Globe, ExternalLink } from "lucide-react";
 import { Link } from "wouter";
 import { AdminSocialVerifications } from "@/components/AdminSocialVerifications";
 import { resetAdsSettingsCache, resetMasterAdsCache } from "@/components/AdUnit";
@@ -794,6 +794,16 @@ export default function Admin() {
   const [emailTestTo, setEmailTestTo] = useState("1xemailsupportbox@gmail.com");
   const [emailTesting, setEmailTesting] = useState(false);
   const [emailSwitching, setEmailSwitching] = useState(false);
+  const [smtpSaving, setSmtpSaving] = useState(false);
+  const [smtpForm, setSmtpForm] = useState({
+    host: "smtp.gmail.com",
+    port: 587,
+    secure: false,
+    user: "",
+    pass: "",
+    fromEmail: "noreply@tasknest.name.ng",
+    fromName: "TaskNest",
+  });
 
   const { data: emailSettings, refetch: refetchEmailSettings } = useQuery({
     queryKey: ["admin-email-provider-settings"],
@@ -803,19 +813,32 @@ export default function Admin() {
         headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       });
       if (!res.ok) return null;
-      return res.json().catch(() => null);
+      const json = await res.json().catch(() => null);
+      if (json?.smtpConfig) {
+        setSmtpForm((prev) => ({
+          ...prev,
+          host: json.smtpConfig.host || prev.host || "smtp.gmail.com",
+          port: json.smtpConfig.port || 587,
+          secure: Boolean(json.smtpConfig.secure),
+          user: json.smtpConfig.user || "",
+          pass: "",
+          fromEmail: json.smtpConfig.fromEmail || "noreply@tasknest.name.ng",
+          fromName: json.smtpConfig.fromName || "TaskNest",
+        }));
+      }
+      return json;
     },
     enabled: tab === "email",
   });
 
-  const handleSwitchEmailProvider = async (provider: "brevo" | "resend") => {
+  const handleSwitchEmailProvider = async (provider: "brevo" | "resend" | "smtp") => {
     setEmailSwitching(true);
     try {
       const res = await fetch("/api/admin/email-settings", {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ activeProvider: provider }),
+        body: JSON.stringify({ activeProvider: provider, fallbackEnabled: true }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
@@ -831,7 +854,65 @@ export default function Admin() {
     }
   };
 
-  const handleSendEmailTest = async (provider?: "brevo" | "resend") => {
+  const handleSaveSmtpConfig = async () => {
+    setSmtpSaving(true);
+    try {
+      const res = await fetch("/api/admin/email-settings", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({
+          fallbackEnabled: true,
+          smtpConfig: {
+            host: smtpForm.host.trim(),
+            port: Number(smtpForm.port) || 587,
+            secure: Boolean(smtpForm.secure),
+            user: smtpForm.user.trim(),
+            pass: smtpForm.pass || undefined,
+            fromEmail: smtpForm.fromEmail.trim() || smtpForm.user.trim(),
+            fromName: smtpForm.fromName.trim() || "TaskNest",
+          },
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setSmtpForm((p) => ({ ...p, pass: "" }));
+        toast({ title: "SMTP Settings Saved", description: "Provider 3 (SMTP) configured for automatic failover." });
+        refetchEmailSettings();
+      } else {
+        toast({ title: "Error", description: data.error || "Failed to save SMTP settings", variant: "destructive" });
+      }
+    } catch (e: any) {
+      toast({ title: "Error", description: e.message, variant: "destructive" });
+    } finally {
+      setSmtpSaving(false);
+    }
+  };
+
+  const handleResetEmailQuotas = async () => {
+    setEmailSwitching(true);
+    try {
+      const res = await fetch("/api/admin/email-settings/reset-quota", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        toast({ title: "Quotas Reset", description: data.message || "Daily provider counters reset." });
+        refetchEmailSettings();
+      } else {
+        toast({ title: "Error", description: data.error || "Failed to reset quotas", variant: "destructive" });
+      }
+    } catch (e: any) {
+      toast({ title: "Error", description: e.message, variant: "destructive" });
+    } finally {
+      setEmailSwitching(false);
+    }
+  };
+
+  const handleSendEmailTest = async (provider?: "brevo" | "resend" | "smtp") => {
     setEmailTesting(true);
     try {
       const res = await fetch("/api/admin/email-settings/test", {
@@ -843,6 +924,7 @@ export default function Admin() {
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.success) {
         toast({ title: "Email Sent Successfully!", description: data.message });
+        refetchEmailSettings();
       } else {
         toast({ title: "Email Test Result", description: data.error || data.message || "Failed to dispatch test", variant: "destructive" });
       }
@@ -1450,6 +1532,23 @@ export default function Admin() {
     refetchInterval: 15000,
   });
 
+  const { data: trafficAnalytics, refetch: refetchTrafficAnalytics, isFetching: trafficFetching } = useQuery({
+    queryKey: ["admin-traffic-analytics"],
+    queryFn: async () => {
+      try {
+        const headers: Record<string, string> = {};
+        if (token) headers["Authorization"] = `Bearer ${token}`;
+        const res = await fetch("/api/admin/analytics/traffic", { credentials: "include", headers });
+        if (!res.ok) return null;
+        return await res.json();
+      } catch {
+        return null;
+      }
+    },
+    enabled: tab === "analysis",
+    refetchInterval: 30000,
+  });
+
   const payInStats = financialAnalysis?.payIn ?? {
     approvedUsd: 0,
     pendingUsd: 0,
@@ -1718,11 +1817,14 @@ export default function Admin() {
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => refetchFinancialAnalysis()}
+                onClick={() => {
+                  refetchFinancialAnalysis();
+                  if (tab === "analysis") refetchTrafficAnalytics();
+                }}
                 className="p-2 rounded-lg bg-white/5 hover:bg-white/10 border border-border text-muted-foreground hover:text-white transition-colors cursor-pointer"
-                title="Refresh financial metrics"
+                title="Refresh metrics"
               >
-                <RefreshCw size={14} className={analysisFetching ? "animate-spin text-primary" : ""} />
+                <RefreshCw size={14} className={analysisFetching || trafficFetching ? "animate-spin text-primary" : ""} />
               </button>
               {tab !== "analysis" ? (
                 <button
@@ -1822,9 +1924,196 @@ export default function Admin() {
         </div>
         )}
 
-        {/* ── PROFIT, PAY-IN & PAY-OUT ANALYSIS TAB ── */}
+        {/* ── PROFIT, PAY-IN & PAY-OUT + VISITOR TRAFFIC ANALYSIS TAB ── */}
         {tab === "analysis" && (
           <div className="space-y-6">
+            {/* Visitor & Page View Analytics (with Google Analytics G-SMVYQKQ7ES) */}
+            <div className="bg-card border border-border rounded-2xl p-5 space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-border">
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <Globe size={18} className="text-sky-400" />
+                    <h3 className="font-bold text-base text-white">Visitor & Page View Analytics</h3>
+                    <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-bold">
+                      Google Analytics: {trafficAnalytics?.googleAnalytics?.measurementId || "G-SMVYQKQ7ES"}
+                    </span>
+                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/30 font-mono">
+                      GTM: {trafficAnalytics?.googleAnalytics?.gtmId || "GTM-PWZTCVRK"}
+                    </span>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Real-time SPA page view tracking synced with Google Analytics and server-side visitor records.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => refetchTrafficAnalytics()}
+                    className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-border text-xs font-semibold text-zinc-200 flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <RefreshCw size={13} className={trafficFetching ? "animate-spin text-primary" : ""} />
+                    Refresh Traffic
+                  </button>
+                  <a
+                    href="https://analytics.google.com/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-3 py-1.5 rounded-lg bg-primary text-black font-bold text-xs flex items-center gap-1.5 hover:opacity-90"
+                  >
+                    Google Analytics <ExternalLink size={12} />
+                  </a>
+                </div>
+              </div>
+
+              {/* Traffic KPI Strip */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="p-3.5 rounded-xl bg-background/80 border border-border">
+                  <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
+                    <span>Total Page Views</span>
+                    <Eye size={14} className="text-sky-400" />
+                  </div>
+                  <p className="text-xl font-black font-mono tabular-nums text-white">
+                    {Number(trafficAnalytics?.totalPageViews ?? 0).toLocaleString()}
+                  </p>
+                  <p className="text-[11px] text-emerald-400 mt-1 font-mono tabular-nums">
+                    +{Number(trafficAnalytics?.todayPageViews ?? 0).toLocaleString()} today (UTC)
+                  </p>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-background/80 border border-border">
+                  <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
+                    <span>Unique Visitors</span>
+                    <Users size={14} className="text-emerald-400" />
+                  </div>
+                  <p className="text-xl font-black font-mono tabular-nums text-emerald-400">
+                    {Number(trafficAnalytics?.totalUniqueVisitors ?? 0).toLocaleString()}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground mt-1 font-mono tabular-nums">
+                    {Number(trafficAnalytics?.todayUniqueVisitors ?? 0).toLocaleString()} unique today
+                  </p>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-background/80 border border-border">
+                  <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
+                    <span>Last 7 Days</span>
+                    <TrendingUp size={14} className="text-purple-400" />
+                  </div>
+                  <p className="text-xl font-black font-mono tabular-nums text-purple-400">
+                    {Number(trafficAnalytics?.last7dPageViews ?? 0).toLocaleString()} views
+                  </p>
+                  <p className="text-[11px] text-muted-foreground mt-1 font-mono tabular-nums">
+                    {Number(trafficAnalytics?.last7dUniqueVisitors ?? 0).toLocaleString()} visitors
+                  </p>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-background/80 border border-border">
+                  <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
+                    <span>Last 30 Days</span>
+                    <BarChart3 size={14} className="text-amber-400" />
+                  </div>
+                  <p className="text-xl font-black font-mono tabular-nums text-amber-400">
+                    {Number(trafficAnalytics?.last30dPageViews ?? 0).toLocaleString()} views
+                  </p>
+                  <p className="text-[11px] text-muted-foreground mt-1 font-mono tabular-nums">
+                    {Number(trafficAnalytics?.last30dUniqueVisitors ?? 0).toLocaleString()} visitors · {Number(trafficAnalytics?.loggedInVisitors30d ?? 0).toLocaleString()} signed-in
+                  </p>
+                </div>
+              </div>
+
+              {/* 14-Day Daily Visitors & Views + Top Pages / Referrers */}
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                {/* 14-Day Daily Traffic */}
+                <div className="bg-background/60 border border-border rounded-xl p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h4 className="font-bold text-sm text-white">14-Day Visitors & Views</h4>
+                    <span className="text-[10px] text-muted-foreground uppercase">Daily UTC</span>
+                  </div>
+                  {(() => {
+                    const series: Array<{ date: string; pageViews: number; uniqueVisitors: number }> =
+                      Array.isArray(trafficAnalytics?.dailySeries) ? trafficAnalytics.dailySeries : [];
+                    const maxViews = Math.max(...series.map((d) => d.pageViews), 1);
+                    if (series.length === 0) {
+                      return <p className="text-xs text-muted-foreground py-6 text-center">Waiting for traffic data...</p>;
+                    }
+                    return (
+                      <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
+                        {series.slice().reverse().map((row) => (
+                          <div key={row.date} className="flex items-center gap-2 text-xs">
+                            <span className="w-20 shrink-0 font-mono text-zinc-400">{row.date.slice(5)}</span>
+                            <div className="flex-1 h-2.5 rounded-full bg-white/5 overflow-hidden">
+                              <div
+                                className="h-full rounded-full bg-sky-400"
+                                style={{ width: `${Math.max(row.pageViews > 0 ? 6 : 0, Math.round((row.pageViews / maxViews) * 100))}%` }}
+                              />
+                            </div>
+                            <span className="w-24 text-right font-mono tabular-nums text-zinc-200 shrink-0">
+                              {row.pageViews}v / {row.uniqueVisitors}u
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()}
+                </div>
+
+                {/* Top Viewed Pages */}
+                <div className="bg-background/60 border border-border rounded-xl p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h4 className="font-bold text-sm text-white">Top Pages (30d)</h4>
+                    <span className="text-[10px] text-muted-foreground uppercase">Views / Visitors</span>
+                  </div>
+                  {Array.isArray(trafficAnalytics?.topPages) && trafficAnalytics.topPages.length > 0 ? (
+                    <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                      {trafficAnalytics.topPages.map((pg: any) => (
+                        <div key={pg.path} className="flex items-center justify-between gap-2 text-xs border-b border-border/40 pb-1.5">
+                          <span className="font-mono text-zinc-200 truncate">{pg.path}</span>
+                          <span className="font-mono font-bold text-primary shrink-0 tabular-nums">
+                            {pg.pageViews} ({pg.uniqueVisitors})
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground py-6 text-center">No page views recorded yet.</p>
+                  )}
+                </div>
+
+                {/* Top Referrers & Countries */}
+                <div className="bg-background/60 border border-border rounded-xl p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h4 className="font-bold text-sm text-white">Top Referrers (30d)</h4>
+                    <span className="text-[10px] text-muted-foreground uppercase">Visits</span>
+                  </div>
+                  {Array.isArray(trafficAnalytics?.topReferrers) && trafficAnalytics.topReferrers.length > 0 ? (
+                    <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
+                      {trafficAnalytics.topReferrers.map((ref: any) => (
+                        <div key={ref.referrer} className="flex items-center justify-between gap-2 text-xs border-b border-border/40 pb-1.5">
+                          <span className="text-zinc-200 truncate">{ref.referrer}</span>
+                          <span className="font-mono font-bold text-sky-400 shrink-0 tabular-nums">
+                            {ref.visits} ({ref.uniqueVisitors})
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground py-4 text-center">No external referrers yet.</p>
+                  )}
+                  {Array.isArray(trafficAnalytics?.topCountries) && trafficAnalytics.topCountries.length > 0 && (
+                    <div className="pt-2 border-t border-border/60">
+                      <p className="text-[10px] uppercase font-bold text-muted-foreground mb-1.5">Top Visitor Countries</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {trafficAnalytics.topCountries.map((c: any) => (
+                          <span key={c.country} className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-white/5 border border-border text-zinc-200">
+                            {c.country}: {c.uniqueVisitors}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
             {/* Detailed Channel & Profit Breakdown */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
               {/* Pay-In Breakdown Card */}
@@ -3848,189 +4137,304 @@ export default function Admin() {
             <div className="bg-card border border-border rounded-3xl p-6 shadow-sm">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <Mail size={20} className="text-primary" />
-                    <h2 className="text-xl font-black">Email Provider Toggle</h2>
+                    <h2 className="text-xl font-black">3-Tier Email & SMTP Failover</h2>
                     <span className="text-xs px-2.5 py-0.5 rounded-full bg-primary/15 text-primary border border-primary/30 font-bold">
-                      Domain: tasknest.name.ng
+                      Brevo → Resend → SMTP
                     </span>
                   </div>
                   <p className="text-xs text-muted-foreground mt-1">
-                    Select your active transactional mail provider with instant failover protection.
+                    Automatically switches from Provider 1 → Provider 2 → Provider 3 (SMTP) whenever a provider runs out of quota.
                   </p>
                 </div>
-                <Link href="/admin/email">
-                  <Button variant="outline" size="sm" className="gap-1.5 text-xs">
-                    Open Dedicated Page <ArrowRight size={13} />
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={emailSwitching}
+                    onClick={handleResetEmailQuotas}
+                    className="gap-1.5 text-xs"
+                  >
+                    <RefreshCw size={13} /> Reset Daily Quotas
                   </Button>
-                </Link>
+                  <Link href="/admin/email">
+                    <Button variant="outline" size="sm" className="gap-1.5 text-xs">
+                      Open Full Page <ArrowRight size={13} />
+                    </Button>
+                  </Link>
+                </div>
               </div>
 
               {/* Status Banner */}
-              <div className="mt-6 p-5 rounded-2xl bg-background/80 border border-border flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div>
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-primary">Active Provider</span>
-                  <div className="flex items-center gap-3 mt-1">
-                    <h3 className="text-2xl font-black">
-                      {emailSettings?.activeProvider === "resend" ? "Resend" : "Brevo (Sendinblue)"}
-                    </h3>
-                    <span className="px-3 py-0.5 rounded-full text-xs font-black bg-primary/15 text-primary border border-primary/30">
-                      {emailSettings?.activeProvider === "resend" ? "100 / day" : "300 / day"}
-                    </span>
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Sender: <code className="text-foreground font-mono">TaskNest &lt;noreply@tasknest.name.ng&gt;</code> · Auto failover active
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <Button
-                    size="sm"
-                    disabled={emailSwitching || emailSettings?.activeProvider !== "resend"}
-                    onClick={() => handleSwitchEmailProvider("brevo")}
-                    className={emailSettings?.activeProvider !== "resend" ? "bg-primary text-primary-foreground font-bold" : ""}
-                    variant={emailSettings?.activeProvider !== "resend" ? "default" : "outline"}
-                  >
-                    {emailSettings?.activeProvider !== "resend" && <Check size={14} className="mr-1" />}
-                    Use Brevo (300/day)
-                  </Button>
-                  <Button
-                    size="sm"
-                    disabled={emailSwitching || emailSettings?.activeProvider === "resend"}
-                    onClick={() => handleSwitchEmailProvider("resend")}
-                    className={emailSettings?.activeProvider === "resend" ? "bg-primary text-primary-foreground font-bold" : ""}
-                    variant={emailSettings?.activeProvider === "resend" ? "default" : "outline"}
-                  >
-                    {emailSettings?.activeProvider === "resend" && <Check size={14} className="mr-1" />}
-                    Use Resend
-                  </Button>
-                </div>
-              </div>
-
-              {/* Provider Cards */}
-              <div className="grid md:grid-cols-2 gap-6 mt-6">
-                {/* Brevo Card */}
-                <div className={`rounded-2xl p-5 border flex flex-col justify-between ${
-                  emailSettings?.activeProvider !== "resend"
-                    ? "bg-primary/5 border-primary/40 shadow-sm"
-                    : "bg-background/40 border-border"
-                }`}>
-                  <div>
-                    <div className="flex items-center justify-between mb-3">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-10 h-10 rounded-xl bg-blue-500/15 text-blue-400 flex items-center justify-center font-bold">
-                          <Mail size={18} />
+              {(() => {
+                const active = (emailSettings?.activeProvider || "brevo") as "brevo" | "resend" | "smtp";
+                const sentToday = emailSettings?.sentToday || { brevo: 0, resend: 0, smtp: 0 };
+                const limits = emailSettings?.limits || { brevo: 300, resend: 100, smtp: 500 };
+                const exhausted = (emailSettings?.exhaustedProviders || []) as string[];
+                const smtpConfigured = Boolean(emailSettings?.providers?.smtp?.configured);
+                return (
+                  <>
+                    <div className="mt-6 p-5 rounded-2xl bg-background/80 border border-border flex flex-col md:flex-row md:items-center justify-between gap-4">
+                      <div>
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-primary">Active Verification Provider</span>
+                        <div className="flex items-center gap-3 mt-1 flex-wrap">
+                          <h3 className="text-2xl font-black">
+                            {active === "brevo"
+                              ? "Brevo (Provider 1)"
+                              : active === "resend"
+                              ? "Resend (Provider 2)"
+                              : "Custom SMTP (Provider 3)"}
+                          </h3>
+                          <span className="px-3 py-0.5 rounded-full text-xs font-black bg-primary/15 text-primary border border-primary/30">
+                            {sentToday[active] || 0} / {limits[active] || 300} today
+                          </span>
                         </div>
+                        <p className="text-xs text-muted-foreground mt-1">
+                          Chain: <strong>Brevo (1) → Resend (2) → Custom SMTP (3)</strong>
+                          {emailSettings?.lastFailoverReason ? ` · Last switch: ${emailSettings.lastFailoverReason}` : ""}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          size="sm"
+                          disabled={emailSwitching || active === "brevo"}
+                          onClick={() => handleSwitchEmailProvider("brevo")}
+                          className={active === "brevo" ? "bg-primary text-primary-foreground font-bold" : ""}
+                          variant={active === "brevo" ? "default" : "outline"}
+                        >
+                          {active === "brevo" && <Check size={14} className="mr-1" />}
+                          1. Brevo
+                        </Button>
+                        <Button
+                          size="sm"
+                          disabled={emailSwitching || active === "resend"}
+                          onClick={() => handleSwitchEmailProvider("resend")}
+                          className={active === "resend" ? "bg-primary text-primary-foreground font-bold" : ""}
+                          variant={active === "resend" ? "default" : "outline"}
+                        >
+                          {active === "resend" && <Check size={14} className="mr-1" />}
+                          2. Resend
+                        </Button>
+                        <Button
+                          size="sm"
+                          disabled={emailSwitching || active === "smtp" || !smtpConfigured}
+                          onClick={() => handleSwitchEmailProvider("smtp")}
+                          className={active === "smtp" ? "bg-primary text-primary-foreground font-bold" : ""}
+                          variant={active === "smtp" ? "default" : "outline"}
+                        >
+                          {active === "smtp" && <Check size={14} className="mr-1" />}
+                          3. SMTP
+                        </Button>
+                      </div>
+                    </div>
+
+                    {/* 3 Provider Cards */}
+                    <div className="grid md:grid-cols-3 gap-5 mt-6">
+                      {/* Provider 1: Brevo */}
+                      <div className={`rounded-2xl p-5 border flex flex-col justify-between ${
+                        active === "brevo" ? "bg-primary/5 border-primary/40 shadow-sm" : "bg-background/40 border-border"
+                      }`}>
                         <div>
-                          <h4 className="font-bold text-base">Brevo (Sendinblue)</h4>
-                          <span className="text-[11px] text-muted-foreground">REST API v3</span>
+                          <div className="flex items-center justify-between mb-3">
+                            <div className="flex items-center gap-2.5">
+                              <div className="w-9 h-9 rounded-xl bg-blue-500/15 text-blue-400 flex items-center justify-center font-bold">
+                                <Mail size={17} />
+                              </div>
+                              <div>
+                                <span className="text-[10px] font-bold uppercase text-blue-400">Provider 1</span>
+                                <h4 className="font-bold text-sm">Brevo</h4>
+                              </div>
+                            </div>
+                            <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-blue-500/15 text-blue-400 border border-blue-500/30">
+                              {sentToday.brevo}/{limits.brevo}
+                            </span>
+                          </div>
+                          <p className="text-xs text-muted-foreground mb-3">
+                            {exhausted.includes("brevo")
+                              ? "Daily quota reached — auto-switched to Provider 2."
+                              : "Dispatches OTPs first; auto-switches to Resend when quota finishes."}
+                          </p>
+                        </div>
+                        <div className="pt-3 border-t border-border flex gap-2">
+                          <Button
+                            size="sm"
+                            className="flex-1 font-bold text-xs"
+                            disabled={emailSwitching || active === "brevo"}
+                            onClick={() => handleSwitchEmailProvider("brevo")}
+                            variant={active === "brevo" ? "default" : "outline"}
+                          >
+                            {active === "brevo" ? "✓ Active" : "Activate"}
+                          </Button>
+                          <Button size="sm" variant="outline" disabled={emailTesting} onClick={() => handleSendEmailTest("brevo")}>
+                            Test
+                          </Button>
                         </div>
                       </div>
-                      <span className="px-2.5 py-1 rounded-full text-xs font-black bg-blue-500/15 text-blue-400 border border-blue-500/30">
-                        300 emails / day
-                      </span>
-                    </div>
 
-                    <div className="space-y-1.5 text-xs text-muted-foreground my-4">
-                      <p className="flex items-center gap-1.5">
-                        <Check size={13} className="text-primary" /> Free limit of 300 transactional emails/day
-                      </p>
-                      <p className="flex items-center gap-1.5">
-                        <Check size={13} className="text-primary" /> Sender: noreply@tasknest.name.ng
-                      </p>
-                      <p className="flex items-center gap-1.5">
-                        <Check size={13} className="text-primary" /> Automatic fallback to Resend if quota met
-                      </p>
-                    </div>
-
-                    <div className="rounded-xl bg-background/60 border border-border p-3 text-[11px] text-muted-foreground">
-                      <p className="font-semibold text-foreground mb-0.5">Domain Authentication:</p>
-                      Requires SPF & DKIM DNS records on tasknest.name.ng. Auto-fallback routes through Resend if pending.
-                    </div>
-                  </div>
-
-                  <div className="pt-4 mt-4 border-t border-border flex gap-2">
-                    <Button
-                      size="sm"
-                      className="flex-1 font-bold"
-                      disabled={emailSwitching || emailSettings?.activeProvider !== "resend"}
-                      onClick={() => handleSwitchEmailProvider("brevo")}
-                      variant={emailSettings?.activeProvider !== "resend" ? "default" : "outline"}
-                    >
-                      {emailSettings?.activeProvider !== "resend" ? "✓ Active Provider" : "Activate Brevo"}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={emailTesting}
-                      onClick={() => handleSendEmailTest("brevo")}
-                    >
-                      Test Brevo
-                    </Button>
-                  </div>
-                </div>
-
-                {/* Resend Card */}
-                <div className={`rounded-2xl p-5 border flex flex-col justify-between ${
-                  emailSettings?.activeProvider === "resend"
-                    ? "bg-primary/5 border-primary/40 shadow-sm"
-                    : "bg-background/40 border-border"
-                }`}>
-                  <div>
-                    <div className="flex items-center justify-between mb-3">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-10 h-10 rounded-xl bg-emerald-500/15 text-primary flex items-center justify-center font-bold">
-                          <Zap size={18} />
-                        </div>
+                      {/* Provider 2: Resend */}
+                      <div className={`rounded-2xl p-5 border flex flex-col justify-between ${
+                        active === "resend" ? "bg-primary/5 border-primary/40 shadow-sm" : "bg-background/40 border-border"
+                      }`}>
                         <div>
-                          <h4 className="font-bold text-base">Resend</h4>
-                          <span className="text-[11px] text-muted-foreground">SDK & REST</span>
+                          <div className="flex items-center justify-between mb-3">
+                            <div className="flex items-center gap-2.5">
+                              <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-primary flex items-center justify-center font-bold">
+                                <Zap size={17} />
+                              </div>
+                              <div>
+                                <span className="text-[10px] font-bold uppercase text-primary">Provider 2</span>
+                                <h4 className="font-bold text-sm">Resend</h4>
+                              </div>
+                            </div>
+                            <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-primary/15 text-primary border border-primary/30">
+                              {sentToday.resend}/{limits.resend}
+                            </span>
+                          </div>
+                          <p className="text-xs text-muted-foreground mb-3">
+                            {exhausted.includes("resend")
+                              ? "Daily quota reached — auto-switched to Provider 3 (SMTP)."
+                              : "Takes over when Brevo quota finishes; auto-switches to SMTP when full."}
+                          </p>
+                        </div>
+                        <div className="pt-3 border-t border-border flex gap-2">
+                          <Button
+                            size="sm"
+                            className="flex-1 font-bold text-xs"
+                            disabled={emailSwitching || active === "resend"}
+                            onClick={() => handleSwitchEmailProvider("resend")}
+                            variant={active === "resend" ? "default" : "outline"}
+                          >
+                            {active === "resend" ? "✓ Active" : "Activate"}
+                          </Button>
+                          <Button size="sm" variant="outline" disabled={emailTesting} onClick={() => handleSendEmailTest("resend")}>
+                            Test
+                          </Button>
                         </div>
                       </div>
-                      <span className="px-2.5 py-1 rounded-full text-xs font-black bg-primary/15 text-primary border border-primary/30">
-                        100 emails / day
-                      </span>
+
+                      {/* Provider 3: Custom SMTP */}
+                      <div className={`rounded-2xl p-5 border flex flex-col justify-between ${
+                        active === "smtp" ? "bg-primary/5 border-primary/40 shadow-sm" : "bg-background/40 border-border"
+                      }`}>
+                        <div>
+                          <div className="flex items-center justify-between mb-3">
+                            <div className="flex items-center gap-2.5">
+                              <div className="w-9 h-9 rounded-xl bg-purple-500/15 text-purple-400 flex items-center justify-center font-bold">
+                                <Send size={17} />
+                              </div>
+                              <div>
+                                <span className="text-[10px] font-bold uppercase text-purple-400">Provider 3</span>
+                                <h4 className="font-bold text-sm">Custom SMTP</h4>
+                              </div>
+                            </div>
+                            <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-purple-500/15 text-purple-300 border border-purple-500/30">
+                              {sentToday.smtp}/{limits.smtp}
+                            </span>
+                          </div>
+                          <p className="text-xs text-muted-foreground mb-3">
+                            {smtpConfigured
+                              ? `Connected: ${emailSettings?.smtpConfig?.host}:${emailSettings?.smtpConfig?.port}`
+                              : "Configure SMTP below to enable 3rd failover for verification codes."}
+                          </p>
+                        </div>
+                        <div className="pt-3 border-t border-border flex gap-2">
+                          <Button
+                            size="sm"
+                            className="flex-1 font-bold text-xs"
+                            disabled={emailSwitching || active === "smtp" || !smtpConfigured}
+                            onClick={() => handleSwitchEmailProvider("smtp")}
+                            variant={active === "smtp" ? "default" : "outline"}
+                          >
+                            {active === "smtp" ? "✓ Active" : "Activate"}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={emailTesting || !smtpConfigured}
+                            onClick={() => handleSendEmailTest("smtp")}
+                          >
+                            Test
+                          </Button>
+                        </div>
+                      </div>
                     </div>
 
-                    <div className="space-y-1.5 text-xs text-muted-foreground my-4">
-                      <p className="flex items-center gap-1.5">
-                        <Check size={13} className="text-primary" /> Official Resend Node SDK client
-                      </p>
-                      <p className="flex items-center gap-1.5">
-                        <Check size={13} className="text-primary" /> Sender: noreply@tasknest.name.ng
-                      </p>
-                      <p className="flex items-center gap-1.5">
-                        <Check size={13} className="text-primary" /> Automatic fallback to Brevo if errors occur
-                      </p>
+                    {/* SMTP Config Section */}
+                    <div className="mt-6 pt-6 border-t border-border space-y-4">
+                      <div className="flex items-center justify-between flex-wrap gap-2">
+                        <div>
+                          <h4 className="font-bold text-sm">SMTP Settings (Provider 3 Failover)</h4>
+                          <p className="text-xs text-muted-foreground">
+                            Use Gmail SMTP (smtp.gmail.com, port 587 + App Password) or your domain webmail SMTP.
+                          </p>
+                        </div>
+                        {emailSettings?.smtpConfig?.passConfigured && (
+                          <span className="text-[11px] font-bold text-primary bg-primary/10 border border-primary/30 px-2.5 py-0.5 rounded-full">
+                            SMTP Password Saved
+                          </span>
+                        )}
+                      </div>
+                      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                        <Input
+                          placeholder="SMTP Host (e.g. smtp.gmail.com)"
+                          value={smtpForm.host}
+                          onChange={(e) => setSmtpForm((p) => ({ ...p, host: e.target.value }))}
+                          className="h-9 text-xs"
+                        />
+                        <Input
+                          type="number"
+                          placeholder="Port (587 or 465)"
+                          value={smtpForm.port}
+                          onChange={(e) => {
+                            const portVal = Number(e.target.value) || 587;
+                            setSmtpForm((p) => ({ ...p, port: portVal, secure: portVal === 465 ? true : p.secure }));
+                          }}
+                          className="h-9 text-xs"
+                        />
+                        <select
+                          value={smtpForm.secure ? "ssl" : "starttls"}
+                          onChange={(e) => setSmtpForm((p) => ({ ...p, secure: e.target.value === "ssl" }))}
+                          className="h-9 rounded-md border border-input bg-background px-3 text-xs"
+                        >
+                          <option value="starttls">STARTTLS (Port 587)</option>
+                          <option value="ssl">SSL/TLS (Port 465)</option>
+                        </select>
+                        <Input
+                          placeholder="SMTP Username / Email"
+                          value={smtpForm.user}
+                          onChange={(e) => setSmtpForm((p) => ({ ...p, user: e.target.value }))}
+                          className="h-9 text-xs"
+                        />
+                        <Input
+                          type="password"
+                          placeholder={emailSettings?.smtpConfig?.passConfigured ? "•••••• (leave blank to keep)" : "SMTP Password / App Password"}
+                          value={smtpForm.pass}
+                          onChange={(e) => setSmtpForm((p) => ({ ...p, pass: e.target.value }))}
+                          className="h-9 text-xs"
+                        />
+                        <Input
+                          placeholder="From Email (e.g. noreply@tasknest.name.ng)"
+                          value={smtpForm.fromEmail}
+                          onChange={(e) => setSmtpForm((p) => ({ ...p, fromEmail: e.target.value }))}
+                          className="h-9 text-xs"
+                        />
+                      </div>
+                      <div className="flex justify-end">
+                        <Button
+                          size="sm"
+                          disabled={smtpSaving || !smtpForm.host.trim() || !smtpForm.user.trim()}
+                          onClick={handleSaveSmtpConfig}
+                          className="font-bold text-xs"
+                        >
+                          {smtpSaving ? "Saving SMTP..." : "Save SMTP Configuration"}
+                        </Button>
+                      </div>
                     </div>
-
-                    <div className="rounded-xl bg-background/60 border border-border p-3 text-[11px] text-muted-foreground">
-                      <p className="font-semibold text-foreground mb-0.5">Reliable Failover:</p>
-                      Ensures instant delivery for verification OTPs even during high registration volumes.
-                    </div>
-                  </div>
-
-                  <div className="pt-4 mt-4 border-t border-border flex gap-2">
-                    <Button
-                      size="sm"
-                      className="flex-1 font-bold"
-                      disabled={emailSwitching || emailSettings?.activeProvider === "resend"}
-                      onClick={() => handleSwitchEmailProvider("resend")}
-                      variant={emailSettings?.activeProvider === "resend" ? "default" : "outline"}
-                    >
-                      {emailSettings?.activeProvider === "resend" ? "✓ Active Provider" : "Activate Resend"}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={emailTesting}
-                      onClick={() => handleSendEmailTest("resend")}
-                    >
-                      Test Resend
-                    </Button>
-                  </div>
-                </div>
-              </div>
+                  </>
+                );
+              })()}
 
               {/* Test Dispatch Console */}
               <div className="mt-6 pt-6 border-t border-border">
@@ -4048,7 +4452,7 @@ export default function Admin() {
                     onClick={() => handleSendEmailTest()}
                     className="font-bold gap-1 text-xs"
                   >
-                    <Send size={13} /> {emailTesting ? "Dispatching..." : "Send Test (Active Provider)"}
+                    <Send size={13} /> {emailTesting ? "Dispatching..." : "Send Test (Auto Failover)"}
                   </Button>
                 </div>
               </div>
