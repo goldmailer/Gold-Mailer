@@ -16,6 +16,8 @@ export interface IpqsIpCheckResult {
   checked: boolean;
   blocked: boolean;
   reason?: string;
+  apiMessage?: string;
+  errorReason?: "no_key" | "disabled" | "private_ip" | "http_error" | "api_error" | "network_error";
   fraudScore?: number;
   proxy?: boolean;
   vpn?: boolean;
@@ -28,6 +30,8 @@ export interface IpqsIpCheckResult {
 
 export interface IpqsEmailCheckResult {
   checked: boolean;
+  apiMessage?: string;
+  errorReason?: "no_key" | "http_error" | "api_error" | "network_error";
   valid?: boolean;
   disposable?: boolean;
   fraudScore?: number;
@@ -200,30 +204,47 @@ async function incrementIpqsStats(blocked: boolean) {
 export async function checkIpQuality(ip: string, options?: { force?: boolean }): Promise<IpqsIpCheckResult> {
   const { key } = await resolveIpqsApiKey();
   const config = await getIpqsConfig();
-  if (!key || (!config.enabled && !options?.force)) {
-    return { checked: false, blocked: false };
+  if (!key) {
+    return { checked: false, blocked: false, errorReason: "no_key", apiMessage: "No IPQS API key configured." };
+  }
+  if (!config.enabled && !options?.force) {
+    return { checked: false, blocked: false, errorReason: "disabled" };
   }
   const cleanIp = String(ip || "").trim();
   if (!cleanIp || (!options?.force && isLocalOrPrivateIp(cleanIp))) {
-    return { checked: false, blocked: false };
+    return { checked: false, blocked: false, errorReason: "private_ip" };
   }
 
   try {
-    const url = `https://www.ipqualityscore.com/api/json/ip/${encodeURIComponent(key)}/${encodeURIComponent(
+    const url = `https://www.ipqualityscore.com/api/json/ip?ip=${encodeURIComponent(
       cleanIp
-    )}?strictness=1&allow_public_access_points=true&fast=true&mobile=true`;
+    )}&strictness=1&allow_public_access_points=true&fast=true&mobile=true`;
 
     const resp = await fetch(url, {
       method: "GET",
-      headers: { Accept: "application/json" },
+      headers: {
+        Accept: "application/json",
+        "ipqs-key": key,
+      },
       signal: AbortSignal.timeout(7_000),
     });
-    if (!resp.ok) {
-      return { checked: false, blocked: false };
-    }
     const data: any = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      return {
+        checked: false,
+        blocked: false,
+        errorReason: "http_error",
+        apiMessage: String(data?.message || `IPQS HTTP ${resp.status}`),
+      };
+    }
     if (!data?.success) {
-      return { checked: false, blocked: false, rawSuccess: false };
+      return {
+        checked: false,
+        blocked: false,
+        rawSuccess: false,
+        errorReason: "api_error",
+        apiMessage: String(data?.message || "IPQS rejected the request."),
+      };
     }
 
     const fraudScore = Number(data.fraud_score ?? 0);
@@ -260,28 +281,49 @@ export async function checkIpQuality(ip: string, options?: { force?: boolean }):
       recentAbuse: Boolean(data.recent_abuse),
       rawSuccess: true,
     };
-  } catch {
-    return { checked: false, blocked: false };
+  } catch (err: any) {
+    return {
+      checked: false,
+      blocked: false,
+      errorReason: "network_error",
+      apiMessage: String(err?.message || "Failed to connect to IPQualityScore API."),
+    };
   }
 }
 
 export async function checkEmailQuality(email: string): Promise<IpqsEmailCheckResult> {
   const { key } = await resolveIpqsApiKey();
   const cleanEmail = String(email || "").trim();
-  if (!key || !cleanEmail) return { checked: false };
+  if (!key) return { checked: false, errorReason: "no_key", apiMessage: "No IPQS API key configured." };
+  if (!cleanEmail) return { checked: false };
 
   try {
-    const url = `https://www.ipqualityscore.com/api/json/email/${encodeURIComponent(key)}/${encodeURIComponent(
+    const url = `https://www.ipqualityscore.com/api/json/email?email=${encodeURIComponent(
       cleanEmail
-    )}?fast=true&timeout=5`;
+    )}&fast=true&timeout=5`;
     const resp = await fetch(url, {
       method: "GET",
-      headers: { Accept: "application/json" },
+      headers: {
+        Accept: "application/json",
+        "ipqs-key": key,
+      },
       signal: AbortSignal.timeout(7_000),
     });
-    if (!resp.ok) return { checked: false };
     const data: any = await resp.json().catch(() => ({}));
-    if (!data?.success) return { checked: false };
+    if (!resp.ok) {
+      return {
+        checked: false,
+        errorReason: "http_error",
+        apiMessage: String(data?.message || `IPQS HTTP ${resp.status}`),
+      };
+    }
+    if (!data?.success) {
+      return {
+        checked: false,
+        errorReason: "api_error",
+        apiMessage: String(data?.message || "IPQS rejected the email lookup."),
+      };
+    }
     return {
       checked: true,
       valid: Boolean(data.valid),
@@ -290,7 +332,11 @@ export async function checkEmailQuality(email: string): Promise<IpqsEmailCheckRe
       recentAbuse: Boolean(data.recent_abuse),
       suspect: Boolean(data.suspect),
     };
-  } catch {
-    return { checked: false };
+  } catch (err: any) {
+    return {
+      checked: false,
+      errorReason: "network_error",
+      apiMessage: String(err?.message || "Failed to reach IPQS email API."),
+    };
   }
 }

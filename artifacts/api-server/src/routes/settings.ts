@@ -14,6 +14,7 @@ import {
   checkIpQuality,
   extractClientIp,
   getIpqsAdminConfig,
+  resolveIpqsApiKey,
   saveIpqsSettings,
 } from "../lib/ipqs";
 
@@ -267,6 +268,11 @@ router.post("/admin/settings/ipqs", requireAdmin, async (req, res) => {
 // POST /admin/settings/ipqs/test — Test IPQS reputation lookup on an IP or email
 router.post("/admin/settings/ipqs/test", requireAdmin, async (req, res) => {
   try {
+    const { key } = await resolveIpqsApiKey();
+    if (!key) {
+      res.status(400).json({ error: "No IPQS API key is saved yet. Paste your API key and click Save first." });
+      return;
+    }
     const ip = String(req.body?.ip || "").trim() || extractClientIp(req) || "8.8.8.8";
     const email = String(req.body?.email || "").trim();
     const [ipResult, emailResult] = await Promise.all([
@@ -274,7 +280,8 @@ router.post("/admin/settings/ipqs/test", requireAdmin, async (req, res) => {
       email ? checkEmailQuality(email) : Promise.resolve(null),
     ]);
     if (!ipResult.checked && !(emailResult && emailResult.checked)) {
-      res.status(400).json({ error: "Save your IPQS API key first or verify the IPQS account key is active." });
+      const detail = ipResult.apiMessage || emailResult?.apiMessage || "Verify the IPQS account key is active.";
+      res.status(400).json({ error: `IPQS API response: ${detail}` });
       return;
     }
     res.json({ success: true, ip, ipResult, emailResult });

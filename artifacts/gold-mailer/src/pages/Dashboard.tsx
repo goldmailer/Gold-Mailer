@@ -34,6 +34,9 @@ import {
   Zap,
   Plus,
   Briefcase,
+  Play,
+  ArrowRight,
+  ShieldCheck,
 } from "lucide-react";
 import { getPrimeOfferwallUrl } from "../lib/surveys/prime";
 import { Sidebar } from "@/components/Sidebar";
@@ -122,18 +125,22 @@ export default function Dashboard() {
   const [modalUrl, setModalUrl] = useState<string>("");
   const [iframeLoading, setIframeLoading] = useState(true);
 
-  const handleLaunchPrime = () => {
-    if (!user?.id) {
-      toast({
-        title: "Account Loading",
-        description: "Please wait a moment for your user profile to load before launching Prime Surveys.",
-        variant: "destructive",
-      });
-      return;
+  const isInsideIframe = typeof window !== "undefined" && window.self !== window.top;
+
+  const resolvedSurveyUserId = useMemo(() => {
+    if ((user as any)?.uid) return String((user as any).uid);
+    if (user?.id) return String(user.id);
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("userId");
+      if (saved) return saved;
     }
-    const url = getPrimeOfferwallUrl(user.id, user.email || "");
-    window.open(url, "_blank", "noopener,noreferrer");
-  };
+    return "1";
+  }, [user]);
+
+  const primeOfferwallUrl = useMemo(
+    () => getPrimeOfferwallUrl(user?.id ?? resolvedSurveyUserId, user?.email || ""),
+    [user?.id, user?.email, resolvedSurveyUserId]
+  );
 
   const handleStartProviderSurvey = (provider: {
     id: string;
@@ -141,11 +148,7 @@ export default function Dashboard() {
     iconBg: string;
     getUrl: (uid: string) => string;
   }) => {
-    if (provider.id === "prime") {
-      handleLaunchPrime();
-      return;
-    }
-    const uid = String(user?.id || 1);
+    const uid = String(user?.id || resolvedSurveyUserId || 1);
     const url = provider.getUrl(uid);
     window.open(url, "_blank", "noopener,noreferrer");
   };
@@ -460,10 +463,10 @@ export default function Dashboard() {
       badge: "TheoremReach",
       color: "#a855f7",
       iconBg: "bg-[#a855f7]/10 text-[#a855f7] border-[#a855f7]/30",
-      availableCount: "Available",
-      rewardRange: "$3.00",
+      availableCount: "Tap Start to Enter",
+      rewardRange: "$0.50 - $3.00",
       avgTime: "Up to 15m",
-      description: "Click Launch to check available surveys",
+      description: "Tap Start to enter TheoremReach offerwall",
       getUrl: (uid: string) =>
         getPrimeOfferwallUrl(user?.id ?? uid, user?.email || ""),
     },
@@ -1408,34 +1411,63 @@ export default function Dashboard() {
 
           {/* MOBILE: Small App-Sized Grid (2 columns for active providers) */}
           <div className="grid grid-cols-2 sm:hidden gap-2.5 mb-4">
-            {surveyProviders.map((provider) => (
-              <button
-                key={provider.id}
-                type="button"
-                onClick={() => handleStartProviderSurvey(provider)}
-                className="group flex flex-col items-center justify-center p-3 rounded-2xl bg-[#141414] border border-[#262626] hover:border-[#00ff88]/50 active:scale-95 transition-all text-center relative overflow-hidden"
-              >
-                {/* Mini badge */}
-                <span className="text-[8px] font-black uppercase text-[#00ff88] bg-[#00ff88]/10 border border-[#00ff88]/20 px-1.5 py-0.5 rounded-full mb-1.5 line-clamp-1">
-                  {provider.badge}
-                </span>
-                {/* App icon */}
-                <div
-                  className={`w-12 h-12 rounded-2xl border flex items-center justify-center font-black text-sm mb-1.5 shadow-md group-hover:scale-105 transition-transform ${provider.iconBg}`}
+            {surveyProviders.map((provider) =>
+              provider.id === "prime" ? (
+                <a
+                  key={provider.id}
+                  href={primeOfferwallUrl}
+                  target={isInsideIframe ? "_blank" : "_self"}
+                  rel="noopener noreferrer"
+                  data-prevent-ad="true"
+                  className="group flex flex-col items-center justify-center p-3 rounded-2xl bg-[#141414] border border-[#a855f7]/35 hover:border-[#a855f7] active:scale-95 transition-all text-center relative overflow-hidden"
                 >
-                  {provider.name.slice(0, 2).toUpperCase()}
-                </div>
-                {/* Name */}
-                <span className="font-extrabold text-white text-[11px] leading-tight truncate w-full">
-                  {provider.name}
-                </span>
-                {/* Reward */}
-                <span className="text-[10px] font-black text-[#00ff88] mt-0.5 tabular-nums">
-                  {provider.rewardRange.split(" - ")[1] || provider.rewardRange}
-                </span>
-                <span className="text-[8px] text-[#888888]">{provider.avgTime}</span>
-              </button>
-            ))}
+                  <span className="text-[8px] font-black uppercase text-[#d8b4fe] bg-[#a855f7]/15 border border-[#a855f7]/30 px-1.5 py-0.5 rounded-full mb-1.5 line-clamp-1">
+                    {provider.badge}
+                  </span>
+                  <div
+                    className={`w-12 h-12 rounded-2xl border flex items-center justify-center font-black text-sm mb-1.5 shadow-md group-hover:scale-105 transition-transform ${provider.iconBg}`}
+                  >
+                    TR
+                  </div>
+                  <span className="font-extrabold text-white text-[11px] leading-tight truncate w-full">
+                    {provider.name}
+                  </span>
+                  <span className="text-[10px] font-black text-[#00ff88] mt-0.5 tabular-nums">
+                    {provider.rewardRange}
+                  </span>
+                  <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-[#a855f7] px-2.5 py-0.5 text-[9px] font-black text-white">
+                    <Play size={8} className="fill-current" /> Tap Start
+                  </span>
+                </a>
+              ) : (
+                <button
+                  key={provider.id}
+                  type="button"
+                  onClick={() => handleStartProviderSurvey(provider)}
+                  className="group flex flex-col items-center justify-center p-3 rounded-2xl bg-[#141414] border border-[#262626] hover:border-[#00ff88]/50 active:scale-95 transition-all text-center relative overflow-hidden"
+                >
+                  {/* Mini badge */}
+                  <span className="text-[8px] font-black uppercase text-[#00ff88] bg-[#00ff88]/10 border border-[#00ff88]/20 px-1.5 py-0.5 rounded-full mb-1.5 line-clamp-1">
+                    {provider.badge}
+                  </span>
+                  {/* App icon */}
+                  <div
+                    className={`w-12 h-12 rounded-2xl border flex items-center justify-center font-black text-sm mb-1.5 shadow-md group-hover:scale-105 transition-transform ${provider.iconBg}`}
+                  >
+                    {provider.name.slice(0, 2).toUpperCase()}
+                  </div>
+                  {/* Name */}
+                  <span className="font-extrabold text-white text-[11px] leading-tight truncate w-full">
+                    {provider.name}
+                  </span>
+                  {/* Reward */}
+                  <span className="text-[10px] font-black text-[#00ff88] mt-0.5 tabular-nums">
+                    {provider.rewardRange.split(" - ")[1] || provider.rewardRange}
+                  </span>
+                  <span className="text-[8px] text-[#888888]">{provider.avgTime}</span>
+                </button>
+              )
+            )}
           </div>
 
           {/* TABLET / DESKTOP: Extended Responsive Provider Cards */}
@@ -1485,17 +1517,30 @@ export default function Dashboard() {
                   </div>
                 </div>
                 <div className="grid grid-cols-4 gap-1.5 pt-1">
-                  <Button
-                    size="sm"
-                    onClick={() => handleStartProviderSurvey(provider)}
-                    className="col-span-3 bg-[#00ff88] text-black hover:bg-[#00dd77] font-bold rounded-lg text-xs h-8 cursor-pointer shadow-sm"
-                  >
-                    Start Survey
-                  </Button>
+                  {provider.id === "prime" ? (
+                    <a
+                      href={primeOfferwallUrl}
+                      target={isInsideIframe ? "_blank" : "_self"}
+                      rel="noopener noreferrer"
+                      data-prevent-ad="true"
+                      className="col-span-3 inline-flex items-center justify-center gap-1.5 bg-[#a855f7] hover:bg-[#9333ea] text-white font-bold rounded-lg text-xs h-8 cursor-pointer shadow-sm transition-colors"
+                    >
+                      <Play size={11} className="fill-current" /> Start Offerwall
+                    </a>
+                  ) : (
+                    <Button
+                      size="sm"
+                      onClick={() => handleStartProviderSurvey(provider)}
+                      className="col-span-3 bg-[#00ff88] text-black hover:bg-[#00dd77] font-bold rounded-lg text-xs h-8 cursor-pointer shadow-sm"
+                    >
+                      Start Survey
+                    </Button>
+                  )}
                   <a
-                    href={provider.getUrl(String(user?.id || 1))}
+                    href={provider.id === "prime" ? primeOfferwallUrl : provider.getUrl(String(user?.id || resolvedSurveyUserId || 1))}
                     target="_blank"
                     rel="noopener noreferrer"
+                    data-prevent-ad="true"
                     className="col-span-1 border border-white/10 bg-white/5 hover:bg-white/10 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white transition-colors h-8"
                     title={`Open ${provider.name} in new tab`}
                   >
@@ -1532,11 +1577,11 @@ export default function Dashboard() {
                   onClick={() => setSurveyTab("prime")}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                     surveyTab === "prime"
-                      ? "bg-[#00ff88] text-black"
+                      ? "bg-[#a855f7] text-white"
                       : "text-[#888888] hover:text-white"
                   }`}
                 >
-                  Prime Surveys
+                  TheoremReach
                 </button>
               </div>
             </div>
@@ -1556,15 +1601,26 @@ export default function Dashboard() {
                       No matched single surveys right now
                     </p>
                     <p className="text-xs text-[#888888] max-w-md mx-auto">
-                      Launch the CPX Research offerwall directly or try Prime Surveys to qualify for new studies.
+                      Launch the CPX Research offerwall directly or tap Start to enter the TheoremReach Offerwall.
                     </p>
-                    <Button
-                      size="sm"
-                      onClick={() => handleStartProviderSurvey(cpxProvider)}
-                      className="px-4 py-2 rounded-xl bg-[#00ff88] text-black font-extrabold text-xs hover:bg-[#00dd77] transition-all cursor-pointer h-8 shadow-sm"
-                    >
-                      Open CPX Research
-                    </Button>
+                    <div className="flex flex-wrap items-center justify-center gap-2.5">
+                      <Button
+                        size="sm"
+                        onClick={() => handleStartProviderSurvey(cpxProvider)}
+                        className="px-4 py-2 rounded-xl bg-[#00ff88] text-black font-extrabold text-xs hover:bg-[#00dd77] transition-all cursor-pointer h-8 shadow-sm"
+                      >
+                        Open CPX Research
+                      </Button>
+                      <a
+                        href={primeOfferwallUrl}
+                        target={isInsideIframe ? "_blank" : "_self"}
+                        rel="noopener noreferrer"
+                        data-prevent-ad="true"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#a855f7] hover:bg-[#9333ea] text-white font-extrabold text-xs transition-all cursor-pointer h-8 shadow-sm"
+                      >
+                        <Play size={11} className="fill-current" /> Start TheoremReach
+                      </a>
+                    </div>
                   </div>
                 ) : (
                   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -1607,65 +1663,54 @@ export default function Dashboard() {
               </div>
             )}
 
-
-
-            {/* Prime Surveys Tab Content */}
+            {/* TheoremReach / Prime Surveys Start Gate Content */}
             {surveyTab === "prime" && (
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                <div className="group rounded-xl border border-[#262626] bg-[#141414] p-3.5 hover:border-[#a855f7]/40 transition-all duration-200 flex flex-col justify-between shadow-sm">
-                  <div>
-                    <div className="flex items-start justify-between gap-2 mb-2">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="h-8 w-8 rounded-xl border flex items-center justify-center font-black text-xs shrink-0 shadow-inner bg-[#a855f7]/10 text-[#a855f7] border-[#a855f7]/30">
-                          PR
-                        </div>
-                        <div className="min-w-0">
-                          <h3 className="font-bold text-white text-xs sm:text-sm truncate group-hover:text-[#a855f7] transition-colors">
-                            Prime Surveys
-                          </h3>
-                          <span className="text-[10px] text-[#888888] font-medium block">
-                            Click Launch to check available surveys
-                          </span>
-                        </div>
-                      </div>
-                      <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[9px] font-bold text-zinc-300 shrink-0">
-                        TheoremReach
+              <div className="rounded-2xl border border-[#a855f7]/35 bg-gradient-to-br from-[#171222] via-[#141414] to-[#101613] p-5 sm:p-6 shadow-md">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
+                  <div className="space-y-2 max-w-xl">
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-full bg-[#a855f7]/15 border border-[#a855f7]/30 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#d8b4fe]">
+                        TheoremReach &bull; Prime Surveys
+                      </span>
+                      <span className="text-[11px] font-bold text-[#00ff88]">$0.50 – $3.00+</span>
+                    </div>
+                    <h3 className="text-base sm:text-lg font-black text-white">
+                      Tap Start to Enter the TheoremReach Offerwall
+                    </h3>
+                    <p className="text-xs text-zinc-400 leading-relaxed">
+                      TheoremReach opens in its dedicated offerwall session so your profile matches and survey walls display reliably.
+                      Rewards credit automatically to your wallet.
+                    </p>
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-zinc-400 pt-0.5">
+                      <span className="inline-flex items-center gap-1">
+                        <CheckCircle2 size={12} className="text-[#00ff88]" /> Instant Payouts
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <ShieldCheck size={12} className="text-[#a855f7]" /> Respondent ID #{resolvedSurveyUserId}
                       </span>
                     </div>
-                    <p className="text-[11px] text-[#888888] mb-2.5 leading-snug">
-                      Click Launch to check available surveys
-                    </p>
-                    <div className="flex items-center justify-between text-[11px] border-t border-[#222222] pt-2 mb-2.5">
-                      <div>
-                        <span className="text-[9px] uppercase font-bold text-[#666666] block">Reward</span>
-                        <span className="font-extrabold text-[#00ff88] text-xs tabular-nums">
-                          $3.00
-                        </span>
-                      </div>
-                      <div className="text-right">
-                        <span className="text-[9px] uppercase font-bold text-[#666666] block">Time</span>
-                        <span className="text-zinc-300 font-semibold text-xs">
-                          Up to 15m
-                        </span>
-                      </div>
-                    </div>
                   </div>
-                  <div className="grid grid-cols-4 gap-1.5 pt-1">
-                    <Button
-                      size="sm"
-                      onClick={handleLaunchPrime}
-                      className="col-span-3 bg-[#a855f7] hover:bg-[#9333ea] text-white font-bold rounded-lg text-xs h-8 cursor-pointer shadow-sm flex items-center justify-center gap-1.5"
+                  <div className="flex flex-col sm:flex-row md:flex-col gap-2 shrink-0">
+                    <a
+                      href={primeOfferwallUrl}
+                      target={isInsideIframe ? "_blank" : "_self"}
+                      rel="noopener noreferrer"
+                      data-prevent-ad="true"
+                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#a855f7] hover:bg-[#9333ea] active:scale-[0.98] text-white px-6 py-3 text-xs sm:text-sm font-black transition-all cursor-pointer shadow-lg shadow-[#a855f7]/25"
                     >
-                      Launch Prime Offerwall
-                    </Button>
-                    <button
-                      type="button"
-                      onClick={handleLaunchPrime}
-                      className="col-span-1 border border-white/10 bg-white/5 hover:bg-white/10 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white transition-colors h-8 cursor-pointer"
-                      title="Open Prime Offerwall in new tab"
+                      <Play size={14} className="fill-current" />
+                      Start Offerwall
+                      <ArrowRight size={14} />
+                    </a>
+                    <a
+                      href={primeOfferwallUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-prevent-ad="true"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-zinc-300 px-4 py-2 text-[11px] font-bold transition-colors"
                     >
-                      <ExternalLink size={13} />
-                    </button>
+                      Open in New Tab <ExternalLink size={12} />
+                    </a>
                   </div>
                 </div>
               </div>

@@ -611,6 +611,7 @@ export default function Admin() {
   const [savingIpqs, setSavingIpqs] = useState(false);
   const [testingIpqs, setTestingIpqs] = useState(false);
   const [ipqsTestResult, setIpqsTestResult] = useState<any>(null);
+  const [ipqsTestError, setIpqsTestError] = useState<string | null>(null);
 
   const applyIpqsResponse = (d: any) => {
     if (!d) return;
@@ -1103,16 +1104,20 @@ export default function Admin() {
   const handleTestIpqs = async () => {
     setTestingIpqs(true);
     setIpqsTestResult(null);
+    setIpqsTestError(null);
     try {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (token) headers["Authorization"] = `Bearer ${token}`;
       if (ipqsKeyInput.trim()) {
-        await fetch("/api/admin/settings/ipqs", {
+        const saveRes = await fetch("/api/admin/settings/ipqs", {
           method: "POST",
           credentials: "include",
           headers,
           body: JSON.stringify({ apiKey: ipqsKeyInput.trim() }),
         });
+        const saveData = await saveRes.json().catch(() => ({}));
+        if (!saveRes.ok) throw new Error(saveData.error || "Failed to save IPQS API key");
+        applyIpqsResponse(saveData);
         setIpqsKeyInput("");
       }
       const res = await fetch("/api/admin/settings/ipqs/test", {
@@ -1129,7 +1134,9 @@ export default function Admin() {
         description: `Fraud score: ${data.ipResult?.fraudScore ?? 0}/100 · Country: ${data.ipResult?.countryCode || "US"}`,
       });
     } catch (err: any) {
-      toast({ title: "Test Failed", description: err.message, variant: "destructive" });
+      const msg = err?.message || "IPQS test check failed";
+      setIpqsTestError(msg);
+      toast({ title: "Test Failed", description: msg, variant: "destructive" });
     } finally {
       setTestingIpqs(false);
     }
@@ -4368,6 +4375,12 @@ export default function Admin() {
                   {String(Boolean(ipqsTestResult.ipResult?.vpn))} · Proxy:{" "}
                   {String(Boolean(ipqsTestResult.ipResult?.proxy))} · Country:{" "}
                   {ipqsTestResult.ipResult?.countryCode || "N/A"}
+                </div>
+              )}
+
+              {ipqsTestError && (
+                <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+                  {ipqsTestError}
                 </div>
               )}
 

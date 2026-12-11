@@ -20,6 +20,8 @@ import {
   TrendingUp,
   ShieldCheck,
   Zap,
+  Play,
+  ArrowRight,
 } from "lucide-react";
 
 export interface SurveyItem {
@@ -49,11 +51,14 @@ export default function Surveys() {
   const { formatDual } = useLiveCurrency(user?.country);
   const [surveys, setSurveys] = useState<SurveyItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [activeSurveyTab, setActiveSurveyTab] = useState<"cpx" | "theoremreach">("cpx");
 
   // Active Offerwall Modal State
   const [activeModalProvider, setActiveModalProvider] = useState<ProviderInfo | null>(null);
   const [modalUrl, setModalUrl] = useState<string>("");
   const [iframeLoading, setIframeLoading] = useState(true);
+
+  const isInsideIframe = typeof window !== "undefined" && window.self !== window.top;
 
   // Real user identifier from token or session
   const realUserId = useMemo(() => {
@@ -73,6 +78,11 @@ export default function Surveys() {
     }
     return "1";
   }, [user]);
+
+  const primeOfferwallUrl = useMemo(
+    () => getPrimeOfferwallUrl(user?.id ?? realUserId, user?.email || ""),
+    [user?.id, user?.email, realUserId]
+  );
 
   const cpxRealCount = surveys.filter((s) => s.provider === "CPX").length;
 
@@ -95,25 +105,20 @@ export default function Surveys() {
       badge: "TheoremReach",
       color: "#a855f7",
       iconBg: "bg-[#a855f7]/10 text-[#a855f7] border-[#a855f7]/30",
-      availableCount: "Available",
+      availableCount: "Tap Start to Enter",
       rewardRange: "$0.50 - $3.00",
       avgTime: "Up to 15m",
-      description: "Direct TheoremReach research platform matching high-paying profiles.",
+      description: "Tap Start to enter the TheoremReach offerwall directly and unlock matched paid surveys.",
       getUrl: (uid) => getPrimeOfferwallUrl(user?.id ?? uid, user?.email || ""),
     },
   ];
 
   const handleStartSurvey = (provider: ProviderInfo) => {
     const uid = (user as any)?.uid || (user as any)?.id || realUserId;
-    if (provider.id === "prime") {
-      const url = getPrimeOfferwallUrl(user?.id ?? uid, user?.email || "");
-      window.open(url, "_blank", "noopener,noreferrer");
-      return;
-    }
     const url = provider.getUrl(String(uid));
     setModalUrl(url);
     setActiveModalProvider(provider);
-    setIframeLoading(true);
+    setIframeLoading(provider.id !== "prime");
   };
 
   const closeModal = () => {
@@ -250,17 +255,30 @@ export default function Surveys() {
                 </div>
 
                 <div className="grid grid-cols-4 gap-2 pt-2 border-t border-white/5">
-                  <Button
-                    size="sm"
-                    onClick={() => handleStartSurvey(provider)}
-                    className="col-span-3 bg-[#00ff88] text-black hover:bg-[#00dd77] font-bold rounded-lg text-xs h-8 cursor-pointer shadow-sm"
-                  >
-                    Start Survey
-                  </Button>
+                  {provider.id === "prime" ? (
+                    <a
+                      href={primeOfferwallUrl}
+                      target={isInsideIframe ? "_blank" : "_self"}
+                      rel="noopener noreferrer"
+                      data-prevent-ad="true"
+                      className="col-span-3 inline-flex items-center justify-center gap-1.5 bg-[#a855f7] hover:bg-[#9333ea] text-white font-bold rounded-lg text-xs h-8 cursor-pointer shadow-sm transition-colors"
+                    >
+                      <Play size={12} className="fill-current" /> Start Offerwall
+                    </a>
+                  ) : (
+                    <Button
+                      size="sm"
+                      onClick={() => handleStartSurvey(provider)}
+                      className="col-span-3 bg-[#00ff88] text-black hover:bg-[#00dd77] font-bold rounded-lg text-xs h-8 cursor-pointer shadow-sm"
+                    >
+                      Start Survey
+                    </Button>
+                  )}
                   <a
-                    href={provider.getUrl(realUserId)}
+                    href={provider.id === "prime" ? primeOfferwallUrl : provider.getUrl(realUserId)}
                     target="_blank"
                     rel="noopener noreferrer"
+                    data-prevent-ad="true"
                     className="col-span-1 border border-white/10 bg-white/5 hover:bg-white/10 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white transition-colors h-8"
                     title={`Open ${provider.name} in new tab`}
                   >
@@ -272,21 +290,93 @@ export default function Surveys() {
           </div>
         </section>
 
-        {/* INDIVIDUAL SURVEYS FEED */}
+        {/* INDIVIDUAL SURVEYS & THEOREMREACH OFFERWALL */}
         <section>
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <div>
               <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                <Zap size={18} className="text-[#00ff88]" /> Live Single Surveys
+                <Zap size={18} className="text-[#00ff88]" /> Live Surveys & Offerwalls
               </h2>
               <p className="text-xs text-zinc-400">
-                Direct single surveys matched live from CPX Research and Prime Surveys.
+                Complete live CPX surveys or tap Start to enter the TheoremReach Offerwall.
               </p>
             </div>
-            <span className="text-xs font-semibold text-zinc-400">{surveys.length} Available</span>
+            <div className="flex items-center gap-1.5 bg-[#121212] p-1 rounded-xl border border-white/10 w-fit">
+              <button
+                type="button"
+                onClick={() => setActiveSurveyTab("cpx")}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  activeSurveyTab === "cpx"
+                    ? "bg-[#00ff88] text-black"
+                    : "text-zinc-400 hover:text-white"
+                }`}
+              >
+                CPX Surveys ({surveys.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveSurveyTab("theoremreach")}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  activeSurveyTab === "theoremreach"
+                    ? "bg-[#a855f7] text-white"
+                    : "text-zinc-400 hover:text-white"
+                }`}
+              >
+                TheoremReach Offerwall
+              </button>
+            </div>
           </div>
 
-          {loading ? (
+          {activeSurveyTab === "theoremreach" ? (
+            <div className="rounded-2xl border border-[#a855f7]/35 bg-gradient-to-br from-[#161220] via-[#121212] to-[#0f1411] p-6 sm:p-8 shadow-xl">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+                <div className="space-y-2.5 max-w-xl">
+                  <div className="inline-flex items-center gap-2 rounded-full bg-[#a855f7]/15 border border-[#a855f7]/30 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#d8b4fe]">
+                    <Sparkles size={12} /> TheoremReach &bull; Prime Surveys
+                  </div>
+                  <h3 className="text-xl sm:text-2xl font-black text-white">
+                    Tap Start to Enter the TheoremReach Offerwall
+                  </h3>
+                  <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+                    TheoremReach requires a direct offerwall session to display personalized surveys for your profile.
+                    Tap the Start button below to enter the offerwall and earn{" "}
+                    <span className="font-bold text-[#00ff88]">$0.50 – $3.00+</span> per completed survey.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] text-zinc-400">
+                    <span className="inline-flex items-center gap-1.5">
+                      <CheckCircle2 size={13} className="text-[#00ff88]" /> Auto-credits wallet
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <ShieldCheck size={13} className="text-[#a855f7]" /> Respondent ID #{realUserId}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row md:flex-col gap-2.5 shrink-0">
+                  <a
+                    href={primeOfferwallUrl}
+                    target={isInsideIframe ? "_blank" : "_self"}
+                    rel="noopener noreferrer"
+                    data-prevent-ad="true"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#a855f7] hover:bg-[#9333ea] active:scale-[0.98] text-white px-7 py-3.5 text-sm font-black transition-all cursor-pointer shadow-lg shadow-[#a855f7]/30"
+                  >
+                    <Play size={16} className="fill-current" />
+                    Start Offerwall
+                    <ArrowRight size={15} />
+                  </a>
+                  <a
+                    href={primeOfferwallUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-prevent-ad="true"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-zinc-200 px-5 py-2.5 text-xs font-bold transition-colors"
+                  >
+                    Open in New Tab <ExternalLink size={13} />
+                  </a>
+                </div>
+              </div>
+            </div>
+          ) : loading ? (
             <div className="rounded-2xl border border-white/10 bg-[#141414] p-12 text-center">
               <RefreshCw size={28} className="animate-spin text-[#00ff88] mx-auto mb-3" />
               <p className="text-sm text-zinc-300 font-semibold">Fetching live surveys from CPX Research...</p>
@@ -297,7 +387,7 @@ export default function Surveys() {
               <div>
                 <p className="text-base font-bold text-white">No single surveys matching your region right now</p>
                 <p className="text-xs text-zinc-400 mt-1">
-                  CPX Research and Prime Surveys offerwalls have additional inventory available directly.
+                  Tap Start below to enter the TheoremReach or CPX Research offerwall directly.
                 </p>
               </div>
               <div className="flex flex-wrap items-center justify-center gap-3">
@@ -305,17 +395,19 @@ export default function Surveys() {
                   href={cpxDirectUrl}
                   target="_blank"
                   rel="noopener noreferrer"
+                  data-prevent-ad="true"
                   className="inline-flex items-center gap-2 rounded-xl bg-[#ff8800] hover:bg-[#e07700] text-black px-6 py-3 text-xs font-black transition-all cursor-pointer shadow-lg shadow-[#ff8800]/20"
                 >
                   Open CPX Direct <ExternalLink size={14} />
                 </a>
                 <a
-                  href={getPrimeOfferwallUrl(user?.id ?? realUserId, user?.email || "")}
-                  target="_blank"
+                  href={primeOfferwallUrl}
+                  target={isInsideIframe ? "_blank" : "_self"}
                   rel="noopener noreferrer"
+                  data-prevent-ad="true"
                   className="inline-flex items-center gap-2 rounded-xl bg-[#a855f7] hover:bg-[#9333ea] text-white px-6 py-3 text-xs font-black transition-all cursor-pointer shadow-lg shadow-[#a855f7]/20"
                 >
-                  Open Prime Surveys <ExternalLink size={14} />
+                  <Play size={13} className="fill-current" /> Start TheoremReach Offerwall
                 </a>
               </div>
             </div>
@@ -360,6 +452,7 @@ export default function Surveys() {
                       href={survey.url}
                       target="_blank"
                       rel="noopener noreferrer"
+                      data-prevent-ad="true"
                       className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 hover:bg-[#00ff88] hover:text-black px-4 py-2 text-xs font-bold text-white transition-all cursor-pointer"
                     >
                       Start Survey <ExternalLink size={13} />
