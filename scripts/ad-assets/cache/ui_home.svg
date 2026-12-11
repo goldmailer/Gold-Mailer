@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="540" height="960" viewBox="0 0 540 960">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#07130e"/>
+      <stop offset="100%" stop-color="#0c1d16"/>
+    </linearGradient>
+    <linearGradient id="heroGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f291e"/>
+      <stop offset="100%" stop-color="#091a13"/>
+    </linearGradient>
+    <linearGradient id="btnGreen" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#00ff88"/>
+      <stop offset="100%" stop-color="#10b981"/>
+    </linearGradient>
+    <linearGradient id="goldCard" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2a200a"/>
+      <stop offset="100%" stop-color="#171307"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Outer Dark Frame -->
+  <rect x="0" y="0" width="540" height="960" rx="34" fill="url(#bgGrad)" stroke="#1f3b2e" stroke-width="4"/>
+
+  <!-- Mobile Status + Browser Bar -->
+  <rect x="14" y="14" width="512" height="50" rx="18" fill="#0d1b15" stroke="#1e3a2d" stroke-width="1.5"/>
+  <circle cx="38" cy="39" r="6" fill="#00ff88"/>
+  <text x="54" y="44" font-family="Liberation Sans" font-size="16" font-weight="bold" fill="#e5e7eb">tasknest.name.ng/dashboard</text>
+  <rect x="394" y="25" width="120" height="28" rx="14" fill="#00ff88" fill-opacity="0.14" stroke="#00ff88" stroke-opacity="0.4"/>
+  <text x="454" y="43" text-anchor="middle" font-family="Liberation Sans" font-size="12" font-weight="bold" fill="#00ff88">LIVE VERIFIED</text>
+
+  <!-- App Header Bar -->
+  <rect x="14" y="74" width="512" height="58" rx="14" fill="#0b1813" stroke="#1b3428" stroke-width="1"/>
+  <rect x="28" y="87" width="32" height="32" rx="9" fill="#00ff88"/>
+  <text x="44" y="109" text-anchor="middle" font-family="Liberation Sans" font-size="16" font-weight="bold" fill="#04120c">TN</text>
+  <text x="72" y="103" font-family="Liberation Sans" font-size="20" font-weight="bold" fill="#ffffff">TaskNest</text>
+  <text x="72" y="120" font-family="Liberation Sans" font-size="11" fill="#86efac">Global Earn &amp; Ads Marketplace</text>
+  <rect x="366" y="88" width="144" height="30" rx="10" fill="#132a20" stroke="#00ff88" stroke-opacity="0.45"/>
+  <text x="438" y="108" text-anchor="middle" font-family="Liberation Sans" font-size="12" font-weight="bold" fill="#00ff88">EARNINGS MODE</text>
+
+  <!-- Dynamic Screen Content -->
+  
+      <!-- Wallet Summary Card -->
+      <rect x="18" y="148" width="504" height="164" rx="20" fill="url(#heroGrad)" stroke="#00ff88" stroke-opacity="0.45" stroke-width="1.5"/>
+      <text x="38" y="180" font-family="Liberation Sans" font-size="13" font-weight="bold" fill="#9ca3af">AVAILABLE EARNINGS BALANCE</text>
+      <text x="38" y="228" font-family="Liberation Sans" font-size="44" font-weight="bold" fill="#00ff88">$142.80</text>
+      <text x="220" y="224" font-family="Liberation Sans" font-size="17" font-weight="bold" fill="#d1fae5">≈ ₦228,480 NGN</text>
+      <rect x="38" y="250" width="222" height="44" rx="12" fill="url(#btnGreen)"/>
+      <text x="149" y="278" text-anchor="middle" font-family="Liberation Sans" font-size="16" font-weight="bold" fill="#04120c">Withdraw Now</text>
+      <rect x="276" y="250" width="226" height="44" rx="12" fill="#11291f" stroke="#00ff88" stroke-opacity="0.5"/>
+      <text x="389" y="278" text-anchor="middle" font-family="Liberation Sans" font-size="15" font-weight="bold" fill="#ffffff">Switch to Ads Mode</text>
+
+      <!-- Live Quick Stats Row -->
+      <rect x="18" y="328" width="160" height="88" rx="14" fill="#10211a" stroke="#1e3c2f"/>
+      <text x="34" y="356" font-family="Liberation Sans" font-size="12" fill="#9ca3af">TASKS OPEN</text>
+      <text x="34" y="392" font-family="Liberation Sans" font-size="28" font-weight="bold" fill="#ffffff">540+</text>
+
+      <rect x="190" y="328" width="160" height="88" rx="14" fill="#10211a" stroke="#1e3c2f"/>
+      <text x="206" y="356" font-family="Liberation Sans" font-size="12" fill="#9ca3af">SURVEYS LIVE</text>
+      <text x="206" y="392" font-family="Liberation Sans" font-size="28" font-weight="bold" fill="#38bdf8">CPX &amp; Prime</text>
+
+      <rect x="362" y="328" width="160" height="88" rx="14" fill="#10211a" stroke="#1e3c2f"/>
+      <text x="378" y="356" font-family="Liberation Sans" font-size="12" fill="#9ca3af">PAYOUT SPEED</text>
+      <text x="378" y="392" font-family="Liberation Sans" font-size="26" font-weight="bold" fill="#fbbf24">&lt; 24 Hours</text>
+
+      <!-- Active Earning Cards -->
+      <text x="22" y="448" font-family="Liberation Sans" font-size="16" font-weight="bold" fill="#ffffff">HOT DAILY TASKS &amp; OFFERS</text>
+
+      <rect x="18" y="464" width="504" height="96" rx="16" fill="#0e1e17" stroke="#224234"/>
+      <rect x="34" y="484" width="52" height="52" rx="14" fill="#00ff88" fill-opacity="0.16"/>
+      <text x="60" y="516" text-anchor="middle" font-family="Liberation Sans" font-size="18" font-weight="bold" fill="#00ff88">IG</text>
+      <text x="102" y="502" font-family="Liberation Sans" font-size="16" font-weight="bold" fill="#ffffff">Follow &amp; Like Brand Page + Proof</text>
+      <text x="102" y="524" font-family="Liberation Sans" font-size="13" fill="#9ca3af">AI Screenshot Check · Instant Credit</text>
+      <rect x="410" y="492" width="94" height="38" rx="10" fill="#00ff88"/>
+      <text x="457" y="517" text-anchor="middle" font-family="Liberation Sans" font-size="15" font-weight="bold" fill="#04120c">+$0.45</text>
+
+      <rect x="18" y="574" width="504" height="96" rx="16" fill="#0e1e17" stroke="#224234"/>
+      <rect x="34" y="594" width="52" height="52" rx="14" fill="#38bdf8" fill-opacity="0.18"/>
+      <text x="60" y="626" text-anchor="middle" font-family="Liberation Sans" font-size="18" font-weight="bold" fill="#38bdf8">SV</text>
+      <text x="102" y="612" font-family="Liberation Sans" font-size="16" font-weight="bold" fill="#ffffff">TheoremReach &amp; CPX Daily Survey</text>
+      <text x="102" y="634" font-family="Liberation Sans" font-size="13" fill="#9ca3af">4 Min Opinion Survey · Cash Credit</text>
+      <rect x="410" y="602" width="94" height="38" rx="10" fill="#38bdf8"/>
+      <text x="457" y="627" text-anchor="middle" font-family="Liberation Sans" font-size="15" font-weight="bold" fill="#04101c">+$2.50</text>
+
+      <rect x="18" y="684" width="504" height="96" rx="16" fill="#0e1e17" stroke="#224234"/>
+      <rect x="34" y="704" width="52" height="52" rx="14" fill="#fbbf24" fill-opacity="0.18"/>
+      <text x="60" y="736" text-anchor="middle" font-family="Liberation Sans" font-size="18" font-weight="bold" fill="#fbbf24">AI</text>
+      <text x="102" y="722" font-family="Liberation Sans" font-size="16" font-weight="bold" fill="#ffffff">Post 10+ Microjobs With AI Studio</text>
+      <text x="102" y="744" font-family="Liberation Sans" font-size="13" fill="#9ca3af">Hire Real Workers From $0.05/Task</text>
+      <rect x="410" y="712" width="94" height="38" rx="10" fill="#fbbf24"/>
+      <text x="457" y="737" text-anchor="middle" font-family="Liberation Sans" font-size="15" font-weight="bold" fill="#171002">LAUNCH</text>
+
+      <!-- Live Payout Strip -->
+      <rect x="18" y="796" width="504" height="68" rx="14" fill="#091912" stroke="#00ff88" stroke-opacity="0.3"/>
+      <circle cx="44" cy="830" r="7" fill="#00ff88"/>
+      <text x="64" y="825" font-family="Liberation Sans" font-size="14" font-weight="bold" fill="#ffffff">Recent Payout: Amaka K. withdrew $45.00</text>
+      <text x="64" y="846" font-family="Liberation Sans" font-size="12" fill="#86efac">Verified Paystack Bank &amp; USDT Crypto Settlement</text>
+    
+
+  <!-- Bottom Navigation Bar -->
+  <rect x="14" y="882" width="512" height="68" rx="20" fill="#0a1611" stroke="#1e3a2d" stroke-width="1.5"/>
+  
+        <circle cx="54" cy="912" r="7" fill="none" stroke="#9ca3af" stroke-width="2.2"/>
+        <text x="54" y="942" text-anchor="middle" font-family="Liberation Sans" font-size="11" font-weight="normal" fill="#9ca3af">Withdraw</text>
+      
+
+        <circle cx="162" cy="912" r="7" fill="none" stroke="#9ca3af" stroke-width="2.2"/>
+        <text x="162" y="942" text-anchor="middle" font-family="Liberation Sans" font-size="11" font-weight="normal" fill="#9ca3af">Profile</text>
+      
+
+          <circle cx="270" cy="908" r="24" fill="#00ff88"/>
+          <rect x="262" y="902" width="16" height="14" rx="2" fill="#05130d"/>
+          <polygon points="259,904 270,894 281,904" fill="#05130d"/>
+          <text x="270" y="947" text-anchor="middle" font-family="Liberation Sans" font-size="11" font-weight="bold" fill="#00ff88">Home</text>
+        
+
+        <circle cx="378" cy="912" r="7" fill="none" stroke="#9ca3af" stroke-width="2.2"/>
+        <text x="378" y="942" text-anchor="middle" font-family="Liberation Sans" font-size="11" font-weight="normal" fill="#9ca3af">Tasks</text>
+      
+
+        <circle cx="486" cy="912" r="7" fill="none" stroke="#9ca3af" stroke-width="2.2"/>
+        <text x="486" y="942" text-anchor="middle" font-family="Liberation Sans" font-size="11" font-weight="normal" fill="#9ca3af">Surveys</text>
+      
+</svg>

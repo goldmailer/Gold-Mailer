@@ -2402,8 +2402,8 @@ export default function Admin() {
       <main className="max-w-6xl mx-auto px-4 py-6">
         <AdminErrorBoundary>
 
-        {/* Live Executive Pay-In, Pay-Out & Profit Summary Strip (STRICTLY ONLY ON /admin ROUTE) */}
-        {((typeof window !== "undefined" && window.location.pathname.toLowerCase().startsWith("/admin") && window.location.pathname.toLowerCase() !== "/admin-login")) && (
+        {/* Live Executive Pay-In, Pay-Out & Profit Summary Strip (STRICTLY ONLY ON Profit & Cashflow Analysis Option) */}
+        {tab === "analysis" && (
         <div className="mb-6 bg-card/60 border border-border rounded-2xl p-4 sm:p-5">
           <div className="flex items-center justify-between flex-wrap gap-3 mb-4">
             <div>
@@ -2420,30 +2420,20 @@ export default function Admin() {
                 type="button"
                 onClick={() => {
                   refetchFinancialAnalysis();
-                  if (tab === "analysis") refetchTrafficAnalytics();
+                  refetchTrafficAnalytics();
                 }}
                 className="p-2 rounded-lg bg-white/5 hover:bg-white/10 border border-border text-muted-foreground hover:text-white transition-colors cursor-pointer"
                 title="Refresh metrics"
               >
                 <RefreshCw size={14} className={analysisFetching || trafficFetching ? "animate-spin text-primary" : ""} />
               </button>
-              {tab !== "analysis" ? (
-                <button
-                  type="button"
-                  onClick={() => setTab("analysis")}
-                  className="px-3 py-1.5 rounded-lg bg-primary text-black font-bold text-xs hover:opacity-90 transition-opacity cursor-pointer"
-                >
-                  Open Full Analysis →
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setTab("users")}
-                  className="px-3 py-1.5 rounded-lg bg-white/10 text-white font-semibold text-xs hover:bg-white/15 transition-colors cursor-pointer"
-                >
-                  Back to Users
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => setTab("users")}
+                className="px-3 py-1.5 rounded-lg bg-white/10 text-white font-semibold text-xs hover:bg-white/15 transition-colors cursor-pointer"
+              >
+                Back to Users
+              </button>
             </div>
           </div>
 
@@ -5824,7 +5814,8 @@ export default function Admin() {
               if (
                 !String(v.title || "").toLowerCase().includes(q) &&
                 !String(v.topic || "").toLowerCase().includes(q) &&
-                !String(v.headline || "").toLowerCase().includes(q)
+                !String(v.headline || "").toLowerCase().includes(q) &&
+                !String(v.presenter || "").toLowerCase().includes(q)
               ) {
                 return false;
               }
@@ -6105,6 +6096,11 @@ export default function Admin() {
                             <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-muted text-muted-foreground">
                               {vid.styleLabel}
                             </span>
+                            {vid.presenter && (
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">
+                                {vid.presenter}
+                              </span>
+                            )}
                             <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-500/10 text-amber-300">
                               {vid.topic}
                             </span>

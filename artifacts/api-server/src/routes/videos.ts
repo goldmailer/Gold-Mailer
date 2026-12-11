@@ -81,6 +81,10 @@ router.get("/admin/videos", requireAdmin, async (_req, res) => {
       durationSeconds: Number(v.durationSeconds || 10),
       style: String(v.style || "10s-virtual"),
       styleLabel: String(v.styleLabel || "10s Virtual Ad"),
+      presenter: v.presenter ? String(v.presenter) : undefined,
+      presenterKey: v.presenterKey ? String(v.presenterKey) : undefined,
+      presenterName: v.presenterName ? String(v.presenterName) : undefined,
+      uiScreen: v.uiScreen ? String(v.uiScreen) : undefined,
       filename: String(v.filename || `${v.id}.mp4`),
       url: String(v.url || `/promo-videos/${v.filename}`),
       sizeBytes: Number(v.sizeBytes || 0),
@@ -209,31 +213,103 @@ router.post("/admin/videos/generate", requireAdmin, async (req, res) => {
       return;
     }
 
-    const filters = [
-      `drawbox=x=36:y=84:w=648:h=1112:color=0x11221b@0.95:t=fill`,
-      `drawbox=x=36:y=84:w=648:h=1112:color=0x00ff88@0.75:t=3`,
-      `drawbox=x=110:y=155:w=500:h=58:color=0x00ff88@0.18:t=fill`,
-      `drawtext=fontfile=${FONT_BOLD}:text='${safeFilterText(topic).toUpperCase()}':fontcolor=0x00ff88:fontsize=24:x=(w-text_w)/2:y=172`,
-      `drawtext=fontfile=${FONT_BOLD}:text='TASKNEST':fontcolor=white:fontsize=58:x=(w-text_w)/2:y=295`,
-      `drawtext=fontfile=${FONT_BOLD}:text='${headline}':fontcolor=0x00ff88:fontsize=38:x=(w-text_w)/2:y=445`,
-      `drawtext=fontfile=${FONT_BOLD}:text='${subline}':fontcolor=white:fontsize=30:x=(w-text_w)/2:y=565`,
-      `drawbox=x=86:y=920:w=548:h=102:color=0x00ff88:t=fill`,
-      `drawtext=fontfile=${FONT_BOLD}:text='${cta}':fontcolor=0x04120c:fontsize=28:x=(w-text_w)/2:y=956`,
-      `drawbox=x=36:y=1186:w='648*t/${durationSeconds}':h=10:color=0x00ff88:t=fill`,
+    const cacheDirCandidates = [
+      path.resolve(process.cwd(), "scripts/ad-assets/cache"),
+      path.resolve(__routesDir, "../../../../scripts/ad-assets/cache"),
     ];
-
-    const args = [
-      "-y",
-      "-f", "lavfi", "-i", `color=c=0x091611:s=720x1280:d=${durationSeconds}:r=15`,
-      "-f", "lavfi", "-i", `sine=frequency=440:duration=${durationSeconds}`,
-      "-vf", filters.join(","),
-      "-af", `volume=0.03,afade=t=in:st=0:d=0.4,afade=t=out:st=${durationSeconds - 0.5}:d=0.5`,
-      "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28", "-pix_fmt", "yuv420p",
-      "-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart", "-shortest",
-      outPath,
+    const audioDirCandidates = [
+      path.resolve(process.cwd(), "scripts/ad-audio-cache"),
+      path.resolve(__routesDir, "../../../../scripts/ad-audio-cache"),
     ];
+    const assetsCache = cacheDirCandidates.find((d) => fs.existsSync(d)) || "";
+    const audioCache = audioDirCandidates.find((d) => fs.existsSync(d)) || "";
 
-    await execFileAsync("ffmpeg", args, { maxBuffer: 1024 * 1024 });
+    const topicUiMap: Record<string, string> = {
+      "TaskNest Sign Up": "ui_signup",
+      "GoldMailer Sign Up": "ui_signup",
+      "Withdraw & Deposit": "ui_wallet",
+      "Surveys & Tasks": "ui_surveys_tasks",
+      "Post Tasks & Jobs": "ui_ai_post",
+      "AI Multi-Task Post": "ui_ai_post",
+      "TaskNest Ecosystem": "ui_ecosystem",
+    };
+    const presenterList = [
+      { key: "woman", label: "Woman · Amaka", base: "woman_presenter" },
+      { key: "man", label: "Man · Daniel", base: "man_presenter" },
+      { key: "boy", label: "Boy · Tobi", base: "boy_presenter" },
+      { key: "girl", label: "Girl · Zara", base: "girl_presenter" },
+    ];
+    const pickedPres = presenterList[Math.floor(Math.random() * presenterList.length)];
+    const uiKey = topicUiMap[topic] || "ui_home";
+    const bgPath = assetsCache ? path.join(assetsCache, `bg-${pickedPres.base}.jpg`) : "";
+    const cardPath = assetsCache ? path.join(assetsCache, `card-${uiKey}.png`) : "";
+    const gradPath = assetsCache ? path.join(assetsCache, "grad-720x1280.png") : "";
+    const musicPath = audioCache ? path.join(audioCache, "music-afro.wav") : "";
+
+    let args: string[];
+    if (bgPath && fs.existsSync(bgPath) && cardPath && fs.existsSync(cardPath) && gradPath && fs.existsSync(gradPath)) {
+      const hasMusic = Boolean(musicPath && fs.existsSync(musicPath));
+      const filterComplex = [
+        `[0:v][2:v]overlay=0:0[base]`,
+        `[base][1:v]overlay=428:'460-14*sin(t*1.6)'[stage]`,
+        `[stage]` + [
+          `drawbox=x=24:y=26:w=352:h=46:color=0x06130e@0.88:t=fill`,
+          `drawtext=fontfile=${FONT_BOLD}:text='TASKNEST - ${safeFilterText(topic).toUpperCase()}':fontcolor=0x00ff88:fontsize=17:x=40:y=41`,
+          `drawbox=x=462:y=26:w=234:h=46:color=0x06130e@0.88:t=fill`,
+          `drawtext=fontfile=${FONT_BOLD}:text='${pickedPres.label.replace(/·/g, "-").toUpperCase()}':fontcolor=0xfbbf24:fontsize=17:x=478:y=41`,
+          `drawbox=x=24:y=780:w=392:h=196:color=0x07140e@0.86:t=fill`,
+          `drawbox=x=24:y=780:w=6:h=196:color=0x00ff88:t=fill`,
+          `drawtext=fontfile=${FONT_BOLD}:text='${headline}':fontcolor=0x00ff88:fontsize=23:x=42:y=808`,
+          `drawtext=fontfile=${FONT_BOLD}:text='${subline}':fontcolor=white:fontsize=20:x=42:y=856`,
+          `drawbox=x=24:y=1120:w=672:h=86:color=0x00ff88:t=fill`,
+          `drawtext=fontfile=${FONT_BOLD}:text='${cta}':fontcolor=0x04120c:fontsize=30:x=(w-text_w)/2:y=1148`,
+          `drawbox=x=24:y=1246:w='672*t/${durationSeconds}':h=8:color=0x00ff88:t=fill`,
+        ].join(",") + `[outv]`,
+      ].join(";");
+
+      args = [
+        "-y", "-nostdin",
+        "-loop", "1", "-framerate", "12", "-t", String(durationSeconds), "-i", bgPath,
+        "-loop", "1", "-framerate", "12", "-t", String(durationSeconds), "-i", cardPath,
+        "-i", gradPath,
+        ...(hasMusic ? ["-i", musicPath] : ["-f", "lavfi", "-i", `sine=frequency=440:duration=${durationSeconds}`]),
+        "-filter_complex", filterComplex,
+        "-map", "[outv]", "-map", "3:a",
+        "-af", hasMusic
+          ? `volume=0.45,afade=t=in:st=0:d=0.4,afade=t=out:st=${durationSeconds - 0.5}:d=0.5`
+          : `volume=0.03,afade=t=in:st=0:d=0.4,afade=t=out:st=${durationSeconds - 0.5}:d=0.5`,
+        "-t", String(durationSeconds),
+        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "26", "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-b:a", "80k", "-movflags", "+faststart", "-shortest",
+        outPath,
+      ];
+    } else {
+      const filters = [
+        `drawbox=x=36:y=84:w=648:h=1112:color=0x11221b@0.95:t=fill`,
+        `drawbox=x=36:y=84:w=648:h=1112:color=0x00ff88@0.75:t=3`,
+        `drawbox=x=110:y=155:w=500:h=58:color=0x00ff88@0.18:t=fill`,
+        `drawtext=fontfile=${FONT_BOLD}:text='${safeFilterText(topic).toUpperCase()}':fontcolor=0x00ff88:fontsize=24:x=(w-text_w)/2:y=172`,
+        `drawtext=fontfile=${FONT_BOLD}:text='TASKNEST':fontcolor=white:fontsize=58:x=(w-text_w)/2:y=295`,
+        `drawtext=fontfile=${FONT_BOLD}:text='${headline}':fontcolor=0x00ff88:fontsize=38:x=(w-text_w)/2:y=445`,
+        `drawtext=fontfile=${FONT_BOLD}:text='${subline}':fontcolor=white:fontsize=30:x=(w-text_w)/2:y=565`,
+        `drawbox=x=86:y=920:w=548:h=102:color=0x00ff88:t=fill`,
+        `drawtext=fontfile=${FONT_BOLD}:text='${cta}':fontcolor=0x04120c:fontsize=28:x=(w-text_w)/2:y=956`,
+        `drawbox=x=36:y=1186:w='648*t/${durationSeconds}':h=10:color=0x00ff88:t=fill`,
+      ];
+
+      args = [
+        "-y", "-nostdin",
+        "-f", "lavfi", "-i", `color=c=0x091611:s=720x1280:d=${durationSeconds}:r=15`,
+        "-f", "lavfi", "-i", `sine=frequency=440:duration=${durationSeconds}`,
+        "-vf", filters.join(","),
+        "-af", `volume=0.03,afade=t=in:st=0:d=0.4,afade=t=out:st=${durationSeconds - 0.5}:d=0.5`,
+        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28", "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart", "-shortest",
+        outPath,
+      ];
+    }
+
+    await execFileAsync("ffmpeg", args, { maxBuffer: 2 * 1024 * 1024 });
     const stat = fs.statSync(outPath);
     const videoUrl = `/promo-videos/${filename}`;
 

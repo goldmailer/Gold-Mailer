@@ -1,0 +1,355 @@
+stroke none stroke-width 0
+fill "#07130e"
+rectangle 0,0 540,960
+stroke "#1f3d2f" stroke-width 3
+fill "#081510"
+roundrectangle 4,4 536,956 28,28
+stroke "#214233" stroke-width 1.5
+fill "#0e1d16"
+roundrectangle 16,16 524,64 16,16
+stroke none stroke-width 0
+fill "#00ff88"
+circle 40,40 46,40
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+font-size 17
+fill "#f3f4f6"
+gravity NorthWest
+text 56,30 "tasknest.name.ng/dashboard"
+gravity NorthWest
+stroke "rgba(0,255,136,0.5)" stroke-width 1
+fill "rgba(0,255,136,0.16)"
+roundrectangle 402,26 514,54 12,12
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+font-size 12
+fill "#00ff88"
+gravity North
+text 188,33 "LIVE SITE"
+gravity NorthWest
+stroke "#1b3629" stroke-width 1
+fill "#0b1913"
+roundrectangle 16,74 524,132 14,14
+stroke none stroke-width 0
+fill "#00ff88"
+roundrectangle 28,87 62,121 9,9
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+font-size 16
+fill "#04120c"
+gravity North
+text -225,95 "TN"
+gravity NorthWest
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+font-size 20
+fill "#ffffff"
+gravity NorthWest
+text 72,86 "TaskNest"
+gravity NorthWest
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"
+font-size 12
+fill "#86efac"
+gravity NorthWest
+text 72,110 "Earn & Advertise Globally"
+gravity NorthWest
+stroke "#00ff88" stroke-width 1
+fill "#132c21"
+roundrectangle 368,88 512,118 10,10
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+font-size 12
+fill "#00ff88"
+gravity North
+text 170,96 "EARNINGS MODE"
+gravity NorthWest
+stroke "#00ff88" stroke-width 1.5
+fill "#0e241b"
+roundrectangle 18,146 522,310 18,18
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+font-size 13
+fill "#86efac"
+gravity NorthWest
+text 36,162 "AVAILABLE EARNINGS BALANCE"
+gravity NorthWest
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+font-size 42
+fill "#00ff88"
+gravity NorthWest
+text 36,186 "$142.80"
+gravity NorthWest
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+font-size 17
+fill "#d1fae5"
+gravity NorthWest
+text 215,202 "approx 228,480 NGN"
+gravity NorthWest
+stroke none stroke-width 0
+fill "#00ff88"
+roundrectangle 36,248 260,292 12,12
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+font-size 16
+fill "#04120c"
+gravity North
+text -122,261 "Withdraw Cash"
+gravity NorthWest
+stroke "#00ff88" stroke-width 1
+fill "#122c21"
+roundrectangle 274,248 504,292 12,12
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+font-size 15
+fill "#ffffff"
+gravity North
+text 119,261 "Switch to Ads Mode"
+gravity NorthWest
+stroke "#1f3e30" stroke-width 1
+fill "#10211a"
+roundrectangle 18,326 176,412 14,14
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+font-size 12
+fill "#9ca3af"
+gravity NorthWest
+text 32,340 "TASKS OPEN"
+gravity NorthWest
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+font-size 28
+fill "#ffffff"
+gravity NorthWest
+text 32,366 "540+"
+gravity NorthWest
+stroke "#1f3e30" stroke-width 1
+fill "#10211a"
+roundrectangle 191,326 349,412 14,14
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+font-size 12
+fill "#9ca3af"
+gravity NorthWest
+text 205,340 "SURVEYS LIVE"
+gravity NorthWest
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+font-size 22
+fill "#38bdf8"
+gravity NorthWest
+text 205,366 "CPX & Prime"
+gravity NorthWest
+stroke "#1f3e30" stroke-width 1
+fill "#10211a"
+roundrectangle 364,326 522,412 14,14
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+font-size 12
+fill "#9ca3af"
+gravity NorthWest
+text 378,340 "PAYOUT TIME"
+gravity NorthWest
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+font-size 22
+fill "#fbbf24"
+gravity NorthWest
+text 378,366 "< 24 Hours"
+gravity NorthWest
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+font-size 16
+fill "#ffffff"
+gravity NorthWest
+text 22,430 "HOT DAILY TASKS & SURVEYS"
+gravity NorthWest
+stroke "#234435" stroke-width 1
+fill "#0e1e17"
+roundrectangle 18,458 522,554 16,16
+stroke none stroke-width 0
+fill "rgba(0,255,136,0.16)"
+roundrectangle 34,480 86,532 12,12
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+font-size 18
+fill "#00ff88"
+gravity North
+text -210,496 "IG"
+gravity NorthWest
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+font-size 17
+fill "#ffffff"
+gravity NorthWest
+text 102,476 "Follow & Like Brand Page"
+gravity NorthWest
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"
+font-size 13
+fill "#9ca3af"
+gravity NorthWest
+text 102,502 "AI Screenshot Proof - Instant Pay"
+gravity NorthWest
+stroke none stroke-width 0
+fill "#00ff88"
+roundrectangle 408,486 504,526 10,10
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+font-size 16
+fill "#04120c"
+gravity North
+text 186,497 "+$0.45"
+gravity NorthWest
+stroke "#234435" stroke-width 1
+fill "#0e1e17"
+roundrectangle 18,568 522,664 16,16
+stroke none stroke-width 0
+fill "rgba(56,189,248,0.18)"
+roundrectangle 34,590 86,642 12,12
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+font-size 18
+fill "#38bdf8"
+gravity North
+text -210,606 "SV"
+gravity NorthWest
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+font-size 17
+fill "#ffffff"
+gravity NorthWest
+text 102,586 "TheoremReach Paid Survey"
+gravity NorthWest
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"
+font-size 13
+fill "#9ca3af"
+gravity NorthWest
+text 102,612 "4 Min Survey - Cash Reward"
+gravity NorthWest
+stroke none stroke-width 0
+fill "#38bdf8"
+roundrectangle 408,596 504,636 10,10
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+font-size 16
+fill "#04101c"
+gravity North
+text 186,607 "+$2.50"
+gravity NorthWest
+stroke "#234435" stroke-width 1
+fill "#0e1e17"
+roundrectangle 18,678 522,774 16,16
+stroke none stroke-width 0
+fill "rgba(251,191,36,0.18)"
+roundrectangle 34,700 86,752 12,12
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+font-size 18
+fill "#fbbf24"
+gravity North
+text -210,716 "AI"
+gravity NorthWest
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+font-size 17
+fill "#ffffff"
+gravity NorthWest
+text 102,696 "Post 10+ Jobs With AI Studio"
+gravity NorthWest
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"
+font-size 13
+fill "#9ca3af"
+gravity NorthWest
+text 102,722 "Hire Real Workers From $0.05/Job"
+gravity NorthWest
+stroke none stroke-width 0
+fill "#fbbf24"
+roundrectangle 408,706 504,746 10,10
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+font-size 15
+fill "#171002"
+gravity North
+text 186,717 "LAUNCH"
+gravity NorthWest
+stroke "#00ff88" stroke-width 1
+fill "#0a1913"
+roundrectangle 18,792 522,864 14,14
+stroke none stroke-width 0
+fill "#00ff88"
+circle 44,828 51,828
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+font-size 15
+fill "#ffffff"
+gravity NorthWest
+text 64,808 "Live Payout: Amaka K. withdrew $45.00"
+gravity NorthWest
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"
+font-size 13
+fill "#86efac"
+gravity NorthWest
+text 64,833 "Paystack Bank & NOWPayments USDT Settled"
+gravity NorthWest
+stroke "#1e3d2f" stroke-width 1.5
+fill "#0a1712"
+roundrectangle 16,882 524,948 18,18
+stroke "#9ca3af" stroke-width 2
+fill "none"
+circle 66,906 72,906
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"
+font-size 12
+fill "#9ca3af"
+gravity North
+text -204,926 "Withdraw"
+gravity NorthWest
+stroke "#9ca3af" stroke-width 2
+fill "none"
+circle 168,906 174,906
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"
+font-size 12
+fill "#9ca3af"
+gravity North
+text -102,926 "Profile"
+gravity NorthWest
+stroke none stroke-width 0
+fill "#00ff88"
+circle 270,906 290,906
+stroke none stroke-width 0
+fill "#04120c"
+roundrectangle 262,901 278,913 2,2
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+font-size 11
+fill "#00ff88"
+gravity North
+text 0,930 "Home"
+gravity NorthWest
+stroke "#9ca3af" stroke-width 2
+fill "none"
+circle 372,906 378,906
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"
+font-size 12
+fill "#9ca3af"
+gravity North
+text 102,926 "Tasks"
+gravity NorthWest
+stroke "#9ca3af" stroke-width 2
+fill "none"
+circle 474,906 480,906
+stroke none stroke-width 0
+font "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"
+font-size 12
+fill "#9ca3af"
+gravity North
+text 204,926 "Surveys"
+gravity NorthWest
