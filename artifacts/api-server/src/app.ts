@@ -693,6 +693,21 @@ pool.query(`
      "last_used_at" timestamp
    );
    CREATE INDEX IF NOT EXISTS "IDX_push_subscriptions_user_id" ON "push_subscriptions" ("user_id");
+
+   CREATE TABLE IF NOT EXISTS "admin_promo_videos" (
+     "id" serial PRIMARY KEY,
+     "video_key" text NOT NULL UNIQUE,
+     "title" text NOT NULL,
+     "topic" text NOT NULL,
+     "duration_seconds" integer NOT NULL DEFAULT 10,
+     "style" text NOT NULL DEFAULT '10s-virtual',
+     "style_label" text NOT NULL DEFAULT '10s Virtual Ad',
+     "filename" text,
+     "video_url" text NOT NULL,
+     "size_bytes" integer NOT NULL DEFAULT 0,
+     "is_custom" boolean NOT NULL DEFAULT true,
+     "created_at" timestamp NOT NULL DEFAULT now()
+   );
 `)
   .then(() => pool.query(`
     DO $$
@@ -779,6 +794,17 @@ app.use(router);
 const monetagDir = path.resolve(process.cwd(), "monetag-ads");
 if (fs.existsSync(monetagDir)) {
   app.use("/monetag-ads", express.static(monetagDir));
+}
+
+const promoVideosCandidates = [
+  path.resolve(process.cwd(), "artifacts/gold-mailer/public/promo-videos"),
+  path.resolve(process.cwd(), "public/promo-videos"),
+];
+for (const pvDir of promoVideosCandidates) {
+  if (fs.existsSync(pvDir)) {
+    app.use("/promo-videos", express.static(pvDir));
+    break;
+  }
 }
 
 // Direct GET & POST handlers for /index.html for direct frontend reading and writing

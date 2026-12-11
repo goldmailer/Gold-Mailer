@@ -9,6 +9,13 @@ import {
   syncAppetizeApps,
   uploadAppBuildToAppetize,
 } from "../lib/appetize";
+import {
+  checkEmailQuality,
+  checkIpQuality,
+  extractClientIp,
+  getIpqsAdminConfig,
+  saveIpqsSettings,
+} from "../lib/ipqs";
 
 const router = Router();
 
@@ -224,6 +231,55 @@ router.post("/admin/settings/appetize/upload", requireAdmin, async (req, res) =>
     res.json({ success: true, uploaded, ...config });
   } catch (err: any) {
     res.status(400).json({ error: err?.message || "Failed to upload build to Appetize" });
+  }
+});
+
+// GET /admin/settings/ipqs — Admin reads masked IPQS API key, fraud protection rules & check counters
+router.get("/admin/settings/ipqs", requireAdmin, async (_req, res) => {
+  try {
+    const config = await getIpqsAdminConfig();
+    res.json({ success: true, ...config });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Failed to load IPQS settings" });
+  }
+});
+
+// POST /admin/settings/ipqs — Admin saves IPQS API key and fraud threshold toggles directly in DB
+router.post("/admin/settings/ipqs", requireAdmin, async (req, res) => {
+  try {
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const config = await saveIpqsSettings({
+      apiKey: typeof body.apiKey === "string" ? body.apiKey : undefined,
+      clearKey: body.clearKey === true,
+      enabled: typeof body.enabled === "boolean" ? body.enabled : undefined,
+      blockRegistrationOnFraud:
+        typeof body.blockRegistrationOnFraud === "boolean" ? body.blockRegistrationOnFraud : undefined,
+      blockVpn: typeof body.blockVpn === "boolean" ? body.blockVpn : undefined,
+      blockTor: typeof body.blockTor === "boolean" ? body.blockTor : undefined,
+      maxFraudScore: body.maxFraudScore !== undefined ? Number(body.maxFraudScore) : undefined,
+    });
+    res.json({ success: true, ...config });
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || "Failed to save IPQS settings" });
+  }
+});
+
+// POST /admin/settings/ipqs/test — Test IPQS reputation lookup on an IP or email
+router.post("/admin/settings/ipqs/test", requireAdmin, async (req, res) => {
+  try {
+    const ip = String(req.body?.ip || "").trim() || extractClientIp(req) || "8.8.8.8";
+    const email = String(req.body?.email || "").trim();
+    const [ipResult, emailResult] = await Promise.all([
+      checkIpQuality(ip, { force: true }),
+      email ? checkEmailQuality(email) : Promise.resolve(null),
+    ]);
+    if (!ipResult.checked && !(emailResult && emailResult.checked)) {
+      res.status(400).json({ error: "Save your IPQS API key first or verify the IPQS account key is active." });
+      return;
+    }
+    res.json({ success: true, ip, ipResult, emailResult });
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || "IPQS test check failed" });
   }
 });
 

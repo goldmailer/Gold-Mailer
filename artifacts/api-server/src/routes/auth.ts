@@ -13,6 +13,7 @@ import { requireAuth } from "../lib/auth-middleware";
 import { routeNotification } from "../lib/notification-router";
 import { autoFollowAdmin } from "./social-block-report";
 import { fetchLiveExchangeRates } from "../lib/exchange-rates";
+import { checkEmailQuality, checkIpQuality, extractClientIp } from "../lib/ipqs";
 
 function buildUserResponse(user: any, hasDeposited: boolean) {
   return {
@@ -124,6 +125,19 @@ router.post("/auth/register", async (req, res) => {
 
   if (rawPassword.length < 6) {
     res.status(400).json({ error: "Password must be at least 6 characters" });
+    return;
+  }
+
+  // Optional IPQS anti-fraud / Tor / high-risk IP guard (fails open if unconfigured or unreachable)
+  const clientIp = extractClientIp(req);
+  const ipRisk = await checkIpQuality(clientIp).catch(() => ({ checked: false, blocked: false, reason: undefined }));
+  if (ipRisk.blocked) {
+    res.status(403).json({ error: ipRisk.reason || "Registration blocked by security check." });
+    return;
+  }
+  const emailRisk = await checkEmailQuality(rawEmail).catch(() => ({ checked: false, disposable: false }));
+  if (emailRisk.checked && emailRisk.disposable) {
+    res.status(400).json({ error: "Disposable email addresses are not allowed on TaskNest." });
     return;
   }
 

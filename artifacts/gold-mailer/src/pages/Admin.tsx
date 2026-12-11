@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 import { ALL_COUNTRIES } from "@/lib/countries";
 import { taskTypes, TASK_PRICING_OPTIONS } from "@/lib/marketplace";
 import { useToast } from "@/hooks/use-toast";
-import { Trash2, Plus, Check, X, ArrowLeft, ArrowRight, Settings, Users, List, Pencil, ToggleLeft, ToggleRight, MessageSquare, Send, ShieldCheck, ClipboardList, Eye, Clock, Phone, DollarSign, Tv, Bell, Mail, Zap, BellRing, Loader2, Menu, BarChart3, TrendingUp, TrendingDown, Wallet, RefreshCw, Share2, ShieldAlert, Globe, ExternalLink, Smartphone, Key, Upload } from "lucide-react";
+import { Trash2, Plus, Check, X, ArrowLeft, ArrowRight, Settings, Users, List, Pencil, ToggleLeft, ToggleRight, MessageSquare, Send, ShieldCheck, ClipboardList, Eye, Clock, Phone, DollarSign, Tv, Bell, Mail, Zap, BellRing, Loader2, Menu, BarChart3, TrendingUp, TrendingDown, Wallet, RefreshCw, Share2, ShieldAlert, Globe, ExternalLink, Smartphone, Key, Upload, Film, Download } from "lucide-react";
 import { Link } from "wouter";
 import { AdminSocialVerifications } from "@/components/AdminSocialVerifications";
 import { resetAdsSettingsCache, resetMasterAdsCache } from "@/components/AdUnit";
@@ -204,7 +204,7 @@ export default function Admin() {
   const token = typeof window !== 'undefined' ? (localStorage.getItem('token') || localStorage.getItem('authToken') || localStorage.getItem('access_token') || localStorage.getItem('adminToken') || sessionStorage.getItem('token')) : null;
   console.log('Using token:', token ? 'found' : 'NOT FOUND');
 
-  const getInitialTab = (): "analysis" | "users" | "transactions" | "settings" | "support" | "kyc" | "tasks" | "marketplace" | "sms" | "ads" | "email" | "socials" | "reports" => {
+  const getInitialTab = (): "analysis" | "users" | "transactions" | "settings" | "support" | "kyc" | "tasks" | "marketplace" | "sms" | "ads" | "email" | "socials" | "reports" | "videos" => {
     if (typeof window === "undefined") return "users";
     const path = window.location.pathname.toLowerCase();
     if (path.includes("/admin/reports")) return "reports";
@@ -218,6 +218,7 @@ export default function Admin() {
     if (path.includes("/admin/support")) return "support";
     if (path.includes("/admin/transactions")) return "transactions";
     if (path.includes("/admin/sms")) return "sms";
+    if (path.includes("/admin/videos")) return "videos";
     if (path.includes("/admin/settings")) return "settings";
     return "users";
   };
@@ -227,7 +228,7 @@ export default function Admin() {
   const [optionsDrawerOpen, setOptionsDrawerOpen] = useState(false);
   const [analysisFilter, setAnalysisFilter] = useState<"all" | "payin" | "payout" | "pending">("all");
   
-  const [tab, setTab] = useState<"analysis" | "users" | "transactions" | "settings" | "support" | "kyc" | "tasks" | "marketplace" | "sms" | "ads" | "email" | "socials" | "reports">(getInitialTab);
+  const [tab, setTab] = useState<"analysis" | "users" | "transactions" | "settings" | "support" | "kyc" | "tasks" | "marketplace" | "sms" | "ads" | "email" | "socials" | "reports" | "videos">(getInitialTab);
 
     const [isPushingReminders, setIsPushingReminders] = useState(false);
   const [pushingUserId, setPushingUserId] = useState<number | null>(null);
@@ -600,6 +601,45 @@ export default function Admin() {
     if (Array.isArray(d.customUrls)) setKeepAliveUrlsText(d.customUrls.join("\n"));
   };
 
+  const [ipqsStatus, setIpqsStatus] = useState<any>(null);
+  const [ipqsKeyInput, setIpqsKeyInput] = useState<string>("");
+  const [ipqsEnabled, setIpqsEnabled] = useState<boolean>(true);
+  const [ipqsBlockFraudReg, setIpqsBlockFraudReg] = useState<boolean>(true);
+  const [ipqsBlockVpn, setIpqsBlockVpn] = useState<boolean>(false);
+  const [ipqsBlockTor, setIpqsBlockTor] = useState<boolean>(true);
+  const [ipqsMaxScore, setIpqsMaxScore] = useState<string>("85");
+  const [savingIpqs, setSavingIpqs] = useState(false);
+  const [testingIpqs, setTestingIpqs] = useState(false);
+  const [ipqsTestResult, setIpqsTestResult] = useState<any>(null);
+
+  const applyIpqsResponse = (d: any) => {
+    if (!d) return;
+    setIpqsStatus(d);
+    if (d.config) {
+      setIpqsEnabled(Boolean(d.config.enabled));
+      setIpqsBlockFraudReg(Boolean(d.config.blockRegistrationOnFraud));
+      setIpqsBlockVpn(Boolean(d.config.blockVpn));
+      setIpqsBlockTor(Boolean(d.config.blockTor));
+      if (d.config.maxFraudScore !== undefined) setIpqsMaxScore(String(d.config.maxFraudScore));
+    }
+  };
+
+  const [videoStyleFilter, setVideoStyleFilter] = useState<"all" | "10s-virtual" | "20s-still" | "30s-story" | "custom">("all");
+  const [videoTopicFilter, setVideoTopicFilter] = useState<string>("all");
+  const [videoSearch, setVideoSearch] = useState<string>("");
+  const [videoDisplayLimit, setVideoDisplayLimit] = useState<number>(24);
+  const [showAddVideoForm, setShowAddVideoForm] = useState<boolean>(false);
+  const [addVideoMode, setAddVideoMode] = useState<"generate" | "link">("generate");
+  const [newVidTitle, setNewVidTitle] = useState<string>("");
+  const [newVidTopic, setNewVidTopic] = useState<string>("TaskNest Sign Up");
+  const [newVidDuration, setNewVidDuration] = useState<string>("10");
+  const [newVidHeadline, setNewVidHeadline] = useState<string>("");
+  const [newVidSubline, setNewVidSubline] = useState<string>("");
+  const [newVidCta, setNewVidCta] = useState<string>("Join Now - tasknest.name.ng");
+  const [newVidUrl, setNewVidUrl] = useState<string>("");
+  const [submittingVideo, setSubmittingVideo] = useState(false);
+  const [downloadingVideoId, setDownloadingVideoId] = useState<string | null>(null);
+
   useEffect(() => {
     if (tab === "settings") {
       const headers: Record<string, string> = {};
@@ -620,6 +660,11 @@ export default function Admin() {
       fetch("/api/admin/keep-alive", { credentials: "include", headers })
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => applyKeepAliveResponse(d))
+        .catch(() => {});
+
+      fetch("/api/admin/settings/ipqs", { credentials: "include", headers })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => applyIpqsResponse(d))
         .catch(() => {});
 
       fetch("/api/admin/settings/pricing-config", { credentials: "include", headers })
@@ -1017,6 +1062,76 @@ export default function Admin() {
       toast({ title: "Monitor Setup Failed", description: err.message, variant: "destructive" });
     } finally {
       setSettingUpCronjob(false);
+    }
+  };
+
+  const handleSaveIpqsSettings = async () => {
+    setSavingIpqs(true);
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      const res = await fetch("/api/admin/settings/ipqs", {
+        method: "POST",
+        credentials: "include",
+        headers,
+        body: JSON.stringify({
+          apiKey: ipqsKeyInput.trim() || undefined,
+          enabled: ipqsEnabled,
+          blockRegistrationOnFraud: ipqsBlockFraudReg,
+          blockVpn: ipqsBlockVpn,
+          blockTor: ipqsBlockTor,
+          maxFraudScore: Number(ipqsMaxScore) || 85,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed to save IPQS settings");
+      applyIpqsResponse(data);
+      setIpqsKeyInput("");
+      toast({
+        title: "IPQS Anti-Fraud Saved",
+        description: data.hasApiKey
+          ? "IPQualityScore API protection is active on server."
+          : "Saved IPQS settings.",
+      });
+    } catch (err: any) {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } finally {
+      setSavingIpqs(false);
+    }
+  };
+
+  const handleTestIpqs = async () => {
+    setTestingIpqs(true);
+    setIpqsTestResult(null);
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      if (ipqsKeyInput.trim()) {
+        await fetch("/api/admin/settings/ipqs", {
+          method: "POST",
+          credentials: "include",
+          headers,
+          body: JSON.stringify({ apiKey: ipqsKeyInput.trim() }),
+        });
+        setIpqsKeyInput("");
+      }
+      const res = await fetch("/api/admin/settings/ipqs/test", {
+        method: "POST",
+        credentials: "include",
+        headers,
+        body: JSON.stringify({ ip: "8.8.8.8", email: "support@tasknest.name.ng" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "IPQS test check failed");
+      setIpqsTestResult(data);
+      toast({
+        title: "IPQS Key Verified",
+        description: `Fraud score: ${data.ipResult?.fraudScore ?? 0}/100 · Country: ${data.ipResult?.countryCode || "US"}`,
+      });
+    } catch (err: any) {
+      toast({ title: "Test Failed", description: err.message, variant: "destructive" });
+    } finally {
+      setTestingIpqs(false);
     }
   };
 
@@ -1878,6 +1993,7 @@ export default function Admin() {
     { key: "marketplace", label: "Marketplace", icon: DollarSign },
     { key: "kyc", label: "KYC Verification", icon: ShieldCheck, badge: pendingKycCount },
     { key: "ads", label: "Ads", icon: Tv },
+    { key: "videos", label: "Ad Videos & Studio", icon: Film },
     { key: "settings", label: "Settings", icon: Settings },
     { key: "support", label: "Support", icon: MessageSquare, badge: totalUnread },
     { key: "socials", label: "Social Verifications", icon: Share2 },
@@ -1918,6 +2034,114 @@ export default function Admin() {
     enabled: tab === "analysis",
     refetchInterval: 30000,
   });
+
+  const { data: adminVideosData, refetch: refetchAdminVideos, isFetching: loadingAdminVideos } = useQuery({
+    queryKey: ["admin-promo-videos"],
+    queryFn: async () => {
+      const headers: Record<string, string> = {};
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      const res = await fetch("/api/admin/videos", { credentials: "include", headers });
+      if (!res.ok) return null;
+      return res.json();
+    },
+    enabled: tab === "videos",
+  });
+
+  const handleDownloadPromoVideo = async (video: any) => {
+    setDownloadingVideoId(video.id);
+    try {
+      const headers: Record<string, string> = {};
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      const res = await fetch(`/api/admin/videos/${encodeURIComponent(video.id)}/download`, {
+        credentials: "include",
+        headers,
+      });
+      if (!res.ok) {
+        if (video.url) {
+          window.open(video.url, "_blank", "noopener,noreferrer");
+          return;
+        }
+        throw new Error("Download failed");
+      }
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = `TaskNest-${video.filename || `${video.id}.mp4`}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+    } catch (err: any) {
+      toast({ title: "Download Failed", description: err.message, variant: "destructive" });
+    } finally {
+      setDownloadingVideoId(null);
+    }
+  };
+
+  const handleAddPromoVideo = async () => {
+    setSubmittingVideo(true);
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      const endpoint = addVideoMode === "generate" ? "/api/admin/videos/generate" : "/api/admin/videos";
+      const payload =
+        addVideoMode === "generate"
+          ? {
+              title: newVidTitle.trim() || `${newVidTopic} (${newVidDuration}s)`,
+              topic: newVidTopic,
+              durationSeconds: Number(newVidDuration),
+              headline: newVidHeadline.trim() || newVidTitle.trim() || newVidTopic.toUpperCase(),
+              subline: newVidSubline.trim() || "Tasks, Surveys & Instant Payouts",
+              cta: newVidCta.trim() || "Join Now - tasknest.name.ng",
+            }
+          : {
+              title: newVidTitle.trim(),
+              topic: newVidTopic,
+              durationSeconds: Number(newVidDuration),
+              videoUrl: newVidUrl.trim(),
+            };
+      const res = await fetch(endpoint, {
+        method: "POST",
+        credentials: "include",
+        headers,
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed to add video");
+      toast({
+        title: addVideoMode === "generate" ? "Video Generated!" : "Video Added!",
+        description: `"${data.video?.title}" is ready to preview and download.`,
+      });
+      setNewVidTitle("");
+      setNewVidHeadline("");
+      setNewVidSubline("");
+      setNewVidUrl("");
+      setShowAddVideoForm(false);
+      refetchAdminVideos();
+    } catch (err: any) {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } finally {
+      setSubmittingVideo(false);
+    }
+  };
+
+  const handleDeleteCustomVideo = async (videoId: string) => {
+    try {
+      const headers: Record<string, string> = {};
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      const res = await fetch(`/api/admin/videos/${encodeURIComponent(videoId)}`, {
+        method: "DELETE",
+        credentials: "include",
+        headers,
+      });
+      if (!res.ok) throw new Error("Failed to remove custom video");
+      toast({ title: "Custom Video Removed" });
+      refetchAdminVideos();
+    } catch (err: any) {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    }
+  };
 
   const payInStats = financialAnalysis?.payIn ?? {
     approvedUsd: 0,
@@ -4067,6 +4291,108 @@ export default function Admin() {
               </div>
             </div>
 
+            {/* ── IPQualityScore (IPQS) Anti-Fraud & VPN/Proxy Protection ── */}
+            <div className="bg-card border border-border rounded-2xl p-6 space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h2 className="font-bold text-lg mb-1 flex items-center gap-2">
+                    <ShieldCheck size={18} className="text-primary" />
+                    IPQualityScore (IPQS) Anti-Fraud API
+                  </h2>
+                  <p className="text-muted-foreground text-xs">
+                    Save your IPQS API key directly here (no environment variable setup needed) to detect proxy/VPN/Tor abuse and disposable emails on registration.
+                  </p>
+                </div>
+                <span
+                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border shrink-0 ${
+                    ipqsStatus?.hasApiKey
+                      ? "bg-green-500/15 text-green-400 border-green-500/30"
+                      : "bg-muted text-muted-foreground border-border"
+                  }`}
+                >
+                  {ipqsStatus?.hasApiKey ? "IPQS Connected" : "Not Configured"}
+                </span>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
+                    <Key size={13} /> IPQS API Key
+                    {ipqsStatus?.hasApiKey && (
+                      <span className="ml-auto font-mono text-[10px] text-green-400">
+                        {ipqsStatus.source === "env" ? "From .env" : ipqsStatus.maskedKey || "Saved"}
+                      </span>
+                    )}
+                  </label>
+                  <Input
+                    type="password"
+                    autoComplete="off"
+                    placeholder={ipqsStatus?.hasApiKey ? "Leave blank to keep saved IPQS key" : "Paste IPQS API key..."}
+                    value={ipqsKeyInput}
+                    onChange={(e) => setIpqsKeyInput(e.target.value)}
+                    className="text-xs font-mono"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-muted-foreground">
+                    Max Allowed Fraud Score (40–100)
+                  </label>
+                  <Input
+                    type="number"
+                    min={40}
+                    max={100}
+                    value={ipqsMaxScore}
+                    onChange={(e) => setIpqsMaxScore(e.target.value)}
+                    className="text-xs font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-2">
+                <Toggle value={ipqsEnabled} onChange={setIpqsEnabled} label="Enable IPQS fraud screening" />
+                <Toggle value={ipqsBlockFraudReg} onChange={setIpqsBlockFraudReg} label="Block high-risk signups" />
+                <Toggle value={ipqsBlockTor} onChange={setIpqsBlockTor} label="Block Tor exit nodes" />
+                <Toggle value={ipqsBlockVpn} onChange={setIpqsBlockVpn} label="Block VPN / proxy signups" />
+              </div>
+
+              {ipqsStatus?.stats && (
+                <p className="text-[11px] text-muted-foreground">
+                  Checks run: <strong className="text-foreground">{ipqsStatus.stats.totalChecks}</strong> · Blocked:{" "}
+                  <strong className="text-foreground">{ipqsStatus.stats.blockedCount}</strong>
+                </p>
+              )}
+
+              {ipqsTestResult && (
+                <div className="rounded-xl border border-primary/30 bg-primary/5 p-3 text-xs font-mono">
+                  IP {ipqsTestResult.ip}: score {ipqsTestResult.ipResult?.fraudScore ?? 0}/100 · VPN:{" "}
+                  {String(Boolean(ipqsTestResult.ipResult?.vpn))} · Proxy:{" "}
+                  {String(Boolean(ipqsTestResult.ipResult?.proxy))} · Country:{" "}
+                  {ipqsTestResult.ipResult?.countryCode || "N/A"}
+                </div>
+              )}
+
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  onClick={handleSaveIpqsSettings}
+                  disabled={savingIpqs}
+                  className="bg-primary text-primary-foreground font-bold text-xs"
+                >
+                  {savingIpqs ? "Saving..." : "Save IPQS API Key"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleTestIpqs}
+                  disabled={testingIpqs || (!ipqsKeyInput.trim() && !ipqsStatus?.hasApiKey)}
+                  className="text-xs font-semibold gap-1.5"
+                >
+                  <ShieldCheck size={13} />
+                  {testingIpqs ? "Testing..." : "Test Live IPQS Check"}
+                </Button>
+              </div>
+            </div>
+
             <div className="bg-card border border-border rounded-2xl p-6 space-y-4">
               <div>
                 <h2 className="font-bold text-lg mb-1">Marketplace Task Pricing & Tags</h2>
@@ -5471,6 +5797,359 @@ export default function Admin() {
             </div>
           </div>
         )}
+
+        {/* ── TAB: Ad Videos & Studio (100+ Downloadable TaskNest Promo Ads + Add Video) ── */}
+        {tab === "videos" && (() => {
+          const allVideos: any[] = adminVideosData?.videos || [];
+          const counts = adminVideosData?.counts || { total: 0, tenSec: 0, twentySec: 0, thirtySec: 0, custom: 0 };
+          const filteredVideos = allVideos.filter((v) => {
+            if (videoStyleFilter === "custom" && !v.isCustom) return false;
+            if (videoStyleFilter !== "all" && videoStyleFilter !== "custom" && v.style !== videoStyleFilter) return false;
+            if (videoTopicFilter !== "all" && v.topic !== videoTopicFilter) return false;
+            if (videoSearch.trim()) {
+              const q = videoSearch.trim().toLowerCase();
+              if (
+                !String(v.title || "").toLowerCase().includes(q) &&
+                !String(v.topic || "").toLowerCase().includes(q) &&
+                !String(v.headline || "").toLowerCase().includes(q)
+              ) {
+                return false;
+              }
+            }
+            return true;
+          });
+          const visibleVideos = filteredVideos.slice(0, videoDisplayLimit);
+          const uniqueTopics = Array.from(new Set(allVideos.map((v) => String(v.topic || "")).filter(Boolean)));
+
+          return (
+            <div className="space-y-6">
+              {/* Top Stats & Add Video CTA */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-card border border-border rounded-2xl p-5">
+                <div>
+                  <h2 className="text-xl font-bold flex items-center gap-2">
+                    <Film size={20} className="text-primary" />
+                    TaskNest Promo Ad Video Studio
+                  </h2>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Preview and download 100 ready-made TaskNest ad videos (40× 10s Virtual, 30× 20s Still, 30× 30s Full Story) or add your own custom ad videos.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  onClick={() => setShowAddVideoForm((prev) => !prev)}
+                  className="bg-primary text-primary-foreground font-bold text-xs gap-1.5 shrink-0"
+                >
+                  <Plus size={15} />
+                  {showAddVideoForm ? "Close Add Video" : "Add Video"}
+                </Button>
+              </div>
+
+              {/* Summary Counts */}
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
+                <div className="bg-card border border-border rounded-xl p-3.5">
+                  <p className="text-muted-foreground">Total Videos</p>
+                  <p className="text-2xl font-black text-foreground mt-1">{counts.total}</p>
+                </div>
+                <div className="bg-card border border-border rounded-xl p-3.5">
+                  <p className="text-muted-foreground">10s Virtual Ads</p>
+                  <p className="text-2xl font-black text-primary mt-1">{counts.tenSec}</p>
+                </div>
+                <div className="bg-card border border-border rounded-xl p-3.5">
+                  <p className="text-muted-foreground">20s Still Ads</p>
+                  <p className="text-2xl font-black text-amber-400 mt-1">{counts.twentySec}</p>
+                </div>
+                <div className="bg-card border border-border rounded-xl p-3.5">
+                  <p className="text-muted-foreground">30s Story Ads</p>
+                  <p className="text-2xl font-black text-cyan-400 mt-1">{counts.thirtySec}</p>
+                </div>
+                <div className="bg-card border border-border rounded-xl p-3.5 col-span-2 sm:col-span-1">
+                  <p className="text-muted-foreground">Custom Added</p>
+                  <p className="text-2xl font-black text-purple-400 mt-1">{counts.custom}</p>
+                </div>
+              </div>
+
+              {/* Add Video Panel */}
+              {showAddVideoForm && (
+                <div className="bg-card border border-primary/40 rounded-2xl p-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="font-bold text-base">Add New Promo Video</h3>
+                    <div className="inline-flex rounded-xl bg-background border border-border p-1 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setAddVideoMode("generate")}
+                        className={`px-3 py-1 rounded-lg font-bold cursor-pointer ${
+                          addVideoMode === "generate" ? "bg-primary text-black" : "text-muted-foreground"
+                        }`}
+                      >
+                        Generate TaskNest MP4
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAddVideoMode("link")}
+                        className={`px-3 py-1 rounded-lg font-bold cursor-pointer ${
+                          addVideoMode === "link" ? "bg-primary text-black" : "text-muted-foreground"
+                        }`}
+                      >
+                        Add Video URL
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid sm:grid-cols-3 gap-3">
+                    <div className="space-y-1">
+                      <label className="text-xs font-semibold text-muted-foreground">Video Title</label>
+                      <Input
+                        placeholder="e.g. TaskNest Instant Sign Up Ad"
+                        value={newVidTitle}
+                        onChange={(e) => setNewVidTitle(e.target.value)}
+                        className="text-xs"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-semibold text-muted-foreground">Topic</label>
+                      <Select value={newVidTopic} onValueChange={setNewVidTopic}>
+                        <SelectTrigger className="text-xs">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="TaskNest Sign Up">TaskNest Sign Up</SelectItem>
+                          <SelectItem value="GoldMailer Sign Up">GoldMailer Sign Up</SelectItem>
+                          <SelectItem value="Withdraw & Deposit">Withdraw &amp; Deposit</SelectItem>
+                          <SelectItem value="Surveys & Tasks">Surveys &amp; Tasks</SelectItem>
+                          <SelectItem value="Post Tasks & Jobs">Post Tasks &amp; Jobs</SelectItem>
+                          <SelectItem value="AI Multi-Task Post">AI Multi-Task Post</SelectItem>
+                          <SelectItem value="TaskNest Ecosystem">TaskNest Ecosystem</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-semibold text-muted-foreground">Duration</label>
+                      <Select value={newVidDuration} onValueChange={setNewVidDuration}>
+                        <SelectTrigger className="text-xs">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="10">10 Seconds (Virtual Ad)</SelectItem>
+                          <SelectItem value="20">20 Seconds (Still Ad)</SelectItem>
+                          <SelectItem value="30">30 Seconds (Story Ad)</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+
+                  {addVideoMode === "generate" ? (
+                    <div className="grid sm:grid-cols-3 gap-3">
+                      <div className="space-y-1">
+                        <label className="text-xs font-semibold text-muted-foreground">Headline</label>
+                        <Input
+                          placeholder="EARN DAILY ON TASKNEST"
+                          value={newVidHeadline}
+                          onChange={(e) => setNewVidHeadline(e.target.value)}
+                          className="text-xs"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-xs font-semibold text-muted-foreground">Subheadline</label>
+                        <Input
+                          placeholder="Tasks, Surveys & Instant Payouts"
+                          value={newVidSubline}
+                          onChange={(e) => setNewVidSubline(e.target.value)}
+                          className="text-xs"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-xs font-semibold text-muted-foreground">CTA Footer</label>
+                        <Input
+                          placeholder="Join Now - tasknest.name.ng"
+                          value={newVidCta}
+                          onChange={(e) => setNewVidCta(e.target.value)}
+                          className="text-xs"
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-1">
+                      <label className="text-xs font-semibold text-muted-foreground">Video MP4 URL</label>
+                      <Input
+                        type="url"
+                        placeholder="https://..."
+                        value={newVidUrl}
+                        onChange={(e) => setNewVidUrl(e.target.value)}
+                        className="text-xs font-mono"
+                      />
+                    </div>
+                  )}
+
+                  <div className="flex justify-end gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setShowAddVideoForm(false)}
+                      className="text-xs"
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type="button"
+                      onClick={handleAddPromoVideo}
+                      disabled={submittingVideo}
+                      className="bg-primary text-primary-foreground font-bold text-xs"
+                    >
+                      {submittingVideo
+                        ? addVideoMode === "generate"
+                          ? "Rendering MP4..."
+                          : "Saving..."
+                        : addVideoMode === "generate"
+                          ? "Render & Save Video"
+                          : "Save Video Link"}
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {/* Filters */}
+              <div className="bg-card border border-border rounded-2xl p-4 flex flex-col md:flex-row gap-3 md:items-center justify-between">
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { key: "all", label: `All (${counts.total})` },
+                    { key: "10s-virtual", label: `10s Virtual (${counts.tenSec})` },
+                    { key: "20s-still", label: `20s Still (${counts.twentySec})` },
+                    { key: "30s-story", label: `30s Story (${counts.thirtySec})` },
+                    { key: "custom", label: `Custom (${counts.custom})` },
+                  ].map((f) => (
+                    <button
+                      key={f.key}
+                      type="button"
+                      onClick={() => {
+                        setVideoStyleFilter(f.key as any);
+                        setVideoDisplayLimit(24);
+                      }}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                        videoStyleFilter === f.key
+                          ? "bg-primary text-black border-primary"
+                          : "bg-background text-muted-foreground border-border hover:text-foreground"
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <select
+                    value={videoTopicFilter}
+                    onChange={(e) => {
+                      setVideoTopicFilter(e.target.value);
+                      setVideoDisplayLimit(24);
+                    }}
+                    className="h-9 rounded-lg border border-input bg-background px-2.5 text-xs"
+                  >
+                    <option value="all">All Topics</option>
+                    {uniqueTopics.map((tp) => (
+                      <option key={tp} value={tp}>
+                        {tp}
+                      </option>
+                    ))}
+                  </select>
+                  <Input
+                    placeholder="Search videos..."
+                    value={videoSearch}
+                    onChange={(e) => setVideoSearch(e.target.value)}
+                    className="h-9 w-48 text-xs"
+                  />
+                </div>
+              </div>
+
+              {/* Video Grid */}
+              {loadingAdminVideos ? (
+                <div className="py-12 text-center text-sm text-muted-foreground">Loading promo video library...</div>
+              ) : visibleVideos.length === 0 ? (
+                <div className="py-12 text-center bg-card border border-border rounded-2xl text-sm text-muted-foreground">
+                  No videos match your filter.
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                    {visibleVideos.map((vid) => (
+                      <div
+                        key={vid.id}
+                        className="bg-card border border-border rounded-2xl overflow-hidden flex flex-col justify-between"
+                      >
+                        <div className="bg-black aspect-[9/16] max-h-80 w-full relative">
+                          <video
+                            src={vid.url}
+                            controls
+                            preload="metadata"
+                            playsInline
+                            className="w-full h-full object-contain"
+                          />
+                        </div>
+                        <div className="p-3.5 space-y-2.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-primary/15 text-primary border border-primary/30">
+                              {vid.durationSeconds}s
+                            </span>
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-muted text-muted-foreground">
+                              {vid.styleLabel}
+                            </span>
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-500/10 text-amber-300">
+                              {vid.topic}
+                            </span>
+                          </div>
+                          <div>
+                            <p className="font-bold text-xs text-foreground line-clamp-2">{vid.title}</p>
+                            {vid.sizeBytes > 0 && (
+                              <p className="text-[10px] text-muted-foreground mt-0.5">
+                                MP4 · {(vid.sizeBytes / 1024).toFixed(0)} KB
+                              </p>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1.5 pt-1">
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={() => handleDownloadPromoVideo(vid)}
+                              disabled={downloadingVideoId === vid.id}
+                              className="flex-1 bg-primary text-primary-foreground font-bold text-xs h-8 gap-1"
+                            >
+                              <Download size={13} />
+                              {downloadingVideoId === vid.id ? "Downloading..." : "Download MP4"}
+                            </Button>
+                            {vid.isCustom && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => handleDeleteCustomVideo(vid.id)}
+                                className="h-8 px-2.5 text-destructive border-destructive/40"
+                                title="Delete custom video"
+                              >
+                                <Trash2 size={13} />
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {filteredVideos.length > visibleVideos.length && (
+                    <div className="flex justify-center pt-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setVideoDisplayLimit((n) => n + 24)}
+                        className="text-xs font-bold"
+                      >
+                        Load More Videos ({filteredVideos.length - visibleVideos.length} remaining)
+                      </Button>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          );
+        })()}
         </AdminErrorBoundary>
       </main>
     </div>

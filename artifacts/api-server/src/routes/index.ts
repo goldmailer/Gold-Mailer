@@ -26,6 +26,7 @@ import paystackRouter from "./paystack";
 import chattercomRouter from "./chattercom";
 import analyticsRouter from "./analytics";
 import pushRouter from "./push";
+import videosRouter from "./videos";
 
 const router: IRouter = Router();
 
@@ -56,6 +57,7 @@ router.use(paystackRouter);
 router.use(chattercomRouter);
 router.use(analyticsRouter);
 router.use(pushRouter);
+router.use(videosRouter);
 
 router.use(monetagRouter);
 router.use(webhooksRouter);
