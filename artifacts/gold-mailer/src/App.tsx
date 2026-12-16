@@ -57,6 +57,7 @@ import Inbox from "@/pages/Inbox";
 import NotFound from "@/pages/not-found";
 import { Privacy, Terms } from "@/pages/Legal";
 import About from "@/pages/About";
+import Advertise from "@/pages/Advertise";
 import Ebook from "@/pages/Ebook";
 import Unsubscribe from "@/pages/Unsubscribe";
 import ConfirmUsername from "@/pages/ConfirmUsername";
@@ -267,6 +268,9 @@ function Router() {
       <Route path="/privacy" component={Privacy} />
       <Route path="/terms" component={Terms} />
       <Route path="/about" component={About} />
+      <Route path="/advertise" component={Advertise} />
+      <Route path="/hire-workers" component={Advertise} />
+      <Route path="/post-jobs" component={Advertise} />
       <Route path="/ebook" component={Ebook} />
       <Route path="/unsubscribe" component={Unsubscribe} />
       <Route path="/admin-login" component={AdminLogin} />
@@ -380,6 +384,111 @@ function KeepAliveHeartbeat() {
   return null;
 }
 
+const ROUTE_SEO_META: Record<string, { title: string; description: string; canonicalPath?: string }> = {
+  "/": {
+    title: "TaskNest – Best Earnings Site & Micro-Job Marketplace",
+    description:
+      "Earn daily in USD, GBP & USDT with TaskNest micro tasks, paid surveys & traffic exchange—or hire verified micro-workers worldwide from $0.05.",
+    canonicalPath: "/",
+  },
+  "/advertise": {
+    title: "Hire Micro-Workers & Post Tasks Online | TaskNest",
+    description:
+      "Hire verified micro-workers from the USA, UK & worldwide for YouTube views, TikTok followers, app installs & custom tasks from $0.05 in USD, GBP, or USDT.",
+    canonicalPath: "/advertise",
+  },
+  "/hire-workers": {
+    title: "Hire Micro-Workers & Post Tasks Online | TaskNest",
+    description:
+      "Hire verified micro-workers from the USA, UK & worldwide for YouTube views, TikTok followers, app installs & custom tasks from $0.05 in USD, GBP, or USDT.",
+    canonicalPath: "/advertise",
+  },
+  "/post-jobs": {
+    title: "Hire Micro-Workers & Post Tasks Online | TaskNest",
+    description:
+      "Hire verified micro-workers from the USA, UK & worldwide for YouTube views, TikTok followers, app installs & custom tasks from $0.05 in USD, GBP, or USDT.",
+    canonicalPath: "/advertise",
+  },
+  "/about": {
+    title: "About TaskNest – Global Micro-Job Marketplace",
+    description:
+      "Learn how TaskNest connects daily online earners and global advertisers with verified screenshot proof and fast USD, GBP & USDT payouts.",
+    canonicalPath: "/about",
+  },
+  "/ebook": {
+    title: "TaskNest Earning Guide & Micro-Job Playbook",
+    description:
+      "Read the TaskNest playbook to maximize daily earnings from micro-tasks, paid surveys, and Discover traffic exchange.",
+    canonicalPath: "/ebook",
+  },
+  "/support": {
+    title: "TaskNest 24/7 Support Center",
+    description:
+      "Get fast help with TaskNest earnings, withdrawals, advertiser campaigns, and account verification.",
+    canonicalPath: "/support",
+  },
+  "/register": {
+    title: "Join TaskNest Free – Start Earning or Post Tasks",
+    description:
+      "Create your free TaskNest account to earn daily in USD, GBP, and USDT or hire micro-workers globally.",
+    canonicalPath: "/register",
+  },
+  "/login": {
+    title: "Sign In to TaskNest | Micro-Job Marketplace",
+    description:
+      "Access your TaskNest earner or advertiser dashboard to complete tasks, manage campaigns, and withdraw funds.",
+    canonicalPath: "/login",
+  },
+};
+
+function upsertMetaTag(selector: string, attrName: "name" | "property", attrValue: string, content: string) {
+  let tag = document.querySelector(selector) as HTMLMetaElement | null;
+  if (!tag) {
+    tag = document.createElement("meta");
+    tag.setAttribute(attrName, attrValue);
+    document.head.appendChild(tag);
+  }
+  tag.setAttribute("content", content);
+}
+
+function RouteSeoManager() {
+  const [location] = useLocation();
+
+  useEffect(() => {
+    const cleanPath = (location || "/").split("?")[0].split("#")[0] || "/";
+    const meta = ROUTE_SEO_META[cleanPath] || {
+      title: "TaskNest – Micro-Job Marketplace & Online Earnings",
+      description:
+        "Complete micro-tasks, surveys & traffic exchange for USD, GBP & USDT payouts or hire verified micro-workers globally on TaskNest.",
+      canonicalPath: cleanPath,
+    };
+
+    document.title = meta.title;
+    const origin = window.location.origin;
+    const canonicalUrl = `${origin}${meta.canonicalPath || cleanPath}`;
+    const ogImageUrl = `${origin}/opengraph.jpg`;
+
+    upsertMetaTag('meta[name="description"]', "name", "description", meta.description);
+    upsertMetaTag('meta[property="og:title"]', "property", "og:title", meta.title);
+    upsertMetaTag('meta[property="og:description"]', "property", "og:description", meta.description);
+    upsertMetaTag('meta[property="og:url"]', "property", "og:url", canonicalUrl);
+    upsertMetaTag('meta[property="og:image"]', "property", "og:image", ogImageUrl);
+    upsertMetaTag('meta[name="twitter:title"]', "name", "twitter:title", meta.title);
+    upsertMetaTag('meta[name="twitter:description"]', "name", "twitter:description", meta.description);
+    upsertMetaTag('meta[name="twitter:image"]', "name", "twitter:image", ogImageUrl);
+
+    let canonical = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+    if (!canonical) {
+      canonical = document.createElement("link");
+      canonical.rel = "canonical";
+      document.head.appendChild(canonical);
+    }
+    canonical.href = canonicalUrl;
+  }, [location]);
+
+  return null;
+}
+
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -388,6 +497,7 @@ function App() {
           <PageErrorBoundary>
           <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
             <KeepAliveHeartbeat />
+            <RouteSeoManager />
             <RouteAnalyticsTracker />
             <NotificationPollerMount />
             <AdTagLoader />

@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, ChevronRight, PlayCircle, ShieldCheck, Sparkles, Users, WalletCards, Zap, Compass, Coins, Clock, Crown, ExternalLink, MessageCircle, Eye, BarChart3, TrendingUp, Download, Smartphone, X, CheckCircle2 } from "lucide-react";
+import { ArrowRight, ChevronRight, PlayCircle, ShieldCheck, Sparkles, Users, WalletCards, Zap, Compass, Coins, Clock, Crown, ExternalLink, MessageCircle, Eye, BarChart3, TrendingUp, Download, Smartphone, X, CheckCircle2, Megaphone, Globe2, HelpCircle } from "lucide-react";
 import { SupportChat } from "@/components/SupportChat";
 import { Button } from "@/components/ui/button";
 import { AdUnit } from "@/components/AdUnit";
@@ -14,19 +14,38 @@ import ReviewCollector from "@/components/ReviewCollector";
 
 const TRUST_BADGES = [
   {
-    title: "Instant Payouts",
+    title: "USD, GBP & USDT Payouts",
     subtitle: "Crypto & Bank in 24hrs",
     icon: Zap,
   },
   {
     title: "100% Free to Join",
-    subtitle: "No fees",
+    subtitle: "Earn or post tasks globally",
     icon: ShieldCheck,
   },
   {
-    title: "500+ Daily Tasks",
-    subtitle: "Surveys & offers",
+    title: "500+ Daily Micro-Tasks",
+    subtitle: "USA, UK & Worldwide",
     icon: Sparkles,
+  },
+];
+
+const HOME_FAQS = [
+  {
+    q: "How do I earn daily on TaskNest?",
+    a: "Sign up free on TaskNest.name.ng, complete TaskNest micro tasks (YouTube views, TikTok follows, app testing, website visits), answer TaskNest surveys and offers (CPX Research & Prime Surveys), or earn coins in the TaskNest Discover Traffic Exchange. Withdraw anytime in USD, GBP, or USDT Crypto.",
+  },
+  {
+    q: "How can businesses hire workers for micro jobs and tasks?",
+    a: "Click Post a Task / Advertise to launch a micro-job campaign in seconds. Fund your advertising wallet in USD ($), GBP (£), or USDT via Paystack or NOWPayments, choose target countries including USA, UK, and worldwide, and pay workers from $0.05 per verified task.",
+  },
+  {
+    q: "How does verified screenshot proof protect advertisers?",
+    a: "Every worker submission requires screenshot proof, social handle verification, or automated server-to-server survey callbacks before funds leave escrow—ensuring authentic engagement on every task.",
+  },
+  {
+    q: "What is the TaskNest Discover Traffic Exchange?",
+    a: "TaskNest Discover lets members earn +10 coins per 10-second link view and spend those coins—or advertising balance—to drive real visitors to websites, referral links, YouTube channels, and social posts.",
   },
 ];
 
@@ -108,6 +127,13 @@ export default function MarketplaceHome() {
           </Link>
           <div className="flex shrink-0 items-center gap-2">
             <Link
+              href="/advertise"
+              data-prevent-ad="true"
+              className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/15 bg-white/5 text-xs font-bold text-white hover:border-[#00ff88]/50 hover:text-[#00ff88] transition"
+            >
+              <Megaphone size={14} className="text-[#00ff88]" /> Advertise / Hire Workers
+            </Link>
+            <Link
               href="/support"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#00ff88]/40 bg-[#00ff88]/10 text-xs font-bold text-[#00ff88] hover:bg-[#00ff88]/20 transition cursor-pointer"
             >
@@ -147,11 +173,11 @@ export default function MarketplaceHome() {
           <div className="pointer-events-none absolute -left-40 -top-32 h-[460px] w-[460px] rounded-full bg-[#00ff88]/10 blur-[140px]" />
           <div className="pointer-events-none absolute right-0 top-20 h-[360px] w-[360px] rounded-full bg-[#00ff88]/5 blur-[140px]" />
 
-          <div className="relative mx-auto grid max-w-7xl gap-12 lg:grid-cols-[1.1fr_.9fr] lg:items-center">
+          <div className="relative mx-auto grid max-w-7xl gap-12 lg:grid-cols-[1.15fr_.85fr] lg:items-center">
             <div>
               <div className="mb-5 flex flex-wrap items-center gap-2">
                 <div className="inline-flex items-center gap-2 rounded-full border border-[#00ff88]/30 bg-[#00ff88]/10 px-3 py-1.5 text-xs font-bold text-[#00ff88]">
-                  <Sparkles size={14} /> The task marketplace that pays
+                  <Sparkles size={14} /> Global Micro-Job Marketplace · USD, GBP &amp; USDT
                 </div>
                 <Link
                   href="/support"
@@ -165,18 +191,21 @@ export default function MarketplaceHome() {
                   <span>24/7 Support Center</span>
                 </Link>
               </div>
-              <h1 className="max-w-3xl text-[2.65rem] font-black leading-[1.05] tracking-[-0.03em] sm:text-6xl lg:text-7xl text-white">
-                Turn Your Spare Time Into <span className="text-[#00ff88]">Daily Income</span>
+              <h1 className="max-w-3xl text-[2.2rem] font-black leading-[1.08] tracking-[-0.03em] sm:text-5xl lg:text-[3.5rem] text-white">
+                Micro-Job Marketplace &amp; Traffic Exchange – <span className="text-[#00ff88]">Earn Daily or Post Tasks</span>
               </h1>
-              <p className="mt-6 max-w-xl text-base leading-relaxed text-[#888888] sm:text-xl">
-                Join thousands earning daily on TaskNest.
+              <p className="mt-6 max-w-2xl text-base leading-relaxed text-[#a1a1aa] sm:text-lg">
+                Complete quick micro-tasks, paid surveys, and social engagement for instant Crypto payouts—or hire micro-workers to promote your links and social media.
+              </p>
+              <p className="mt-3 max-w-2xl text-xs sm:text-sm text-[#888888]">
+                Rated among the best online earning websites for workers and advertisers across the USA, UK, and worldwide—supporting fast payouts and campaign funding in <strong className="text-white">USD ($)</strong>, <strong className="text-white">GBP (£)</strong>, and <strong className="text-white">USDT</strong> on <strong className="text-[#00ff88]">TaskNest.name.ng</strong>.
               </p>
 
               <div className="mt-4 max-w-md">
                 <TrustpilotMini theme="dark" height="24px" />
               </div>
 
-              {/* Hero Action Buttons: [Start Earning Free] [Download TaskNest] [Watch How It Works] */}
+              {/* Hero Action Buttons: [Start Earning Free] [Post a Task / Advertise] [Download TaskNest] [Watch How It Works] */}
               <div className="mt-8 flex flex-wrap items-center gap-3.5">
                 <Button
                   onClick={() => setLocation("/register")}
@@ -186,18 +215,27 @@ export default function MarketplaceHome() {
                 </Button>
                 <Button
                   type="button"
-                  onClick={handleDownloadApp}
-                  className="h-12 border border-[#00ff88]/40 bg-[#00ff88]/10 hover:bg-[#00ff88]/20 text-[#00ff88] font-black px-6 rounded-xl text-sm sm:text-base inline-flex items-center gap-2 transition-all hover:scale-[1.02] active:scale-[0.98]"
+                  data-prevent-ad="true"
+                  onClick={() => setLocation("/advertise")}
+                  className="h-12 border border-[#00ff88]/60 bg-[#00ff88]/15 hover:bg-[#00ff88]/25 text-[#00ff88] font-black px-6 rounded-xl text-sm sm:text-base inline-flex items-center gap-2 transition-all hover:scale-[1.02] active:scale-[0.98]"
                 >
-                  <Download size={18} />
+                  <Megaphone size={18} />
+                  Post a Task / Advertise
+                </Button>
+                <Button
+                  type="button"
+                  onClick={handleDownloadApp}
+                  className="h-12 border border-[#2a2a2a] bg-[#141414] hover:bg-[#1a1a1a] hover:border-[#00ff88]/40 text-white font-bold px-5 rounded-xl text-sm inline-flex items-center gap-2 transition-all"
+                >
+                  <Download size={17} className="text-[#00ff88]" />
                   Download TaskNest
                 </Button>
                 <Button
                   variant="outline"
                   onClick={scrollToHowItWorks}
-                  className="h-12 border-[#262626] bg-[#141414] hover:bg-[#1a1a1a] hover:border-[#00ff88]/40 text-white font-bold px-6 rounded-xl text-sm sm:text-base inline-flex items-center gap-2"
+                  className="h-12 border-[#262626] bg-[#141414] hover:bg-[#1a1a1a] hover:border-[#00ff88]/40 text-white font-bold px-5 rounded-xl text-sm inline-flex items-center gap-2"
                 >
-                  <PlayCircle size={18} className="text-[#00ff88]" />
+                  <PlayCircle size={17} className="text-[#00ff88]" />
                   Watch How It Works
                 </Button>
               </div>
@@ -431,15 +469,15 @@ export default function MarketplaceHome() {
               <div className="relative z-10 grid gap-8 lg:grid-cols-12 lg:items-center">
                 <div className="lg:col-span-7 space-y-4">
                   <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1 text-xs font-bold text-amber-300">
-                    <Crown size={13} className="text-amber-400" /> NEW: Discover Traffic Exchange
+                    <Crown size={13} className="text-amber-400" /> NEW: TaskNest Discover Traffic Exchange
                   </div>
 
                   <h2 className="text-2xl sm:text-4xl font-black text-white leading-tight">
-                    Promote Your Links &amp; Earn Coins with <span className="text-[#00ff88]">Discover</span>
+                    Promote Your Links &amp; Earn Coins with <span className="text-[#00ff88]">TaskNest Discover Traffic Exchange</span>
                   </h2>
 
                   <p className="text-sm sm:text-base text-[#aaaaaa] leading-relaxed max-w-xl">
-                    Promote your referral links, websites, YouTube channels, and social posts to active members. Earn coins simply by viewing other people's posts with our verified 10-second timer, then spend those coins to get real traffic to your own links.
+                    Promote your referral links, websites, YouTube channels, and social posts to active global members. Earn coins simply by viewing other people's posts with our verified 10-second free traffic exchange timer, then spend those coins to get real traffic to your own links.
                   </p>
 
                   <div className="flex flex-wrap items-center gap-3 pt-2">
@@ -514,6 +552,69 @@ export default function MarketplaceHome() {
           </div>
         </section>
 
+        {/* Dedicated Advertiser Section */}
+        <section id="advertise" className="border-t border-[#1a1a1a] bg-gradient-to-b from-[#0d1411] via-[#0f0f0f] to-[#0a0a0a] px-5 py-16 lg:px-8">
+          <div className="mx-auto max-w-7xl rounded-3xl border border-[#00ff88]/30 bg-[#121212] p-6 sm:p-10 shadow-2xl">
+            <div className="grid gap-8 lg:grid-cols-12 lg:items-center">
+              <div className="lg:col-span-7 space-y-4">
+                <div className="inline-flex items-center gap-2 rounded-full border border-[#00ff88]/30 bg-[#00ff88]/10 px-3 py-1 text-xs font-bold uppercase tracking-wider text-[#00ff88]">
+                  <Globe2 size={14} /> Hire Micro-Workers · USA, UK &amp; Worldwide
+                </div>
+                <h2 className="text-2xl sm:text-4xl font-black text-white leading-tight">
+                  Want to Promote Your Brand? <span className="text-[#00ff88]">Post Micro-Jobs in Seconds</span>
+                </h2>
+                <p className="text-sm sm:text-base text-[#b4b4bc] leading-relaxed max-w-2xl">
+                  Hire real micro-workers from the USA, UK, and worldwide for YouTube views, TikTok followers, app testing, website traffic, and custom tasks. Verified screenshot proof on every submission.
+                </p>
+                <p className="text-xs sm:text-sm text-[#888888]">
+                  Launch micro-jobs starting from <strong className="text-white">$0.05 per task</strong>. Fund your advertising balance in <strong className="text-white">USD ($)</strong>, <strong className="text-white">GBP (£)</strong>, or <strong className="text-white">USDT Crypto</strong> via NOWPayments and Paystack.
+                </p>
+                <div className="flex flex-wrap items-center gap-3 pt-2">
+                  <Link
+                    href="/advertise"
+                    data-prevent-ad="true"
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#00ff88] hover:bg-[#00dd77] text-black font-black text-sm px-6 py-3 shadow-lg shadow-[#00ff88]/20 transition hover:scale-[1.02]"
+                  >
+                    <Megaphone size={17} /> Post a Task / Advertise
+                  </Link>
+                  <Link
+                    href="/post-task"
+                    data-prevent-ad="true"
+                    className="inline-flex items-center gap-2 rounded-xl border border-[#00ff88]/40 bg-[#00ff88]/10 hover:bg-[#00ff88]/20 text-[#00ff88] font-bold text-sm px-5 py-3 transition"
+                  >
+                    Create Micro-Job Now <ArrowRight size={15} />
+                  </Link>
+                </div>
+              </div>
+
+              <div className="lg:col-span-5 grid gap-3">
+                {[
+                  {
+                    title: "Hire Workers for Micro Jobs & Tasks",
+                    copy: "Target USA, UK, Canada, Europe, or worldwide workers for YouTube watch time, TikTok followers, app installs, and sign-ups.",
+                  },
+                  {
+                    title: "Verified Screenshot & Social Proof",
+                    copy: "Every worker submission passes automated AI screenshot verification and social account checks before payout.",
+                  },
+                  {
+                    title: "Multi-Currency Advertising Wallet",
+                    copy: "Deposit easily in USD, GBP, or USDT / Crypto and track completion rates, worker approvals, and campaign ROI live.",
+                  },
+                ].map((item) => (
+                  <div key={item.title} className="rounded-2xl border border-[#262626] bg-[#181818] p-4">
+                    <h3 className="text-sm font-black text-white flex items-center gap-2">
+                      <CheckCircle2 size={15} className="text-[#00ff88] shrink-0" />
+                      {item.title}
+                    </h3>
+                    <p className="mt-1 text-xs text-[#9ca3af] leading-relaxed">{item.copy}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
         {/* Platform Highlights Section */}
         <section className="bg-[#0f0f0f] border-y border-[#1a1a1a] px-5 py-16 lg:px-8">
           <div className="mx-auto max-w-7xl">
@@ -522,7 +623,7 @@ export default function MarketplaceHome() {
                 <p className="text-sm font-bold uppercase tracking-[0.18em] text-[#00ff88]">
                   Platform Highlights
                 </p>
-                <h2 className="mt-2 text-3xl font-black text-white">Transparent & Direct Earnings</h2>
+                <h2 className="mt-2 text-3xl font-black text-white">TaskNest Micro Tasks, Surveys &amp; Offers</h2>
               </div>
               <Link href="/tasks" className="flex items-center gap-1 text-sm font-bold text-[#00ff88] hover:underline">
                 Browse tasks <ChevronRight size={16} />
@@ -535,25 +636,25 @@ export default function MarketplaceHome() {
                 </div>
                 <h3 className="text-lg font-bold text-white">Verified Proof Reviews</h3>
                 <p className="mt-2 text-sm text-[#888888] leading-relaxed">
-                  Every submission is backed by uploaded screenshot proof or automated S2S survey callbacks, ensuring fair payouts for workers.
+                  Every submission on TaskNest micro tasks is backed by uploaded screenshot proof or automated S2S survey callbacks, protecting both earners and advertisers.
                 </p>
               </div>
               <div className="rounded-2xl border border-[#262626] bg-[#1a1a1a] p-6 hover:border-[#00ff88]/40 transition-colors">
                 <div className="w-10 h-10 rounded-xl bg-[#00ff88]/15 border border-[#00ff88]/30 flex items-center justify-center text-[#00ff88] font-black mb-4">
                   02
                 </div>
-                <h3 className="text-lg font-bold text-white">500+ Daily Tasks & Surveys</h3>
+                <h3 className="text-lg font-bold text-white">TaskNest Surveys and Offers</h3>
                 <p className="mt-2 text-sm text-[#888888] leading-relaxed">
-                  From CPX Research and Prime Surveys to social media micro-tasks, earn on tasks you already do daily.
+                  Access 500+ daily TaskNest surveys and offers through CPX Research, Prime Surveys, and BitLabs plus social engagement tasks across Instagram, TikTok, and YouTube.
                 </p>
               </div>
               <div className="rounded-2xl border border-[#262626] bg-[#1a1a1a] p-6 hover:border-[#00ff88]/40 transition-colors">
                 <div className="w-10 h-10 rounded-xl bg-[#00ff88]/15 border border-[#00ff88]/30 flex items-center justify-center text-[#00ff88] font-black mb-4">
                   03
                 </div>
-                <h3 className="text-lg font-bold text-white">Instant Payouts in 24hrs</h3>
+                <h3 className="text-lg font-bold text-white">USD, GBP &amp; USDT Payouts in 24hrs</h3>
                 <p className="mt-2 text-sm text-[#888888] leading-relaxed">
-                  Approved earnings are immediately credited to your balance with fast Crypto and Bank payouts within 24 hours.
+                  Approved earnings credit immediately with fast Crypto (USDT, BTC, LTC) and local Bank payouts in USD, GBP, EUR, and NGN within 24 hours.
                 </p>
               </div>
             </div>
@@ -593,8 +694,30 @@ export default function MarketplaceHome() {
           </div>
         </section>
 
+        {/* Frequently Asked Questions (SEO & Trust) */}
+        <section id="faq" className="border-t border-[#1a1a1a] bg-[#0d0d0d] px-5 py-16 lg:px-8">
+          <div className="mx-auto max-w-7xl">
+            <div className="max-w-2xl mb-8">
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#00ff88] flex items-center gap-1.5">
+                <HelpCircle size={14} /> Marketplace FAQ
+              </p>
+              <h2 className="mt-2 text-2xl sm:text-3xl font-black text-white">
+                Earning &amp; Hiring Workers on TaskNest
+              </h2>
+            </div>
+            <div className="grid gap-4 md:grid-cols-2">
+              {HOME_FAQS.map((item) => (
+                <article key={item.q} className="rounded-2xl border border-[#262626] bg-[#141414] p-5">
+                  <h3 className="text-sm sm:text-base font-bold text-white">{item.q}</h3>
+                  <p className="mt-2 text-xs sm:text-sm leading-relaxed text-[#9ca3af]">{item.a}</p>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
         {/* Bottom Ad & Trust Badges Recap */}
-        <section className="px-5 pb-20 lg:px-8 bg-[#0a0a0a]">
+        <section className="px-5 py-14 lg:px-8 bg-[#0a0a0a]">
           <div className="mx-auto max-w-7xl space-y-6">
             <ReviewCollector />
             <AdUnit
@@ -609,10 +732,19 @@ export default function MarketplaceHome() {
       {/* Black Footer */}
       <footer className="border-t border-[#1a1a1a] bg-[#0a0a0a] px-5 py-8 lg:px-8">
         <div className="mx-auto flex max-w-7xl flex-col gap-4 text-sm text-[#888888] sm:flex-row sm:items-center sm:justify-between">
-          <span>© 2026 TaskNest Inc. All rights reserved.</span>
+          <span>© 2026 TaskNest (TaskNest.name.ng). All rights reserved.</span>
           <div className="flex flex-wrap gap-5">
+            <Link href="/advertise" className="text-[#00ff88] font-semibold hover:underline">
+              Advertise / Hire Workers
+            </Link>
             <Link href="/about" className="hover:text-white transition-colors">
               About us
+            </Link>
+            <Link href="/ebook" className="hover:text-white transition-colors">
+              Earning Guide
+            </Link>
+            <Link href="/support" className="hover:text-white transition-colors">
+              Support
             </Link>
             <Link href="/privacy" className="hover:text-white transition-colors">
               Privacy
@@ -620,7 +752,7 @@ export default function MarketplaceHome() {
             <Link href="/terms" className="hover:text-white transition-colors">
               Terms
             </Link>
-            <span className="text-zinc-500">Simple tasks. Clear proof. Real payouts.</span>
+            <span className="text-zinc-500">USD · GBP · USDT Micro-Job Marketplace.</span>
           </div>
         </div>
       </footer>

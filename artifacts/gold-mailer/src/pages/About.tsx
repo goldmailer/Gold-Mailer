@@ -13,8 +13,8 @@ const principles = [
 
 export default function About() {
   useEffect(() => {
-    document.title = "About Task NestTasks";
-    const description = "Learn how Task NestTasks connects people with simple online tasks and transparent earning opportunities.";
+    document.title = "About TaskNest – Global Micro-Job Marketplace";
+    const description = "Learn how TaskNest connects online earners and global advertisers with verified screenshot proof and fast USD, GBP & USDT payouts.";
     let tag = document.querySelector('meta[name="description"]') as HTMLMetaElement | null;
     if (!tag) {
       tag = document.createElement("meta");
@@ -22,7 +22,6 @@ export default function About() {
       document.head.appendChild(tag);
     }
     tag.content = description;
-    return () => { document.title = "Gold Mailer"; };
   }, []);
 
   return (

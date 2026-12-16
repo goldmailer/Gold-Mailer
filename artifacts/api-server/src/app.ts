@@ -845,6 +845,57 @@ app.post("/index.html", (req, res) => {
 const __serverDir = path.dirname(fileURLToPath(import.meta.url));
 const frontendDistPath = path.resolve(__serverDir, "../../gold-mailer/dist/public");
 
+const ROUTE_HEAD_SEO: Record<string, { title: string; description: string; canonicalPath: string }> = {
+  "/": {
+    title: "TaskNest – Best Earnings Site &amp; Micro-Job Marketplace",
+    description:
+      "Earn daily in USD, GBP &amp; USDT with TaskNest micro tasks, paid surveys &amp; traffic exchange—or hire verified micro-workers worldwide from $0.05.",
+    canonicalPath: "/",
+  },
+  "/advertise": {
+    title: "Hire Micro-Workers &amp; Post Tasks Online | TaskNest",
+    description:
+      "Hire verified micro-workers from the USA, UK &amp; worldwide for YouTube views, TikTok followers, app installs &amp; custom tasks from $0.05 in USD, GBP, or USDT.",
+    canonicalPath: "/advertise",
+  },
+  "/hire-workers": {
+    title: "Hire Micro-Workers &amp; Post Tasks Online | TaskNest",
+    description:
+      "Hire verified micro-workers from the USA, UK &amp; worldwide for YouTube views, TikTok followers, app installs &amp; custom tasks from $0.05 in USD, GBP, or USDT.",
+    canonicalPath: "/advertise",
+  },
+  "/post-jobs": {
+    title: "Hire Micro-Workers &amp; Post Tasks Online | TaskNest",
+    description:
+      "Hire verified micro-workers from the USA, UK &amp; worldwide for YouTube views, TikTok followers, app installs &amp; custom tasks from $0.05 in USD, GBP, or USDT.",
+    canonicalPath: "/advertise",
+  },
+  "/about": {
+    title: "About TaskNest – Global Micro-Job Marketplace",
+    description:
+      "Learn how TaskNest connects daily online earners and global advertisers with verified screenshot proof and fast USD, GBP &amp; USDT payouts.",
+    canonicalPath: "/about",
+  },
+  "/ebook": {
+    title: "TaskNest Earning Guide &amp; Micro-Job Playbook",
+    description:
+      "Read the TaskNest playbook to maximize daily earnings from micro-tasks, paid surveys, and Discover traffic exchange.",
+    canonicalPath: "/ebook",
+  },
+  "/support": {
+    title: "TaskNest 24/7 Support Center",
+    description:
+      "Get fast help with TaskNest earnings, withdrawals, advertiser campaigns, and account verification.",
+    canonicalPath: "/support",
+  },
+  "/register": {
+    title: "Join TaskNest Free – Start Earning or Post Tasks",
+    description:
+      "Create your free TaskNest account to earn daily in USD, GBP, and USDT or hire micro-workers globally.",
+    canonicalPath: "/register",
+  },
+};
+
 if (fs.existsSync(frontendDistPath)) {
   app.use(express.static(frontendDistPath, {
     setHeaders: (res, filePath) => {
@@ -856,12 +907,54 @@ if (fs.existsSync(frontendDistPath)) {
       }
     }
   }));
-  // SPA fallback: send index.html for any non-API route so client-side routing works
-  app.get("/*path", (_req, res) => {
+  // SPA fallback: send index.html with route-matched SEO tags for any non-API route
+  app.get("/*path", (req, res) => {
     res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
     res.setHeader("Pragma", "no-cache");
     res.setHeader("Expires", "0");
-    res.sendFile(path.join(frontendDistPath, "index.html"));
+    const indexPath = path.join(frontendDistPath, "index.html");
+    const cleanPath = (req.path || "/").replace(/\/+$/, "") || "/";
+    const routeSeo = ROUTE_HEAD_SEO[cleanPath];
+    if (!routeSeo) {
+      return res.sendFile(indexPath);
+    }
+    try {
+      let html = fs.readFileSync(indexPath, "utf-8");
+      const canonicalUrl = `https://tasknest.name.ng${routeSeo.canonicalPath}`;
+      html = html
+        .replace(/<title>[\s\S]*?<\/title>/i, `<title>${routeSeo.title}</title>`)
+        .replace(
+          /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
+          `<meta name="description" content="${routeSeo.description}" />`,
+        )
+        .replace(
+          /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i,
+          `<link rel="canonical" href="${canonicalUrl}" />`,
+        )
+        .replace(
+          /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i,
+          `<meta property="og:url" content="${canonicalUrl}" />`,
+        )
+        .replace(
+          /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i,
+          `<meta property="og:title" content="${routeSeo.title}" />`,
+        )
+        .replace(
+          /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i,
+          `<meta property="og:description" content="${routeSeo.description}" />`,
+        )
+        .replace(
+          /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/i,
+          `<meta name="twitter:title" content="${routeSeo.title}" />`,
+        )
+        .replace(
+          /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/i,
+          `<meta name="twitter:description" content="${routeSeo.description}" />`,
+        );
+      return res.type("html").send(html);
+    } catch {
+      return res.sendFile(indexPath);
+    }
   });
 } else {
   logger.warn(
