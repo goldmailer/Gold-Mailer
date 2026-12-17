@@ -42,6 +42,8 @@ interface PaymentConfig {
   nowpaymentsMinWithdrawLocal?: number;
   ngnPerUsd: number;
   localPerUsd: number;
+  withdrawCommissionEnabled?: boolean;
+  withdrawCommissionPercent?: number;
   withdrawCommissionRate: number;
 }
 
@@ -169,11 +171,11 @@ export default function Withdraw() {
   const localPerUsd = config?.localPerUsd || fallbackRate || 1;
   const isNigeria = !user?.country || user.country.trim().toUpperCase() === "NG" || localCurrency === "NGN";
   const ngnRate = config?.ngnPerUsd || 1328.78;
-  const minUsd = config?.minWithdrawUsd ?? (isNigeria ? Number((1000 / ngnRate).toFixed(2)) : 1);
+  const minUsd = config?.minWithdrawUsd ?? (isNigeria ? Number((500 / ngnRate).toFixed(2)) : 1);
   const minLocal =
     config?.minWithdrawLocal ??
     (localCurrency === "NGN"
-      ? 1000
+      ? 500
       : localPerUsd >= 50
         ? Math.ceil(minUsd * localPerUsd)
         : Number((minUsd * localPerUsd).toFixed(2)));
@@ -184,7 +186,12 @@ export default function Withdraw() {
   const cryptoMinLocal =
     npMinState?.minWithdrawLocal ?? config?.nowpaymentsMinWithdrawLocal ?? npFallbackLocal;
   const cryptoMinFormatted = formatLocalValue(cryptoMinLocal, symbol, localCurrency, localPerUsd);
-  const commissionRate = config?.withdrawCommissionRate ?? 0.3;
+  const withdrawCommissionEnabled = config?.withdrawCommissionEnabled ?? true;
+  const withdrawCommissionPercent =
+    withdrawCommissionEnabled
+      ? (config?.withdrawCommissionPercent ?? (config?.withdrawCommissionRate !== undefined ? Number((config.withdrawCommissionRate * 100).toFixed(2)) : 15))
+      : 0;
+  const commissionRate = withdrawCommissionEnabled ? withdrawCommissionPercent / 100 : 0;
 
   // Fetch user's linked Paystack bank (only valid if it matches current country)
   useEffect(() => {
@@ -924,19 +931,21 @@ export default function Withdraw() {
                       {numericLocalInput > 0 && (
                         <div className="rounded-xl border border-primary/20 bg-primary/5 p-3.5 text-xs space-y-1.5">
                           <div className="flex justify-between text-muted-foreground">
-                            <span>Withdrawal Amount</span>
+                            <span>Withdraw Amount</span>
                             <span className="font-mono font-semibold text-foreground">
                               {formatLocalValue(numericLocalInput, symbol, localCurrency, localPerUsd)} {localCurrency}
                             </span>
                           </div>
                           <div className="flex justify-between text-amber-400">
-                            <span>Administrator Commission (30% fee)</span>
+                            <span>
+                              Admin Commission Fee ({withdrawCommissionEnabled && withdrawCommissionPercent > 0 ? `${withdrawCommissionPercent}%` : "OFF · 0%"})
+                            </span>
                             <span className="font-mono font-semibold">
                               -{formatLocalValue(paystackCommissionLocal, symbol, localCurrency, localPerUsd)} {localCurrency}
                             </span>
                           </div>
                           <div className="flex justify-between border-t border-border/60 pt-1.5 font-bold text-[#00ff88]">
-                            <span>Net Payout to Bank (70%)</span>
+                            <span>Amount You Will Receive</span>
                             <span className="font-mono">
                               {formatLocalValue(paystackNetLocal, symbol, localCurrency, localPerUsd)} {localCurrency}
                             </span>
@@ -1027,19 +1036,21 @@ export default function Withdraw() {
                     {numericCryptoLocal > 0 && (
                       <div className="rounded-xl border border-primary/20 bg-primary/5 p-3.5 text-xs space-y-1.5">
                         <div className="flex justify-between text-muted-foreground">
-                          <span>Withdrawal Amount</span>
+                          <span>Withdraw Amount</span>
                           <span className="font-mono font-semibold text-foreground">
                             {formatLocalValue(numericCryptoLocal, symbol, localCurrency, localPerUsd)} {localCurrency}
                           </span>
                         </div>
                         <div className="flex justify-between text-amber-400">
-                          <span>Administrator Commission (30% fee)</span>
+                          <span>
+                            Admin Commission Fee ({withdrawCommissionEnabled && withdrawCommissionPercent > 0 ? `${withdrawCommissionPercent}%` : "OFF · 0%"})
+                          </span>
                           <span className="font-mono font-semibold">
                             -{formatLocalValue(cryptoCommissionLocal, symbol, localCurrency, localPerUsd)} {localCurrency}
                           </span>
                         </div>
                         <div className="flex justify-between border-t border-border/60 pt-1.5 font-bold text-[#00ff88]">
-                          <span>Net Crypto Payout (70%)</span>
+                          <span>Amount You Will Receive</span>
                           <span className="font-mono">
                             {formatLocalValue(cryptoNetLocal, symbol, localCurrency, localPerUsd)} {localCurrency}
                           </span>
@@ -1134,7 +1145,11 @@ export default function Withdraw() {
                     ? `Paystack Bank Payouts show only institutions & channel types for ${config?.countryName || config?.countryCode}.`
                     : "Paystack bank payouts are reserved for Nigeria and supported African countries."}
                 </li>
-                <li>A 30% administrator commission fee is automatically deducted from withdrawals.</li>
+                <li>
+                  {withdrawCommissionEnabled && withdrawCommissionPercent > 0
+                    ? `A ${withdrawCommissionPercent}% administrator commission fee is automatically deducted from withdrawals.`
+                    : "Withdrawal commission is currently OFF — you receive 100% of your withdrawal amount."}
+                </li>
               </ul>
             </div>
           </aside>

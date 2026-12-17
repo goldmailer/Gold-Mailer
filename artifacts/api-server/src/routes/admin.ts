@@ -6,8 +6,19 @@ import { db, usersTable, transactionsTable, settingsTable, stakesTable } from "@
 import { pool } from "@workspace/db";
 import { eq, ne, sql } from "drizzle-orm";
 import { requireAdmin } from "../lib/auth-middleware";
+import { getFeeSettings, saveFeeSettings } from "../lib/fee-settings";
 
 const router = Router();
+
+function parseAdminFeeFromNotes(notes: unknown): number | null {
+  const str = String(notes || "");
+  const m = str.match(/\[ADMIN_FEE:([\d.]+)\]/);
+  if (m && m[1]) {
+    const val = Number(m[1]);
+    if (Number.isFinite(val) && val >= 0) return val;
+  }
+  return null;
+}
 
 // POST /admin/login — create a server-side admin session using deployment secrets.
 router.post("/admin/login", async (req, res) => {
@@ -255,22 +266,43 @@ router.post("/admin/transactions/:id/approve", requireAdmin, async (req, res) =>
       return;
     }
     const amount = Number(tx.amount);
-    const commissionRate = tx.type === "deposit" ? 0.10 : 0.30;
+    const feeSettings = await getFeeSettings();
+    const commissionRate =
+      tx.type === "deposit"
+        ? feeSettings.depositFeeEnabled
+          ? feeSettings.depositFeePercent / 100
+          : 0
+        : feeSettings.withdrawCommissionEnabled
+        ? feeSettings.withdrawCommissionPercent / 100
+        : 0;
+    const ratePct =
+      tx.type === "deposit"
+        ? feeSettings.depositFeeEnabled
+          ? feeSettings.depositFeePercent
+          : 0
+        : feeSettings.withdrawCommissionEnabled
+        ? feeSettings.withdrawCommissionPercent
+        : 0;
     const commission = Number((amount * commissionRate).toFixed(2));
-    const userAmount = Number((amount - commission).toFixed(2));
+    const userAmount = tx.type === "deposit" ? amount : Number((amount - commission).toFixed(2));
     const alreadyApplied = String(tx.notes || "").includes("[COMMISSION_APPLIED]");
 
     if (tx.type === "deposit") {
-      await client.query(`UPDATE users SET advertising_wallet = advertising_wallet + $1 WHERE id = $2`, [userAmount, tx.user_id]);
-      await client.query(`UPDATE admin_balances SET balance = balance + $1, updated_at = now() WHERE id = 1`, [commission]);
-      await client.query(`UPDATE users SET balance = balance + $1 WHERE is_admin = true AND id != $2`, [commission, tx.user_id]);
+      await client.query(`UPDATE users SET advertising_wallet = COALESCE(advertising_wallet, 0) + $1 WHERE id = $2`, [userAmount, tx.user_id]);
+      if (commission > 0) {
+        await client.query(
+          `UPDATE admin_balances SET balance = balance + $1, commission_balance = COALESCE(commission_balance, 0) + $1, updated_at = now() WHERE id = 1`,
+          [commission],
+        );
+        await client.query(`UPDATE users SET balance = balance + $1 WHERE is_admin = true AND id != $2`, [commission, tx.user_id]);
+        await client.query(
+          `INSERT INTO admin_wallet_transactions (type, amount, description) VALUES ('commission', $1, $2)`,
+          [commission, `Administrator fee (${ratePct}% deposit fee) from deposit #${id}`],
+        );
+      }
       await client.query(
         `INSERT INTO admin_earnings (user_id, type, total_amount, admin_cut, user_gets) VALUES ($1, $2, $3, $4, $5)`,
-        [tx.user_id, tx.type, amount, commission, userAmount],
-      );
-      await client.query(
-        `INSERT INTO admin_wallet_transactions (type, amount, description) VALUES ('commission', $1, $2)`,
-        [commission, `Administrator commission (10% deposit fee) from deposit #${id}`],
+        [tx.user_id, tx.type, Number((amount + commission).toFixed(2)), commission, userAmount],
       );
     } else if (tx.type === "withdrawal") {
       if (!alreadyApplied) {
@@ -281,22 +313,31 @@ router.post("/admin/transactions/:id/approve", requireAdmin, async (req, res) =>
           return;
         }
         await client.query(`UPDATE users SET balance = balance - $1 WHERE id = $2`, [amount, tx.user_id]);
-        await client.query(`UPDATE admin_balances SET balance = balance + $1, updated_at = now() WHERE id = 1`, [commission]);
-        await client.query(`UPDATE users SET balance = balance + $1 WHERE is_admin = true AND id != $2`, [commission, tx.user_id]);
+        if (commission > 0) {
+          await client.query(
+            `UPDATE admin_balances SET balance = balance + $1, commission_balance = COALESCE(commission_balance, 0) + $1, updated_at = now() WHERE id = 1`,
+            [commission],
+          );
+          await client.query(`UPDATE users SET balance = balance + $1 WHERE is_admin = true AND id != $2`, [commission, tx.user_id]);
+          await client.query(
+            `INSERT INTO admin_wallet_transactions (type, amount, description) VALUES ('commission', $1, $2)`,
+            [commission, `Administrator commission (${ratePct}% withdrawal fee) from withdrawal #${id}`],
+          );
+        }
         await client.query(
           `INSERT INTO admin_earnings (user_id, type, total_amount, admin_cut, user_gets) VALUES ($1, $2, $3, $4, $5)`,
           [tx.user_id, tx.type, amount, commission, userAmount],
         );
-        await client.query(
-          `INSERT INTO admin_wallet_transactions (type, amount, description) VALUES ('commission', $1, $2)`,
-          [commission, `Administrator commission (30% withdrawal fee) from withdrawal #${id}`],
-        );
       }
     }
-    await client.query(`UPDATE transactions SET status = 'approved', notes = $1 WHERE id = $2`, [
+    const approvedNote =
       tx.type === "deposit"
-        ? `User Advertising Wallet credited: ${userAmount.toFixed(2)} with ${commission.toFixed(2)} deposit fee.`
-        : `User payout: $${userAmount.toFixed(2)} after 30% administrator commission ($${commission.toFixed(2)} fee).`,
+        ? `User Advertising Wallet credited: $${userAmount.toFixed(2)}${commission > 0 ? ` (${ratePct}% deposit fee: $${commission.toFixed(2)})` : ""}.`
+        : alreadyApplied && String(tx.notes || "").trim()
+        ? String(tx.notes)
+        : `User payout: $${userAmount.toFixed(2)} after ${ratePct}% administrator commission ($${commission.toFixed(2)} fee). [COMMISSION_RATE:${ratePct}%][ADMIN_FEE:${commission.toFixed(2)}]`;
+    await client.query(`UPDATE transactions SET status = 'approved', notes = $1 WHERE id = $2`, [
+      approvedNote,
       id,
     ]);
     updated = await client.query(`SELECT * FROM transactions WHERE id = $1`, [id]);
@@ -358,10 +399,22 @@ router.post("/admin/transactions/:id/decline", requireAdmin, async (req, res) =>
     }
     if (tx.status === "pending" && tx.type === "withdrawal" && String(tx.notes || "").includes("[COMMISSION_APPLIED]")) {
       const amount = Number(tx.amount);
-      const commission = Number((amount * 0.30).toFixed(2));
+      const parsedFee = parseAdminFeeFromNotes(tx.notes);
+      let commission = parsedFee !== null ? parsedFee : Number((amount * 0.15).toFixed(2));
+      if (parsedFee === null && tx.transaction_id) {
+        const ptxRes = await client.query(`SELECT usd_fee FROM paystack_transactions WHERE reference = $1 LIMIT 1`, [tx.transaction_id]).catch(() => ({ rows: [] as any[] }));
+        if (ptxRes.rows[0]?.usd_fee !== undefined && ptxRes.rows[0]?.usd_fee !== null) {
+          commission = Number(ptxRes.rows[0].usd_fee);
+        }
+      }
       await client.query(`UPDATE users SET balance = balance + $1 WHERE id = $2`, [amount, tx.user_id]);
-      await client.query(`UPDATE admin_balances SET balance = GREATEST(0, balance - $1), updated_at = now() WHERE id = 1`, [commission]);
-      await client.query(`UPDATE users SET balance = GREATEST(0, balance - $1) WHERE is_admin = true AND id != $2`, [commission, tx.user_id]);
+      if (commission > 0) {
+        await client.query(
+          `UPDATE admin_balances SET balance = GREATEST(0, balance - $1), commission_balance = GREATEST(0, COALESCE(commission_balance, 0) - $1), updated_at = now() WHERE id = 1`,
+          [commission],
+        );
+        await client.query(`UPDATE users SET balance = GREATEST(0, balance - $1) WHERE is_admin = true AND id != $2`, [commission, tx.user_id]);
+      }
     }
     const upd = await client.query(`UPDATE transactions SET status = 'declined' WHERE id = $1 RETURNING *`, [id]);
     t = upd.rows[0];
@@ -386,14 +439,112 @@ router.post("/admin/transactions/:id/decline", requireAdmin, async (req, res) =>
   });
 });
 
-// GET /admin/wallet — admin commission balance and its manual adjustments.
+// DELETE /admin/transactions/:id — Delete a single transaction row cleanly
+router.delete("/admin/transactions/:id", requireAdmin, async (req, res) => {
+  const id = parseInt(String(req.params.id), 10);
+  if (!Number.isFinite(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid transaction ID" });
+    return;
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const deleted = await client.query(`DELETE FROM transactions WHERE id = $1 RETURNING id, transaction_id`, [id]);
+    if (!deleted.rows[0]) {
+      await client.query("ROLLBACK");
+      res.status(404).json({ error: "Transaction not found" });
+      return;
+    }
+    const ref = deleted.rows[0].transaction_id;
+    if (ref) {
+      await client.query(`DELETE FROM paystack_transactions WHERE reference = $1`, [ref]).catch(() => {});
+    }
+    await client.query("COMMIT");
+    res.json({ success: true, id, message: "Transaction deleted successfully." });
+  } catch (err: any) {
+    await client.query("ROLLBACK");
+    res.status(500).json({ error: err?.message || "Failed to delete transaction" });
+  } finally {
+    client.release();
+  }
+});
+
+// POST /admin/clear-all-transactions — Delete all deposit and withdrawal transaction history completely
+router.post("/admin/clear-all-transactions", requireAdmin, async (_req, res) => {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const runSafe = async (sqlStmt: string) => {
+      await client.query("SAVEPOINT clear_tx_sp");
+      try {
+        await client.query(sqlStmt);
+        await client.query("RELEASE SAVEPOINT clear_tx_sp");
+      } catch {
+        await client.query("ROLLBACK TO SAVEPOINT clear_tx_sp");
+      }
+    };
+    await runSafe(`DELETE FROM transactions WHERE type IN ('deposit', 'withdrawal')`);
+    await runSafe(`DELETE FROM paystack_transactions`);
+    await runSafe(`DELETE FROM marketplace_deposits`);
+    await runSafe(`DELETE FROM marketplace_payouts`);
+    await runSafe(`DELETE FROM admin_earnings WHERE type IN ('deposit', 'withdrawal', 'payout')`);
+    await client.query("COMMIT");
+    res.json({ success: true, message: "All deposit and withdrawal transaction history cleared completely." });
+  } catch (err: any) {
+    await client.query("ROLLBACK");
+    res.status(500).json({ error: err?.message || "Failed to clear all transactions" });
+  } finally {
+    client.release();
+  }
+});
+
+// POST /admin/delete-all-balances — Wipe all user, admin, commission, and transaction balances to 0
+router.post("/admin/delete-all-balances", requireAdmin, async (_req, res) => {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const runSafe = async (sqlStmt: string) => {
+      await client.query("SAVEPOINT wipe_bal_sp");
+      try {
+        await client.query(sqlStmt);
+        await client.query("RELEASE SAVEPOINT wipe_bal_sp");
+      } catch {
+        await client.query("ROLLBACK TO SAVEPOINT wipe_bal_sp");
+      }
+    };
+
+    await runSafe(`UPDATE users SET balance = 0, advertising_wallet = 0, coins = 0`);
+    await runSafe(`UPDATE users SET wallet_balance = 0, task_balance = 0, available_balance = 0, earnings = 0`);
+    await runSafe(`UPDATE users SET discover_coins = 0, discover_total_earned = 0`);
+    await runSafe(`UPDATE admin_balances SET balance = 0, commission_balance = 0, updated_at = now()`);
+    await runSafe(`UPDATE admin_earnings SET total_amount = 0, admin_cut = 0, user_gets = 0`);
+    await runSafe(`UPDATE admin_wallet_transactions SET amount = 0`);
+    await runSafe(`UPDATE transactions SET amount = 0`);
+    await runSafe(`UPDATE paystack_transactions SET local_amount = 0, deposit_local = 0, paystack_fee_local = 0, platform_fee_local = 0, usd_gross = 0, usd_fee = 0, usd_net = 0`);
+    await runSafe(`UPDATE marketplace_deposits SET amount = 0, user_amount = 0, admin_cut = 0`);
+    await runSafe(`UPDATE marketplace_payouts SET amount = 0, user_amount = 0, admin_cut = 0`);
+    await runSafe(`UPDATE marketplace_tasks SET total_cost = 0, locked_budget = 0`);
+    await runSafe(`UPDATE stakes SET amount = 0`);
+
+    await client.query("COMMIT");
+    res.json({ success: true, message: "All balances have been wiped to 0." });
+  } catch (err: any) {
+    await client.query("ROLLBACK");
+    res.status(500).json({ error: err?.message || "Failed to delete all balances" });
+  } finally {
+    client.release();
+  }
+});
+
+// GET /admin/wallet — admin balance, commission balance, and manual adjustments.
 router.get("/admin/wallet", requireAdmin, async (_req, res) => {
   const [balance, history] = await Promise.all([
-    pool.query(`SELECT balance FROM admin_balances WHERE id = 1`),
+    pool.query(`SELECT balance, COALESCE(commission_balance, 0) AS commission_balance FROM admin_balances WHERE id = 1`),
     pool.query(`SELECT id, type, amount, description, created_at FROM admin_wallet_transactions ORDER BY created_at DESC LIMIT 50`),
   ]);
   res.json({
     balance: Number(balance.rows[0]?.balance ?? 0),
+    commissionBalance: Number(balance.rows[0]?.commission_balance ?? 0),
     history: history.rows.map((row: any) => ({ ...row, amount: Number(row.amount), createdAt: row.created_at })),
   });
 });
@@ -627,15 +778,18 @@ router.get("/admin/users/balance-summary", requireAdmin, async (_req, res) => {
   const [result, adminBal, commResult] = await Promise.all([
     db.select({
       totalBalance: sql<string>`COALESCE(SUM(balance), 0)`,
+      totalAdBalance: sql<string>`COALESCE(SUM(COALESCE(advertising_wallet, 0)), 0)`,
       userCount: sql<number>`COUNT(*)`,
     }).from(usersTable),
-    pool.query(`SELECT balance FROM admin_balances WHERE id = 1`),
+    pool.query(`SELECT balance, COALESCE(commission_balance, 0) AS commission_balance FROM admin_balances WHERE id = 1`),
     pool.query(`SELECT COALESCE(SUM(admin_cut), 0) AS total_commission FROM admin_earnings`),
   ]);
   res.json({
     totalBalance: parseFloat(result[0]?.totalBalance ?? "0"),
+    totalAdBalance: parseFloat(result[0]?.totalAdBalance ?? "0"),
     userCount: Number(result[0]?.userCount ?? 0),
     adminBalance: Number(adminBal.rows[0]?.balance ?? 0),
+    adminCommissionBalance: Number(adminBal.rows[0]?.commission_balance ?? 0),
     totalCommission: Number(commResult.rows[0]?.total_commission ?? 0),
   });
 });
@@ -653,9 +807,11 @@ router.get("/admin/financial-analysis", requireAdmin, async (_req, res) => {
       tasksStatsRes,
     ] = await Promise.all([
       pool.query(`
-        SELECT t.*, u.email AS user_email, u.first_name, u.last_name, u.country
+        SELECT t.*, u.email AS user_email, u.first_name, u.last_name, u.country,
+               ptx.usd_fee AS ptx_usd_fee, ptx.usd_net AS ptx_usd_net, ptx.usd_gross AS ptx_usd_gross
         FROM transactions t
         LEFT JOIN users u ON u.id = t.user_id
+        LEFT JOIN paystack_transactions ptx ON ptx.reference = t.transaction_id
         ORDER BY t.created_at DESC
       `).catch(() => ({ rows: [] })),
       pool.query(`
@@ -675,7 +831,7 @@ router.get("/admin/financial-analysis", requireAdmin, async (_req, res) => {
         FROM admin_earnings
         GROUP BY type
       `).catch(() => ({ rows: [] })),
-      pool.query(`SELECT balance FROM admin_balances WHERE id = 1`).catch(() => ({ rows: [] })),
+      pool.query(`SELECT balance, COALESCE(commission_balance, 0) AS commission_balance FROM admin_balances WHERE id = 1`).catch(() => ({ rows: [] })),
       pool.query(`
         SELECT
           COUNT(*)::int AS total_users,
@@ -714,8 +870,17 @@ router.get("/admin/financial-analysis", requireAdmin, async (_req, res) => {
         const st = String(t.status || "pending").toLowerCase();
         const isPaystack = /paystack/i.test(String(t.bank_name || t.notes || ""));
         const isCrypto = !isPaystack && /crypto|nowpayments|usdt|btc|eth|ltc|trx/i.test(String(t.bank_name || t.notes || ""));
-        const feeRate = isPaystack || isCrypto ? 0.03 : 0.10;
-        const fee = Number((amt * feeRate).toFixed(2));
+        const parsedFee = parseAdminFeeFromNotes(t.notes);
+        const fee =
+          t.ptx_usd_fee !== null && t.ptx_usd_fee !== undefined
+            ? Number(t.ptx_usd_fee)
+            : parsedFee !== null
+            ? parsedFee
+            : 0;
+        const netCredited =
+          t.ptx_usd_net !== null && t.ptx_usd_net !== undefined
+            ? Number(t.ptx_usd_net)
+            : amt;
 
         if (st === "approved" || st === "completed" || st === "confirmed") {
           approvedPayInUsd += amt;
@@ -739,7 +904,7 @@ router.get("/admin/financial-analysis", requireAdmin, async (_req, res) => {
           userName: [t.first_name, t.last_name].filter(Boolean).join(" ") || t.account_name || t.user_email || `User #${t.user_id}`,
           amount: amt,
           fee,
-          netCredited: Number((amt - fee).toFixed(2)),
+          netCredited,
           status: st === "completed" || st === "confirmed" ? "approved" : st,
           reference: t.transaction_id || t.account_number || "—",
           bankOrCoin: t.bank_name || "Paystack",
@@ -752,8 +917,8 @@ router.get("/admin/financial-analysis", requireAdmin, async (_req, res) => {
     for (const d of mpDeposits) {
       const amt = Number(d.amount || 0);
       const st = String(d.status || "pending").toLowerCase();
-      const fee = Number(d.admin_cut || (amt * 0.03));
-      const net = Number(d.user_amount || (amt - fee));
+      const fee = d.admin_cut !== null && d.admin_cut !== undefined ? Number(d.admin_cut) : 0;
+      const net = d.user_amount !== null && d.user_amount !== undefined ? Number(d.user_amount) : Number((amt - fee).toFixed(2));
       if (st === "confirmed" || st === "finished" || st === "approved") {
         approvedPayInUsd += amt;
         approvedPayInCount++;
@@ -800,8 +965,17 @@ router.get("/admin/financial-analysis", requireAdmin, async (_req, res) => {
     for (const t of txs) {
       if (t.type === "withdrawal") {
         const gross = Number(t.amount || 0);
-        const fee = Number((gross * 0.30).toFixed(2));
-        const net = Number((gross - fee).toFixed(2));
+        const parsedFee = parseAdminFeeFromNotes(t.notes);
+        const fee =
+          t.ptx_usd_fee !== null && t.ptx_usd_fee !== undefined
+            ? Number(t.ptx_usd_fee)
+            : parsedFee !== null
+            ? parsedFee
+            : 0;
+        const net =
+          t.ptx_usd_net !== null && t.ptx_usd_net !== undefined
+            ? Number(t.ptx_usd_net)
+            : Number(Math.max(0, gross - fee).toFixed(2));
         const st = String(t.status || "pending").toLowerCase();
         const isCrypto = /crypto|nowpayments|usdt|btc|eth|ltc|trx/i.test(String(t.bank_name || t.notes || ""));
         const isPaystack = /paystack/i.test(String(t.bank_name || t.notes || ""));
@@ -853,6 +1027,7 @@ router.get("/admin/financial-analysis", requireAdmin, async (_req, res) => {
     const totalCommissionProfit = Math.max(calculatedCommissionProfit, Number(recordedAdminEarningsProfit.toFixed(2)));
     const netCashflowProfit = Number((approvedPayInUsd - approvedPayOutNetUsd).toFixed(2));
     const adminWalletBalance = Number(adminBalRes.rows[0]?.balance ?? 0);
+    const adminCommissionBalance = Number(adminBalRes.rows[0]?.commission_balance ?? 0);
 
     // 4. Daily Trend (Last 14 Days)
     const dailyMap: Record<string, { date: string; payIn: number; payOut: number; profit: number; netFlow: number }> = {};
@@ -917,6 +1092,7 @@ router.get("/admin/financial-analysis", requireAdmin, async (_req, res) => {
         depositFeeProfitUsd: Number(depositFeeProfitUsd.toFixed(2)),
         withdrawalFeeProfitUsd: Number(withdrawalFeeProfitUsd.toFixed(2)),
         adminWalletBalanceUsd: Number(adminWalletBalance.toFixed(2)),
+        adminCommissionBalanceUsd: Number(adminCommissionBalance.toFixed(2)),
         profitMarginPercent:
           approvedPayInUsd > 0
             ? Number(((netCashflowProfit / approvedPayInUsd) * 100).toFixed(1))
@@ -941,14 +1117,7 @@ router.get("/admin/financial-analysis", requireAdmin, async (_req, res) => {
 });
 
 // POST /admin/approve-payout/:id
-router.post("/admin/approve-payout/:id", async (req, res) => {
-  const authHeader = req.headers.authorization;
-  const token = authHeader?.startsWith("Bearer ") ? authHeader.substring(7) : null;
-  const isAdmin = req.session?.isAdmin || Boolean(token);
-  if (!isAdmin) {
-    res.status(403).json({ error: "Admin access required" });
-    return;
-  }
+router.post("/admin/approve-payout/:id", requireAdmin, async (req, res) => {
   const id = Number(req.params.id);
   // Check marketplace_payouts first
   const payout = await pool.query(`SELECT * FROM marketplace_payouts WHERE id = $1 LIMIT 1`, [id]);
@@ -963,38 +1132,60 @@ router.post("/admin/approve-payout/:id", async (req, res) => {
   if (tx.rows[0]) {
     const row = tx.rows[0];
     const amount = Number(row.amount || 0);
-    const commissionRate = row.type === "deposit" ? 0.10 : 0.30;
+    const feeSettings = await getFeeSettings();
+    const commissionRate =
+      row.type === "deposit"
+        ? feeSettings.depositFeeEnabled
+          ? feeSettings.depositFeePercent / 100
+          : 0
+        : feeSettings.withdrawCommissionEnabled
+        ? feeSettings.withdrawCommissionPercent / 100
+        : 0;
+    const ratePct =
+      row.type === "deposit"
+        ? feeSettings.depositFeeEnabled
+          ? feeSettings.depositFeePercent
+          : 0
+        : feeSettings.withdrawCommissionEnabled
+        ? feeSettings.withdrawCommissionPercent
+        : 0;
     const commission = Number((amount * commissionRate).toFixed(2));
-    const userAmount = Number((amount - commission).toFixed(2));
+    const userAmount = row.type === "deposit" ? amount : Number((amount - commission).toFixed(2));
     const alreadyApplied = String(row.notes || "").includes("[COMMISSION_APPLIED]");
     if (row.status === "pending" && !alreadyApplied) {
       if (row.type === "deposit") {
-        await pool.query(`UPDATE users SET advertising_wallet = advertising_wallet + $1 WHERE id = $2`, [userAmount, row.user_id]);
+        await pool.query(`UPDATE users SET advertising_wallet = COALESCE(advertising_wallet, 0) + $1 WHERE id = $2`, [userAmount, row.user_id]);
       } else if (row.type === "withdrawal") {
         await pool.query(`UPDATE users SET balance = GREATEST(0, balance - $1) WHERE id = $2`, [amount, row.user_id]);
       }
-      await pool.query(`UPDATE admin_balances SET balance = balance + $1, updated_at = now() WHERE id = 1`, [commission]);
-      await pool.query(`UPDATE users SET balance = balance + $1 WHERE is_admin = true AND id != $2`, [commission, row.user_id]);
+      if (commission > 0) {
+        await pool.query(
+          `UPDATE admin_balances SET balance = balance + $1, commission_balance = COALESCE(commission_balance, 0) + $1, updated_at = now() WHERE id = 1`,
+          [commission],
+        );
+        await pool.query(`UPDATE users SET balance = balance + $1 WHERE is_admin = true AND id != $2`, [commission, row.user_id]);
+        await pool.query(
+          `INSERT INTO admin_wallet_transactions (type, amount, description) VALUES ('commission', $1, $2)`,
+          [
+            commission,
+            row.type === "deposit"
+              ? `Administrator commission (${ratePct}% deposit fee) from deposit #${id}`
+              : `Administrator commission (${ratePct}% withdrawal fee) from withdrawal #${id}`,
+          ],
+        );
+      }
       await pool.query(
         `INSERT INTO admin_earnings (user_id, type, total_amount, admin_cut, user_gets) VALUES ($1, $2, $3, $4, $5)`,
-        [row.user_id, row.type, amount, commission, userAmount],
-      );
-      await pool.query(
-        `INSERT INTO admin_wallet_transactions (type, amount, description) VALUES ('commission', $1, $2)`,
-        [
-          commission,
-          row.type === "deposit"
-            ? `Administrator commission (10% deposit fee) from deposit #${id}`
-            : `Administrator commission (30% withdrawal fee) from withdrawal #${id}`,
-        ],
+        [row.user_id, row.type, row.type === "deposit" ? Number((amount + commission).toFixed(2)) : amount, commission, userAmount],
       );
     }
-    await pool.query(`UPDATE transactions SET status = 'approved', notes = $1 WHERE id = $2`, [
+    const approvedNote =
       row.type === "deposit"
-        ? `User Advertising Wallet credited: ${userAmount.toFixed(2)} with ${commission.toFixed(2)} deposit fee.`
-        : `User payout: $${userAmount.toFixed(2)} after 30% administrator commission ($${commission.toFixed(2)} fee).`,
-      id,
-    ]);
+        ? `User Advertising Wallet credited: $${userAmount.toFixed(2)}${commission > 0 ? ` (${ratePct}% deposit fee: $${commission.toFixed(2)})` : ""}.`
+        : alreadyApplied && String(row.notes || "").trim()
+        ? String(row.notes)
+        : `User payout: $${userAmount.toFixed(2)} after ${ratePct}% administrator commission ($${commission.toFixed(2)} fee). [COMMISSION_RATE:${ratePct}%][ADMIN_FEE:${commission.toFixed(2)}]`;
+    await pool.query(`UPDATE transactions SET status = 'approved', notes = $1 WHERE id = $2`, [approvedNote, id]);
     res.json({ success: true, amount: userAmount });
     return;
   }
@@ -1002,24 +1193,22 @@ router.post("/admin/approve-payout/:id", async (req, res) => {
 });
 
 // POST /admin/reject-payout/:id
-router.post("/admin/reject-payout/:id", async (req, res) => {
-  const authHeader = req.headers.authorization;
-  const token = authHeader?.startsWith("Bearer ") ? authHeader.substring(7) : null;
-  const isAdmin = req.session?.isAdmin || Boolean(token);
-  if (!isAdmin) {
-    res.status(403).json({ error: "Admin access required" });
-    return;
-  }
+router.post("/admin/reject-payout/:id", requireAdmin, async (req, res) => {
   const id = Number(req.params.id);
   const payout = await pool.query(`SELECT * FROM marketplace_payouts WHERE id = $1 LIMIT 1`, [id]);
   if (payout.rows[0]) {
     const row = payout.rows[0];
     await pool.query(`UPDATE marketplace_payouts SET status = 'rejected', processed_at = now() WHERE id = $1`, [id]);
     if (row.amount && row.user_id) {
-      const adminCut = Number(row.admin_cut || Number(row.amount) * 0.30);
+      const adminCut = row.admin_cut !== null && row.admin_cut !== undefined ? Number(row.admin_cut) : 0;
       await pool.query(`UPDATE users SET balance = balance + $1 WHERE id = $2`, [Number(row.amount), row.user_id]);
-      await pool.query(`UPDATE admin_balances SET balance = GREATEST(0, balance - $1), updated_at = now() WHERE id = 1`, [adminCut]);
-      await pool.query(`UPDATE users SET balance = GREATEST(0, balance - $1) WHERE is_admin = true AND id != $2`, [adminCut, row.user_id]);
+      if (adminCut > 0) {
+        await pool.query(
+          `UPDATE admin_balances SET balance = GREATEST(0, balance - $1), commission_balance = GREATEST(0, COALESCE(commission_balance, 0) - $1), updated_at = now() WHERE id = 1`,
+          [adminCut],
+        );
+        await pool.query(`UPDATE users SET balance = GREATEST(0, balance - $1) WHERE is_admin = true AND id != $2`, [adminCut, row.user_id]);
+      }
     }
     res.json({ success: true, message: "Payout rejected and balance refunded" });
     return;
@@ -1029,10 +1218,22 @@ router.post("/admin/reject-payout/:id", async (req, res) => {
     const row = tx.rows[0];
     if (row.status === "pending" && row.type === "withdrawal" && String(row.notes || "").includes("[COMMISSION_APPLIED]")) {
       const amount = Number(row.amount || 0);
-      const commission = Number((amount * 0.30).toFixed(2));
+      const parsedFee = parseAdminFeeFromNotes(row.notes);
+      let commission = parsedFee !== null ? parsedFee : Number((amount * 0.15).toFixed(2));
+      if (parsedFee === null && row.transaction_id) {
+        const ptxRes = await pool.query(`SELECT usd_fee FROM paystack_transactions WHERE reference = $1 LIMIT 1`, [row.transaction_id]).catch(() => ({ rows: [] as any[] }));
+        if (ptxRes.rows[0]?.usd_fee !== undefined && ptxRes.rows[0]?.usd_fee !== null) {
+          commission = Number(ptxRes.rows[0].usd_fee);
+        }
+      }
       await pool.query(`UPDATE users SET balance = balance + $1 WHERE id = $2`, [amount, row.user_id]);
-      await pool.query(`UPDATE admin_balances SET balance = GREATEST(0, balance - $1), updated_at = now() WHERE id = 1`, [commission]);
-      await pool.query(`UPDATE users SET balance = GREATEST(0, balance - $1) WHERE is_admin = true AND id != $2`, [commission, row.user_id]);
+      if (commission > 0) {
+        await pool.query(
+          `UPDATE admin_balances SET balance = GREATEST(0, balance - $1), commission_balance = GREATEST(0, COALESCE(commission_balance, 0) - $1), updated_at = now() WHERE id = 1`,
+          [commission],
+        );
+        await pool.query(`UPDATE users SET balance = GREATEST(0, balance - $1) WHERE is_admin = true AND id != $2`, [commission, row.user_id]);
+      }
     }
     await pool.query(`UPDATE transactions SET status = 'declined' WHERE id = $1`, [id]);
     res.json({ success: true, message: "Transaction rejected" });
@@ -1789,6 +1990,58 @@ router.post("/admin/settings/payment-minimums", requireAdmin, async (req, res) =
     });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || "Failed to save payment minimums" });
+  }
+});
+
+// GET /api/admin/settings/fees — Read deposit fee & withdraw commission toggle/percentage settings
+router.get("/admin/settings/fees", requireAdmin, async (_req, res) => {
+  try {
+    const settings = await getFeeSettings();
+    res.json(settings);
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Failed to load fee settings" });
+  }
+});
+
+// POST /api/admin/settings/fees — Save deposit fee & withdraw commission settings (applies immediately)
+router.post("/admin/settings/fees", requireAdmin, async (req, res) => {
+  try {
+    const {
+      depositFeeEnabled,
+      depositFeePercent,
+      withdrawCommissionEnabled,
+      withdrawCommissionPercent,
+    } = req.body || {};
+
+    if (depositFeePercent !== undefined) {
+      const d = Number(depositFeePercent);
+      if (!Number.isFinite(d) || d < 0 || d > 50) {
+        res.status(400).json({ error: "Deposit fee percentage must be between 0% and 50%." });
+        return;
+      }
+    }
+    if (withdrawCommissionPercent !== undefined) {
+      const w = Number(withdrawCommissionPercent);
+      if (!Number.isFinite(w) || w < 0 || w > 90) {
+        res.status(400).json({ error: "Withdraw commission percentage must be between 0% and 90%." });
+        return;
+      }
+    }
+
+    const saved = await saveFeeSettings({
+      ...(typeof depositFeeEnabled === "boolean" ? { depositFeeEnabled } : {}),
+      ...(depositFeePercent !== undefined ? { depositFeePercent: Number(depositFeePercent) } : {}),
+      ...(typeof withdrawCommissionEnabled === "boolean" ? { withdrawCommissionEnabled } : {}),
+      ...(withdrawCommissionPercent !== undefined ? { withdrawCommissionPercent: Number(withdrawCommissionPercent) } : {}),
+    });
+
+    res.json({
+      success: true,
+      ...saved,
+      message: "Deposit fee and withdrawal commission settings saved and active immediately.",
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Failed to save fee settings" });
   }
 });
 

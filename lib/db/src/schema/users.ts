@@ -19,7 +19,7 @@ export const usersTable = pgTable("users", {
   balance: numeric("balance", { precision: 15, scale: 2 }).notNull().default("0"),
   coins: integer("coins").notNull().default(500),
   discoverCoins: integer("discover_coins").notNull().default(500),
-  advertisingWallet: numeric("advertising_wallet", { precision: 15, scale: 2 }).notNull().default("0"),
+  advertisingWallet: numeric("advertising_wallet", { precision: 15, scale: 6 }).notNull().default("0"),
   walletBalance: numeric("wallet_balance", { precision: 15, scale: 2 }).notNull().default("0"),
   taskBalance: numeric("task_balance", { precision: 15, scale: 2 }).notNull().default("0"),
   availableBalance: numeric("available_balance", { precision: 15, scale: 2 }).notNull().default("0"),

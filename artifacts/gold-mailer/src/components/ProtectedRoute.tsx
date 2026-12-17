@@ -43,13 +43,13 @@ export function AdminRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   const [, setLocation] = useLocation();
 
-  const adminToken = typeof window !== "undefined"
-    ? (localStorage.getItem("adminToken") || localStorage.getItem("token") || localStorage.getItem("authToken") || sessionStorage.getItem("token"))
+  const explicitAdminToken = typeof window !== "undefined"
+    ? localStorage.getItem("adminToken")
     : null;
 
   const hasAdminPrivilege = Boolean(
     (user && (user as any).isAdmin) ||
-    (adminToken && (adminToken.startsWith("adm_") || adminToken.startsWith("admin_") || adminToken.length > 10))
+    (explicitAdminToken && (explicitAdminToken.startsWith("adm_") || explicitAdminToken.startsWith("admin_")))
   );
 
   useEffect(() => {
@@ -58,7 +58,7 @@ export function AdminRoute({ children }: { children: React.ReactNode }) {
     }
   }, [user, loading, hasAdminPrivilege, setLocation]);
 
-  if (loading && !adminToken) return <LoadingScreen />;
+  if (loading && !explicitAdminToken) return <LoadingScreen />;
 
   if (hasAdminPrivilege) {
     return <PageErrorBoundary fallbackTitle="Admin Panel Error">{children}</PageErrorBoundary>;

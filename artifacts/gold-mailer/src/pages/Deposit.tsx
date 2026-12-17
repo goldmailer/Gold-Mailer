@@ -39,7 +39,81 @@ interface PaymentConfig {
   nowpaymentsMinDepositLocal?: number;
   ngnPerUsd: number;
   localPerUsd: number;
+  depositFeeEnabled?: boolean;
+  depositFeePercent?: number;
   depositFeeRate: number;
+}
+
+function round2(n: number): number {
+  if (!Number.isFinite(n)) return 0;
+  return Math.round(n * 100) / 100;
+}
+
+function calculatePaystackDepositPreview(params: {
+  depositAmount: number;
+  chargeCurrency: string;
+  ngnRate: number;
+  chargeCurrencyRate: number;
+  depositFeeEnabled: boolean;
+  depositFeePercent: number;
+}) {
+  const depositAmount = Math.max(0, round2(params.depositAmount));
+  if (depositAmount <= 0) {
+    return {
+      depositAmount: 0,
+      platformFeePercent: 0,
+      platformFee: 0,
+      paystackFee: 0,
+      totalFee: 0,
+      totalToPay: 0,
+    };
+  }
+  const effectivePlatformPercent =
+    params.depositFeeEnabled && params.depositFeePercent > 0 ? params.depositFeePercent : 0;
+  const platformFee =
+    effectivePlatformPercent > 0 ? round2(depositAmount * (effectivePlatformPercent / 100)) : 0;
+  const merchantTarget = round2(depositAmount + platformFee);
+
+  const curr = String(params.chargeCurrency || "NGN").trim().toUpperCase();
+  const safeNgnRate = params.ngnRate > 0 ? params.ngnRate : 1328.78;
+  const safeChargeRate =
+    curr === "NGN" ? safeNgnRate : curr === "USD" ? 1 : params.chargeCurrencyRate > 0 ? params.chargeCurrencyRate : 1;
+  const scale = curr === "NGN" ? 1 : safeChargeRate / safeNgnRate;
+
+  const rate = 0.015;
+  const waiveThreshold = round2(2500 * scale);
+  const flatFee = round2(100 * scale);
+  const feeCap = round2(2000 * scale);
+
+  let totalToPay: number;
+  let paystackFee: number;
+
+  const candidateNoFlat = round2(merchantTarget / (1 - rate));
+  const feeNoFlat = round2(candidateNoFlat - merchantTarget);
+
+  if (candidateNoFlat < waiveThreshold && feeNoFlat <= feeCap) {
+    totalToPay = candidateNoFlat;
+    paystackFee = feeNoFlat;
+  } else {
+    const candidateWithFlat = round2((merchantTarget + flatFee) / (1 - rate));
+    const feeWithFlat = round2(candidateWithFlat - merchantTarget);
+    if (feeWithFlat <= feeCap) {
+      totalToPay = candidateWithFlat;
+      paystackFee = feeWithFlat;
+    } else {
+      paystackFee = feeCap;
+      totalToPay = round2(merchantTarget + feeCap);
+    }
+  }
+
+  return {
+    depositAmount,
+    platformFeePercent: effectivePlatformPercent,
+    platformFee,
+    paystackFee,
+    totalFee: round2(platformFee + paystackFee),
+    totalToPay,
+  };
 }
 
 function getAuthHeaders(): Record<string, string> {
@@ -135,15 +209,17 @@ export default function Deposit() {
   const isSupported = config?.isPaystackSupported ?? (!user?.country || user.country.toUpperCase() === "NG");
   const localCurrency = config?.currency || fallbackCurr || "NGN";
   const symbol = config?.currencySymbol || fallbackSym || "₦";
-  const feeRate = config?.depositFeeRate ?? 0.03;
+  const depositFeeEnabled = config?.depositFeeEnabled ?? false;
+  const depositFeePercent = config?.depositFeePercent ?? (config?.depositFeeRate ? Number((config.depositFeeRate * 100).toFixed(2)) : 0);
+  const effectivePlatformFeeRate = depositFeeEnabled && depositFeePercent > 0 ? depositFeePercent / 100 : 0;
   const localPerUsd = config?.localPerUsd || fallbackRate || 1;
   const isNigeria = !user?.country || user.country.trim().toUpperCase() === "NG" || localCurrency === "NGN";
   const ngnRate = config?.ngnPerUsd || 1328.78;
-  const minUsd = config?.minDepositUsd ?? (isNigeria ? Number((1000 / ngnRate).toFixed(2)) : 1);
+  const minUsd = config?.minDepositUsd ?? (isNigeria ? Number((500 / ngnRate).toFixed(2)) : 1);
   const minLocal =
     config?.minDepositLocal ??
     (localCurrency === "NGN"
-      ? 1000
+      ? 500
       : localPerUsd >= 50
         ? Math.ceil(minUsd * localPerUsd)
         : Number((minUsd * localPerUsd).toFixed(2)));
@@ -203,16 +279,29 @@ export default function Deposit() {
       });
   }, [queryClient, refreshUser, toast, localCurrency, symbol, localPerUsd]);
 
-  // Paystack calculations in ONLY user's country currency
+  // Paystack calculations: user's entered amount is exact wallet credit; fees are added ON TOP
   const numericInput = Number(amountInput) || 0;
-  const localFee = Number((numericInput * feeRate).toFixed(2));
-  const localNet = Number((numericInput - localFee).toFixed(2));
+  const paystackBreakdown = calculatePaystackDepositPreview({
+    depositAmount: numericInput,
+    chargeCurrency: isSupported ? localCurrency : "USD",
+    ngnRate,
+    chargeCurrencyRate: isSupported ? localPerUsd : 1,
+    depositFeeEnabled,
+    depositFeePercent,
+  });
+  const paystackFeeDisplay = isSupported
+    ? paystackBreakdown.paystackFee
+    : round2(paystackBreakdown.paystackFee * localPerUsd);
+  const platformFeeDisplay = isSupported
+    ? paystackBreakdown.platformFee
+    : round2(numericInput * effectivePlatformFeeRate);
+  const totalToPayDisplay = round2(numericInput + paystackFeeDisplay + platformFeeDisplay);
   const belowMinimumPaystack = numericInput + 0.001 < minLocal;
 
-  // NOWPayments calculations in ONLY user's country currency
+  // NOWPayments calculations: user's entered amount is exact wallet credit; optional platform fee added ON TOP
   const numericCryptoInput = Number(cryptoAmount) || 0;
-  const cryptoLocalFee = Number((numericCryptoInput * feeRate).toFixed(2));
-  const cryptoLocalNet = Number((numericCryptoInput - cryptoLocalFee).toFixed(2));
+  const cryptoPlatformFee = round2(numericCryptoInput * effectivePlatformFeeRate);
+  const cryptoTotalToPay = round2(numericCryptoInput + cryptoPlatformFee);
   const belowMinimumCrypto = numericCryptoInput + 0.001 < cryptoMinLocal;
 
   const inputStep = localPerUsd >= 50 ? "50" : localPerUsd >= 5 ? "1" : "0.01";
@@ -544,23 +633,37 @@ export default function Deposit() {
                     </div>
 
                     {numericInput > 0 && (
-                      <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 text-xs space-y-2">
+                      <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 text-xs space-y-2" data-testid="paystack-deposit-breakdown">
                         <div className="flex justify-between text-muted-foreground">
-                          <span>Gross Amount</span>
+                          <span>Deposit Amount</span>
                           <span className="font-mono font-semibold text-foreground">
                             {formatLocalValue(numericInput, symbol, localCurrency, localPerUsd)} {localCurrency}
                           </span>
                         </div>
                         <div className="flex justify-between text-amber-400">
-                          <span>Processing Fee (3%)</span>
+                          <span>Paystack Fee</span>
                           <span className="font-mono font-semibold">
-                            -{formatLocalValue(localFee, symbol, localCurrency, localPerUsd)} {localCurrency}
+                            +{formatLocalValue(paystackFeeDisplay, symbol, localCurrency, localPerUsd)} {localCurrency}
                           </span>
                         </div>
-                        <div className="flex justify-between border-t border-border/60 pt-2 text-sm font-bold text-[#00ff88]">
+                        {depositFeeEnabled && depositFeePercent > 0 && (
+                          <div className="flex justify-between text-amber-400">
+                            <span>Platform Deposit Fee ({depositFeePercent}%)</span>
+                            <span className="font-mono font-semibold">
+                              +{formatLocalValue(platformFeeDisplay, symbol, localCurrency, localPerUsd)} {localCurrency}
+                            </span>
+                          </div>
+                        )}
+                        <div className="flex justify-between border-t border-border/60 pt-2 text-sm font-bold text-foreground">
+                          <span>Total To Pay</span>
+                          <span className="font-mono" data-testid="paystack-total-to-pay">
+                            {formatLocalValue(totalToPayDisplay, symbol, localCurrency, localPerUsd)} {localCurrency}
+                          </span>
+                        </div>
+                        <div className="flex justify-between border-t border-border/40 pt-2 text-xs font-bold text-[#00ff88]">
                           <span>Credited to Advertising Wallet</span>
                           <span className="font-mono">
-                            {formatLocalValue(localNet, symbol, localCurrency, localPerUsd)} {localCurrency}
+                            {formatLocalValue(numericInput, symbol, localCurrency, localPerUsd)} {localCurrency}
                           </span>
                         </div>
                       </div>
@@ -585,7 +688,11 @@ export default function Deposit() {
                       ) : (
                         <>
                           <Lock size={15} />
-                          {isSupported ? "Pay with Paystack Checkout" : "Pay by Card with Paystack"}
+                          {numericInput > 0 && !belowMinimumPaystack
+                            ? `Pay ${formatLocalValue(totalToPayDisplay, symbol, localCurrency, localPerUsd)} ${localCurrency} with Paystack`
+                            : isSupported
+                              ? "Pay with Paystack Checkout"
+                              : "Pay by Card with Paystack"}
                           <ArrowRight size={15} />
                         </>
                       )}
@@ -676,16 +783,24 @@ export default function Deposit() {
                             {formatLocalValue(numericCryptoInput, symbol, localCurrency, localPerUsd)} {localCurrency}
                           </span>
                         </div>
-                        <div className="flex justify-between text-amber-400">
-                          <span>Processing Fee (3%)</span>
-                          <span className="font-mono font-semibold">
-                            -{formatLocalValue(cryptoLocalFee, symbol, localCurrency, localPerUsd)} {localCurrency}
+                        {depositFeeEnabled && depositFeePercent > 0 && (
+                          <div className="flex justify-between text-amber-400">
+                            <span>Platform Deposit Fee ({depositFeePercent}%)</span>
+                            <span className="font-mono font-semibold">
+                              +{formatLocalValue(cryptoPlatformFee, symbol, localCurrency, localPerUsd)} {localCurrency}
+                            </span>
+                          </div>
+                        )}
+                        <div className="flex justify-between border-t border-border/60 pt-2 text-sm font-bold text-foreground">
+                          <span>Total To Pay</span>
+                          <span className="font-mono">
+                            {formatLocalValue(cryptoTotalToPay, symbol, localCurrency, localPerUsd)} {localCurrency}
                           </span>
                         </div>
-                        <div className="flex justify-between border-t border-border/60 pt-2 text-sm font-bold text-[#00ff88]">
+                        <div className="flex justify-between border-t border-border/40 pt-2 text-xs font-bold text-[#00ff88]">
                           <span>Credited to Advertising Wallet</span>
                           <span className="font-mono">
-                            {formatLocalValue(cryptoLocalNet, symbol, localCurrency, localPerUsd)} {localCurrency}
+                            {formatLocalValue(numericCryptoInput, symbol, localCurrency, localPerUsd)} {localCurrency}
                           </span>
                         </div>
                       </div>
@@ -737,7 +852,14 @@ export default function Deposit() {
                     ? "Nigeria & supported African countries accept Paystack Bank Transfer, Bank, USSD, Mobile Money, and Card."
                     : "NOWPayments Crypto works in every country worldwide (and Paystack Card is available for card deposits)."}
                 </li>
-                <li>A 3% processing fee applies; the net amount credits directly to your Advertising Wallet.</li>
+                <li>
+                  The exact deposit amount you enter is credited 100% to your Advertising Wallet; Paystack&apos;s gateway fee is added on top at checkout.
+                </li>
+                {depositFeeEnabled && depositFeePercent > 0 && (
+                  <li>
+                    An additional <strong>{depositFeePercent}%</strong> platform deposit fee applies on top of your deposit amount.
+                  </li>
+                )}
               </ul>
             </div>
 

@@ -10,10 +10,9 @@ import {
   getNowpaymentsWithdrawMinimumUsd,
   normalizeNowpaymentsCoin,
 } from "../lib/nowpayments";
+import { calculatePaystackDepositBreakdown, getFeeSettings } from "../lib/fee-settings";
 import {
-  DEPOSIT_FEE_RATE,
   PAYSTACK_SUPPORTED_COUNTRIES,
-  WITHDRAW_COMMISSION_RATE,
   formatPaystackBankType,
   getAppBaseUrl,
   getPaystackCountryConfig,
@@ -195,6 +194,10 @@ router.get("/payments/config", async (req, res) => {
       localRate,
     );
 
+    const feeSettings = await getFeeSettings();
+    const depositFeeRate = feeSettings.depositFeeEnabled ? feeSettings.depositFeePercent / 100 : 0;
+    const withdrawCommissionRate = feeSettings.withdrawCommissionEnabled ? feeSettings.withdrawCommissionPercent / 100 : 0;
+
     res.json({
       countryCode: countryInfo.countryCode || userCountry || "NG",
       countryName: countryInfo.countryName || countryConfig?.name || userCountry,
@@ -238,8 +241,12 @@ router.get("/payments/config", async (req, res) => {
       },
       ngnPerUsd: ngnRate,
       localPerUsd: localRate,
-      depositFeeRate: DEPOSIT_FEE_RATE,
-      withdrawCommissionRate: WITHDRAW_COMMISSION_RATE,
+      depositFeeEnabled: feeSettings.depositFeeEnabled,
+      depositFeePercent: feeSettings.depositFeePercent,
+      depositFeeRate,
+      withdrawCommissionEnabled: feeSettings.withdrawCommissionEnabled,
+      withdrawCommissionPercent: feeSettings.withdrawCommissionPercent,
+      withdrawCommissionRate,
     });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || "Failed to load payment configuration" });
@@ -617,18 +624,21 @@ router.post("/payments/paystack/deposit", requireAuth, async (req, res) => {
       .toUpperCase();
     const inputRate = getRateSafe(rates, inputCurrency);
 
-    const usdGross =
-      inputCurrency === "USD" ? roundMoney(rawAmount) : roundMoney(rawAmount / inputRate);
+    // User's typed amount IS the exact deposit amount credited to their wallet.
+    const usdNet =
+      inputCurrency === "USD"
+        ? Number(rawAmount.toFixed(6))
+        : Number((rawAmount / inputRate).toFixed(6));
 
     const userLocalAmount =
       inputCurrency === countryInfo.currencyCode
         ? Number(rawAmount.toFixed(2))
-        : Number((usdGross * localRate).toFixed(2));
+        : Number((usdNet * localRate).toFixed(2));
 
     const belowMin =
       countryInfo.currencyCode === appliedDepositCurrency
         ? userLocalAmount + 0.001 < minDepositLocal
-        : userLocalAmount + 0.001 < minDepositLocal && usdGross + 0.005 < minDepositUsd;
+        : userLocalAmount + 0.001 < minDepositLocal && usdNet + 0.005 < minDepositUsd;
 
     if (belowMin) {
       res.status(400).json({
@@ -637,21 +647,44 @@ router.post("/payments/paystack/deposit", requireAuth, async (req, res) => {
       return;
     }
 
+    const feeSettings = await getFeeSettings();
     let chargeCurrency = isSupported && countryConfig ? countryConfig.currency : "USD";
-    let chargeAmount =
-      isSupported && countryConfig
-        ? Number((usdGross * localRate).toFixed(2))
-        : usdGross;
     let exchangeRate = isSupported && countryConfig ? localRate : 1;
+    let depositAmountInChargeCurrency =
+      isSupported && countryConfig
+        ? userLocalAmount
+        : Number(usdNet.toFixed(2));
 
-    const usdFee = roundMoney(usdGross * DEPOSIT_FEE_RATE);
-    const usdNet = roundMoney(usdGross - usdFee);
+    let breakdown = calculatePaystackDepositBreakdown({
+      depositAmount: depositAmountInChargeCurrency,
+      chargeCurrency,
+      ngnRate,
+      chargeCurrencyRate: exchangeRate,
+      depositFeeEnabled: feeSettings.depositFeeEnabled,
+      depositFeePercent: feeSettings.depositFeePercent,
+    });
+
+    let chargeAmount = breakdown.totalToPay;
+    let usdFee =
+      chargeCurrency === "USD"
+        ? roundMoney(breakdown.platformFee)
+        : roundMoney(breakdown.platformFee / exchangeRate);
+    let usdGross =
+      chargeCurrency === "USD"
+        ? roundMoney(chargeAmount)
+        : roundMoney(chargeAmount / exchangeRate);
+
     const channels = isSupported && countryConfig ? countryConfig.channels : ["card"];
     const channelMode = isSupported ? "standard" : "card_only";
     const reference = `TN_DEP_${user.id}_${Date.now()}_${randomBytes(3).toString("hex").toUpperCase()}`;
     const callbackUrl = `${getAppBaseUrl(req)}/deposit?gateway=paystack`;
 
-    const initializeWithCurrency = async (curr: string, amt: number, customChannels?: string[] | null) => {
+    const initializeWithCurrency = async (
+      curr: string,
+      amt: number,
+      metaBreakdown: typeof breakdown,
+      customChannels?: string[] | null,
+    ) => {
       const bodyPayload: Record<string, any> = {
         email: user.email,
         amount: Math.round(amt * 100),
@@ -664,7 +697,10 @@ router.post("/payments/paystack/deposit", requireAuth, async (req, res) => {
           countryCode,
           channelMode,
           displayCurrency: countryInfo.currencyCode,
-          displayAmount: userLocalAmount,
+          depositAmount: userLocalAmount,
+          paystackFee: metaBreakdown.paystackFee,
+          platformFee: metaBreakdown.platformFee,
+          totalToPay: metaBreakdown.totalToPay,
           usdGross,
           usdFee,
           usdNet,
@@ -684,19 +720,27 @@ router.post("/payments/paystack/deposit", requireAuth, async (req, res) => {
 
     let initData: { authorization_url: string; access_code: string; reference: string };
     try {
-      initData = await initializeWithCurrency(chargeCurrency, chargeAmount, channels);
+      initData = await initializeWithCurrency(chargeCurrency, chargeAmount, breakdown, channels);
     } catch (initErr: any) {
       const errMsg = String(initErr?.message || "");
-      // If a specific channel isn't enabled on this merchant currency yet (e.g. pesalink/bank_transfer),
-      // let Paystack auto-select all enabled channels for that country (card, bank transfer, etc.)
       if (isSupported && /channel/i.test(errMsg)) {
-        initData = await initializeWithCurrency(chargeCurrency, chargeAmount, null);
+        initData = await initializeWithCurrency(chargeCurrency, chargeAmount, breakdown, null);
       } else if (chargeCurrency === "USD" && /currency|not supported/i.test(errMsg)) {
         chargeCurrency = "NGN";
         exchangeRate = ngnRate;
-        const minNgnFallback = Math.max(100, Math.round(minDepositUsd * ngnRate));
-        chargeAmount = Math.max(minNgnFallback, Number((usdGross * ngnRate).toFixed(2)));
-        initData = await initializeWithCurrency("NGN", chargeAmount, channels);
+        const ngnDeposit = Math.max(100, Number((usdNet * ngnRate).toFixed(2)));
+        breakdown = calculatePaystackDepositBreakdown({
+          depositAmount: ngnDeposit,
+          chargeCurrency: "NGN",
+          ngnRate,
+          chargeCurrencyRate: ngnRate,
+          depositFeeEnabled: feeSettings.depositFeeEnabled,
+          depositFeePercent: feeSettings.depositFeePercent,
+        });
+        chargeAmount = breakdown.totalToPay;
+        usdFee = roundMoney(breakdown.platformFee / ngnRate);
+        usdGross = roundMoney(chargeAmount / ngnRate);
+        initData = await initializeWithCurrency("NGN", chargeAmount, breakdown, channels);
       } else {
         throw initErr;
       }
@@ -704,9 +748,23 @@ router.post("/payments/paystack/deposit", requireAuth, async (req, res) => {
 
     await pool.query(
       `INSERT INTO paystack_transactions
-         (user_id, type, reference, channel_mode, country_code, currency, local_amount, usd_gross, usd_fee, usd_net, exchange_rate, status)
-       VALUES ($1, 'deposit', $2, $3, $4, $5, $6, $7, $8, $9, $10, 'pending')`,
-      [user.id, reference, channelMode, countryCode, chargeCurrency, chargeAmount, usdGross, usdFee, usdNet, exchangeRate],
+         (user_id, type, reference, channel_mode, country_code, currency, local_amount, deposit_local, paystack_fee_local, platform_fee_local, usd_gross, usd_fee, usd_net, exchange_rate, status)
+       VALUES ($1, 'deposit', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'pending')`,
+      [
+        user.id,
+        reference,
+        channelMode,
+        countryCode,
+        chargeCurrency,
+        chargeAmount,
+        breakdown.depositAmount,
+        breakdown.paystackFee,
+        breakdown.platformFee,
+        usdGross,
+        usdFee,
+        usdNet,
+        exchangeRate,
+      ],
     );
 
     res.json({
@@ -715,6 +773,12 @@ router.post("/payments/paystack/deposit", requireAuth, async (req, res) => {
       reference: initData.reference || reference,
       currency: chargeCurrency,
       localAmount: chargeAmount,
+      depositAmount: breakdown.depositAmount,
+      paystackFee: breakdown.paystackFee,
+      platformFee: breakdown.platformFee,
+      platformFeePercent: breakdown.platformFeePercent,
+      totalFee: breakdown.totalFee,
+      totalToPay: breakdown.totalToPay,
       displayCurrency: countryInfo.currencyCode,
       displaySymbol: countryInfo.currencySymbol,
       displayAmount: userLocalAmount,
@@ -753,7 +817,10 @@ const handleVerifyDeposit = async (req: any, res: any) => {
     const countryInfo = getCurrencyForCountry(ptx.country_code);
     const localRate = getRateSafe(rates, countryInfo.currencyCode);
     const usdNet = Number(ptx.usd_net || 0);
-    const displayNet = Number((usdNet * localRate).toFixed(2));
+    const displayNet =
+      ptx.deposit_local !== null && ptx.deposit_local !== undefined && ptx.currency === countryInfo.currencyCode
+        ? Number(ptx.deposit_local)
+        : Number((usdNet * localRate).toFixed(2));
 
     if (ptx.status === "success" || ptx.status === "approved") {
       res.json({
@@ -882,9 +949,18 @@ router.post("/payments/paystack/withdraw", requireAuth, async (req, res) => {
       return;
     }
 
-    let usdFee = roundMoney(usdGross * WITHDRAW_COMMISSION_RATE);
-    let usdNet = roundMoney(usdGross - usdFee);
-    let localNet = Number((usdNet * payoutRate).toFixed(2));
+    const feeSettings = await getFeeSettings();
+    const effectiveCommissionRate = feeSettings.withdrawCommissionEnabled
+      ? feeSettings.withdrawCommissionPercent / 100
+      : 0;
+    const effectiveCommissionPercent = feeSettings.withdrawCommissionEnabled
+      ? feeSettings.withdrawCommissionPercent
+      : 0;
+
+    let localFee = effectiveCommissionRate > 0 ? Number((localGross * effectiveCommissionRate).toFixed(2)) : 0;
+    let localNet = Number((localGross - localFee).toFixed(2));
+    let usdFee = roundMoney(localFee / payoutRate);
+    let usdNet = roundMoney(localNet / payoutRate);
     let minorUnits = Math.round(localNet * 100);
     if (minorUnits < 100) {
       res.status(400).json({ error: "Net payout amount is too small to transfer." });
@@ -901,9 +977,11 @@ router.post("/payments/paystack/withdraw", requireAuth, async (req, res) => {
       if (usdGross > currentBal) {
         if (usdGross - currentBal <= 0.02 && currentBal > 0) {
           usdGross = roundMoney(currentBal);
-          usdFee = roundMoney(usdGross * WITHDRAW_COMMISSION_RATE);
-          usdNet = roundMoney(usdGross - usdFee);
-          localNet = Number((usdNet * payoutRate).toFixed(2));
+          localGross = Number((usdGross * payoutRate).toFixed(2));
+          localFee = effectiveCommissionRate > 0 ? Number((localGross * effectiveCommissionRate).toFixed(2)) : 0;
+          localNet = Number((localGross - localFee).toFixed(2));
+          usdFee = roundMoney(localFee / payoutRate);
+          usdNet = roundMoney(localNet / payoutRate);
           minorUnits = Math.round(localNet * 100);
         } else {
           await client.query("ROLLBACK");
@@ -933,8 +1011,11 @@ router.post("/payments/paystack/withdraw", requireAuth, async (req, res) => {
       );
 
       const formattedNet = formatCurrencyValue(localNet, countryInfo.currencySymbol, payoutCurrency, payoutRate);
-      const formattedFee = formatCurrencyValue(Number((usdFee * payoutRate).toFixed(2)), countryInfo.currencySymbol, payoutCurrency, payoutRate);
-      const txNotes = `Paystack Payout (${formattedNet} ${payoutCurrency}): ${formattedNet} net after 30% commission (${formattedFee} fee). [COMMISSION_APPLIED]`;
+      const formattedFee = formatCurrencyValue(localFee, countryInfo.currencySymbol, payoutCurrency, payoutRate);
+      const txNotes =
+        effectiveCommissionPercent > 0
+          ? `Paystack Payout (${formattedNet} ${payoutCurrency}): ${formattedNet} net after ${effectiveCommissionPercent}% commission (${formattedFee} fee). [COMMISSION_RATE:${effectiveCommissionPercent}%][ADMIN_FEE:${usdFee.toFixed(2)}][COMMISSION_APPLIED]`
+          : `Paystack Payout (${formattedNet} ${payoutCurrency}): ${formattedNet} net (0% commission). [COMMISSION_RATE:0%][ADMIN_FEE:0.00][COMMISSION_APPLIED]`;
       await client.query(
         `INSERT INTO transactions (user_id, type, amount, status, transaction_id, bank_name, account_number, account_name, notes)
          VALUES ($1, 'withdrawal', $2, 'pending', $3, $4, $5, $6, $7)`,
@@ -949,16 +1030,26 @@ router.post("/payments/paystack/withdraw", requireAuth, async (req, res) => {
         ],
       );
 
-      await client.query(`UPDATE admin_balances SET balance = balance + $1, updated_at = now() WHERE id = 1`, [usdFee]).catch(() => {});
-      await client.query(`UPDATE users SET balance = balance + $1 WHERE is_admin = true AND id != $2`, [usdFee, user.id]).catch(() => {});
-      await client.query(
-        `INSERT INTO admin_earnings (user_id, type, total_amount, admin_cut, user_gets) VALUES ($1, 'withdrawal', $2, $3, $4)`,
-        [user.id, usdGross, usdFee, usdNet],
-      ).catch(() => {});
-      await client.query(
-        `INSERT INTO admin_wallet_transactions (type, amount, description) VALUES ('commission', $1, $2)`,
-        [usdFee, `Paystack withdrawal commission (30%) — ref ${reference}`],
-      ).catch(() => {});
+      if (usdFee > 0) {
+        await client.query(
+          `INSERT INTO admin_balances (id, balance, commission_balance, updated_at)
+           VALUES (1, $1, $1, now())
+           ON CONFLICT (id) DO UPDATE SET
+             balance = admin_balances.balance + $1,
+             commission_balance = COALESCE(admin_balances.commission_balance, 0) + $1,
+             updated_at = now()`,
+          [usdFee],
+        ).catch(() => {});
+        await client.query(`UPDATE users SET balance = balance + $1 WHERE is_admin = true AND id != $2`, [usdFee, user.id]).catch(() => {});
+        await client.query(
+          `INSERT INTO admin_earnings (user_id, type, total_amount, admin_cut, user_gets) VALUES ($1, 'withdrawal', $2, $3, $4)`,
+          [user.id, usdGross, usdFee, usdNet],
+        ).catch(() => {});
+        await client.query(
+          `INSERT INTO admin_wallet_transactions (type, amount, description) VALUES ('commission', $1, $2)`,
+          [usdFee, `Paystack withdrawal commission (${effectiveCommissionPercent}%) — ref ${reference}`],
+        ).catch(() => {});
+      }
 
       await client.query("COMMIT");
     } catch (dbErr) {
@@ -1001,6 +1092,10 @@ router.post("/payments/paystack/withdraw", requireAuth, async (req, res) => {
         currency: payoutCurrency,
         currencySymbol: countryInfo.currencySymbol,
         localNet,
+        netLocal: localNet,
+        adminFeeLocal: localFee,
+        commissionEnabled: feeSettings.withdrawCommissionEnabled,
+        commissionPercent: effectiveCommissionPercent,
         usdGross,
         usdFee,
         usdNet,

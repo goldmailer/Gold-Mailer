@@ -230,9 +230,125 @@ export default function Admin() {
   
   const [tab, setTab] = useState<"analysis" | "users" | "transactions" | "settings" | "support" | "kyc" | "tasks" | "marketplace" | "sms" | "ads" | "email" | "socials" | "reports" | "videos">(getInitialTab);
 
-    const [isPushingReminders, setIsPushingReminders] = useState(false);
+  const [isPushingReminders, setIsPushingReminders] = useState(false);
   const [pushingUserId, setPushingUserId] = useState<number | null>(null);
   const [clearingUserId, setClearingUserId] = useState<number | null>(null);
+
+  // Deposit Fee & Withdraw Commission Settings
+  const [depositFeeEnabled, setDepositFeeEnabled] = useState(false);
+  const [depositFeePercent, setDepositFeePercent] = useState("0");
+  const [withdrawCommissionEnabled, setWithdrawCommissionEnabled] = useState(true);
+  const [withdrawCommissionPercent, setWithdrawCommissionPercent] = useState("15");
+  const [savingFeeSettings, setSavingFeeSettings] = useState(false);
+
+  // Confirmation modal for destructive admin reset/delete actions
+  const [confirmModal, setConfirmModal] = useState<
+    | { type: "delete-balances" }
+    | { type: "clear-transactions" }
+    | { type: "delete-single-tx"; id: number; txType: string; amount: number }
+    | null
+  >(null);
+  const [dangerActionLoading, setDangerActionLoading] = useState(false);
+
+  const authHeaders = (json = false): Record<string, string> => {
+    const h: Record<string, string> = {};
+    if (json) h["Content-Type"] = "application/json";
+    if (token) h["Authorization"] = `Bearer ${token}`;
+    return h;
+  };
+
+  const handleSaveFeeSettings = async () => {
+    const depPct = Number(depositFeePercent);
+    const wdPct = Number(withdrawCommissionPercent);
+    if (!Number.isFinite(depPct) || depPct < 0 || depPct > 50) {
+      toast({ title: "Invalid Deposit Fee %", description: "Enter a percentage between 0 and 50.", variant: "destructive" });
+      return;
+    }
+    if (!Number.isFinite(wdPct) || wdPct < 0 || wdPct > 90) {
+      toast({ title: "Invalid Withdraw Commission %", description: "Enter a percentage between 0 and 90.", variant: "destructive" });
+      return;
+    }
+    setSavingFeeSettings(true);
+    try {
+      const res = await fetch("/api/admin/settings/fees", {
+        method: "POST",
+        credentials: "include",
+        headers: authHeaders(true),
+        body: JSON.stringify({
+          depositFeeEnabled,
+          depositFeePercent: depPct,
+          withdrawCommissionEnabled,
+          withdrawCommissionPercent: wdPct,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to save fee settings");
+      setDepositFeeEnabled(Boolean(data.depositFeeEnabled));
+      setDepositFeePercent(String(data.depositFeePercent ?? depPct));
+      setWithdrawCommissionEnabled(Boolean(data.withdrawCommissionEnabled));
+      setWithdrawCommissionPercent(String(data.withdrawCommissionPercent ?? wdPct));
+      toast({
+        title: "Fee & Commission Settings Saved",
+        description: `Deposit Fee: ${data.depositFeeEnabled ? `${data.depositFeePercent}% ON` : "OFF"} · Withdraw Commission: ${data.withdrawCommissionEnabled ? `${data.withdrawCommissionPercent}% ON` : "OFF"}`,
+      });
+      queryClient.invalidateQueries({ queryKey: ["payment-config"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-balance-summary"] });
+    } catch (err: any) {
+      toast({ title: "Save Failed", description: err?.message || "Could not save fee settings", variant: "destructive" });
+    } finally {
+      setSavingFeeSettings(false);
+    }
+  };
+
+  const executeConfirmedDangerAction = async () => {
+    if (!confirmModal) return;
+    setDangerActionLoading(true);
+    try {
+      if (confirmModal.type === "delete-balances") {
+        const res = await fetch("/api/admin/delete-all-balances", {
+          method: "POST",
+          credentials: "include",
+          headers: authHeaders(true),
+          body: JSON.stringify({ confirmation: "DELETE_ALL_BALANCES" }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Failed to delete all balances");
+        toast({ title: "All Balances Reset to ₦0", description: "User wallets, admin balance, and commission balance wiped to 0." });
+      } else if (confirmModal.type === "clear-transactions") {
+        const res = await fetch("/api/admin/clear-all-transactions", {
+          method: "POST",
+          credentials: "include",
+          headers: authHeaders(true),
+          body: JSON.stringify({ confirmation: "CLEAR_ALL_TRANSACTIONS" }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Failed to clear all transactions");
+        toast({ title: "All Transactions Cleared", description: "All deposit and withdrawal transaction records have been deleted." });
+      } else if (confirmModal.type === "delete-single-tx") {
+        const res = await fetch(`/api/admin/transactions/${confirmModal.id}`, {
+          method: "DELETE",
+          credentials: "include",
+          headers: authHeaders(false),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Failed to delete transaction");
+        toast({ title: `Transaction #${confirmModal.id} Deleted` });
+      }
+      setConfirmModal(null);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: getAdminGetUsersQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getAdminGetTransactionsQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: ["admin-balance-summary"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-wallet"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-marketplace"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-financial-analysis"] }),
+      ]);
+    } catch (err: any) {
+      toast({ title: "Action Failed", description: err?.message || "Please try again", variant: "destructive" });
+    } finally {
+      setDangerActionLoading(false);
+    }
+  };
 
   const handleClearWallet = async (u: any) => {
     const balanceUsd = Number(u.balance) || 0;
@@ -726,6 +842,17 @@ export default function Admin() {
           if (Array.isArray(d.countries) && d.countries.length > 0) {
             setAvailableCountries(d.countries);
           }
+        })
+        .catch(() => {});
+
+      fetch("/api/admin/settings/fees", { credentials: "include", headers })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (!d) return;
+          setDepositFeeEnabled(Boolean(d.depositFeeEnabled));
+          if (d.depositFeePercent !== undefined) setDepositFeePercent(String(d.depositFeePercent));
+          setWithdrawCommissionEnabled(d.withdrawCommissionEnabled !== false);
+          if (d.withdrawCommissionPercent !== undefined) setWithdrawCommissionPercent(String(d.withdrawCommissionPercent));
         })
         .catch(() => {});
     }
@@ -1763,9 +1890,9 @@ export default function Admin() {
         const headers: Record<string, string> = {};
         if (token) headers["Authorization"] = `Bearer ${token}`;
         const res = await fetch("/api/admin/users/balance-summary", { credentials: "include", headers });
-        return res.ok ? await res.json() : { totalBalance: 0, userCount: 0, adminBalance: 0, totalCommission: 0 };
+        return res.ok ? await res.json() : { totalBalance: 0, totalAdBalance: 0, userCount: 0, adminBalance: 0, adminCommissionBalance: 0, totalCommission: 0 };
       } catch {
-        return { totalBalance: 0, userCount: 0, adminBalance: 0, totalCommission: 0 };
+        return { totalBalance: 0, totalAdBalance: 0, userCount: 0, adminBalance: 0, adminCommissionBalance: 0, totalCommission: 0 };
       }
     },
     enabled: tab === "users",
@@ -1857,17 +1984,17 @@ export default function Admin() {
     enabled: tab === "marketplace",
     refetchInterval: tab === "marketplace" ? 15000 : false,
   });
-  const { data: adminWallet = { balance: 0, history: [] }, refetch: refetchAdminWallet } = useQuery({
+  const { data: adminWallet = { balance: 0, commissionBalance: 0, history: [] }, refetch: refetchAdminWallet } = useQuery({
     queryKey: ["admin-wallet"],
     queryFn: async () => {
       try {
         const headers: Record<string, string> = {};
         if (token) headers["Authorization"] = `Bearer ${token}`;
         const response = await fetch("/api/admin/wallet", { credentials: "include", headers });
-        if (!response.ok) return { balance: 0, history: [] };
+        if (!response.ok) return { balance: 0, commissionBalance: 0, history: [] };
         return await response.json();
       } catch {
-        return { balance: 0, history: [] };
+        return { balance: 0, commissionBalance: 0, history: [] };
       }
     },
     refetchInterval: 15000,
@@ -1883,7 +2010,7 @@ export default function Admin() {
     const response = await fetch(`/api/admin/wallet/${type === "deposit" ? "deposit" : "withdraw"}`, {
       method: "POST",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: authHeaders(true),
       body: JSON.stringify({ amount, description: adminWalletDescription || undefined }),
     });
     const data = await response.json();
@@ -1903,6 +2030,7 @@ export default function Admin() {
       const response = await fetch("/api/admin/marketplace/clear-volume", {
         method: "POST",
         credentials: "include",
+        headers: authHeaders(false),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Failed to clear volume balance");
@@ -1919,36 +2047,21 @@ export default function Admin() {
       const response = await fetch("/api/admin/marketplace/clear-commission", {
         method: "POST",
         credentials: "include",
+        headers: authHeaders(false),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Failed to clear commission balance");
-      toast({ title: "Commission Balance Cleared", description: "Marketplace commission and admin wallet reset to $0.00." });
+      toast({ title: "Commission Balance Cleared", description: "Marketplace commission and admin commission balance reset to $0.00." });
       refetchMarketplace();
       refetchAdminWallet();
+      queryClient.invalidateQueries({ queryKey: ["admin-balance-summary"] });
     } catch (err: any) {
       toast({ title: "Clear Failed", description: err.message, variant: "destructive" });
     }
   };
 
-  const clearFinancialHistory = async () => {
-    if (!confirm("This permanently deletes all user deposits, withdrawals, stakes, task history, and resets user balances. Continue?")) return;
-    const response = await fetch("/api/admin/maintenance/clear-financial-history", {
-      method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ confirmation: "CLEAR_FINANCIAL_HISTORY" }),
-    });
-    const data = await response.json();
-    if (!response.ok) {
-      toast({ title: "History was not cleared", description: data.error, variant: "destructive" });
-      return;
-    }
-    toast({ title: "User financial history cleared" });
-    queryClient.invalidateQueries({ queryKey: getAdminGetUsersQueryKey() });
-    queryClient.invalidateQueries({ queryKey: getAdminGetTransactionsQueryKey() });
-    refetchMarketplace();
-  };
-
   const marketplaceDecision = async (path: string, successMessage: string) => {
-    const response = await fetch(path, { method: "POST", credentials: "include" });
+    const response = await fetch(path, { method: "POST", credentials: "include", headers: authHeaders(false) });
     const data = await response.json();
     if (!response.ok) {
       toast({ title: "Action failed", description: data.error || "Please try again", variant: "destructive" });
@@ -2489,9 +2602,9 @@ export default function Admin() {
                 {fmt(profitStats.totalCommissionProfitUsd)}
               </p>
               <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground mt-1 font-mono tabular-nums">
-                <span>In: {fmt(profitStats.depositFeeProfitUsd)}</span>
+                <span>In Fee: {fmt(profitStats.depositFeeProfitUsd)}</span>
                 <span>·</span>
-                <span>Out (30%): {fmt(profitStats.withdrawalFeeProfitUsd)}</span>
+                <span>Out Comm: {fmt(profitStats.withdrawalFeeProfitUsd)}</span>
               </div>
             </div>
 
@@ -2507,8 +2620,10 @@ export default function Admin() {
               <p className={`text-lg sm:text-xl font-black font-mono tabular-nums ${profitStats.netCashflowUsd >= 0 ? "text-sky-400" : "text-red-400"}`}>
                 {profitStats.netCashflowUsd >= 0 ? "+" : ""}{fmt(profitStats.netCashflowUsd)}
               </p>
-              <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground mt-1 font-mono tabular-nums">
-                <span>Admin Wallet: {fmt(profitStats.adminWalletBalanceUsd)}</span>
+              <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground mt-1 font-mono tabular-nums flex-wrap">
+                <span>Admin: {fmt(profitStats.adminWalletBalanceUsd)}</span>
+                <span>·</span>
+                <span className="text-primary">Comm: {fmt((profitStats as any).adminCommissionBalanceUsd ?? 0)}</span>
               </div>
             </div>
           </div>
@@ -2767,7 +2882,7 @@ export default function Admin() {
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-muted-foreground">Net Paid to Users (70%)</span>
+                    <span className="text-muted-foreground">Net Paid to Users</span>
                     <span className="font-mono font-bold text-amber-400 tabular-nums">
                       {fmt(payOutStats.approvedNetUsd)}
                     </span>
@@ -2804,13 +2919,19 @@ export default function Admin() {
                 </div>
                 <div className="space-y-2.5 pt-2 border-t border-border text-sm">
                   <div className="flex items-center justify-between">
-                    <span className="text-muted-foreground">Total Commission Profit</span>
+                    <span className="text-muted-foreground">Admin Commission Balance</span>
                     <span className="font-mono font-bold text-primary tabular-nums">
+                      {fmt((profitStats as any).adminCommissionBalanceUsd ?? 0)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">Total Commission Profit</span>
+                    <span className="font-mono font-bold text-emerald-400 tabular-nums">
                       {fmt(profitStats.totalCommissionProfitUsd)}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-muted-foreground">30% Withdrawal Fee Profit</span>
+                    <span className="text-muted-foreground">Withdrawal Commission Profit</span>
                     <span className="font-mono font-semibold text-emerald-400 tabular-nums">
                       +{fmt(profitStats.withdrawalFeeProfitUsd)}
                     </span>
@@ -3102,25 +3223,59 @@ export default function Admin() {
             )}
 
           {balanceSummary && (
-            <div className="flex flex-wrap gap-3 mb-4">
-              <div className="flex items-center gap-3 bg-card border border-border rounded-xl px-4 py-3">
-                <div>
-                  <p className="text-xs text-muted-foreground">Total User Balances</p>
-                  <p className="text-lg font-black text-primary">${parseFloat((balanceSummary as any).totalBalance ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2 })}</p>
+            <div className="space-y-3 mb-5">
+              <div className="flex flex-wrap gap-3">
+                <div className="flex items-center gap-3 bg-card border border-border rounded-xl px-4 py-3">
+                  <div>
+                    <p className="text-xs text-muted-foreground">Total User Balances</p>
+                    <p className="text-lg font-black text-primary">${parseFloat((balanceSummary as any).totalBalance ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2 })}</p>
+                    <p className="text-[10px] text-muted-foreground">Ad Wallets: ${parseFloat((balanceSummary as any).totalAdBalance ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2 })}</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 bg-card border border-border rounded-xl px-4 py-3">
+                  <div>
+                    <p className="text-xs text-muted-foreground">Admin Balance</p>
+                    <p className="text-lg font-black text-emerald-400">${Number((balanceSummary as any).adminBalance ?? adminWallet?.balance ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2 })}</p>
+                    <p className="text-[10px] text-muted-foreground">Main admin wallet</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 bg-primary/10 border border-primary/30 rounded-xl px-4 py-3">
+                  <div>
+                    <p className="text-xs text-primary font-semibold">Admin Commission Balance</p>
+                    <p className="text-lg font-black text-primary">${Number((balanceSummary as any).adminCommissionBalance ?? (adminWallet as any)?.commissionBalance ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2 })}</p>
+                    <p className="text-[10px] text-muted-foreground">Separate withdraw &amp; fee commission earned</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 bg-card border border-border rounded-xl px-4 py-3">
+                  <div>
+                    <p className="text-xs text-muted-foreground">Registered Users</p>
+                    <p className="text-lg font-black">{(balanceSummary as any).userCount ?? 0}</p>
+                  </div>
                 </div>
               </div>
-              <div className="flex items-center gap-3 bg-primary/10 border border-primary/30 rounded-xl px-4 py-3">
-                <div>
-                  <p className="text-xs text-primary font-semibold">Admin Commission Balance</p>
-                  <p className="text-lg font-black text-primary">${Number(adminWallet?.balance ?? (balanceSummary as any).adminBalance ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2 })}</p>
-                  <p className="text-[10px] text-muted-foreground">10% deposit fee · 30% withdrawal commission</p>
+
+              {/* Admin-Only Big Reset Controls */}
+              <div className="flex flex-wrap items-center gap-3 p-3.5 rounded-xl bg-red-950/25 border border-red-500/35">
+                <div className="flex items-center gap-2 text-xs text-red-300 font-semibold mr-auto">
+                  <ShieldAlert size={16} className="text-red-400 shrink-0" />
+                  <span>Owner / Admin Quick Reset Controls</span>
                 </div>
-              </div>
-              <div className="flex items-center gap-3 bg-card border border-border rounded-xl px-4 py-3">
-                <div>
-                  <p className="text-xs text-muted-foreground">Registered Users</p>
-                  <p className="text-lg font-black">{(balanceSummary as any).userCount ?? 0}</p>
-                </div>
+                <Button
+                  type="button"
+                  onClick={() => setConfirmModal({ type: "delete-balances" })}
+                  className="bg-red-600 hover:bg-red-700 text-white font-black text-xs sm:text-sm px-5 py-2.5 h-auto rounded-xl shadow-lg shadow-red-600/25 cursor-pointer gap-2"
+                >
+                  <Trash2 size={15} />
+                  DELETE ALL BALANCES
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => setConfirmModal({ type: "clear-transactions" })}
+                  className="bg-red-700 hover:bg-red-800 text-white font-black text-xs sm:text-sm px-5 py-2.5 h-auto rounded-xl shadow-lg shadow-red-700/25 cursor-pointer gap-2"
+                >
+                  <Trash2 size={15} />
+                  CLEAR ALL TRANSACTIONS
+                </Button>
               </div>
             </div>
           )}
@@ -3236,7 +3391,27 @@ export default function Admin() {
         {/* ── TRANSACTIONS TAB ── */}
         {tab === "transactions" && (
           <div>
-            <h2 className="font-bold text-lg mb-4">All Transactions ({transactions.length})</h2>
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <h2 className="font-bold text-lg">All Transactions ({transactions.length})</h2>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <Button
+                  type="button"
+                  onClick={() => setConfirmModal({ type: "clear-transactions" })}
+                  className="bg-red-600 hover:bg-red-700 text-white font-black text-xs sm:text-sm px-5 py-2.5 h-auto rounded-xl shadow-lg shadow-red-600/25 cursor-pointer gap-2"
+                >
+                  <Trash2 size={15} />
+                  CLEAR ALL TRANSACTIONS
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => setConfirmModal({ type: "delete-balances" })}
+                  className="bg-red-700 hover:bg-red-800 text-white font-black text-xs sm:text-sm px-5 py-2.5 h-auto rounded-xl shadow-lg shadow-red-700/25 cursor-pointer gap-2"
+                >
+                  <Trash2 size={15} />
+                  DELETE ALL BALANCES
+                </Button>
+              </div>
+            </div>
             {txLoading ? (
               <div className="space-y-2">{[1,2,3].map(i => <div key={i} className="h-16 rounded-xl bg-card border border-border animate-pulse" />)}</div>
             ) : !transactions.length ? (
@@ -3256,7 +3431,20 @@ export default function Admin() {
                     </tr>
                   </thead>
                   <tbody>
-                    {transactions.map((t: any) => (
+                    {transactions.map((t: any) => {
+                      const rawNotes = String(t.notes ?? "");
+                      const feeMatch = rawNotes.match(/\[ADMIN_FEE:([0-9.]+)\]/);
+                      const rateMatch = rawNotes.match(/\[COMMISSION_RATE:([0-9.]+)\]/);
+                      const feeAmount = feeMatch ? Number(feeMatch[1]) : 0;
+                      const feeRatePct = rateMatch ? Math.round(Number(rateMatch[1]) * 10000) / 100 : null;
+                      const cleanNotes = rawNotes
+                        .replace(/\[PROOF_IMAGE:.*?\]/g, "")
+                        .replace(/\[COMMISSION_RATE:[0-9.]+\]/g, "")
+                        .replace(/\[ADMIN_FEE:[0-9.]+\]/g, "")
+                        .replace(/\s*\[COMMISSION_APPLIED\]/g, "")
+                        .trim();
+
+                      return (
                       <tr key={t.id} className="border-b border-border/50 hover:bg-card/50 transition-colors">
                         <td className="py-3 px-3 text-muted-foreground text-xs">#{t.id}</td>
                         <td className="py-3 px-3">
@@ -3265,12 +3453,12 @@ export default function Admin() {
                           </span>
                         </td>
                         <td className="py-3 px-3">
-                          <span className="font-bold text-primary block">{fmt(t.amount)}</span>
-                          <span className="text-[11px] text-amber-400 block">
-                            {t.type === "deposit"
-                              ? `10% admin commission: ${fmt(Number(t.amount) * 0.10)} · Net: ${fmt(Number(t.amount) * 0.90)}`
-                              : `30% admin commission: ${fmt(Number(t.amount) * 0.30)} · Payout: ${fmt(Number(t.amount) * 0.70)}`}
-                          </span>
+                          <span className="font-bold text-primary block">{fmt(Number(t.amount) || 0)}</span>
+                          {t.type === "withdrawal" && feeRatePct !== null && (
+                            <span className="text-[11px] text-amber-400 block">
+                              Commission ({feeRatePct}%): {fmt(feeAmount)} · Payout: {fmt(Math.max(0, (Number(t.amount) || 0) - feeAmount))}
+                            </span>
+                          )}
                         </td>
                         <td className="py-3 px-3"><StatusBadge status={t.status} /></td>
                         <td className="py-3 px-3 text-xs text-muted-foreground">
@@ -3279,9 +3467,9 @@ export default function Admin() {
                           ) : (
                             <span>{t.bankName}<br />{t.accountNumber} · {t.accountName}</span>
                           )}
-                          {t.notes && (
+                          {cleanNotes && (
                             <p className="text-[11px] text-muted-foreground/80 mt-0.5">
-                              {String(t.notes).replace(/\[PROOF_IMAGE:.*?\]/g, "").replace(" [COMMISSION_APPLIED]", "")}
+                              {cleanNotes}
                             </p>
                           )}
                           {(() => {
@@ -3301,22 +3489,36 @@ export default function Admin() {
                         </td>
                         <td className="py-3 px-3 text-muted-foreground text-xs">{new Date(t.createdAt).toLocaleDateString()}</td>
                         <td className="py-3 px-3">
-                          {t.status === "pending" && (
-                            <div className="flex gap-2">
-                              <Button size="sm" className="h-7 bg-green-600 hover:bg-green-700 text-white text-xs gap-1"
-                                onClick={() => approveMutation.mutate({ id: t.id })} disabled={approveMutation.isPending}>
-                                <Check size={11} /> Approve
-                              </Button>
-                              <Button size="sm" variant="outline" className="h-7 text-destructive border-destructive/30 hover:bg-destructive/10 text-xs gap-1"
-                                onClick={() => declineMutation.mutate({ id: t.id })} disabled={declineMutation.isPending}>
-                                <X size={11} /> Decline
-                              </Button>
-                            </div>
-                          )}
-                          {t.status !== "pending" && <span className="text-xs text-muted-foreground italic">Processed</span>}
+                          <div className="flex items-center gap-2 flex-wrap">
+                            {t.status === "pending" ? (
+                              <>
+                                <Button size="sm" className="h-7 bg-green-600 hover:bg-green-700 text-white text-xs gap-1"
+                                  onClick={() => approveMutation.mutate({ id: t.id })} disabled={approveMutation.isPending}>
+                                  <Check size={11} /> Approve
+                                </Button>
+                                <Button size="sm" variant="outline" className="h-7 text-destructive border-destructive/30 hover:bg-destructive/10 text-xs gap-1"
+                                  onClick={() => declineMutation.mutate({ id: t.id })} disabled={declineMutation.isPending}>
+                                  <X size={11} /> Decline
+                                </Button>
+                              </>
+                            ) : (
+                              <span className="text-xs text-muted-foreground italic">Processed</span>
+                            )}
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => setConfirmModal({ type: "delete-single-tx", id: t.id, txType: t.type, amount: Number(t.amount) || 0 })}
+                              className="h-7 text-xs gap-1 border-red-500/40 text-red-400 hover:bg-red-500/15 hover:text-red-300 cursor-pointer"
+                              title="Delete this single transaction"
+                            >
+                              <Trash2 size={11} /> Clear
+                            </Button>
+                          </div>
                         </td>
                       </tr>
-                    ))}
+                    );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -3534,6 +3736,125 @@ export default function Admin() {
         {tab === "settings" && (
           <div className="max-w-xl space-y-8">
 
+            {/* ── Deposit Fee & Withdraw Commission Settings ── */}
+            <div className="bg-card border border-primary/30 rounded-2xl p-6 space-y-5">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-bold text-lg mb-1">Deposit Fee &amp; Withdraw Commission</h2>
+                  <p className="text-muted-foreground text-xs">
+                    Changes save to the database and apply immediately to all new deposits and withdrawals.
+                  </p>
+                </div>
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-primary/15 text-primary border border-primary/30 shrink-0">
+                  Live Fees
+                </span>
+              </div>
+
+              {/* Withdraw Commission Setting */}
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 space-y-3">
+                <Toggle
+                  value={withdrawCommissionEnabled}
+                  onChange={setWithdrawCommissionEnabled}
+                  label="Withdraw Admin Commission Fee"
+                />
+                <div>
+                  <label className="text-xs font-semibold text-foreground block mb-1">
+                    Withdraw Commission Percentage (%)
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      max="90"
+                      value={withdrawCommissionPercent}
+                      onChange={(e) => setWithdrawCommissionPercent(e.target.value)}
+                      disabled={!withdrawCommissionEnabled}
+                      className="text-sm font-bold"
+                    />
+                    <span className="text-sm font-bold text-muted-foreground">%</span>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground mt-1.5">
+                    {withdrawCommissionEnabled
+                      ? `Example: User withdraws ₦1,000 → ${Number(withdrawCommissionPercent) || 0}% (₦${((1000 * (Number(withdrawCommissionPercent) || 0)) / 100).toLocaleString("en-NG", { maximumFractionDigits: 2 })}) goes to Admin Commission Balance, user receives ₦${(1000 - (1000 * (Number(withdrawCommissionPercent) || 0)) / 100).toLocaleString("en-NG", { maximumFractionDigits: 2 })}.`
+                      : "Commission OFF: No admin fee is deducted. Users receive 100% of their withdrawal amount."}
+                  </p>
+                </div>
+              </div>
+
+              {/* Deposit Fee Setting */}
+              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-3">
+                <Toggle
+                  value={depositFeeEnabled}
+                  onChange={setDepositFeeEnabled}
+                  label="Platform Deposit Fee (Added On Top)"
+                />
+                <div>
+                  <label className="text-xs font-semibold text-foreground block mb-1">
+                    Platform Deposit Fee Percentage (%)
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      max="50"
+                      value={depositFeePercent}
+                      onChange={(e) => setDepositFeePercent(e.target.value)}
+                      disabled={!depositFeeEnabled}
+                      className="text-sm font-bold"
+                    />
+                    <span className="text-sm font-bold text-muted-foreground">%</span>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground mt-1.5">
+                    {depositFeeEnabled
+                      ? `Platform fee (${Number(depositFeePercent) || 0}%) + Paystack transaction fee are added ON TOP of the deposit amount so users receive 100% of what they enter.`
+                      : "Platform Deposit Fee OFF: Users only pay Deposit Amount + actual Paystack fee and receive 100% of their Deposit Amount."}
+                  </p>
+                </div>
+              </div>
+
+              <Button
+                type="button"
+                onClick={handleSaveFeeSettings}
+                disabled={savingFeeSettings}
+                className="w-full bg-primary text-primary-foreground font-bold h-10"
+              >
+                {savingFeeSettings ? "Saving Fee Settings..." : "Save Fee & Commission Settings"}
+              </Button>
+            </div>
+
+            {/* ── Owner Danger Zone (Reset All Balances & Clear Transactions) ── */}
+            <div className="bg-red-950/20 border border-red-500/40 rounded-2xl p-6 space-y-4">
+              <div className="flex items-center gap-2.5">
+                <ShieldAlert size={20} className="text-red-400 shrink-0" />
+                <div>
+                  <h2 className="font-bold text-base text-red-300">Owner / Admin Reset Controls</h2>
+                  <p className="text-xs text-red-200/70">
+                    Irreversible system-wide reset actions visible only to Admins.
+                  </p>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Button
+                  type="button"
+                  onClick={() => setConfirmModal({ type: "delete-balances" })}
+                  className="bg-red-600 hover:bg-red-700 text-white font-black text-sm py-3 h-auto rounded-xl shadow-lg shadow-red-600/30 cursor-pointer gap-2"
+                >
+                  <Trash2 size={16} />
+                  DELETE ALL BALANCES
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => setConfirmModal({ type: "clear-transactions" })}
+                  className="bg-red-700 hover:bg-red-800 text-white font-black text-sm py-3 h-auto rounded-xl shadow-lg shadow-red-700/30 cursor-pointer gap-2"
+                >
+                  <Trash2 size={16} />
+                  CLEAR ALL TRANSACTIONS
+                </Button>
+              </div>
+            </div>
+
             {/* ── Deposit & Withdrawal Minimum Setup ── */}
             <div className="bg-card border border-border rounded-2xl p-6 space-y-5">
               <div className="flex items-center justify-between gap-2">
@@ -3562,14 +3883,14 @@ export default function Admin() {
                     variant="outline"
                     size="sm"
                     onClick={() => {
-                      setMinDepositAmount("1000");
+                      setMinDepositAmount("500");
                       setMinDepositCurrency("NGN");
-                      setMinWithdrawAmount("1000");
+                      setMinWithdrawAmount("500");
                       setMinWithdrawCurrency("NGN");
                     }}
                     className="text-[11px] h-7 px-2.5 text-muted-foreground shrink-0"
                   >
-                    Reset to ₦1,000
+                    Reset to ₦500
                   </Button>
                 </div>
 
@@ -4793,7 +5114,17 @@ export default function Admin() {
             <section className="grid gap-4 lg:grid-cols-2">
               <div className="rounded-2xl border border-primary/25 bg-primary/5 p-5">
                 <div className="flex items-start justify-between gap-4">
-                  <div><p className="text-xs font-bold uppercase tracking-wider text-primary">Admin wallet</p><p className="mt-2 text-3xl font-black">{fmt(Number(adminWallet.balance ?? 0))}</p><p className="mt-1 text-xs text-muted-foreground">Includes deposit fees and 30% withdrawal administrator commission.</p></div>
+                  <div className="space-y-2">
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-wider text-primary">Admin wallet</p>
+                      <p className="mt-1 text-3xl font-black">{fmt(Number(adminWallet.balance ?? 0))}</p>
+                    </div>
+                    <div className="pt-1 border-t border-primary/20">
+                      <p className="text-xs font-bold uppercase tracking-wider text-amber-400">Admin Commission Balance</p>
+                      <p className="mt-0.5 text-xl font-black text-amber-300">{fmt(Number((adminWallet as any).commissionBalance ?? 0))}</p>
+                    </div>
+                    <p className="text-xs text-muted-foreground">Tracks deposit fees and active withdraw commission separately.</p>
+                  </div>
                   <DollarSign className="text-primary" />
                 </div>
                 <div className="mt-5 grid gap-2 sm:grid-cols-2">
@@ -4809,16 +5140,19 @@ export default function Admin() {
               <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-5">
                 <p className="text-xs font-bold uppercase tracking-wider text-destructive">Destructive maintenance</p>
                 <h3 className="mt-2 font-bold">Balance and History Controls</h3>
-                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Clear volume balance, commission balance, or reset user financial history.</p>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Reset all balances to ₦0, clear all transactions, or clear marketplace counters.</p>
                 <div className="mt-4 flex flex-wrap gap-2">
+                  <Button type="button" size="sm" className="bg-red-600 hover:bg-red-700 text-white font-black" onClick={() => setConfirmModal({ type: "delete-balances" })}>
+                    <Trash2 size={13} className="mr-1" /> DELETE ALL BALANCES
+                  </Button>
+                  <Button type="button" size="sm" className="bg-red-700 hover:bg-red-800 text-white font-black" onClick={() => setConfirmModal({ type: "clear-transactions" })}>
+                    <Trash2 size={13} className="mr-1" /> CLEAR ALL TRANSACTIONS
+                  </Button>
                   <Button variant="outline" size="sm" className="border-amber-500/40 text-amber-400 hover:bg-amber-500/10" onClick={clearVolumeBalance}>
                     <Trash2 size={13} className="mr-1" /> Clear Volume Balance
                   </Button>
                   <Button variant="outline" size="sm" className="border-amber-500/40 text-amber-400 hover:bg-amber-500/10" onClick={clearCommissionBalance}>
                     <Trash2 size={13} className="mr-1" /> Clear Commission Balance
-                  </Button>
-                  <Button variant="outline" size="sm" className="border-destructive/40 text-destructive hover:bg-destructive/10" onClick={clearFinancialHistory}>
-                    <Trash2 size={13} className="mr-1" /> Clear All History
                   </Button>
                 </div>
               </div>
@@ -6161,6 +6495,77 @@ export default function Admin() {
         })()}
         </AdminErrorBoundary>
       </main>
+
+      {/* Admin Confirmation Popup Modal */}
+      {confirmModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-xs p-4"
+          onClick={() => !dangerActionLoading && setConfirmModal(null)}
+        >
+          <div
+            className="bg-[#12151f] border border-red-500/40 rounded-2xl p-6 max-w-md w-full shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-full bg-red-500/20 border border-red-500/40 flex items-center justify-center text-red-400 shrink-0">
+                <ShieldAlert size={22} />
+              </div>
+              <div>
+                <h3 className="font-black text-base text-white">
+                  {confirmModal.type === "delete-balances"
+                    ? "DELETE ALL BALANCES"
+                    : confirmModal.type === "clear-transactions"
+                      ? "CLEAR ALL TRANSACTIONS"
+                      : "Delete Single Transaction"}
+                </h3>
+                <p className="text-xs text-red-300 font-semibold">Admin Confirmation Required</p>
+              </div>
+            </div>
+
+            <p className="text-sm text-zinc-200 leading-relaxed">
+              {confirmModal.type === "delete-balances"
+                ? "Are you sure? This will wipe all balances to ₦0"
+                : confirmModal.type === "clear-transactions"
+                  ? "Are you sure you want to permanently delete all deposit and withdrawal transactions history completely? This cannot be undone."
+                  : `Are you sure you want to delete ${confirmModal.txType.toUpperCase()} transaction #${confirmModal.id} (${fmt(confirmModal.amount)})? This cannot be undone.`}
+            </p>
+
+            {confirmModal.type === "delete-balances" && (
+              <ul className="text-xs text-zinc-400 bg-black/40 border border-white/10 rounded-xl p-3 space-y-1 list-disc pl-6">
+                <li>All user wallet &amp; advertising wallet balances → ₦0</li>
+                <li>Admin balance &amp; Admin commission balance → ₦0</li>
+                <li>Deposit, withdraw &amp; transaction balances → ₦0</li>
+              </ul>
+            )}
+
+            <div className="flex gap-3 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={dangerActionLoading}
+                onClick={() => setConfirmModal(null)}
+                className="flex-1"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                disabled={dangerActionLoading}
+                onClick={executeConfirmedDangerAction}
+                className="flex-1 bg-red-600 hover:bg-red-700 text-white font-bold cursor-pointer"
+              >
+                {dangerActionLoading
+                  ? "Processing..."
+                  : confirmModal.type === "delete-balances"
+                    ? "Yes, Wipe All to ₦0"
+                    : confirmModal.type === "clear-transactions"
+                      ? "Yes, Clear All History"
+                      : "Yes, Delete Transaction"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

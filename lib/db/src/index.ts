@@ -35,7 +35,8 @@ export async function ensureUsersSchema(): Promise<void> {
       ALTER TABLE users ADD COLUMN IF NOT EXISTS goldmailer_id TEXT;
       ALTER TABLE users ADD COLUMN IF NOT EXISTS signup_method TEXT DEFAULT email;
       ALTER TABLE users ADD COLUMN IF NOT EXISTS discover_coins INT DEFAULT 0;
-      ALTER TABLE users ADD COLUMN IF NOT EXISTS advertising_wallet INT DEFAULT 0;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS advertising_wallet numeric(15, 6) DEFAULT 0;
+      ALTER TABLE users ALTER COLUMN advertising_wallet TYPE numeric(15, 6) USING COALESCE(advertising_wallet, 0)::numeric(15, 6);
 
       CREATE TABLE IF NOT EXISTS social_verifications (
         id SERIAL PRIMARY KEY,
@@ -94,6 +95,19 @@ export async function ensureUsersSchema(): Promise<void> {
       );
       CREATE INDEX IF NOT EXISTS idx_paystack_tx_user ON paystack_transactions(user_id);
       CREATE INDEX IF NOT EXISTS idx_paystack_tx_ref ON paystack_transactions(reference);
+      ALTER TABLE paystack_transactions ALTER COLUMN usd_net TYPE numeric(15, 6) USING COALESCE(usd_net, 0)::numeric(15, 6);
+      ALTER TABLE paystack_transactions ADD COLUMN IF NOT EXISTS deposit_local NUMERIC(15,2);
+      ALTER TABLE paystack_transactions ADD COLUMN IF NOT EXISTS paystack_fee_local NUMERIC(15,2) NOT NULL DEFAULT 0;
+      ALTER TABLE paystack_transactions ADD COLUMN IF NOT EXISTS platform_fee_local NUMERIC(15,2) NOT NULL DEFAULT 0;
+
+      CREATE TABLE IF NOT EXISTS admin_balances (
+        id integer PRIMARY KEY DEFAULT 1,
+        balance numeric(15,2) NOT NULL DEFAULT 0,
+        commission_balance numeric(15,2) NOT NULL DEFAULT 0,
+        updated_at timestamp NOT NULL DEFAULT now()
+      );
+      ALTER TABLE admin_balances ADD COLUMN IF NOT EXISTS commission_balance numeric(15,2) NOT NULL DEFAULT 0;
+      INSERT INTO admin_balances (id, balance, commission_balance) VALUES (1, 0, 0) ON CONFLICT (id) DO NOTHING;
     `);
     
     // Hotfix 5: For mitchellobina Instagram pending - run in DB

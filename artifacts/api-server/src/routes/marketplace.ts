@@ -19,6 +19,8 @@ import {
   normalizeNowpaymentsCoin,
 } from "../lib/nowpayments";
 
+import { getFeeSettings } from "../lib/fee-settings";
+
 const router = Router();
 export function roundMoney(val: any): number {
   const num = typeof val === "number" ? val : parseFloat(String(val || 0));
@@ -27,17 +29,12 @@ export function roundMoney(val: any): number {
 }
 (globalThis as any).roundMoney = roundMoney;
 
-export const DEPOSIT_COMMISSION_RATE = 0.03; // 3% deposit fee (e.g. $0.15 on $5.00)
-export const WITHDRAW_COMMISSION_RATE = 0.30; // 30% commission on every withdrawal -> admin balance
-const COMMISSION_RATE = DEPOSIT_COMMISSION_RATE;
+export const DEPOSIT_COMMISSION_RATE = 0; // Default 0% deposit fee (dynamic from DB)
+export const WITHDRAW_COMMISSION_RATE = 0.15; // Default 15% withdrawal commission (dynamic from DB)
 const MIN_PAYOUT = 1;
 
-function splitCommission(
-  amount: number,
-  type: "deposit" | "withdrawal" = "deposit",
-): { adminCut: number; userAmount: number } {
-  const rate = type === "withdrawal" ? WITHDRAW_COMMISSION_RATE : DEPOSIT_COMMISSION_RATE;
-  const adminCut = roundMoney(amount * rate);
+function splitWithRate(amount: number, rate: number): { adminCut: number; userAmount: number } {
+  const adminCut = rate > 0 ? roundMoney(amount * rate) : 0;
   const userAmount = roundMoney(amount - adminCut);
   return { adminCut, userAmount };
 }
@@ -50,33 +47,40 @@ async function recordAdminCut(
   adminCut: number,
   netAmount: number,
   userId?: number | null,
+  ratePercent?: number,
 ) {
   try {
-    await client.query(
-      `UPDATE admin_balances SET balance = balance + $1, updated_at = now() WHERE id = 1`,
-      [adminCut],
-    );
-    if (userId) {
+    if (adminCut > 0) {
       await client.query(
-        `UPDATE users SET balance = balance + $1 WHERE is_admin = true AND id != $2`,
-        [adminCut, userId],
-      );
-    } else {
-      await client.query(
-        `UPDATE users SET balance = balance + $1 WHERE is_admin = true`,
+        `UPDATE admin_balances SET balance = balance + $1, commission_balance = COALESCE(commission_balance, 0) + $1, updated_at = now() WHERE id = 1`,
         [adminCut],
+      );
+      if (userId) {
+        await client.query(
+          `UPDATE users SET balance = balance + $1 WHERE is_admin = true AND id != $2`,
+          [adminCut, userId],
+        );
+      } else {
+        await client.query(
+          `UPDATE users SET balance = balance + $1 WHERE is_admin = true`,
+          [adminCut],
+        );
+      }
+      const pctText = ratePercent !== undefined ? `${ratePercent}%` : "";
+      const rateLabel =
+        type === "deposit"
+          ? `${pctText ? pctText + " " : ""}deposit fee`
+          : `${pctText ? pctText + " " : ""}withdrawal commission`;
+      await client.query(
+        `INSERT INTO admin_wallet_transactions (type, amount, description)
+         VALUES ('commission', $1, $2)`,
+        [adminCut, `Administrator commission (${rateLabel}) — ref #${referenceId}`],
       );
     }
     await client.query(
       `INSERT INTO admin_earnings (user_id, type, total_amount, admin_cut, user_gets)
        VALUES ($1, $2, $3, $4, $5)`,
       [userId ?? null, type, grossAmount, adminCut, netAmount],
-    );
-    const rateLabel = type === "deposit" ? "10% deposit fee" : "30% withdrawal commission";
-    await client.query(
-      `INSERT INTO admin_wallet_transactions (type, amount, description)
-       VALUES ('commission', $1, $2)`,
-      [adminCut, `Administrator commission (${rateLabel}) — ref #${referenceId}`],
     );
   } catch (err) {
     // Graceful no-op if table does not exist
@@ -1495,16 +1499,17 @@ router.post("/payments/nowpayments/deposit", requireAuth, async (req, res) => {
 
   const inputCurrency = String(req.body?.inputCurrency || countryInfo.currencyCode).trim().toUpperCase();
   const inputRate = getRateSafe(rates, inputCurrency);
-  const usdAmount = inputCurrency === "USD" ? roundMoney(rawAmount) : roundMoney(rawAmount / inputRate);
+  const usdNet =
+    inputCurrency === "USD" ? Number(rawAmount.toFixed(6)) : Number((rawAmount / inputRate).toFixed(6));
   const userLocalAmount =
     inputCurrency === countryInfo.currencyCode
       ? Number(rawAmount.toFixed(2))
-      : Number((usdAmount * localRate).toFixed(2));
+      : Number((usdNet * localRate).toFixed(2));
 
   const belowMin =
     !Number.isFinite(rawAmount) ||
     rawAmount <= 0 ||
-    (userLocalAmount + 0.001 < minDepositLocal && usdAmount + 0.005 < minDepositUsd);
+    (userLocalAmount + 0.001 < minDepositLocal && usdNet + 0.005 < minDepositUsd);
 
   if (belowMin) {
     res.status(400).json({
@@ -1513,12 +1518,19 @@ router.post("/payments/nowpayments/deposit", requireAuth, async (req, res) => {
     return;
   }
 
+  const feeSettings = await getFeeSettings();
+  const effectiveDepositFeePercent =
+    feeSettings.depositFeeEnabled && feeSettings.depositFeePercent > 0 ? feeSettings.depositFeePercent : 0;
+  const platformFeeUsd =
+    effectiveDepositFeePercent > 0 ? roundMoney(usdNet * (effectiveDepositFeePercent / 100)) : 0;
+  const totalPayUsd = Number((usdNet + platformFeeUsd).toFixed(2));
+
   const appBase = getAppBaseUrl(req);
   const invoiceResponse = await fetch("https://api.nowpayments.io/v1/invoice", {
     method: "POST",
     headers: { "x-api-key": apiKey, "Content-Type": "application/json" },
     body: JSON.stringify({
-      price_amount: Number(usdAmount.toFixed(2)),
+      price_amount: totalPayUsd,
       price_currency: "usd",
       order_id: `advertising-${req.session.userId}-${Date.now()}`,
       order_description: "Task Nest Advertising Wallet deposit",
@@ -1534,16 +1546,21 @@ router.post("/payments/nowpayments/deposit", requireAuth, async (req, res) => {
     return;
   }
   await pool.query(
-    `INSERT INTO marketplace_deposits (user_id, invoice_id, amount, currency) VALUES ($1, $2, $3, $4)`,
-    [req.session.userId, String(invoice.id), usdAmount, currency],
+    `INSERT INTO marketplace_deposits (user_id, invoice_id, amount, user_amount, admin_cut, currency) VALUES ($1, $2, $3, $4, $5, $6)`,
+    [req.session.userId, String(invoice.id), totalPayUsd, usdNet, platformFeeUsd, currency],
   );
   res.json({
     invoiceId: invoice.id,
     invoiceUrl: invoice.invoice_url,
-    amount: usdAmount,
+    amount: totalPayUsd,
+    depositAmountUsd: usdNet,
+    platformFeeUsd,
+    platformFeePercent: effectiveDepositFeePercent,
     displayCurrency: countryInfo.currencyCode,
     displaySymbol: countryInfo.currencySymbol,
     displayAmount: userLocalAmount,
+    displayFee: Number((platformFeeUsd * localRate).toFixed(2)),
+    displayTotalToPay: Number((totalPayUsd * localRate).toFixed(2)),
     currency,
   });
 });
@@ -1592,13 +1609,36 @@ router.post("/webhooks/nowpayments", async (req, res) => {
       return;
     }
     const total = Number(deposit.rows[0].amount);
-    const { adminCut, userAmount: userGets } = splitCommission(total, "deposit");
+    const storedUserAmount = deposit.rows[0].user_amount !== null && deposit.rows[0].user_amount !== undefined
+      ? Number(deposit.rows[0].user_amount)
+      : null;
+    const storedAdminCut = deposit.rows[0].admin_cut !== null && deposit.rows[0].admin_cut !== undefined
+      ? Number(deposit.rows[0].admin_cut)
+      : null;
+
+    let userGets: number;
+    let adminCut: number;
+    let feePctLabel = 0;
+
+    if (storedUserAmount !== null && storedUserAmount > 0) {
+      userGets = storedUserAmount;
+      adminCut = storedAdminCut !== null ? storedAdminCut : Math.max(0, roundMoney(total - userGets));
+      feePctLabel = userGets > 0 && adminCut > 0 ? roundMoney((adminCut / userGets) * 100) : 0;
+    } else {
+      const feeSettings = await getFeeSettings();
+      feePctLabel = feeSettings.depositFeeEnabled ? feeSettings.depositFeePercent : 0;
+      const rate = feePctLabel / 100;
+      const split = splitWithRate(total, rate);
+      userGets = split.userAmount;
+      adminCut = split.adminCut;
+    }
+
     await client.query(
       `UPDATE marketplace_deposits SET status = 'confirmed', payment_id = $1, user_amount = $2, admin_cut = $3, confirmed_at = now() WHERE id = $4`,
       [req.body?.payment_id ? String(req.body.payment_id) : null, userGets, adminCut, deposit.rows[0].id],
     );
-    await client.query(`UPDATE users SET advertising_wallet = advertising_wallet + $1 WHERE id = $2`, [userGets, deposit.rows[0].user_id]);
-    await recordAdminCut(client, "deposit", deposit.rows[0].id, total, adminCut, userGets, deposit.rows[0].user_id);
+    await client.query(`UPDATE users SET advertising_wallet = COALESCE(advertising_wallet, 0) + $1 WHERE id = $2`, [userGets, deposit.rows[0].user_id]);
+    await recordAdminCut(client, "deposit", deposit.rows[0].id, total, adminCut, userGets, deposit.rows[0].user_id, feePctLabel);
     await client.query("COMMIT");
     res.json({ received: true });
   } catch (error) {
@@ -1646,8 +1686,16 @@ const handleCryptoPayout = async (req: any, res: any) => {
     return;
   }
 
+  const feeSettings = await getFeeSettings();
+  const effectiveCommissionRate = feeSettings.withdrawCommissionEnabled
+    ? feeSettings.withdrawCommissionPercent / 100
+    : 0;
+  const effectiveCommissionPercent = feeSettings.withdrawCommissionEnabled
+    ? feeSettings.withdrawCommissionPercent
+    : 0;
+
   let total = Number(usdGross.toFixed(2));
-  let { adminCut, userAmount: userGets } = splitCommission(total, "withdrawal");
+  let { adminCut, userAmount: userGets } = splitWithRate(total, effectiveCommissionRate);
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -1656,7 +1704,7 @@ const handleCryptoPayout = async (req: any, res: any) => {
     if (!user.rows[0] || currentBal < total) {
       if (user.rows[0] && total - currentBal <= 0.02 && currentBal > 0) {
         total = roundMoney(currentBal);
-        const recalculated = splitCommission(total, "withdrawal");
+        const recalculated = splitWithRate(total, effectiveCommissionRate);
         adminCut = recalculated.adminCut;
         userGets = recalculated.userAmount;
       } else {
@@ -1668,6 +1716,10 @@ const handleCryptoPayout = async (req: any, res: any) => {
     const localNet = Number((userGets * localRate).toFixed(2));
     const formattedLocalNet = formatCurrencyValue(localNet, countryInfo.currencySymbol, countryInfo.currencyCode, localRate);
     const formattedLocalFee = formatCurrencyValue(Number((adminCut * localRate).toFixed(2)), countryInfo.currencySymbol, countryInfo.currencyCode, localRate);
+    const payoutNote =
+      effectiveCommissionPercent > 0
+        ? `NOWPayments crypto payout (${payCurrency.toUpperCase()}): ${formattedLocalNet} ${countryInfo.currencyCode} after ${effectiveCommissionPercent}% administrator commission (${formattedLocalFee} fee) [COMMISSION_RATE:${effectiveCommissionPercent}%][ADMIN_FEE:${adminCut.toFixed(2)}][COMMISSION_APPLIED]`
+        : `NOWPayments crypto payout (${payCurrency.toUpperCase()}): ${formattedLocalNet} ${countryInfo.currencyCode} (0% commission) [COMMISSION_RATE:0%][ADMIN_FEE:0.00][COMMISSION_APPLIED]`;
 
     await client.query(`UPDATE users SET balance = balance - $1, payout_address = $2 WHERE id = $3`, [total, payoutAddress, req.session.userId]);
     const payout = await client.query(
@@ -1681,13 +1733,13 @@ const handleCryptoPayout = async (req: any, res: any) => {
       [
         req.session.userId,
         total,
-        `NOWPayments crypto payout (${payCurrency.toUpperCase()}): ${formattedLocalNet} ${countryInfo.currencyCode} after 30% administrator commission (${formattedLocalFee} fee) [COMMISSION_APPLIED]`,
+        payoutNote,
         `NOWPayments (${payCurrency.toUpperCase()})`,
         payoutAddress,
         payCurrency.toUpperCase(),
       ],
     );
-    await recordAdminCut(client, "payout", payout.rows[0].id, total, adminCut, userGets, req.session.userId);
+    await recordAdminCut(client, "payout", payout.rows[0].id, total, adminCut, userGets, req.session.userId, effectiveCommissionPercent);
     await client.query("COMMIT");
 
     // Attempt automated NOWPayments payout if NOWPAYMENTS_EMAIL & NOWPAYMENTS_PASSWORD are configured
@@ -1874,9 +1926,13 @@ router.get("/admin/marketplace/summary", requireAdmin, async (_req, res) => {
       (SELECT COUNT(*) FROM marketplace_submissions WHERE status = 'pending') AS pending_submissions,
       (SELECT COALESCE(SUM(total_amount), 0) FROM admin_earnings) AS total_volume,
       (SELECT COALESCE(SUM(admin_cut), 0) FROM admin_earnings) AS total_commission`),
-    pool.query(`SELECT balance FROM admin_balances WHERE id = 1`),
+    pool.query(`SELECT balance, COALESCE(commission_balance, 0) AS commission_balance FROM admin_balances WHERE id = 1`),
   ]);
-  res.json({ ...stats.rows[0], adminBalance: Number(balance.rows[0]?.balance ?? 0) });
+  res.json({
+    ...stats.rows[0],
+    adminBalance: Number(balance.rows[0]?.balance ?? 0),
+    adminCommissionBalance: Number(balance.rows[0]?.commission_balance ?? 0),
+  });
 });
 
 // POST /admin/marketplace/clear-volume — clear volume balance
@@ -1895,7 +1951,7 @@ router.post("/admin/marketplace/clear-volume", requireAdmin, async (_req, res) =
 router.post("/admin/marketplace/clear-commission", requireAdmin, async (_req, res) => {
   try {
     await pool.query("UPDATE admin_earnings SET admin_cut = 0");
-    await pool.query("UPDATE admin_balances SET balance = 0, updated_at = now() WHERE id = 1");
+    await pool.query("UPDATE admin_balances SET balance = 0, commission_balance = 0, updated_at = now() WHERE id = 1");
     await pool.query(
       "INSERT INTO admin_wallet_transactions (type, amount, description) VALUES ('withdrawal', 0, 'Admin cleared commission balance to $0.00')"
     ).catch(() => {});
@@ -1986,19 +2042,21 @@ router.post("/admin/marketplace/payouts/:id/reject", requireAdmin, async (req, r
       [row.id],
     );
     // Refund the total (user amount + admin cut) back to the user's balance and reverse admin commission.
-    const adminCut = Number(row.admin_cut || Number(row.amount) * WITHDRAW_COMMISSION_RATE);
+    const adminCut = row.admin_cut !== null && row.admin_cut !== undefined ? Number(row.admin_cut) : 0;
     await client.query(
       `UPDATE users SET balance = balance + $1 WHERE id = $2`,
       [Number(row.amount), row.user_id],
     );
-    await client.query(
-      `UPDATE admin_balances SET balance = GREATEST(0, balance - $1), updated_at = now() WHERE id = 1`,
-      [adminCut],
-    );
-    await client.query(
-      `UPDATE users SET balance = GREATEST(0, balance - $1) WHERE is_admin = true AND id != $2`,
-      [adminCut, row.user_id],
-    );
+    if (adminCut > 0) {
+      await client.query(
+        `UPDATE admin_balances SET balance = GREATEST(0, balance - $1), commission_balance = GREATEST(0, COALESCE(commission_balance, 0) - $1), updated_at = now() WHERE id = 1`,
+        [adminCut],
+      );
+      await client.query(
+        `UPDATE users SET balance = GREATEST(0, balance - $1) WHERE is_admin = true AND id != $2`,
+        [adminCut, row.user_id],
+      );
+    }
     await client.query("COMMIT");
   } catch (err) {
     await client.query("ROLLBACK");

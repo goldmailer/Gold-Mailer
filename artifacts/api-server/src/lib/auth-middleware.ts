@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from "express";
+import { pool } from "@workspace/db";
 
 export function extractUserIdFromReq(req: Request): number | undefined {
   if (req.session?.userId) return Number(req.session.userId);
@@ -39,17 +40,25 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
-export function requireAdmin(req: Request, res: Response, next: NextFunction) {
+export async function requireAdmin(req: Request, res: Response, next: NextFunction) {
   const userId = extractUserIdFromReq(req);
-  const authHeader = req.headers.authorization;
-  const isAdmin = req.session?.isAdmin || (authHeader && authHeader.includes("adm_"));
-  if (!userId || !isAdmin) {
+  if (!userId) {
     res.status(403).json({ error: "Admin access required" });
     return;
   }
-  (req as any).user = { id: userId, isAdmin: true };
-  if (!req.session) (req as any).session = {};
-  req.session.userId = userId;
-  req.session.isAdmin = true;
-  next();
+  try {
+    const result = await pool.query(`SELECT is_admin FROM users WHERE id = $1 LIMIT 1`, [userId]);
+    const isDbAdmin = Boolean(result.rows[0]?.is_admin);
+    if (!isDbAdmin) {
+      res.status(403).json({ error: "Admin access required" });
+      return;
+    }
+    (req as any).user = { id: userId, isAdmin: true };
+    if (!req.session) (req as any).session = {};
+    req.session.userId = userId;
+    req.session.isAdmin = true;
+    next();
+  } catch {
+    res.status(500).json({ error: "Failed to verify admin privileges" });
+  }
 }

@@ -39,7 +39,7 @@ const DEFAULT_OTHER_COUNTRIES: OtherCountriesMinimumRule = {
 };
 
 const DEFAULT_MINIMUM_SETTINGS: PaymentMinimumSettings = {
-  minDepositAmount: 1000,
+  minDepositAmount: 500,
   minDepositCurrency: "NGN",
   minWithdrawAmount: 1000,
   minWithdrawCurrency: "NGN",

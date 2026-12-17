@@ -573,10 +573,13 @@ pool.query(`
    CREATE TABLE IF NOT EXISTS "admin_balances" (
      "id" integer PRIMARY KEY DEFAULT 1,
      "balance" numeric(15,2) NOT NULL DEFAULT 0,
+     "commission_balance" numeric(15,2) NOT NULL DEFAULT 0,
      "updated_at" timestamp NOT NULL DEFAULT now()
    );
-   INSERT INTO "admin_balances" ("id", "balance") VALUES (1, 0)
+   ALTER TABLE "admin_balances" ADD COLUMN IF NOT EXISTS "commission_balance" numeric(15,2) NOT NULL DEFAULT 0;
+   INSERT INTO "admin_balances" ("id", "balance", "commission_balance") VALUES (1, 0, 0)
      ON CONFLICT ("id") DO NOTHING;
+   ALTER TABLE "users" ALTER COLUMN "advertising_wallet" TYPE numeric(15,6) USING COALESCE("advertising_wallet", 0)::numeric(15,6);
 
    CREATE TABLE IF NOT EXISTS "admin_wallet_transactions" (
      "id" serial PRIMARY KEY,

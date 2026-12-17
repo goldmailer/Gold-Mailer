@@ -112,9 +112,9 @@ export const PAYSTACK_SUPPORTED_COUNTRIES: Record<string, PaystackCountryConfig>
   },
 };
 
-export const MIN_NGN_AMOUNT = 1000; // Minimum ₦1,000 for deposits and withdrawals
-export const DEPOSIT_FEE_RATE = 0.03; // 3% platform deposit fee
-export const WITHDRAW_COMMISSION_RATE = 0.30; // 30% platform withdrawal commission
+export const MIN_NGN_AMOUNT = 500; // Minimum ₦500 for deposits and withdrawals
+export const DEPOSIT_FEE_RATE = 0; // Default 0% platform deposit fee (configurable in Admin)
+export const WITHDRAW_COMMISSION_RATE = 0.15; // Default 15% withdrawal commission (configurable in Admin)
 
 export function normalizeCountryCode(country?: string | null): string {
   const raw = String(country || "").trim();
@@ -279,7 +279,15 @@ export async function settlePaystackDeposit(reference: string, gatewayData?: any
       `SELECT id FROM transactions WHERE transaction_id = $1 LIMIT 1`,
       [reference],
     );
-    const noteText = `Paystack ${ptx.channel_mode === "card_only" ? "Card " : ""}Deposit (${ptx.currency} ${Number(ptx.local_amount).toLocaleString()}): +$${usdNet.toFixed(2)} credited to Advertising Wallet (3% fee: $${usdFee.toFixed(2)}).`;
+    const depositLocalAmt = ptx.deposit_local !== null && ptx.deposit_local !== undefined
+      ? Number(ptx.deposit_local)
+      : Number(ptx.local_amount || 0);
+    const paystackFeeLocalAmt = Number(ptx.paystack_fee_local || 0);
+    const platformFeeLocalAmt = Number(ptx.platform_fee_local || 0);
+    const noteText =
+      `Paystack ${ptx.channel_mode === "card_only" ? "Card " : ""}Deposit: ${ptx.currency} ${depositLocalAmt.toLocaleString()} credited to Advertising Wallet` +
+      ` (Total Paid: ${ptx.currency} ${Number(ptx.local_amount).toLocaleString()}, Paystack Fee: ${ptx.currency} ${paystackFeeLocalAmt.toLocaleString()}` +
+      `${platformFeeLocalAmt > 0 ? `, Platform Fee: ${ptx.currency} ${platformFeeLocalAmt.toLocaleString()}` : ""}).`;
 
     if (existingMainTx.rows[0]) {
       await client.query(
@@ -292,7 +300,7 @@ export async function settlePaystackDeposit(reference: string, gatewayData?: any
          VALUES ($1, 'deposit', $2, 'approved', $3, $4, $5)`,
         [
           ptx.user_id,
-          usdGross,
+          usdNet,
           reference,
           ptx.channel_mode === "card_only" ? "Paystack Card" : "Paystack Checkout",
           noteText,
@@ -300,17 +308,22 @@ export async function settlePaystackDeposit(reference: string, gatewayData?: any
       );
     }
 
-    // Record 3% platform fee in admin accounting
-    await client.query(`UPDATE admin_balances SET balance = balance + $1, updated_at = now() WHERE id = 1`, [usdFee]).catch(() => {});
-    await client.query(`UPDATE users SET balance = balance + $1 WHERE is_admin = true AND id != $2`, [usdFee, ptx.user_id]).catch(() => {});
-    await client.query(
-      `INSERT INTO admin_earnings (user_id, type, total_amount, admin_cut, user_gets) VALUES ($1, 'deposit', $2, $3, $4)`,
-      [ptx.user_id, usdGross, usdFee, usdNet],
-    ).catch(() => {});
-    await client.query(
-      `INSERT INTO admin_wallet_transactions (type, amount, description) VALUES ('commission', $1, $2)`,
-      [usdFee, `Paystack deposit fee (3%) — ref ${reference}`],
-    ).catch(() => {});
+    // Only credit admin accounting when platform deposit fee is enabled (> 0)
+    if (usdFee > 0) {
+      await client.query(
+        `UPDATE admin_balances SET balance = balance + $1, commission_balance = COALESCE(commission_balance, 0) + $1, updated_at = now() WHERE id = 1`,
+        [usdFee],
+      ).catch(() => {});
+      await client.query(`UPDATE users SET balance = balance + $1 WHERE is_admin = true AND id != $2`, [usdFee, ptx.user_id]).catch(() => {});
+      await client.query(
+        `INSERT INTO admin_earnings (user_id, type, total_amount, admin_cut, user_gets) VALUES ($1, 'deposit', $2, $3, $4)`,
+        [ptx.user_id, usdGross, usdFee, usdNet],
+      ).catch(() => {});
+      await client.query(
+        `INSERT INTO admin_wallet_transactions (type, amount, description) VALUES ('commission', $1, $2)`,
+        [usdFee, `Paystack deposit platform fee — ref ${reference}`],
+      ).catch(() => {});
+    }
 
     await client.query("COMMIT");
     return { settled: true, alreadySettled: false, usdNet, usdGross, usdFee };
@@ -395,8 +408,13 @@ export async function refundPaystackWithdrawal(reference: string, reasonStatus: 
     );
 
     await client.query(`UPDATE users SET balance = balance + $1 WHERE id = $2`, [usdGross, ptx.user_id]);
-    await client.query(`UPDATE admin_balances SET balance = GREATEST(0, balance - $1), updated_at = now() WHERE id = 1`, [usdFee]).catch(() => {});
-    await client.query(`UPDATE users SET balance = GREATEST(0, balance - $1) WHERE is_admin = true AND id != $2`, [usdFee, ptx.user_id]).catch(() => {});
+    if (usdFee > 0) {
+      await client.query(
+        `UPDATE admin_balances SET balance = GREATEST(0, balance - $1), commission_balance = GREATEST(0, COALESCE(commission_balance, 0) - $1), updated_at = now() WHERE id = 1`,
+        [usdFee],
+      ).catch(() => {});
+      await client.query(`UPDATE users SET balance = GREATEST(0, balance - $1) WHERE is_admin = true AND id != $2`, [usdFee, ptx.user_id]).catch(() => {});
+    }
     await client.query(
       `UPDATE transactions SET status = 'declined', notes = CONCAT(COALESCE(notes, ''), $1) WHERE transaction_id = $2 AND type = 'withdrawal'`,
       [` [PAYSTACK_${reasonStatus.toUpperCase()}_REFUNDED]`, reference],
