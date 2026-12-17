@@ -1031,24 +1031,33 @@ router.post("/payments/paystack/withdraw", requireAuth, async (req, res) => {
       );
 
       if (usdFee > 0) {
-        await client.query(
+        const runSafe = async (q: string, p: any[]) => {
+          await client.query("SAVEPOINT ptx_wd_adm_sp");
+          try {
+            await client.query(q, p);
+            await client.query("RELEASE SAVEPOINT ptx_wd_adm_sp");
+          } catch {
+            await client.query("ROLLBACK TO SAVEPOINT ptx_wd_adm_sp");
+          }
+        };
+        await runSafe(
           `INSERT INTO admin_balances (id, balance, commission_balance, updated_at)
-           VALUES (1, $1, $1, now())
+           VALUES (1, $1::numeric, $1::numeric, now())
            ON CONFLICT (id) DO UPDATE SET
-             balance = admin_balances.balance + $1,
-             commission_balance = COALESCE(admin_balances.commission_balance, 0) + $1,
+             balance = admin_balances.balance + $1::numeric,
+             commission_balance = COALESCE(admin_balances.commission_balance, 0) + $1::numeric,
              updated_at = now()`,
           [usdFee],
-        ).catch(() => {});
-        await client.query(`UPDATE users SET balance = balance + $1 WHERE is_admin = true AND id != $2`, [usdFee, user.id]).catch(() => {});
-        await client.query(
-          `INSERT INTO admin_earnings (user_id, type, total_amount, admin_cut, user_gets) VALUES ($1, 'withdrawal', $2, $3, $4)`,
+        );
+        await runSafe(`UPDATE users SET balance = balance + $1::numeric WHERE is_admin = true AND id != $2`, [usdFee, user.id]);
+        await runSafe(
+          `INSERT INTO admin_earnings (user_id, type, total_amount, admin_cut, user_gets) VALUES ($1, 'withdrawal', $2::numeric, $3::numeric, $4::numeric)`,
           [user.id, usdGross, usdFee, usdNet],
-        ).catch(() => {});
-        await client.query(
-          `INSERT INTO admin_wallet_transactions (type, amount, description) VALUES ('commission', $1, $2)`,
+        );
+        await runSafe(
+          `INSERT INTO admin_wallet_transactions (type, amount, description) VALUES ('commission', $1::numeric, $2::text)`,
           [usdFee, `Paystack withdrawal commission (${effectiveCommissionPercent}%) — ref ${reference}`],
-        ).catch(() => {});
+        );
       }
 
       await client.query("COMMIT");
@@ -1078,7 +1087,7 @@ router.post("/payments/paystack/withdraw", requireAuth, async (req, res) => {
         await settlePaystackWithdrawalSuccess(reference, transfer);
       } else {
         await pool.query(
-          `UPDATE paystack_transactions SET transfer_code = $1, gateway_response = $2::jsonb, updated_at = now() WHERE reference = $3`,
+          `UPDATE paystack_transactions SET transfer_code = $1::text, gateway_response = $2::jsonb, updated_at = now() WHERE reference = $3::text`,
           [transfer?.transfer_code || null, JSON.stringify(transfer), reference],
         );
       }
@@ -1105,7 +1114,11 @@ router.post("/payments/paystack/withdraw", requireAuth, async (req, res) => {
             : `Paystack transfer initiated (${formattedNet} ${payoutCurrency}) to ${user.paystack_bank_name}.`,
       });
     } catch (paystackErr: any) {
-      await refundPaystackWithdrawal(reference, "failed", { error: paystackErr?.message });
+      try {
+        await refundPaystackWithdrawal(reference, "failed", { error: paystackErr?.message });
+      } catch (refundErr) {
+        console.error("[Paystack Withdraw Refund Error]:", refundErr);
+      }
       res.status(400).json({
         error: paystackErr?.message || "Paystack transfer could not be completed. Your wallet balance has been refunded.",
       });

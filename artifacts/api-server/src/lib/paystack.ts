@@ -310,19 +310,33 @@ export async function settlePaystackDeposit(reference: string, gatewayData?: any
 
     // Only credit admin accounting when platform deposit fee is enabled (> 0)
     if (usdFee > 0) {
-      await client.query(
-        `UPDATE admin_balances SET balance = balance + $1, commission_balance = COALESCE(commission_balance, 0) + $1, updated_at = now() WHERE id = 1`,
+      const runSafe = async (q: string, p: any[]) => {
+        await client.query("SAVEPOINT ptx_dep_adm_sp");
+        try {
+          await client.query(q, p);
+          await client.query("RELEASE SAVEPOINT ptx_dep_adm_sp");
+        } catch {
+          await client.query("ROLLBACK TO SAVEPOINT ptx_dep_adm_sp");
+        }
+      };
+      await runSafe(
+        `INSERT INTO admin_balances (id, balance, commission_balance, updated_at)
+         VALUES (1, $1::numeric, $1::numeric, now())
+         ON CONFLICT (id) DO UPDATE SET
+           balance = admin_balances.balance + $1::numeric,
+           commission_balance = COALESCE(admin_balances.commission_balance, 0) + $1::numeric,
+           updated_at = now()`,
         [usdFee],
-      ).catch(() => {});
-      await client.query(`UPDATE users SET balance = balance + $1 WHERE is_admin = true AND id != $2`, [usdFee, ptx.user_id]).catch(() => {});
-      await client.query(
-        `INSERT INTO admin_earnings (user_id, type, total_amount, admin_cut, user_gets) VALUES ($1, 'deposit', $2, $3, $4)`,
+      );
+      await runSafe(`UPDATE users SET balance = balance + $1::numeric WHERE is_admin = true AND id != $2`, [usdFee, ptx.user_id]);
+      await runSafe(
+        `INSERT INTO admin_earnings (user_id, type, total_amount, admin_cut, user_gets) VALUES ($1, 'deposit', $2::numeric, $3::numeric, $4::numeric)`,
         [ptx.user_id, usdGross, usdFee, usdNet],
-      ).catch(() => {});
-      await client.query(
-        `INSERT INTO admin_wallet_transactions (type, amount, description) VALUES ('commission', $1, $2)`,
+      );
+      await runSafe(
+        `INSERT INTO admin_wallet_transactions (type, amount, description) VALUES ('commission', $1::numeric, $2::text)`,
         [usdFee, `Paystack deposit platform fee — ref ${reference}`],
-      ).catch(() => {});
+      );
     }
 
     await client.query("COMMIT");
@@ -354,7 +368,7 @@ export async function settlePaystackWithdrawalSuccess(reference: string, gateway
     await client.query(
       `UPDATE paystack_transactions
        SET status = 'success',
-           transfer_code = COALESCE($1, transfer_code),
+           transfer_code = COALESCE($1::text, transfer_code),
            gateway_response = COALESCE($2::jsonb, gateway_response),
            updated_at = now()
        WHERE id = $3`,
@@ -400,23 +414,32 @@ export async function refundPaystackWithdrawal(reference: string, reasonStatus: 
 
     await client.query(
       `UPDATE paystack_transactions
-       SET status = $1,
+       SET status = $1::text,
            gateway_response = COALESCE($2::jsonb, gateway_response),
            updated_at = now()
        WHERE id = $3`,
       [reasonStatus, gatewayData ? JSON.stringify(gatewayData) : null, ptx.id],
     );
 
-    await client.query(`UPDATE users SET balance = balance + $1 WHERE id = $2`, [usdGross, ptx.user_id]);
+    await client.query(`UPDATE users SET balance = balance + $1::numeric WHERE id = $2`, [usdGross, ptx.user_id]);
     if (usdFee > 0) {
-      await client.query(
-        `UPDATE admin_balances SET balance = GREATEST(0, balance - $1), commission_balance = GREATEST(0, COALESCE(commission_balance, 0) - $1), updated_at = now() WHERE id = 1`,
+      const runSafe = async (q: string, p: any[]) => {
+        await client.query("SAVEPOINT ptx_ref_adm_sp");
+        try {
+          await client.query(q, p);
+          await client.query("RELEASE SAVEPOINT ptx_ref_adm_sp");
+        } catch {
+          await client.query("ROLLBACK TO SAVEPOINT ptx_ref_adm_sp");
+        }
+      };
+      await runSafe(
+        `UPDATE admin_balances SET balance = GREATEST(0, balance - $1::numeric), commission_balance = GREATEST(0, COALESCE(commission_balance, 0) - $1::numeric), updated_at = now() WHERE id = 1`,
         [usdFee],
-      ).catch(() => {});
-      await client.query(`UPDATE users SET balance = GREATEST(0, balance - $1) WHERE is_admin = true AND id != $2`, [usdFee, ptx.user_id]).catch(() => {});
+      );
+      await runSafe(`UPDATE users SET balance = GREATEST(0, balance - $1::numeric) WHERE is_admin = true AND id != $2`, [usdFee, ptx.user_id]);
     }
     await client.query(
-      `UPDATE transactions SET status = 'declined', notes = CONCAT(COALESCE(notes, ''), $1) WHERE transaction_id = $2 AND type = 'withdrawal'`,
+      `UPDATE transactions SET status = 'declined', notes = COALESCE(notes, '') || $1::text WHERE transaction_id = $2::text AND type = 'withdrawal'`,
       [` [PAYSTACK_${reasonStatus.toUpperCase()}_REFUNDED]`, reference],
     );
 

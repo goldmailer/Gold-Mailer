@@ -49,42 +49,52 @@ async function recordAdminCut(
   userId?: number | null,
   ratePercent?: number,
 ) {
-  try {
-    if (adminCut > 0) {
-      await client.query(
-        `UPDATE admin_balances SET balance = balance + $1, commission_balance = COALESCE(commission_balance, 0) + $1, updated_at = now() WHERE id = 1`,
+  const runSafe = async (q: string, p: any[]) => {
+    await client.query("SAVEPOINT rec_adm_sp");
+    try {
+      await client.query(q, p);
+      await client.query("RELEASE SAVEPOINT rec_adm_sp");
+    } catch {
+      await client.query("ROLLBACK TO SAVEPOINT rec_adm_sp");
+    }
+  };
+  if (adminCut > 0) {
+    await runSafe(
+      `INSERT INTO admin_balances (id, balance, commission_balance, updated_at)
+       VALUES (1, $1::numeric, $1::numeric, now())
+       ON CONFLICT (id) DO UPDATE SET
+         balance = admin_balances.balance + $1::numeric,
+         commission_balance = COALESCE(admin_balances.commission_balance, 0) + $1::numeric,
+         updated_at = now()`,
+      [adminCut],
+    );
+    if (userId) {
+      await runSafe(
+        `UPDATE users SET balance = balance + $1::numeric WHERE is_admin = true AND id != $2`,
+        [adminCut, userId],
+      );
+    } else {
+      await runSafe(
+        `UPDATE users SET balance = balance + $1::numeric WHERE is_admin = true`,
         [adminCut],
       );
-      if (userId) {
-        await client.query(
-          `UPDATE users SET balance = balance + $1 WHERE is_admin = true AND id != $2`,
-          [adminCut, userId],
-        );
-      } else {
-        await client.query(
-          `UPDATE users SET balance = balance + $1 WHERE is_admin = true`,
-          [adminCut],
-        );
-      }
-      const pctText = ratePercent !== undefined ? `${ratePercent}%` : "";
-      const rateLabel =
-        type === "deposit"
-          ? `${pctText ? pctText + " " : ""}deposit fee`
-          : `${pctText ? pctText + " " : ""}withdrawal commission`;
-      await client.query(
-        `INSERT INTO admin_wallet_transactions (type, amount, description)
-         VALUES ('commission', $1, $2)`,
-        [adminCut, `Administrator commission (${rateLabel}) — ref #${referenceId}`],
-      );
     }
-    await client.query(
-      `INSERT INTO admin_earnings (user_id, type, total_amount, admin_cut, user_gets)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [userId ?? null, type, grossAmount, adminCut, netAmount],
+    const pctText = ratePercent !== undefined ? `${ratePercent}%` : "";
+    const rateLabel =
+      type === "deposit"
+        ? `${pctText ? pctText + " " : ""}deposit fee`
+        : `${pctText ? pctText + " " : ""}withdrawal commission`;
+    await runSafe(
+      `INSERT INTO admin_wallet_transactions (type, amount, description)
+       VALUES ('commission', $1::numeric, $2::text)`,
+      [adminCut, `Administrator commission (${rateLabel}) — ref #${referenceId}`],
     );
-  } catch (err) {
-    // Graceful no-op if table does not exist
   }
+  await runSafe(
+    `INSERT INTO admin_earnings (user_id, type, total_amount, admin_cut, user_gets)
+     VALUES ($1, $2::text, $3::numeric, $4::numeric, $5::numeric)`,
+    [userId ?? null, type, grossAmount, adminCut, netAmount],
+  );
 }
 
 export const MARKETPLACE_TASK_TYPES = [
@@ -1721,15 +1731,15 @@ const handleCryptoPayout = async (req: any, res: any) => {
         ? `NOWPayments crypto payout (${payCurrency.toUpperCase()}): ${formattedLocalNet} ${countryInfo.currencyCode} after ${effectiveCommissionPercent}% administrator commission (${formattedLocalFee} fee) [COMMISSION_RATE:${effectiveCommissionPercent}%][ADMIN_FEE:${adminCut.toFixed(2)}][COMMISSION_APPLIED]`
         : `NOWPayments crypto payout (${payCurrency.toUpperCase()}): ${formattedLocalNet} ${countryInfo.currencyCode} (0% commission) [COMMISSION_RATE:0%][ADMIN_FEE:0.00][COMMISSION_APPLIED]`;
 
-    await client.query(`UPDATE users SET balance = balance - $1, payout_address = $2 WHERE id = $3`, [total, payoutAddress, req.session.userId]);
+    await client.query(`UPDATE users SET balance = balance - $1::numeric, payout_address = $2::text WHERE id = $3`, [total, payoutAddress, req.session.userId]);
     const payout = await client.query(
       `INSERT INTO marketplace_payouts (user_id, amount, user_amount, admin_cut, pay_currency, payout_address)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+       VALUES ($1, $2::numeric, $3::numeric, $4::numeric, $5::text, $6::text) RETURNING id`,
       [req.session.userId, total, userGets, adminCut, payCurrency, payoutAddress],
     );
     await client.query(
       `INSERT INTO transactions (user_id, type, amount, status, notes, bank_name, account_number, account_name)
-       VALUES ($1, 'withdrawal', $2, 'pending', $3, $4, $5, $6)`,
+       VALUES ($1, 'withdrawal', $2::numeric, 'pending', $3::text, $4::text, $5::text, $6::text)`,
       [
         req.session.userId,
         total,
@@ -2044,16 +2054,16 @@ router.post("/admin/marketplace/payouts/:id/reject", requireAdmin, async (req, r
     // Refund the total (user amount + admin cut) back to the user's balance and reverse admin commission.
     const adminCut = row.admin_cut !== null && row.admin_cut !== undefined ? Number(row.admin_cut) : 0;
     await client.query(
-      `UPDATE users SET balance = balance + $1 WHERE id = $2`,
+      `UPDATE users SET balance = balance + $1::numeric WHERE id = $2`,
       [Number(row.amount), row.user_id],
     );
     if (adminCut > 0) {
       await client.query(
-        `UPDATE admin_balances SET balance = GREATEST(0, balance - $1), commission_balance = GREATEST(0, COALESCE(commission_balance, 0) - $1), updated_at = now() WHERE id = 1`,
+        `UPDATE admin_balances SET balance = GREATEST(0, balance - $1::numeric), commission_balance = GREATEST(0, COALESCE(commission_balance, 0) - $1::numeric), updated_at = now() WHERE id = 1`,
         [adminCut],
       );
       await client.query(
-        `UPDATE users SET balance = GREATEST(0, balance - $1) WHERE is_admin = true AND id != $2`,
+        `UPDATE users SET balance = GREATEST(0, balance - $1::numeric) WHERE is_admin = true AND id != $2`,
         [adminCut, row.user_id],
       );
     }
