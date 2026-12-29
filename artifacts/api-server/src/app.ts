@@ -639,20 +639,19 @@ pool.query(`
 
    CREATE TABLE IF NOT EXISTS "email_settings" (
      "id" serial PRIMARY KEY,
-     "active_provider" text NOT NULL DEFAULT 'brevo',
+     "active_provider" text NOT NULL DEFAULT 'smtp',
      "sender_email" text NOT NULL DEFAULT 'noreply@paygigs.online',
      "sender_name" text NOT NULL DEFAULT 'PayGigs',
      "domain" text NOT NULL DEFAULT 'paygigs.online',
-     "fallback_enabled" boolean NOT NULL DEFAULT true,
-     "brevo_daily_limit" integer NOT NULL DEFAULT 300,
+     "fallback_enabled" boolean NOT NULL DEFAULT false,
+     "smtp_daily_limit" integer NOT NULL DEFAULT 500,
      "updated_at" timestamp NOT NULL DEFAULT now()
    );
    INSERT INTO "email_settings" (id, active_provider, sender_email, sender_name, fallback_enabled)
-   VALUES (1, 'brevo', 'noreply@paygigs.online', 'PayGigs', true)
+   VALUES (1, 'smtp', 'noreply@paygigs.online', 'PayGigs', false)
    ON CONFLICT (id) DO NOTHING;
 
-   ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "provider_order" text NOT NULL DEFAULT 'brevo,resend,smtp';
-   ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "resend_daily_limit" integer NOT NULL DEFAULT 100;
+   ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "provider_order" text NOT NULL DEFAULT 'smtp';
    ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "smtp_daily_limit" integer NOT NULL DEFAULT 500;
    ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "brevo_sent_today" integer NOT NULL DEFAULT 0;
    ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "resend_sent_today" integer NOT NULL DEFAULT 0;

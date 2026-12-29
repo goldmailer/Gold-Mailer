@@ -28,9 +28,9 @@ if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
 }
 
-const key = (process.env.RESEND_API_KEY || "").trim();
-const hasKey = Boolean(key && key !== "replace-in-deployment-secrets");
-console.log(`[BOOT] Server starting on port ${port}. RESEND_API_KEY present: ${hasKey ? "YES (starts with " + key.slice(0, 6) + "...)" : "NO"}`);
+const smtpHost = (process.env.SMTP_HOST || "").trim();
+const smtpUser = (process.env.SMTP_USER || "").trim();
+console.log(`[BOOT] Server starting on port ${port}. SMTP env configured: ${smtpHost && smtpUser ? "YES (" + smtpHost + ")" : "NO (configure in Admin or env vars)"}`);
 
 process.on("unhandledRejection", (reason) => {
   logger.warn({ reason }, "Unhandled promise rejection caught (server stayed alive)");

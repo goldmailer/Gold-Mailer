@@ -1,5 +1,5 @@
 import { pool } from "@workspace/db";
-import { sendEmailViaResend } from "./email";
+import { sendEmailViaSmtp } from "./email";
 
 export interface NotificationPayload {
   toEmail: string;
@@ -134,7 +134,7 @@ export async function routeNotification(payload: NotificationPayload): Promise<R
     const targetGoldmailerEmail = goldmailerEmail || (targetEmail.endsWith("@goldmailer.xyz") ? targetEmail : null);
     if (targetGoldmailerEmail) {
       try {
-        await sendEmailViaResend({
+        await sendEmailViaSmtp({
           from: "GoldMailer <noreply@mail.goldmailer.xyz>",
           to: targetGoldmailerEmail,
           subject: `GoldMailer: ${subject}`,
@@ -158,9 +158,9 @@ export async function routeNotification(payload: NotificationPayload): Promise<R
   // =========================================================================
   // IF signup_method == 'gmail' (or default email)
   // =========================================================================
-  console.log(`[Notification Router] -> Sending directly to Gmail via SMTP/Gmail API / Resend provider for ${targetEmail}`);
+  console.log(`[Notification Router] -> Sending directly via SMTP for ${targetEmail}`);
   try {
-    const res = await sendEmailViaResend({
+    const res = await sendEmailViaSmtp({
       to: targetEmail,
       subject,
       html: `<div style="background:#111;color:#fff;padding:24px;border-radius:12px;font-family:sans-serif;"><h2 style="color:#00ff88;">${notificationTitle}</h2><p>${message}</p>${code ? `<div style="font-size:32px;font-weight:900;letter-spacing:6px;color:#00ff88;padding:12px 24px;background:#1a1a1a;display:inline-block;border-radius:8px;margin:16px 0;">${code}</div>` : ""}</div>`,

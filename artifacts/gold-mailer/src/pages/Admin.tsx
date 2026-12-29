@@ -1361,29 +1361,6 @@ export default function Admin() {
     enabled: tab === "email",
   });
 
-  const handleSwitchEmailProvider = async (provider: "brevo" | "resend" | "smtp") => {
-    setEmailSwitching(true);
-    try {
-      const res = await fetch("/api/admin/email-settings", {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ activeProvider: provider, fallbackEnabled: true }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok) {
-        toast({ title: "Provider Switched", description: `Active email provider set to ${provider.toUpperCase()}` });
-        refetchEmailSettings();
-      } else {
-        toast({ title: "Error", description: data.error || "Failed to switch provider", variant: "destructive" });
-      }
-    } catch (e: any) {
-      toast({ title: "Error", description: e.message, variant: "destructive" });
-    } finally {
-      setEmailSwitching(false);
-    }
-  };
-
   const handleSaveSmtpConfig = async () => {
     setSmtpSaving(true);
     try {
@@ -1392,7 +1369,7 @@ export default function Admin() {
         credentials: "include",
         headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({
-          fallbackEnabled: true,
+          activeProvider: "smtp",
           smtpConfig: {
             host: smtpForm.host.trim(),
             port: Number(smtpForm.port) || 587,
@@ -1407,7 +1384,7 @@ export default function Admin() {
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setSmtpForm((p) => ({ ...p, pass: "" }));
-        toast({ title: "SMTP Settings Saved", description: "Provider 3 (SMTP) configured for automatic failover." });
+        toast({ title: "SMTP Settings Saved", description: "SMTP is configured and ready for sending emails." });
         refetchEmailSettings();
       } else {
         toast({ title: "Error", description: data.error || "Failed to save SMTP settings", variant: "destructive" });
@@ -1532,14 +1509,14 @@ export default function Admin() {
     }
   };
 
-  const handleSendEmailTest = async (provider?: "brevo" | "resend" | "smtp") => {
+  const handleSendEmailTest = async () => {
     setEmailTesting(true);
     try {
       const res = await fetch("/api/admin/email-settings/test", {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ to: emailTestTo.trim(), provider }),
+        body: JSON.stringify({ to: emailTestTo.trim(), provider: "smtp" }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.success) {
@@ -5509,13 +5486,13 @@ export default function Admin() {
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
                     <Mail size={20} className="text-primary" />
-                    <h2 className="text-xl font-black">3-Tier Email & SMTP Failover</h2>
+                    <h2 className="text-xl font-black">SMTP Email Settings</h2>
                     <span className="text-xs px-2.5 py-0.5 rounded-full bg-primary/15 text-primary border border-primary/30 font-bold">
-                      Brevo → Resend → SMTP
+                      SMTP Only
                     </span>
                   </div>
                   <p className="text-xs text-muted-foreground mt-1">
-                    Automatically switches from Provider 1 → Provider 2 → Provider 3 (SMTP) whenever a provider runs out of quota.
+                    All verification codes, password resets, and notifications are sent exclusively via SMTP.
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -5526,7 +5503,7 @@ export default function Admin() {
                     onClick={handleResetEmailQuotas}
                     className="gap-1.5 text-xs"
                   >
-                    <RefreshCw size={13} /> Reset Daily Quotas
+                    <RefreshCw size={13} /> Reset Daily Counter
                   </Button>
                   <Link href="/admin/marketplace">
                     <Button variant="outline" size="sm" className="gap-1.5 text-xs">
@@ -5541,206 +5518,45 @@ export default function Admin() {
                 </div>
               </div>
 
-              {/* Status Banner */}
+              {/* SMTP Status Banner */}
               {(() => {
-                const active = (emailSettings?.activeProvider || "brevo") as "brevo" | "resend" | "smtp";
-                const sentToday = emailSettings?.sentToday || { brevo: 0, resend: 0, smtp: 0 };
-                const limits = emailSettings?.limits || { brevo: 300, resend: 100, smtp: 500 };
-                const exhausted = (emailSettings?.exhaustedProviders || []) as string[];
+                const sentTodaySmtp = emailSettings?.sentToday?.smtp ?? 0;
+                const limitSmtp = emailSettings?.limits?.smtp ?? 500;
                 const smtpConfigured = Boolean(emailSettings?.providers?.smtp?.configured);
                 return (
                   <>
                     <div className="mt-6 p-5 rounded-2xl bg-background/80 border border-border flex flex-col md:flex-row md:items-center justify-between gap-4">
                       <div>
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-primary">Active Verification Provider</span>
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-primary">
+                          {smtpConfigured ? "Active Email Provider" : "Setup Required"}
+                        </span>
                         <div className="flex items-center gap-3 mt-1 flex-wrap">
-                          <h3 className="text-2xl font-black">
-                            {active === "brevo"
-                              ? "Brevo (Provider 1)"
-                              : active === "resend"
-                              ? "Resend (Provider 2)"
-                              : "Custom SMTP (Provider 3)"}
-                          </h3>
+                          <h3 className="text-2xl font-black">Custom SMTP</h3>
                           <span className="px-3 py-0.5 rounded-full text-xs font-black bg-primary/15 text-primary border border-primary/30">
-                            {sentToday[active] || 0} / {limits[active] || 300} today
+                            {sentTodaySmtp} / {limitSmtp} today
                           </span>
                         </div>
                         <p className="text-xs text-muted-foreground mt-1">
-                          Chain: <strong>Brevo (1) → Resend (2) → Custom SMTP (3)</strong>
-                          {emailSettings?.lastFailoverReason ? ` · Last switch: ${emailSettings.lastFailoverReason}` : ""}
+                          {smtpConfigured
+                            ? `Connected: ${emailSettings?.smtpConfig?.host}:${emailSettings?.smtpConfig?.port} (${emailSettings?.smtpConfig?.secure ? "SSL/TLS" : "STARTTLS"})`
+                            : "Configure your SMTP host, port, username, and password below to start sending emails."}
                         </p>
                       </div>
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Button
-                          size="sm"
-                          disabled={emailSwitching || active === "brevo"}
-                          onClick={() => handleSwitchEmailProvider("brevo")}
-                          className={active === "brevo" ? "bg-primary text-primary-foreground font-bold" : ""}
-                          variant={active === "brevo" ? "default" : "outline"}
-                        >
-                          {active === "brevo" && <Check size={14} className="mr-1" />}
-                          1. Brevo
-                        </Button>
-                        <Button
-                          size="sm"
-                          disabled={emailSwitching || active === "resend"}
-                          onClick={() => handleSwitchEmailProvider("resend")}
-                          className={active === "resend" ? "bg-primary text-primary-foreground font-bold" : ""}
-                          variant={active === "resend" ? "default" : "outline"}
-                        >
-                          {active === "resend" && <Check size={14} className="mr-1" />}
-                          2. Resend
-                        </Button>
-                        <Button
-                          size="sm"
-                          disabled={emailSwitching || active === "smtp" || !smtpConfigured}
-                          onClick={() => handleSwitchEmailProvider("smtp")}
-                          className={active === "smtp" ? "bg-primary text-primary-foreground font-bold" : ""}
-                          variant={active === "smtp" ? "default" : "outline"}
-                        >
-                          {active === "smtp" && <Check size={14} className="mr-1" />}
-                          3. SMTP
-                        </Button>
-                      </div>
-                    </div>
-
-                    {/* 3 Provider Cards */}
-                    <div className="grid md:grid-cols-3 gap-5 mt-6">
-                      {/* Provider 1: Brevo */}
-                      <div className={`rounded-2xl p-5 border flex flex-col justify-between ${
-                        active === "brevo" ? "bg-primary/5 border-primary/40 shadow-sm" : "bg-background/40 border-border"
-                      }`}>
-                        <div>
-                          <div className="flex items-center justify-between mb-3">
-                            <div className="flex items-center gap-2.5">
-                              <div className="w-9 h-9 rounded-xl bg-blue-500/15 text-blue-400 flex items-center justify-center font-bold">
-                                <Mail size={17} />
-                              </div>
-                              <div>
-                                <span className="text-[10px] font-bold uppercase text-blue-400">Provider 1</span>
-                                <h4 className="font-bold text-sm">Brevo</h4>
-                              </div>
-                            </div>
-                            <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-blue-500/15 text-blue-400 border border-blue-500/30">
-                              {sentToday.brevo}/{limits.brevo}
-                            </span>
-                          </div>
-                          <p className="text-xs text-muted-foreground mb-3">
-                            {exhausted.includes("brevo")
-                              ? "Daily quota reached — auto-switched to Provider 2."
-                              : "Dispatches OTPs first; auto-switches to Resend when quota finishes."}
-                          </p>
-                        </div>
-                        <div className="pt-3 border-t border-border flex gap-2">
-                          <Button
-                            size="sm"
-                            className="flex-1 font-bold text-xs"
-                            disabled={emailSwitching || active === "brevo"}
-                            onClick={() => handleSwitchEmailProvider("brevo")}
-                            variant={active === "brevo" ? "default" : "outline"}
-                          >
-                            {active === "brevo" ? "✓ Active" : "Activate"}
-                          </Button>
-                          <Button size="sm" variant="outline" disabled={emailTesting} onClick={() => handleSendEmailTest("brevo")}>
-                            Test
-                          </Button>
-                        </div>
-                      </div>
-
-                      {/* Provider 2: Resend */}
-                      <div className={`rounded-2xl p-5 border flex flex-col justify-between ${
-                        active === "resend" ? "bg-primary/5 border-primary/40 shadow-sm" : "bg-background/40 border-border"
-                      }`}>
-                        <div>
-                          <div className="flex items-center justify-between mb-3">
-                            <div className="flex items-center gap-2.5">
-                              <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-primary flex items-center justify-center font-bold">
-                                <Zap size={17} />
-                              </div>
-                              <div>
-                                <span className="text-[10px] font-bold uppercase text-primary">Provider 2</span>
-                                <h4 className="font-bold text-sm">Resend</h4>
-                              </div>
-                            </div>
-                            <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-primary/15 text-primary border border-primary/30">
-                              {sentToday.resend}/{limits.resend}
-                            </span>
-                          </div>
-                          <p className="text-xs text-muted-foreground mb-3">
-                            {exhausted.includes("resend")
-                              ? "Daily quota reached — auto-switched to Provider 3 (SMTP)."
-                              : "Takes over when Brevo quota finishes; auto-switches to SMTP when full."}
-                          </p>
-                        </div>
-                        <div className="pt-3 border-t border-border flex gap-2">
-                          <Button
-                            size="sm"
-                            className="flex-1 font-bold text-xs"
-                            disabled={emailSwitching || active === "resend"}
-                            onClick={() => handleSwitchEmailProvider("resend")}
-                            variant={active === "resend" ? "default" : "outline"}
-                          >
-                            {active === "resend" ? "✓ Active" : "Activate"}
-                          </Button>
-                          <Button size="sm" variant="outline" disabled={emailTesting} onClick={() => handleSendEmailTest("resend")}>
-                            Test
-                          </Button>
-                        </div>
-                      </div>
-
-                      {/* Provider 3: Custom SMTP */}
-                      <div className={`rounded-2xl p-5 border flex flex-col justify-between ${
-                        active === "smtp" ? "bg-primary/5 border-primary/40 shadow-sm" : "bg-background/40 border-border"
-                      }`}>
-                        <div>
-                          <div className="flex items-center justify-between mb-3">
-                            <div className="flex items-center gap-2.5">
-                              <div className="w-9 h-9 rounded-xl bg-purple-500/15 text-purple-400 flex items-center justify-center font-bold">
-                                <Send size={17} />
-                              </div>
-                              <div>
-                                <span className="text-[10px] font-bold uppercase text-purple-400">Provider 3</span>
-                                <h4 className="font-bold text-sm">Custom SMTP</h4>
-                              </div>
-                            </div>
-                            <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-purple-500/15 text-purple-300 border border-purple-500/30">
-                              {sentToday.smtp}/{limits.smtp}
-                            </span>
-                          </div>
-                          <p className="text-xs text-muted-foreground mb-3">
-                            {smtpConfigured
-                              ? `Connected: ${emailSettings?.smtpConfig?.host}:${emailSettings?.smtpConfig?.port}`
-                              : "Configure SMTP below to enable 3rd failover for verification codes."}
-                          </p>
-                        </div>
-                        <div className="pt-3 border-t border-border flex gap-2">
-                          <Button
-                            size="sm"
-                            className="flex-1 font-bold text-xs"
-                            disabled={emailSwitching || active === "smtp" || !smtpConfigured}
-                            onClick={() => handleSwitchEmailProvider("smtp")}
-                            variant={active === "smtp" ? "default" : "outline"}
-                          >
-                            {active === "smtp" ? "✓ Active" : "Activate"}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={emailTesting || !smtpConfigured}
-                            onClick={() => handleSendEmailTest("smtp")}
-                          >
-                            Test
-                          </Button>
-                        </div>
-                      </div>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={emailTesting || !smtpConfigured}
+                        onClick={() => handleSendEmailTest()}
+                      >
+                        <Send size={13} className="mr-1.5" /> Test SMTP
+                      </Button>
                     </div>
 
                     {/* SMTP Config Section */}
                     <div className="mt-6 pt-6 border-t border-border space-y-4">
                       <div className="flex items-center justify-between flex-wrap gap-2">
                         <div>
-                          <h4 className="font-bold text-sm">SMTP Settings (Provider 3 Failover)</h4>
+                          <h4 className="font-bold text-sm">SMTP Credentials</h4>
                           <p className="text-xs text-muted-foreground">
                             Use Gmail SMTP (smtp.gmail.com, port 587 + App Password) or your domain webmail SMTP.
                           </p>
@@ -5824,7 +5640,7 @@ export default function Admin() {
 
               {/* Test Dispatch Console */}
               <div className="mt-6 pt-6 border-t border-border">
-                <h4 className="font-bold text-sm mb-2">Send Live Email Test</h4>
+                <h4 className="font-bold text-sm mb-2">Send Live SMTP Test</h4>
                 <div className="flex flex-wrap gap-2 items-center">
                   <Input
                     placeholder="Recipient email address"
@@ -5838,7 +5654,7 @@ export default function Admin() {
                     onClick={() => handleSendEmailTest()}
                     className="font-bold gap-1 text-xs"
                   >
-                    <Send size={13} /> {emailTesting ? "Dispatching..." : "Send Test (Auto Failover)"}
+                    <Send size={13} /> {emailTesting ? "Sending..." : "Send SMTP Test"}
                   </Button>
                 </div>
               </div>
@@ -5853,7 +5669,7 @@ export default function Admin() {
                     <h3 className="text-lg font-black">Surveys, Tasks &amp; Jobs, and Daily World News Emails</h3>
                   </div>
                   <p className="text-xs text-muted-foreground mt-1">
-                    Dispatches automated and manual alerts to opted-in users via your 3-tier failover email pipeline.
+                    Dispatches automated and manual alerts to opted-in users via SMTP.
                   </p>
                 </div>
                 <Button variant="outline" size="sm" onClick={() => refetchNotifJobs()} className="text-xs gap-1.5">

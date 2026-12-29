@@ -1,14 +1,11 @@
 import { routeNotification } from "./notification-router";
 import {
   sendEmail,
-  sendWithBrevo,
-  sendWithResend,
   sendWithSmtp,
   getActiveEmailProvider,
-  getResendApiKey,
 } from "./email-provider";
 import { buildUnsubscribeUrl, type UnsubscribeCategory } from "./email-preferences";
-export { sendEmail, sendWithBrevo, sendWithResend, sendWithSmtp, getActiveEmailProvider, getResendApiKey };
+export { sendEmail, sendWithSmtp, getActiveEmailProvider };
 
 function escapeHtml(str: string): string {
   return String(str || "")
@@ -42,7 +39,7 @@ export function getFromAddress(): string {
   return "PayGigs <noreply@paygigs.online>";
 }
 
-export async function sendEmailViaResend(options: {
+export async function sendEmailViaSmtp(options: {
   from?: string;
   to: string | string[];
   subject: string;
@@ -230,7 +227,7 @@ export async function sendVerificationEmail(email: string, code: string) {
     </p>
   `;
 
-  return await sendEmailViaResend({
+  return await sendEmailViaSmtp({
     from: getFromAddress(),
     to: targetEmail,
     subject: `Task Nest - Your Verification Code (${code})`,
@@ -389,7 +386,7 @@ export async function sendPasswordResetEmail(email: string, code: string) {
     <p style="margin:16px 0;font-size:14px;color:#a1a1aa;">Enter this code on the password reset page.</p>
   `;
 
-  return await sendEmailViaResend({
+  return await sendEmailViaSmtp({
     from: getFromAddress(),
     to: targetEmail,
     subject: `${code} — Your Task Nest password reset code`,

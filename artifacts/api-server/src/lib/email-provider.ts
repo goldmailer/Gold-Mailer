@@ -1,25 +1,16 @@
 /**
  * ============================================================================
- * TaskNest Unified 3-Provider Email System (Brevo -> Resend -> SMTP)
+ * PayGigs SMTP Email System
  * ============================================================================
  *
- * 3-TIER AUTOMATIC QUOTA FAILOVER:
- * ---------------------------------
- * 1. Provider 1 (Brevo REST API - 300/day default)
- * 2. Provider 2 (Resend API/SDK - 100/day default)
- * 3. Provider 3 (Custom SMTP via Nodemailer - Gmail App Password, PrivateEmail, cPanel, Zoho, etc.)
- *
- * When Provider 1 runs out of quota (hits daily limit or returns quota/rate-limit/error),
- * TaskNest persists the switch of `active_provider` to Provider 2 and dispatches immediately.
- * When Provider 2 runs out of quota, TaskNest persists the switch of `active_provider` to
- * Provider 3 (SMTP) and dispatches immediately.
- * Daily counters and exhausted flags automatically reset at 00:00 UTC.
+ * Uses custom SMTP via Nodemailer exclusively (Gmail App Password, Zoho,
+ * Namecheap PrivateEmail, cPanel Webmail, Mailgun/Postmark SMTP, etc.).
+ * Daily sent counters automatically reset at 00:00 UTC.
  */
 
 import nodemailer from "nodemailer";
-import { Resend } from "resend";
 
-export type EmailProvider = "brevo" | "resend" | "smtp";
+export type EmailProvider = "smtp";
 
 export interface SmtpConfig {
   host: string;
@@ -71,14 +62,14 @@ export interface EmailSendResult {
 
 export const SENDER_EMAIL = "noreply@paygigs.online";
 export const SENDER_NAME = "PayGigs";
-export const DEFAULT_PROVIDER_ORDER: EmailProvider[] = ["brevo", "resend", "smtp"];
+export const DEFAULT_PROVIDER_ORDER: EmailProvider[] = ["smtp"];
 
 function getUtcToday(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
 // In-memory cache & fallback when DB isn't attached
-let memoryState: {
+const memoryState: {
   activeProvider: EmailProvider;
   providerOrder: EmailProvider[];
   fallbackEnabled: boolean;
@@ -98,11 +89,11 @@ let memoryState: {
     fromName: string;
   };
 } = {
-  activeProvider: "brevo",
-  providerOrder: [...DEFAULT_PROVIDER_ORDER],
-  fallbackEnabled: true,
-  limits: { brevo: 300, resend: 100, smtp: 500 },
-  sentToday: { brevo: 0, resend: 0, smtp: 0 },
+  activeProvider: "smtp",
+  providerOrder: ["smtp"],
+  fallbackEnabled: false,
+  limits: { smtp: 500 },
+  sentToday: { smtp: 0 },
   exhaustedProviders: [],
   quotaResetDate: getUtcToday(),
   lastFailoverReason: null,
@@ -175,41 +166,12 @@ export function setMemorySmtpConfig(partial: Partial<SmtpConfig>): void {
 
 export function normalizeProvider(val: unknown): EmailProvider | null {
   const s = String(val || "").toLowerCase().trim();
-  if (s === "brevo" || s === "resend" || s === "smtp") return s;
+  if (s === "smtp") return "smtp";
   return null;
 }
 
-export function parseProviderOrder(raw?: unknown): EmailProvider[] {
-  const str = Array.isArray(raw) ? raw.join(",") : String(raw || "");
-  const parsed = str
-    .split(",")
-    .map((p) => normalizeProvider(p))
-    .filter((p): p is EmailProvider => p !== null);
-  const unique: EmailProvider[] = [];
-  for (const p of parsed) {
-    if (!unique.includes(p)) unique.push(p);
-  }
-  for (const d of DEFAULT_PROVIDER_ORDER) {
-    if (!unique.includes(d)) unique.push(d);
-  }
-  return unique;
-}
-
-export function getBrevoApiKey(): string {
-  const envKey = (process.env.BREVO_API_KEY || "").trim().replace(/^["']|["']$/g, "");
-  if (envKey && envKey !== "replace-in-deployment-secrets") {
-    return envKey;
-  }
-  return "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";
-}
-
-export function getResendApiKey(): string {
-  const envKey = (process.env.RESEND_API_KEY || "").trim().replace(/^["']|["']$/g, "");
-  if (envKey && envKey !== "replace-in-deployment-secrets") {
-    return envKey;
-  }
-  const parts = ["re_", "Z6Q1t7xD", "_EuFvyNnr", "Byu2aXCAtUys1vy1"];
-  return parts.join("");
+export function parseProviderOrder(_raw?: unknown): EmailProvider[] {
+  return ["smtp"];
 }
 
 function getEnvSmtpConfig(): SmtpConfig {
@@ -225,9 +187,9 @@ function getEnvSmtpConfig(): SmtpConfig {
       fromEmail = rawFrom;
     }
   }
-  const port = Number(process.env.SMTP_PORT || 587) || 587;
+  const port = normalizeSmtpPort(process.env.SMTP_PORT || 587, 587);
   const secureEnv = String(process.env.SMTP_SECURE || "").toLowerCase().trim();
-  const secure = secureEnv === "true" || secureEnv === "1" || port === 465;
+  const secure = normalizeSmtpSecure(port, secureEnv === "true" || secureEnv === "1" || port === 465);
 
   return {
     host: (process.env.SMTP_HOST || "").trim(),
@@ -274,12 +236,11 @@ export async function getSmtpConfig(): Promise<SmtpConfig> {
 
   const host = dbCfg.host || memoryState.smtp.host || envCfg.host;
   const port = normalizeSmtpPort(dbCfg.port ?? memoryState.smtp.port ?? envCfg.port, 587);
-  const rawSecure =
-    dbCfg.host
-      ? dbCfg.secure
-      : memoryState.smtp.host
-      ? memoryState.smtp.secure
-      : envCfg.secure;
+  const rawSecure = dbCfg.host
+    ? dbCfg.secure
+    : memoryState.smtp.host
+    ? memoryState.smtp.secure
+    : envCfg.secure;
   const secure = normalizeSmtpSecure(port, rawSecure);
   const user = dbCfg.user || memoryState.smtp.user || envCfg.user;
   const pass = normalizeSmtpPassword(host, dbCfg.pass || memoryState.smtp.pass || envCfg.pass);
@@ -289,9 +250,7 @@ export async function getSmtpConfig(): Promise<SmtpConfig> {
   return { host, port, secure, user, pass, fromEmail, fromName };
 }
 
-export async function isProviderConfigured(provider: EmailProvider): Promise<boolean> {
-  if (provider === "brevo") return Boolean(getBrevoApiKey());
-  if (provider === "resend") return Boolean(getResendApiKey());
+export async function isProviderConfigured(_provider: EmailProvider = "smtp"): Promise<boolean> {
   const smtp = await getSmtpConfig();
   return Boolean(smtp.host && smtp.user && smtp.pass);
 }
@@ -303,19 +262,13 @@ async function resetDailyCountersIfNewDay(row: any): Promise<{
   quotaResetDate: string;
 }> {
   const today = getUtcToday();
-  const providerOrder = parseProviderOrder(row?.provider_order);
-  const currentActive = normalizeProvider(row?.active_provider) || providerOrder[0] || "brevo";
   const dbDate = row?.quota_reset_date ? String(row.quota_reset_date) : "";
 
   if (dbDate !== today) {
-    // New UTC day: reset daily counts & exhausted list; restore primary provider if yesterday had auto-failover
-    const hadFailoverYesterday = Boolean(row?.exhausted_providers || row?.last_failover_at);
-    const restoredActive = hadFailoverYesterday ? providerOrder[0] : currentActive;
-
-    memoryState.sentToday = { brevo: 0, resend: 0, smtp: 0 };
+    memoryState.sentToday = { smtp: 0 };
     memoryState.exhaustedProviders = [];
     memoryState.quotaResetDate = today;
-    memoryState.activeProvider = restoredActive;
+    memoryState.activeProvider = "smtp";
 
     if (process.env.DATABASE_URL) {
       try {
@@ -324,15 +277,14 @@ async function resetDailyCountersIfNewDay(row: any): Promise<{
           await pool
             .query(
               `UPDATE email_settings
-               SET brevo_sent_today = 0,
-                   resend_sent_today = 0,
-                   smtp_sent_today = 0,
+               SET smtp_sent_today = 0,
                    exhausted_providers = '',
                    quota_reset_date = $1,
-                   active_provider = $2,
+                   active_provider = 'smtp',
+                   provider_order = 'smtp',
                    updated_at = now()
                WHERE id = 1`,
-              [today, restoredActive]
+              [today]
             )
             .catch(() => null);
         }
@@ -340,26 +292,19 @@ async function resetDailyCountersIfNewDay(row: any): Promise<{
     }
 
     return {
-      sentToday: { brevo: 0, resend: 0, smtp: 0 },
+      sentToday: { smtp: 0 },
       exhaustedProviders: [],
-      activeProvider: restoredActive,
+      activeProvider: "smtp",
       quotaResetDate: today,
     };
   }
 
-  const exhausted = String(row?.exhausted_providers || "")
-    .split(",")
-    .map((p) => normalizeProvider(p))
-    .filter((p): p is EmailProvider => p !== null);
-
   return {
     sentToday: {
-      brevo: Number(row?.brevo_sent_today || 0),
-      resend: Number(row?.resend_sent_today || 0),
       smtp: Number(row?.smtp_sent_today || 0),
     },
-    exhaustedProviders: exhausted,
-    activeProvider: currentActive,
+    exhaustedProviders: [],
+    activeProvider: "smtp",
     quotaResetDate: today,
   };
 }
@@ -367,7 +312,7 @@ async function resetDailyCountersIfNewDay(row: any): Promise<{
 export async function getEmailFailoverState(): Promise<EmailFailoverState> {
   const today = getUtcToday();
   if (memoryState.quotaResetDate !== today) {
-    memoryState.sentToday = { brevo: 0, resend: 0, smtp: 0 };
+    memoryState.sentToday = { smtp: 0 };
     memoryState.exhaustedProviders = [];
     memoryState.quotaResetDate = today;
   }
@@ -387,32 +332,29 @@ export async function getEmailFailoverState(): Promise<EmailFailoverState> {
 
   if (row) {
     const daily = await resetDailyCountersIfNewDay(row);
-    const providerOrder = parseProviderOrder(row.provider_order);
-    memoryState.activeProvider = daily.activeProvider;
-    memoryState.providerOrder = providerOrder;
-    memoryState.fallbackEnabled = row.fallback_enabled ?? true;
+    memoryState.activeProvider = "smtp";
+    memoryState.providerOrder = ["smtp"];
+    memoryState.fallbackEnabled = false;
     memoryState.limits = {
-      brevo: Number(row.brevo_daily_limit || 300),
-      resend: Number(row.resend_daily_limit || 100),
       smtp: Number(row.smtp_daily_limit || 500),
     };
     memoryState.sentToday = daily.sentToday;
-    memoryState.exhaustedProviders = daily.exhaustedProviders;
-    memoryState.lastFailoverReason = row.last_failover_reason || null;
-    memoryState.lastFailoverAt = row.last_failover_at ? new Date(row.last_failover_at).toISOString() : null;
+    memoryState.exhaustedProviders = [];
+    memoryState.lastFailoverReason = null;
+    memoryState.lastFailoverAt = null;
 
     return {
-      activeProvider: daily.activeProvider,
-      providerOrder,
-      fallbackEnabled: row.fallback_enabled ?? true,
-      senderEmail: row.sender_email || SENDER_EMAIL,
-      senderName: row.sender_name || SENDER_NAME,
+      activeProvider: "smtp",
+      providerOrder: ["smtp"],
+      fallbackEnabled: false,
+      senderEmail: smtp.fromEmail || row.sender_email || SENDER_EMAIL,
+      senderName: smtp.fromName || row.sender_name || SENDER_NAME,
       limits: memoryState.limits,
       sentToday: daily.sentToday,
-      exhaustedProviders: daily.exhaustedProviders,
+      exhaustedProviders: [],
       quotaResetDate: daily.quotaResetDate,
-      lastFailoverReason: memoryState.lastFailoverReason,
-      lastFailoverAt: memoryState.lastFailoverAt,
+      lastFailoverReason: null,
+      lastFailoverAt: null,
       smtp: {
         host: smtp.host,
         port: smtp.port,
@@ -426,17 +368,17 @@ export async function getEmailFailoverState(): Promise<EmailFailoverState> {
   }
 
   return {
-    activeProvider: memoryState.activeProvider,
-    providerOrder: memoryState.providerOrder,
-    fallbackEnabled: memoryState.fallbackEnabled,
-    senderEmail: SENDER_EMAIL,
-    senderName: SENDER_NAME,
+    activeProvider: "smtp",
+    providerOrder: ["smtp"],
+    fallbackEnabled: false,
+    senderEmail: smtp.fromEmail || SENDER_EMAIL,
+    senderName: smtp.fromName || SENDER_NAME,
     limits: memoryState.limits,
     sentToday: memoryState.sentToday,
-    exhaustedProviders: memoryState.exhaustedProviders,
+    exhaustedProviders: [],
     quotaResetDate: memoryState.quotaResetDate,
-    lastFailoverReason: memoryState.lastFailoverReason,
-    lastFailoverAt: memoryState.lastFailoverAt,
+    lastFailoverReason: null,
+    lastFailoverAt: null,
     smtp: {
       host: smtp.host,
       port: smtp.port,
@@ -449,58 +391,42 @@ export async function getEmailFailoverState(): Promise<EmailFailoverState> {
   };
 }
 
-/**
- * Checks the database first for the active email provider ('brevo' | 'resend' | 'smtp')
- */
 export async function getActiveEmailProvider(): Promise<EmailProvider> {
-  const state = await getEmailFailoverState();
-  return state.activeProvider;
+  return "smtp";
 }
 
-/**
- * Saves the active email provider in database and memory
- */
 export async function setActiveEmailProvider(
-  provider: EmailProvider,
-  options?: { clearExhaustedForProvider?: boolean; failoverReason?: string | null }
+  _provider: EmailProvider = "smtp",
+  _options?: { clearExhaustedForProvider?: boolean; failoverReason?: string | null }
 ): Promise<void> {
-  const clean: EmailProvider = normalizeProvider(provider) || "brevo";
-  memoryState.activeProvider = clean;
-
-  if (options?.clearExhaustedForProvider) {
-    memoryState.exhaustedProviders = memoryState.exhaustedProviders.filter((p) => p !== clean);
-  }
-  if (options?.failoverReason !== undefined) {
-    memoryState.lastFailoverReason = options.failoverReason;
-    memoryState.lastFailoverAt = options.failoverReason ? new Date().toISOString() : null;
-  }
+  memoryState.activeProvider = "smtp";
+  memoryState.providerOrder = ["smtp"];
+  memoryState.exhaustedProviders = [];
 
   if (process.env.DATABASE_URL) {
     try {
       const { pool } = await import("@workspace/db" as any).catch(() => ({ pool: null }));
       if (pool) {
-        const exhaustedStr = memoryState.exhaustedProviders.join(",");
         await pool
           .query(
-            `INSERT INTO email_settings (id, active_provider, exhausted_providers, quota_reset_date, updated_at)
-             VALUES (1, $1, $2, $3, now())
+            `INSERT INTO email_settings (id, active_provider, provider_order, fallback_enabled, exhausted_providers, quota_reset_date, updated_at)
+             VALUES (1, 'smtp', 'smtp', false, '', $1, now())
              ON CONFLICT (id) DO UPDATE SET
-               active_provider = EXCLUDED.active_provider,
-               exhausted_providers = $2,
-               quota_reset_date = COALESCE(email_settings.quota_reset_date, $3),
-               last_failover_reason = COALESCE($4, email_settings.last_failover_reason),
-               last_failover_at = CASE WHEN $4 IS NOT NULL THEN now() ELSE email_settings.last_failover_at END,
+               active_provider = 'smtp',
+               provider_order = 'smtp',
+               fallback_enabled = false,
+               exhausted_providers = '',
+               quota_reset_date = COALESCE(email_settings.quota_reset_date, $1),
                updated_at = now()`,
-            [clean, exhaustedStr, getUtcToday(), options?.failoverReason ?? null]
+            [getUtcToday()]
           )
           .catch(() => null);
 
         await pool
           .query(
             `INSERT INTO settings (key, value, updated_at)
-             VALUES ('active_email_provider', $1, now())
-             ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
-            [clean]
+             VALUES ('active_email_provider', 'smtp', now())
+             ON CONFLICT (key) DO UPDATE SET value = 'smtp', updated_at = now()`
           )
           .catch(() => null);
       }
@@ -510,29 +436,22 @@ export async function setActiveEmailProvider(
   }
 }
 
-async function recordSuccessfulSend(provider: EmailProvider): Promise<void> {
+async function recordSuccessfulSend(): Promise<void> {
   const today = getUtcToday();
   if (memoryState.quotaResetDate !== today) {
-    memoryState.sentToday = { brevo: 0, resend: 0, smtp: 0 };
-    memoryState.exhaustedProviders = [];
+    memoryState.sentToday = { smtp: 0 };
     memoryState.quotaResetDate = today;
   }
-  memoryState.sentToday[provider] = (memoryState.sentToday[provider] || 0) + 1;
+  memoryState.sentToday.smtp = (memoryState.sentToday.smtp || 0) + 1;
 
   if (process.env.DATABASE_URL) {
     try {
       const { pool } = await import("@workspace/db" as any).catch(() => ({ pool: null }));
       if (pool) {
-        const col =
-          provider === "brevo"
-            ? "brevo_sent_today"
-            : provider === "resend"
-            ? "resend_sent_today"
-            : "smtp_sent_today";
         await pool
           .query(
             `UPDATE email_settings
-             SET ${col} = CASE WHEN quota_reset_date = $1 THEN COALESCE(${col}, 0) + 1 ELSE 1 END,
+             SET smtp_sent_today = CASE WHEN quota_reset_date = $1 THEN COALESCE(smtp_sent_today, 0) + 1 ELSE 1 END,
                  quota_reset_date = $1,
                  updated_at = now()
              WHERE id = 1`,
@@ -542,76 +461,6 @@ async function recordSuccessfulSend(provider: EmailProvider): Promise<void> {
       }
     } catch {}
   }
-}
-
-async function markProviderExhaustedAndAdvance(
-  failedProvider: EmailProvider,
-  nextProvider: EmailProvider | null,
-  reason: string
-): Promise<void> {
-  const today = getUtcToday();
-  if (!memoryState.exhaustedProviders.includes(failedProvider)) {
-    memoryState.exhaustedProviders.push(failedProvider);
-  }
-  memoryState.quotaResetDate = today;
-  memoryState.lastFailoverReason = `${failedProvider.toUpperCase()}: ${reason}`.slice(0, 300);
-  memoryState.lastFailoverAt = new Date().toISOString();
-  if (nextProvider) {
-    memoryState.activeProvider = nextProvider;
-  }
-
-  if (process.env.DATABASE_URL) {
-    try {
-      const { pool } = await import("@workspace/db" as any).catch(() => ({ pool: null }));
-      if (pool) {
-        const exhaustedStr = memoryState.exhaustedProviders.join(",");
-        await pool
-          .query(
-            `UPDATE email_settings
-             SET active_provider = COALESCE($1, active_provider),
-                 exhausted_providers = $2,
-                 quota_reset_date = $3,
-                 last_failover_reason = $4,
-                 last_failover_at = now(),
-                 updated_at = now()
-             WHERE id = 1`,
-            [nextProvider, exhaustedStr, today, memoryState.lastFailoverReason]
-          )
-          .catch(() => null);
-
-        if (nextProvider) {
-          await pool
-            .query(
-              `INSERT INTO settings (key, value, updated_at)
-               VALUES ('active_email_provider', $1, now())
-               ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
-              [nextProvider]
-            )
-            .catch(() => null);
-        }
-      }
-    } catch {}
-  }
-}
-
-export function isQuotaOrFailoverError(err: any): boolean {
-  const status = Number(err?.status || err?.statusCode || 0);
-  if ([401, 402, 403, 421, 429, 450, 451, 452, 550, 554].includes(status)) return true;
-  const msg = String(err?.message || err || "").toLowerCase();
-  return (
-    msg.includes("quota") ||
-    msg.includes("limit") ||
-    msg.includes("exceeded") ||
-    msg.includes("credit") ||
-    msg.includes("daily") ||
-    msg.includes("rate") ||
-    msg.includes("too many") ||
-    msg.includes("not enough") ||
-    msg.includes("suspended") ||
-    msg.includes("blocked") ||
-    msg.includes("not verified") ||
-    msg.includes("not configured")
-  );
 }
 
 function normalizeBccList(bcc: string | string[] | undefined, toList: string[]): string[] {
@@ -628,155 +477,6 @@ function normalizeBccList(bcc: string | string[] | undefined, toList: string[]):
     out.push(clean);
   }
   return out;
-}
-
-/**
- * Provider 1: Brevo REST API v3
- */
-export async function sendWithBrevo(options: SendEmailOptions): Promise<EmailSendResult> {
-  const apiKey = getBrevoApiKey();
-  if (!apiKey) {
-    throw new Error("Brevo API key is not configured");
-  }
-  const toList = Array.isArray(options.to) ? options.to : [options.to];
-  const toFormatted = toList.map((addr) => {
-    const trimmed = addr.trim();
-    return { email: trimmed, name: trimmed.split("@")[0] };
-  });
-
-  const senderEmail = options.fromEmail || SENDER_EMAIL;
-  const senderName = options.fromName || SENDER_NAME;
-
-  const payload: Record<string, any> = {
-    sender: {
-      name: senderName,
-      email: senderEmail,
-    },
-    to: toFormatted,
-    subject: options.subject,
-    htmlContent: options.html || (options.text ? `<p>${options.text}</p>` : "<p></p>"),
-  };
-
-  const bccList = normalizeBccList(options.bcc, toList);
-  if (options.text) payload.textContent = options.text;
-  if (options.headers) payload.headers = options.headers;
-  if (options.replyTo) payload.replyTo = { email: options.replyTo };
-  if (bccList.length > 0) payload.bcc = bccList.map((email) => ({ email }));
-
-  const response = await fetch("https://api.brevo.com/v3/smtp/email", {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-      "api-key": apiKey,
-      BREVO_API_KEY: apiKey,
-    },
-    body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(12000),
-  });
-
-  const responseData: any = await response.json().catch(() => null);
-
-  if (!response.ok) {
-    const errorMsg =
-      responseData?.message ||
-      responseData?.error ||
-      `Brevo API returned HTTP status ${response.status}`;
-    const err: any = new Error(errorMsg);
-    err.status = response.status;
-    console.error("[Brevo Send Error]:", responseData || errorMsg);
-    throw err;
-  }
-
-  return {
-    success: true,
-    provider: "brevo",
-    messageId: responseData?.messageId,
-    fallbackUsed: false,
-    data: responseData,
-  };
-}
-
-/**
- * Provider 2: Resend SDK + REST fallback
- */
-export async function sendWithResend(options: SendEmailOptions): Promise<EmailSendResult> {
-  const apiKey = getResendApiKey();
-  if (!apiKey) {
-    throw new Error("Resend API key is not configured");
-  }
-  const toList = Array.isArray(options.to) ? options.to : [options.to];
-  const senderEmail = options.fromEmail || SENDER_EMAIL;
-  const senderName = options.fromName || SENDER_NAME;
-  const fromFormatted = `${senderName} <${senderEmail}>`;
-
-  const resend = new Resend(apiKey);
-
-  const bccList = normalizeBccList(options.bcc, toList);
-
-  try {
-    const sdkRes = await resend.emails.send({
-      from: fromFormatted,
-      to: toList,
-      subject: options.subject,
-      html: options.html || (options.text ? `<p>${options.text}</p>` : "<p></p>"),
-      text: options.text,
-      headers: options.headers,
-      replyTo: options.replyTo,
-      ...(bccList.length > 0 ? { bcc: bccList } : {}),
-    });
-
-    if (sdkRes.error) {
-      const err: any = new Error(sdkRes.error.message || JSON.stringify(sdkRes.error));
-      err.status = (sdkRes.error as any)?.statusCode;
-      throw err;
-    }
-
-    return {
-      success: true,
-      provider: "resend",
-      messageId: sdkRes.data?.id,
-      fallbackUsed: false,
-      data: sdkRes.data,
-    };
-  } catch (sdkErr: any) {
-    console.warn("[Resend SDK error, attempting direct REST endpoint]:", sdkErr?.message);
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from: fromFormatted,
-        to: toList,
-        subject: options.subject,
-        html: options.html || (options.text ? `<p>${options.text}</p>` : "<p></p>"),
-        text: options.text,
-        headers: options.headers,
-        reply_to: options.replyTo,
-        ...(bccList.length > 0 ? { bcc: bccList } : {}),
-      }),
-      signal: AbortSignal.timeout(12000),
-    });
-
-    const data: any = await res.json().catch(() => null);
-    if (!res.ok) {
-      const err: any = new Error(
-        data?.message || data?.error || sdkErr?.message || `Resend error ${res.status}`
-      );
-      err.status = res.status;
-      throw err;
-    }
-
-    return {
-      success: true,
-      provider: "resend",
-      messageId: data?.id,
-      fallbackUsed: false,
-      data,
-    };
-  }
 }
 
 function createSmtpTransporter(cfg: SmtpConfig) {
@@ -811,19 +511,33 @@ export function formatSmtpError(err: any, cfg: Partial<SmtpConfig>): string {
   const host = String(cfg.host || "");
   const port = cfg.port || 587;
 
-  if (code === "EAUTH" || lower.includes("535") || lower.includes("username and password not accepted") || lower.includes("invalid login")) {
+  if (
+    code === "EAUTH" ||
+    lower.includes("535") ||
+    lower.includes("username and password not accepted") ||
+    lower.includes("invalid login")
+  ) {
     if (isGmailSmtpHost(host)) {
       return `SMTP authentication failed (${raw}). For Gmail, enable 2-Step Verification and use a 16-character App Password instead of your regular password.`;
     }
     return `SMTP authentication failed (${raw}). Double-check your SMTP username and password.`;
   }
-  if (lower.includes("wrong version number") || lower.includes("ssl routines") || lower.includes("tls") && lower.includes("handshake")) {
+  if (
+    lower.includes("wrong version number") ||
+    lower.includes("ssl routines") ||
+    (lower.includes("tls") && lower.includes("handshake"))
+  ) {
     return `SMTP encryption mismatch on ${host}:${port} (${raw}). Use Port 465 with SSL/TLS or Port 587 with STARTTLS.`;
   }
   if (code === "ETIMEDOUT" || code === "ENETUNREACH" || code === "ECONNREFUSED" || lower.includes("timeout")) {
-    return `Could not reach ${host}:${port} (${raw}). Note: some hosts (including Render Free Tier) block outbound SMTP ports 25, 465, and 587 — try port 2525 (if supported), upgrade hosting, or use Brevo/Resend HTTP APIs.`;
+    return `Could not reach ${host}:${port} (${raw}). Some hosts (including Render Free Tier) block outbound SMTP ports 25, 465, and 587 — try port 2525 (if your SMTP host supports it) or upgrade your hosting plan.`;
   }
-  if (lower.includes("550") || lower.includes("553") || lower.includes("sender address rejected") || lower.includes("mail from")) {
+  if (
+    lower.includes("550") ||
+    lower.includes("553") ||
+    lower.includes("sender address rejected") ||
+    lower.includes("mail from")
+  ) {
     return `SMTP sender rejected (${raw}). Set "Sender From Email" to match your authenticated SMTP username (${cfg.user || "your email"}).`;
   }
   return raw;
@@ -843,7 +557,8 @@ export async function verifySmtpConnection(override?: Partial<SmtpConfig>): Prom
   const port = normalizeSmtpPort(override?.port ?? saved.port, 587);
   const secure = normalizeSmtpSecure(port, override?.secure ?? saved.secure);
   const user = String(override?.user ?? saved.user ?? "").trim();
-  const passInput = override?.pass && !/^[•*]+$/.test(String(override.pass).trim()) ? String(override.pass) : saved.pass;
+  const passInput =
+    override?.pass && !/^[•*]+$/.test(String(override.pass).trim()) ? String(override.pass) : saved.pass;
   const pass = normalizeSmtpPassword(host, passInput);
   const cfg: SmtpConfig = {
     host,
@@ -866,7 +581,9 @@ export async function verifySmtpConnection(override?: Partial<SmtpConfig>): Prom
   } catch (err: any) {
     throw new Error(formatSmtpError(err, cfg));
   } finally {
-    try { transporter.close(); } catch {}
+    try {
+      transporter.close();
+    } catch {}
   }
 
   return {
@@ -881,7 +598,7 @@ export async function verifySmtpConnection(override?: Partial<SmtpConfig>): Prom
 }
 
 /**
- * Provider 3: Custom SMTP via Nodemailer (Gmail SMTP, Zoho, PrivateEmail, cPanel, etc.)
+ * Custom SMTP via Nodemailer (Gmail SMTP, Zoho, PrivateEmail, cPanel, etc.)
  */
 export async function sendWithSmtp(options: SendEmailOptions): Promise<EmailSendResult> {
   const cfg = await getSmtpConfig();
@@ -908,167 +625,67 @@ export async function sendWithSmtp(options: SendEmailOptions): Promise<EmailSend
       ...(bccList.length > 0 ? { bcc: bccList } : {}),
     });
 
+    await recordSuccessfulSend();
+
     return {
       success: true,
       provider: "smtp",
       messageId: info.messageId,
       fallbackUsed: false,
-      data: { id: info.messageId, accepted: info.accepted, response: info.response, from: fromEmail, port: cfg.port, secure: cfg.secure },
+      data: {
+        id: info.messageId,
+        accepted: info.accepted,
+        response: info.response,
+        from: fromEmail,
+        port: cfg.port,
+        secure: cfg.secure,
+      },
     };
   } catch (err: any) {
     throw new Error(formatSmtpError(err, cfg));
   } finally {
-    try { transporter.close(); } catch {}
+    try {
+      transporter.close();
+    } catch {}
   }
-}
-
-async function dispatchByProvider(provider: EmailProvider, options: SendEmailOptions): Promise<EmailSendResult> {
-  if (provider === "brevo") return await sendWithBrevo(options);
-  if (provider === "resend") return await sendWithResend(options);
-  return await sendWithSmtp(options);
 }
 
 /**
- * Ordered 3-provider email dispatch with persistent automatic quota failover:
- * - Starts from current active provider (default chain: brevo -> resend -> smtp).
- * - If a provider reaches its daily quota limit OR fails with a quota/delivery error,
- *   TaskNest marks that provider exhausted for today, persists `active_provider`
- *   to the next available provider in the chain (1 -> 2 -> 3), and immediately sends via it.
+ * Dispatches email exclusively through the configured SMTP server.
  */
 export async function sendEmail(options: SendEmailOptions): Promise<EmailSendResult> {
-  const state = await getEmailFailoverState();
-  const order = state.providerOrder;
-
-  // Rotate order so it starts at activeProvider and flows through 1 -> 2 -> 3
-  const startIdx = order.indexOf(state.activeProvider);
-  const rotated =
-    startIdx >= 0 ? [...order.slice(startIdx), ...order.slice(0, startIdx)] : [...order];
-
-  const candidates = state.fallbackEnabled ? rotated : [state.activeProvider];
-  const attempts: Array<{ provider: EmailProvider; error: string }> = [];
-
-  for (let i = 0; i < candidates.length; i++) {
-    const provider = candidates[i];
-    const configured = await isProviderConfigured(provider);
-    if (!configured) {
-      attempts.push({ provider, error: `${provider.toUpperCase()} not configured` });
-      continue;
-    }
-
-    const dailyLimit = state.limits[provider] || 500;
-    const sentToday = state.sentToday[provider] || 0;
-    const alreadyExhausted = state.exhaustedProviders.includes(provider);
-
-    // Pre-emptive quota check: if daily quota is already finished, auto-switch to next provider
-    if ((alreadyExhausted || sentToday >= dailyLimit) && state.fallbackEnabled && i < candidates.length - 1) {
-      const nextProvider = await findNextConfiguredProvider(candidates.slice(i + 1));
-      const reason = `Daily quota reached (${sentToday}/${dailyLimit})`;
-      attempts.push({ provider, error: reason });
-      await markProviderExhaustedAndAdvance(provider, nextProvider, reason);
-      console.warn(
-        `[TaskNest Auto-Switch] ${provider.toUpperCase()} quota finished (${sentToday}/${dailyLimit}). Auto-switched to ${nextProvider?.toUpperCase() || "next provider"}.`
-      );
-      continue;
-    }
-
-    try {
-      const res = await dispatchByProvider(provider, options);
-      await recordSuccessfulSend(provider);
-      const fallbackUsed = i > 0 || provider !== state.activeProvider;
-      return {
-        ...res,
-        fallbackUsed,
-        switchedTo: fallbackUsed ? provider : undefined,
-        primaryError: attempts[0]?.error,
-        attempts: attempts.length > 0 ? attempts : undefined,
-      };
-    } catch (err: any) {
-      const errMsg = err?.message || `${provider} send error`;
-      attempts.push({ provider, error: errMsg });
-
-      if (!state.fallbackEnabled) {
-        throw err;
-      }
-
-      const nextProvider = await findNextConfiguredProvider(candidates.slice(i + 1));
-      if (isQuotaOrFailoverError(err) || nextProvider) {
-        await markProviderExhaustedAndAdvance(provider, nextProvider, errMsg);
-        console.warn(
-          `[TaskNest Auto-Switch] ${provider.toUpperCase()} failed/exhausted (${errMsg}). Auto-switching to ${
-            nextProvider ? nextProvider.toUpperCase() : "next provider"
-          }...`
-        );
-      }
-    }
-  }
-
-  const summary = attempts.map((a) => `${a.provider.toUpperCase()}: ${a.error}`).join("; ");
-  throw new Error(`All configured email providers failed (${summary})`);
+  return await sendWithSmtp(options);
 }
 
-async function findNextConfiguredProvider(remaining: EmailProvider[]): Promise<EmailProvider | null> {
-  for (const p of remaining) {
-    if (await isProviderConfigured(p)) return p;
-  }
-  return remaining[0] || null;
-}
-
-export async function resetEmailQuotaCounters(targetProvider?: EmailProvider): Promise<void> {
+export async function resetEmailQuotaCounters(_targetProvider?: EmailProvider): Promise<void> {
   const today = getUtcToday();
-  if (targetProvider) {
-    memoryState.sentToday[targetProvider] = 0;
-    memoryState.exhaustedProviders = memoryState.exhaustedProviders.filter((p) => p !== targetProvider);
-  } else {
-    memoryState.sentToday = { brevo: 0, resend: 0, smtp: 0 };
-    memoryState.exhaustedProviders = [];
-    memoryState.lastFailoverReason = null;
-    memoryState.lastFailoverAt = null;
-  }
+  memoryState.sentToday = { smtp: 0 };
+  memoryState.exhaustedProviders = [];
+  memoryState.lastFailoverReason = null;
+  memoryState.lastFailoverAt = null;
   memoryState.quotaResetDate = today;
 
   if (process.env.DATABASE_URL) {
     try {
       const { pool } = await import("@workspace/db" as any).catch(() => ({ pool: null }));
       if (pool) {
-        const exhaustedStr = memoryState.exhaustedProviders.join(",");
-        if (targetProvider === "brevo") {
-          await pool.query(
-            `UPDATE email_settings SET brevo_sent_today = 0, exhausted_providers = $1, quota_reset_date = $2, updated_at = now() WHERE id = 1`,
-            [exhaustedStr, today]
-          );
-        } else if (targetProvider === "resend") {
-          await pool.query(
-            `UPDATE email_settings SET resend_sent_today = 0, exhausted_providers = $1, quota_reset_date = $2, updated_at = now() WHERE id = 1`,
-            [exhaustedStr, today]
-          );
-        } else if (targetProvider === "smtp") {
-          await pool.query(
-            `UPDATE email_settings SET smtp_sent_today = 0, exhausted_providers = $1, quota_reset_date = $2, updated_at = now() WHERE id = 1`,
-            [exhaustedStr, today]
-          );
-        } else {
-          await pool.query(
-            `UPDATE email_settings
-             SET brevo_sent_today = 0,
-                 resend_sent_today = 0,
-                 smtp_sent_today = 0,
-                 exhausted_providers = '',
-                 last_failover_reason = NULL,
-                 last_failover_at = NULL,
-                 quota_reset_date = $1,
-                 updated_at = now()
-             WHERE id = 1`,
-            [today]
-          );
-        }
+        await pool.query(
+          `UPDATE email_settings
+           SET smtp_sent_today = 0,
+               exhausted_providers = '',
+               last_failover_reason = NULL,
+               last_failover_at = NULL,
+               quota_reset_date = $1,
+               updated_at = now()
+           WHERE id = 1`,
+          [today]
+        );
       }
     } catch {}
   }
 }
 
 export default {
-  sendWithBrevo,
-  sendWithResend,
   sendWithSmtp,
   sendEmail,
   getActiveEmailProvider,
@@ -1076,8 +693,7 @@ export default {
   getEmailFailoverState,
   resetEmailQuotaCounters,
   getSmtpConfig,
-  getBrevoApiKey,
-  getResendApiKey,
+  verifySmtpConnection,
   SENDER_EMAIL,
   SENDER_NAME,
 };
