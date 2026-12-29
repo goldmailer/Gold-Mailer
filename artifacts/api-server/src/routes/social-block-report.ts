@@ -393,7 +393,7 @@ router.post("/api/user/follow", requireAuth, async (req, res) => {
     await pool.query(
       `INSERT INTO user_inbox (user_id, title, message, type, is_read, created_at)
        VALUES ($1, 'New Follower! 🎉', $2, 'social_follow', false, now())`,
-      [targetUserId, `${name} started following you on TaskNest.`]
+      [targetUserId, `${name} started following you on PayGigs.`]
     );
 
     res.json({ success: true, isFollowing: true });
@@ -489,7 +489,7 @@ router.get("/api/user/:userId/social-profile", async (req, res) => {
       id: userRow.id,
       name: displayName,
       username: userRow.username || `user_${userRow.id}`,
-      bio: userRow.bio || "Active TaskNest community member",
+      bio: userRow.bio || "Active PayGigs community member",
       avatarUrl: userRow.avatar_url || null,
       country: userRow.country || "NG",
       isVerified: Boolean(userRow.is_verified),

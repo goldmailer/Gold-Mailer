@@ -43,9 +43,13 @@ export default function Jobs() {
               Project-based freelance jobs paid in normal currency (separate from social media microtasks).
             </p>
           </div>
-          {(!user || user.accountType === "advertiser" || user.isAdmin) && (
+          {(!user || user.accountType === "advertiser" || user.accountType === "hirer" || user.isAdmin) && (
             <Link
-              href={user?.accountType === "advertiser" ? "/post-job" : "/register?type=advertiser"}
+              href={
+                user?.accountType === "advertiser" || user?.accountType === "hirer" || user?.isAdmin
+                  ? "/post-job"
+                  : "/register?type=hirer"
+              }
               className="inline-flex items-center justify-center rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 whitespace-nowrap"
             >
               Post a Job

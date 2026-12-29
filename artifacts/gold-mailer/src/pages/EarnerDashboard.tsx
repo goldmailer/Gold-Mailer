@@ -118,13 +118,15 @@ export default function EarnerDashboard() {
               : "Create a linked freelancer profile to get hired directly on PayGigs."}
           </div>
         </div>
-        <Link
-          href="/freelancer/setup"
+        <a
+          href={user?.hasFreelancerProfile ? "/freelancer/dashboard" : "/freelancer/setup"}
+          target="_blank"
+          rel="noopener noreferrer"
           className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 shrink-0"
         >
           <Briefcase className="h-3.5 w-3.5" />
-          {user?.hasFreelancerProfile ? "Edit Freelancer Profile" : "Create Freelancer Profile"}
-        </Link>
+          {user?.hasFreelancerProfile ? "Open Freelancer Dashboard" : "Create Freelancer Profile"}
+        </a>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

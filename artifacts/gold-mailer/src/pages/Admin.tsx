@@ -5528,6 +5528,11 @@ export default function Admin() {
                   >
                     <RefreshCw size={13} /> Reset Daily Quotas
                   </Button>
+                  <Link href="/admin/marketplace">
+                    <Button variant="outline" size="sm" className="gap-1.5 text-xs">
+                      Marketplace Admin <ArrowRight size={13} />
+                    </Button>
+                  </Link>
                   <Link href="/admin/email">
                     <Button variant="outline" size="sm" className="gap-1.5 text-xs">
                       Open Full Page <ArrowRight size={13} />

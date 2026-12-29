@@ -1,26 +1,30 @@
 import React, { useState } from "react";
 import { useLocation } from "wouter";
 import { Check, ChevronLeft, ChevronRight } from "lucide-react";
-import { useAuth } from "@/contexts/AuthContext";
+import { useAuth, getDashboardPath, type AccountType } from "@/contexts/AuthContext";
 import { PublicShell } from "@/components/PublicShell";
 import { COMMON_CURRENCIES, FREELANCE_CATEGORIES, pgFetch } from "@/lib/paygigs-api";
 import { CountrySelect } from "@/components/CountrySelect";
 
+function resolveInitialAccountType(raw?: string | null): AccountType {
+  if (raw === "advertiser") return "advertiser";
+  if (raw === "hirer") return "hirer";
+  return "earner";
+}
+
 export default function SetupProfile() {
   const { user, updateUser } = useAuth();
   const [, setLocation] = useLocation();
-  const isAdvertiser = (user?.accountType || sessionStorage.getItem("pendingAccountType")) === "advertiser";
-  const totalSteps = isAdvertiser ? 4 : 3;
+  const initialType = resolveInitialAccountType(
+    user?.accountType || (typeof window !== "undefined" ? sessionStorage.getItem("pendingAccountType") : null)
+  );
+  const [accountType, setAccountType] = useState<AccountType>(initialType);
+  const isHireSide = accountType === "advertiser" || accountType === "hirer";
+  const totalSteps = isHireSide ? 4 : 3;
 
   const [step, setStep] = useState(1);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-
-  const [accountType, setAccountType] = useState<"earner" | "advertiser">(
-    user?.accountType === "advertiser" || sessionStorage.getItem("pendingAccountType") === "advertiser"
-      ? "advertiser"
-      : "earner"
-  );
   const [firstName, setFirstName] = useState(user?.firstName || "");
   const [lastName, setLastName] = useState(user?.lastName || "");
   const [country, setCountry] = useState(user?.country || "US");
@@ -62,7 +66,7 @@ export default function SetupProfile() {
       if (updated?.id) updateUser(updated);
       if (finish) {
         sessionStorage.removeItem("pendingAccountType");
-        setLocation(accountType === "advertiser" ? "/advertiser-dashboard" : "/earner-dashboard");
+        setLocation(getDashboardPath(accountType));
       } else {
         setStep(nextStep);
       }
@@ -106,16 +110,7 @@ export default function SetupProfile() {
 
           {step === 1 && (
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setAccountType("advertiser")}
-                  className={`rounded-xl border p-3 text-left text-xs font-semibold ${
-                    accountType === "advertiser" ? "border-primary bg-secondary text-primary" : "border-border text-foreground"
-                  }`}
-                >
-                  Advertiser / Hire
-                </button>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <button
                   type="button"
                   onClick={() => setAccountType("earner")}
@@ -124,6 +119,24 @@ export default function SetupProfile() {
                   }`}
                 >
                   Earner Account
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAccountType("advertiser")}
+                  className={`rounded-xl border p-3 text-left text-xs font-semibold ${
+                    accountType === "advertiser" ? "border-primary bg-secondary text-primary" : "border-border text-foreground"
+                  }`}
+                >
+                  Advertiser Account
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAccountType("hirer")}
+                  className={`rounded-xl border p-3 text-left text-xs font-semibold ${
+                    accountType === "hirer" ? "border-primary bg-secondary text-primary" : "border-border text-foreground"
+                  }`}
+                >
+                  Freelancer Hiring
                 </button>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -215,7 +228,7 @@ export default function SetupProfile() {
             </div>
           )}
 
-          {step === 4 && isAdvertiser && (
+          {step === 4 && isHireSide && (
             <div className="space-y-4">
               <div>
                 <label className="block text-xs font-semibold mb-1">What do you want to hire for? (optional)</label>

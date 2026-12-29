@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { Check, Sparkles, User, Mail, ShieldCheck, ArrowRight, Loader2, AtSign } from "lucide-react";
-import { useAuth } from "@/contexts/AuthContext";
+import { useAuth, getDashboardPath } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 
 export default function ConfirmUsername() {
@@ -78,7 +78,7 @@ export default function ConfirmUsername() {
       });
 
       await refreshUser();
-      setLocation(user?.accountType === "advertiser" ? "/advertiser-dashboard" : "/earner-dashboard", { replace: true });
+      setLocation(getDashboardPath(user?.accountType), { replace: true });
     } catch (err: any) {
       toast({
         title: "Could not set username",
@@ -198,7 +198,7 @@ export default function ConfirmUsername() {
         <div className="text-center">
           <button
             type="button"
-            onClick={() => setLocation(user?.accountType === "advertiser" ? "/advertiser-dashboard" : "/earner-dashboard", { replace: true })}
+            onClick={() => setLocation(getDashboardPath(user?.accountType), { replace: true })}
             className="text-xs text-muted-foreground hover:text-foreground transition-colors"
           >
             Keep default handle and go to Dashboard &rarr;

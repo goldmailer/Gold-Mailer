@@ -3,12 +3,14 @@ import { Link, useLocation } from "wouter";
 import { Eye, EyeOff, Mail } from "lucide-react";
 import { PublicShell } from "@/components/PublicShell";
 import { PayGigsMark } from "@/components/PayGigsLogo";
-import { useAuth } from "@/contexts/AuthContext";
+import { useAuth, getDashboardPath } from "@/contexts/AuthContext";
 
 const QUERY_ERRORS: Record<string, string> = {
   no_code: "No authorization code was received from Gold-Mailer. Please try again.",
   goldmailer_auth_failed: "Gold-Mailer sign in failed. Please try again.",
   goldmailer_signup_failed: "Could not create your account via Gold-Mailer. Please try again.",
+  goldmailer_not_configured: "Gold-Mailer OAuth is not configured yet. Please contact the administrator or set GOLDMAILER_CLIENT_ID and GOLDMAILER_CLIENT_SECRET.",
+  goldmailer_state_mismatch: "Security check failed during Gold-Mailer sign in. Please try again.",
 };
 
 export default function Login() {
@@ -26,13 +28,12 @@ export default function Login() {
 
   useEffect(() => {
     if (user) {
-      setLocation(user.accountType === "advertiser" ? "/advertiser-dashboard" : "/earner-dashboard", { replace: true });
+      setLocation(getDashboardPath(user.accountType), { replace: true });
     }
   }, [user, setLocation]);
 
   const handleGoldmailerLogin = () => {
-    const redirectUri = `${window.location.origin}/auth/goldmailer/callback`;
-    window.location.href = `/auth/goldmailer/authorize?redirect_uri=${encodeURIComponent(redirectUri)}&state=login`;
+    window.location.href = "/api/auth/goldmailer/start?state=login";
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -53,7 +54,7 @@ export default function Login() {
       }
       if (data.user) {
         login(data.user, data.token);
-        setLocation(data.user.accountType === "advertiser" ? "/advertiser-dashboard" : "/earner-dashboard", { replace: true });
+        setLocation(getDashboardPath(data.user.accountType), { replace: true });
       }
     } catch {
       setError("Network error. Please try again.");
@@ -69,7 +70,7 @@ export default function Login() {
           <div className="flex flex-col items-center text-center mb-6">
             <PayGigsMark className="h-10 w-10 mb-3" />
             <h1 className="text-xl font-extrabold text-foreground">Sign in to PayGigs</h1>
-            <p className="mt-1 text-xs text-muted-foreground">Access your Advertiser or Earner dashboard</p>
+            <p className="mt-1 text-xs text-muted-foreground">Access your Earner, Advertiser, or Freelancer Hiring dashboard</p>
           </div>
 
           {error && (

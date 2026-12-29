@@ -43,6 +43,10 @@ process.on("uncaughtException", (err) => {
 async function startServer() {
   try {
     await ensureUsersSchema();
+    const { ensurePayGigsSchema } = await import("./routes/paygigs");
+    await ensurePayGigsSchema();
+    const { ensureFreelanceMarketplaceSchema } = await import("./routes/freelance-marketplace");
+    await ensureFreelanceMarketplaceSchema();
   } catch (err: any) {
     logger.warn({ err }, "Schema migration warning on startup");
   }

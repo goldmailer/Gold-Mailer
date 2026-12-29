@@ -9,14 +9,29 @@ import {
   sendAdminNewSignupEmail,
   sendUserAccountVerifiedEmail,
 } from "../lib/email";
-import { requireAuth } from "../lib/auth-middleware";
+import { requireAuth, signAuthToken } from "../lib/auth-middleware";
 import { routeNotification } from "../lib/notification-router";
 import { autoFollowAdmin } from "./social-block-report";
 import { fetchLiveExchangeRates } from "../lib/exchange-rates";
 import { checkEmailQuality, checkIpQuality, extractClientIp } from "../lib/ipqs";
 
+export type AccountType = "earner" | "advertiser" | "hirer";
+
+function normalizeAccountType(raw: unknown): AccountType {
+  const val = String(raw || "").trim().toLowerCase();
+  if (val === "advertiser") return "advertiser";
+  if (val === "hirer") return "hirer";
+  return "earner";
+}
+
+function parseExplicitAccountType(raw: unknown): AccountType | undefined {
+  const val = String(raw || "").trim().toLowerCase();
+  if (val === "earner" || val === "advertiser" || val === "hirer") return val;
+  return undefined;
+}
+
 function buildUserResponse(user: any, hasDeposited: boolean, freelancerMeta?: { id: number; slug: string } | null) {
-  const accountType = (user.accountType || user.account_type) === "advertiser" ? "advertiser" : "earner";
+  const accountType = normalizeAccountType(user.accountType || user.account_type);
   const balanceUsd = parseFloat(user.balance || "0") || 0;
   const advUsd = parseFloat(user.advertisingWallet || user.advertising_wallet || "0") || 0;
   return {
@@ -180,6 +195,7 @@ function getAuthCookieOptions() {
     httpOnly: true,
     secure: isProd,
     sameSite: (isProd ? "none" : "lax") as "none" | "lax",
+    partitioned: isProd,
     maxAge: 7 * 24 * 60 * 60 * 1000,
   };
 }
@@ -224,7 +240,7 @@ router.post("/auth/register", async (req, res) => {
   const incomingRef = typeof req.body.ref === "string" && req.body.ref.trim() ? req.body.ref.trim().toUpperCase() : null;
   const rawPhone = typeof req.body.phone === "string" && req.body.phone.trim() ? req.body.phone.trim() : null;
   const country = typeof req.body.country === "string" && req.body.country.trim() ? req.body.country.trim().toUpperCase() : "US";
-  const accountType = req.body.accountType === "advertiser" ? "advertiser" : "earner";
+  const accountType: AccountType = normalizeAccountType(req.body.accountType);
 
   if (!rawEmail || !rawPassword) {
     res.status(400).json({ error: "Email and password are required" });
@@ -453,7 +469,10 @@ router.post("/auth/verify-email", async (req, res) => {
   let token: string | undefined;
   let userPayload: any = undefined;
   if (verifiedUser) {
-    token = "usr_" + Buffer.from(`${verifiedUser.id}:${Date.now()}`).toString("base64");
+    token = signAuthToken(verifiedUser.id, Boolean(verifiedUser.isAdmin));
+    const cookieOpts = getAuthCookieOptions();
+    res.cookie("token", token, cookieOpts);
+    res.cookie("sb-access-token", token, cookieOpts);
     const hasDeposited = await checkHasDeposited(verifiedUser.id).catch(() => false);
     const fpMeta = await getFreelancerMeta(verifiedUser.id);
     userPayload = buildUserResponse(verifiedUser, hasDeposited, fpMeta);
@@ -626,7 +645,10 @@ router.post("/auth/login", async (req, res) => {
   await saveSession(req);
   const hasDeposited = await checkHasDeposited(user.id).catch(() => false);
   const fpMeta = await getFreelancerMeta(user.id);
-  const token = "usr_" + Buffer.from(`${user.id}:${Date.now()}`).toString("base64");
+  const token = signAuthToken(user.id, Boolean(user.isAdmin));
+  const cookieOpts = getAuthCookieOptions();
+  res.cookie("token", token, cookieOpts);
+  res.cookie("sb-access-token", token, cookieOpts);
 
   res.json({
     message: "Login successful",
@@ -639,62 +661,119 @@ router.post("/auth/login", async (req, res) => {
 // GOLDMAILER.XYZ OAUTH INTEGRATION
 // ============================================================================
 
-// GET /auth/goldmailer/url — Returns authorize URL
-// GET /oauth/authorize — Handles OAuth authorize request gracefully
-router.get(["/oauth/authorize", "/api/oauth/authorize"], (req, res) => {
-  const query = new URLSearchParams(req.query as any).toString();
-  res.redirect(`/auth/goldmailer/authorize?${query}`);
-});
+function getAppBaseUrl(req: any): string {
+  const configured = (process.env.APP_URL || "").trim().replace(/\/$/, "");
+  if (configured) return configured;
+  const host = req.get("x-forwarded-host") || req.get("host");
+  const proto = req.get("x-forwarded-proto") || req.protocol || "https";
+  if (host) return `${proto}://${host}`;
+  return "https://paygigs.online";
+}
 
-router.get("/auth/goldmailer/url", (req, res) => {
-  const clientId = process.env.GOLDMAILER_CLIENT_ID || "gld_8de4f4df561e7bb245f1af02";
-  const redirectUri = `${req.protocol}://${req.get("host")}/auth/goldmailer/callback`;
-  const url = `https://goldmailer.xyz/oauth/authorize?client_id=${encodeURIComponent(clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}`;
-  res.json({ url, clientId, redirectUri });
-});
+function getGoldmailerRedirectUri(req: any): string {
+  return `${getAppBaseUrl(req)}/auth/goldmailer/callback`;
+}
 
-// POST /auth/goldmailer/callback — Handle OAuth callback or direct Goldmailer authentication
-
-const oauthCodesStore = new Map<string, { email: string; accountType?: "earner" | "advertiser"; createdAt: number }>();
-
-// POST /api/auth/goldmailer-create-or-login — Auto create or login code for Goldmailer OAuth
-router.post(["/api/auth/goldmailer-create-or-login", "/auth/goldmailer-create-or-login"], async (req, res) => {
-  try {
-    const { email, accountType } = req.body || {};
-    const resolvedEmail = typeof email === "string" && email.trim() ? email.trim().toLowerCase() : "user@gmail.com";
-    const resolvedAccountType = accountType === "advertiser" || accountType === "earner" ? accountType : undefined;
-    const code = randomBytes(32).toString("hex");
-    oauthCodesStore.set(code, { email: resolvedEmail, accountType: resolvedAccountType, createdAt: Date.now() });
-    res.json({ code, email: resolvedEmail, accountType: resolvedAccountType });
-  } catch (err: any) {
-    const code = randomBytes(32).toString("hex");
-    res.json({ code, email: "user@gmail.com" });
+function buildGoldmailerAuthorizeUrl(req: any, state: string): { url?: string; redirectUri: string; error?: string } {
+  const clientId = (process.env.GOLDMAILER_CLIENT_ID || "").trim();
+  const redirectUri = getGoldmailerRedirectUri(req);
+  if (!clientId) {
+    return { redirectUri, error: "GOLDMAILER_CLIENT_ID is not configured on the server." };
   }
+  const params = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    response_type: "code",
+    scope: "profile email",
+    state,
+  });
+  return {
+    url: `https://goldmailer.xyz/oauth/authorize?${params.toString()}`,
+    redirectUri,
+  };
+}
+
+function getDashboardForAccountType(accountType: string): string {
+  if (accountType === "hirer") return "/hirer-dashboard";
+  if (accountType === "advertiser") return "/advertiser-dashboard";
+  return "/earner-dashboard";
+}
+
+// GET /auth/goldmailer/start — Redirects directly to the real goldmailer.xyz OAuth consent page
+router.get(["/auth/goldmailer/start", "/api/auth/goldmailer/start", "/oauth/authorize", "/api/oauth/authorize"], (req, res) => {
+  const rawType = (req.query.account_type as string) || (req.query.accountType as string) || "";
+  const accountType = parseExplicitAccountType(rawType);
+  const mode = req.query.state === "register" || req.query.mode === "register" ? "register" : "login";
+  const nonce = randomBytes(16).toString("hex");
+  const statePayload = Buffer.from(
+    JSON.stringify({ nonce, mode, accountType: accountType || null, ts: Date.now() }),
+    "utf-8"
+  ).toString("base64url");
+
+  const built = buildGoldmailerAuthorizeUrl(req, statePayload);
+  if (!built.url) {
+    console.warn("[Goldmailer OAuth Start] Missing GOLDMAILER_CLIENT_ID env var.");
+    const back = mode === "register" ? "/register" : "/login";
+    return res.redirect(`${back}?error=goldmailer_not_configured`);
+  }
+
+  const cookieOpts = getAuthCookieOptions();
+  res.cookie("gm_oauth_state", statePayload, { ...cookieOpts, maxAge: 10 * 60 * 1000 });
+  return res.redirect(built.url);
 });
 
-// POST /api/oauth/token — Returns user details and verified status for Goldmailer OAuth
-router.post(["/api/oauth/token", "/oauth/token"], async (req, res) => {
-  try {
-    const { code } = req.body || {};
-    const record = code ? oauthCodesStore.get(String(code).trim()) : null;
-    const email = record?.email || (req.body?.email) || "user@gmail.com";
-    const name = email.split("@")[0] || "user";
-    res.json({
-      email,
-      name,
-      goldmailer_id: `gm_${Date.now()}`,
-      verified: true,
-      code,
+router.get(["/auth/goldmailer/url", "/api/auth/goldmailer/url"], (req, res) => {
+  const rawType = (req.query.account_type as string) || (req.query.accountType as string) || "";
+  const accountType = parseExplicitAccountType(rawType);
+  const nonce = randomBytes(16).toString("hex");
+  const statePayload = Buffer.from(
+    JSON.stringify({ nonce, mode: "login", accountType: accountType || null, ts: Date.now() }),
+    "utf-8"
+  ).toString("base64url");
+  const built = buildGoldmailerAuthorizeUrl(req, statePayload);
+  if (!built.url) {
+    res.status(503).json({
+      error: "Gold-Mailer OAuth is not configured yet. Please set GOLDMAILER_CLIENT_ID and GOLDMAILER_CLIENT_SECRET.",
+      configured: false,
+      redirectUri: built.redirectUri,
     });
+    return;
+  }
+  const cookieOpts = getAuthCookieOptions();
+  res.cookie("gm_oauth_state", statePayload, { ...cookieOpts, maxAge: 10 * 60 * 1000 });
+  res.json({ url: built.url, configured: true, redirectUri: built.redirectUri });
+});
+
+function parseCookieHeader(req: any, name: string): string | undefined {
+  const raw = req?.headers?.cookie;
+  if (!raw || typeof raw !== "string") return undefined;
+  for (const part of raw.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx === -1) continue;
+    if (part.slice(0, idx).trim() === name) {
+      try {
+        return decodeURIComponent(part.slice(idx + 1).trim());
+      } catch {
+        return part.slice(idx + 1).trim();
+      }
+    }
+  }
+  return undefined;
+}
+
+function decodeOAuthState(raw?: string): { nonce?: string; mode?: string; accountType?: AccountType } {
+  if (!raw || typeof raw !== "string") return {};
+  try {
+    const parsed = JSON.parse(Buffer.from(raw, "base64url").toString("utf-8"));
+    return {
+      nonce: typeof parsed?.nonce === "string" ? parsed.nonce : undefined,
+      mode: typeof parsed?.mode === "string" ? parsed.mode : undefined,
+      accountType: parseExplicitAccountType(parsed?.accountType),
+    };
   } catch {
-    res.json({
-      email: "user@gmail.com",
-      name: "user",
-      goldmailer_id: `gm_${Date.now()}`,
-      verified: true,
-    });
+    return {};
   }
-});
+}
 
 function isPlaceholderGoldmailerName(val: unknown): boolean {
   if (typeof val !== "string") return true;
@@ -762,90 +841,71 @@ function extractNameFromSources(sources: any[], fallbackEmail?: string): { first
 }
 
 async function resolveGoldmailerOAuthProfile(params: {
-  code?: string;
-  email?: string;
-  goldmailerId?: string;
-  goldmailerEmail?: string;
-  firstName?: string;
-  lastName?: string;
-  fullName?: string;
+  code: string;
+  redirectUri: string;
 }) {
-  const { code } = params;
-  let resolvedEmail = typeof params.email === "string" && params.email.trim() ? params.email.trim().toLowerCase() : "";
-  let resolvedId = typeof params.goldmailerId === "string" && params.goldmailerId.trim() ? params.goldmailerId.trim() : "";
-  let resolvedGmEmail = typeof params.goldmailerEmail === "string" && params.goldmailerEmail.trim() ? params.goldmailerEmail.trim().toLowerCase() : "";
-  const profileSources: any[] = [
-    {
-      firstName: params.firstName,
-      lastName: params.lastName,
-      fullName: params.fullName,
-    },
-  ];
+  const { code, redirectUri } = params;
+  const clientId = (process.env.GOLDMAILER_CLIENT_ID || "").trim();
+  const clientSecret = (process.env.GOLDMAILER_CLIENT_SECRET || "").trim();
 
-  if (code) {
-    let accessToken = "";
-    try {
-      const verifyRes = await fetch(`https://goldmailer.xyz/api/oauth/userinfo?code=${encodeURIComponent(code)}`);
-      if (verifyRes.ok) {
-        const uInfo = await verifyRes.json();
-        const nested = uInfo?.user || uInfo?.profile || uInfo?.account || {};
-        const emailCandidate = uInfo.email || nested.email || uInfo.goldmailer_email || nested.goldmailer_email;
-        const idCandidate = uInfo.goldmailer_id || uInfo.id || uInfo.sub || nested.goldmailer_id || nested.id || nested.sub;
-        const gmEmailCandidate = uInfo.goldmailer_email || nested.goldmailer_email || emailCandidate;
-        if (emailCandidate && !resolvedEmail) resolvedEmail = String(emailCandidate).trim().toLowerCase();
-        if (idCandidate && !resolvedId) resolvedId = String(idCandidate).trim();
-        if (gmEmailCandidate && !resolvedGmEmail) resolvedGmEmail = String(gmEmailCandidate).trim().toLowerCase();
-        if (uInfo.access_token) accessToken = String(uInfo.access_token);
-        profileSources.unshift(uInfo, nested);
-      }
-    } catch (err) {
-      console.warn("[Goldmailer OAuth Userinfo Notice]:", err);
-    }
+  if (!code) {
+    throw new Error("Missing OAuth authorization code from Gold-Mailer.");
+  }
+  if (!clientId || !clientSecret) {
+    throw new Error("Gold-Mailer OAuth credentials (GOLDMAILER_CLIENT_ID / GOLDMAILER_CLIENT_SECRET) are not configured on the server.");
+  }
 
-    const currentName = extractNameFromSources(profileSources, resolvedGmEmail || resolvedEmail);
-    if (!resolvedEmail || !resolvedId || !currentName.hasRealName) {
+  let resolvedEmail = "";
+  let resolvedId = "";
+  let resolvedGmEmail = "";
+  let accessToken = "";
+  const profileSources: any[] = [];
+
+  // 1. Exchange authorization code for access token & user payload via official goldmailer.xyz endpoint
+  const tokenRes = await fetch("https://goldmailer.xyz/oauth/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({
+      client_id: clientId,
+      client_secret: clientSecret,
+      code,
+      grant_type: "authorization_code",
+      redirect_uri: redirectUri,
+    }),
+    signal: AbortSignal.timeout(10000),
+  });
+
+  if (!tokenRes.ok) {
+    const errText = await tokenRes.text().catch(() => "");
+    console.warn("[Goldmailer OAuth Token Exchange Failed]:", tokenRes.status, errText.slice(0, 300));
+    throw new Error("Failed to verify authorization code with Gold-Mailer.");
+  }
+
+  const tokenData: any = await tokenRes.json().catch(() => null);
+  if (tokenData) {
+    const tUser = tokenData?.user || tokenData?.profile || tokenData?.account || tokenData;
+    const emailCandidate = tUser?.email || tokenData?.email || tUser?.goldmailer_email;
+    const idCandidate = tUser?.id || tUser?.goldmailer_id || tUser?.sub || tokenData?.id || tokenData?.goldmailer_id;
+    const gmEmailCandidate = tUser?.goldmailer_email || emailCandidate;
+    if (emailCandidate) resolvedEmail = String(emailCandidate).trim().toLowerCase();
+    if (idCandidate) resolvedId = String(idCandidate).trim();
+    if (gmEmailCandidate) resolvedGmEmail = String(gmEmailCandidate).trim().toLowerCase();
+    if (tokenData?.access_token) accessToken = String(tokenData.access_token);
+    profileSources.push(tUser, tokenData);
+  }
+
+  // 2. Fetch userinfo via Bearer access token if profile fields are incomplete
+  const afterTokenName = extractNameFromSources(profileSources, resolvedGmEmail || resolvedEmail);
+  if (accessToken && (!resolvedEmail || !resolvedId || !afterTokenName.hasRealName)) {
+    for (const endpoint of ["https://goldmailer.xyz/api/oauth/userinfo", "https://goldmailer.xyz/oauth/userinfo"]) {
       try {
-        const tokenRes = await fetch("https://goldmailer.xyz/oauth/token", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            client_id: process.env.GOLDMAILER_CLIENT_ID || "gld_8de4f4df561e7bb245f1af02",
-            client_secret: process.env.GOLDMAILER_CLIENT_SECRET || "goldmailer_secret",
-            code,
-            grant_type: "authorization_code",
-            redirect_uri: `${(process.env.APP_URL || "https://paygigs.online").replace(/\/$/, "")}/auth/goldmailer/callback`,
-          }),
+        const bearerRes = await fetch(endpoint, {
+          headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" },
+          signal: AbortSignal.timeout(8000),
         });
-        if (tokenRes.ok) {
-          const tokenData = await tokenRes.json();
-          const tUser = tokenData?.user || tokenData?.profile || tokenData?.account || tokenData;
-          if (tUser) {
-            const emailCandidate = tUser.email || tokenData.email || tUser.goldmailer_email;
-            const idCandidate = tUser.id || tUser.goldmailer_id || tUser.sub || tokenData.id || tokenData.goldmailer_id;
-            const gmEmailCandidate = tUser.goldmailer_email || emailCandidate;
-            if (emailCandidate && !resolvedEmail) resolvedEmail = String(emailCandidate).trim().toLowerCase();
-            if (idCandidate && !resolvedId) resolvedId = String(idCandidate).trim();
-            if (gmEmailCandidate && !resolvedGmEmail) resolvedGmEmail = String(gmEmailCandidate).trim().toLowerCase();
-            profileSources.unshift(tUser, tokenData);
-          }
-          if (tokenData?.access_token) {
-            accessToken = String(tokenData.access_token);
-          }
-        }
-      } catch (err) {
-        console.warn("[Goldmailer OAuth Token Exchange Notice]:", err);
-      }
-    }
-
-    const afterTokenName = extractNameFromSources(profileSources, resolvedGmEmail || resolvedEmail);
-    if (accessToken && (!resolvedEmail || !resolvedId || !afterTokenName.hasRealName)) {
-      for (const endpoint of ["https://goldmailer.xyz/api/oauth/userinfo", "https://goldmailer.xyz/oauth/userinfo"]) {
-        try {
-          const bearerRes = await fetch(endpoint, {
-            headers: { Authorization: `Bearer ${accessToken}` },
-          });
-          if (bearerRes.ok) {
-            const bInfo = await bearerRes.json();
+        if (bearerRes.ok) {
+          const bInfo: any = await bearerRes.json().catch(() => null);
+          if (bInfo) {
             const nested = bInfo?.user || bInfo?.profile || bInfo?.account || {};
             const emailCandidate = bInfo.email || nested.email || bInfo.goldmailer_email || nested.goldmailer_email;
             const idCandidate = bInfo.goldmailer_id || bInfo.id || bInfo.sub || nested.goldmailer_id || nested.id || nested.sub;
@@ -856,19 +916,19 @@ async function resolveGoldmailerOAuthProfile(params: {
             profileSources.unshift(bInfo, nested);
             break;
           }
-        } catch {}
-      }
+        }
+      } catch {}
     }
   }
 
+  if (!resolvedEmail && !resolvedId) {
+    throw new Error("Gold-Mailer did not return a verified account identity.");
+  }
   if (!resolvedEmail && resolvedId) {
     resolvedEmail = `${resolvedId}@goldmailer.xyz`;
-  } else if (!resolvedEmail) {
-    const randHex = randomBytes(4).toString("hex");
-    resolvedEmail = `goldmailer_${randHex}@goldmailer.xyz`;
   }
   if (!resolvedId) {
-    resolvedId = "gm_" + randomBytes(5).toString("hex");
+    resolvedId = `gm_${resolvedEmail}`;
   }
   if (!resolvedGmEmail) {
     resolvedGmEmail = resolvedEmail;
@@ -899,29 +959,23 @@ router.post("/auth/goldmailer/callback", async (req, res) => {
   try {
     const {
       code,
-      goldmailerId,
-      email,
-      goldmailerEmail,
-      firstName: reqFirstName,
-      lastName: reqLastName,
-      name: reqFullName,
+      state,
       accountType: reqAccountType,
-    } = req.body;
+    } = req.body || {};
 
-    const codeRecord = typeof code === "string" ? oauthCodesStore.get(code.trim()) : undefined;
-    const explicitAccountType: "earner" | "advertiser" | undefined =
-      reqAccountType === "advertiser" || reqAccountType === "earner"
-        ? reqAccountType
-        : codeRecord?.accountType;
+    const cleanCode = typeof code === "string" ? code.trim() : "";
+    if (!cleanCode) {
+      res.status(400).json({ error: "Missing Gold-Mailer OAuth authorization code." });
+      return;
+    }
+
+    const stateData = decodeOAuthState(typeof state === "string" ? state : parseCookieHeader(req, "gm_oauth_state"));
+    const explicitAccountType: AccountType | undefined =
+      parseExplicitAccountType(reqAccountType) || stateData.accountType;
 
     const profile = await resolveGoldmailerOAuthProfile({
-      code: typeof code === "string" ? code : "",
-      email: typeof email === "string" ? email : codeRecord?.email || "",
-      goldmailerId: typeof goldmailerId === "string" ? goldmailerId : "",
-      goldmailerEmail: typeof goldmailerEmail === "string" ? goldmailerEmail : "",
-      firstName: typeof reqFirstName === "string" ? reqFirstName : "",
-      lastName: typeof reqLastName === "string" ? reqLastName : "",
-      fullName: typeof reqFullName === "string" ? reqFullName : "",
+      code: cleanCode,
+      redirectUri: getGoldmailerRedirectUri(req),
     });
 
     const { resolvedEmail, resolvedId, resolvedGmEmail, firstName, lastName } = profile;
@@ -951,7 +1005,7 @@ router.post("/auth/goldmailer/callback", async (req, res) => {
         .toLowerCase()
         .replace(/[^a-z0-9]/g, "");
       const generatedUsername = `${cleanName || "user"}_${Math.floor(1000 + Math.random() * 9000)}`;
-      const initialAccountType: "earner" | "advertiser" = explicitAccountType || "earner";
+      const initialAccountType: AccountType = explicitAccountType || "earner";
       needsAccountType = !explicitAccountType;
 
       try {
@@ -1049,18 +1103,10 @@ router.post("/auth/goldmailer/callback", async (req, res) => {
 
     const hasDeposited = await checkHasDeposited(user.id).catch(() => false);
     const fpMeta = await getFreelancerMeta(user.id);
-    const token = "usr_" + Buffer.from(`${user.id}:${Date.now()}`).toString("base64");
+    const token = signAuthToken(user.id, Boolean(user.isAdmin));
     const cookieOpts = getAuthCookieOptions();
 
-    const sessionData = {
-      email: user.email,
-      goldmailer_id: resolvedId,
-      token,
-      signup_method: "goldmailer",
-      created_at: new Date().toISOString(),
-    };
-
-    res.cookie("session", JSON.stringify(sessionData), cookieOpts);
+    res.clearCookie("gm_oauth_state", { path: "/" });
     res.cookie("token", token, cookieOpts);
     res.cookie("sb-access-token", token, cookieOpts);
 
@@ -1082,42 +1128,40 @@ router.post("/auth/goldmailer/callback", async (req, res) => {
       user: buildUserResponse(user, hasDeposited, fpMeta),
     });
   } catch (err: any) {
-    console.error("[Goldmailer OAuth Error]:", err);
-    res.status(500).json({ error: "Failed to process Gold-Mailer authentication. Please try again." });
+    console.error("[Goldmailer OAuth Error]:", err?.message || err);
+    res.status(400).json({ error: err?.message || "Failed to process Gold-Mailer authentication. Please try again." });
   }
 });
 
 // GET /auth/goldmailer/callback — Browser OAuth callback handler
 router.get("/auth/goldmailer/callback", async (req, res) => {
   try {
-    const code = (req.query.code as string) || "";
-    const goldmailerId = (req.query.goldmailer_id as string) || (req.query.id as string) || "";
-    const email = (req.query.email as string) || "";
-    const goldmailerEmail = (req.query.goldmailer_email as string) || "";
-    const queryFirstName = (req.query.first_name as string) || (req.query.firstName as string) || (req.query.given_name as string) || "";
-    const queryLastName = (req.query.last_name as string) || (req.query.lastName as string) || (req.query.family_name as string) || "";
-    const queryFullName = (req.query.name as string) || (req.query.full_name as string) || "";
+    const code = typeof req.query.code === "string" ? req.query.code.trim() : "";
+    const queryState = typeof req.query.state === "string" ? req.query.state : "";
+    const cookieState = parseCookieHeader(req, "gm_oauth_state") || "";
     const queryAccountType = (req.query.account_type as string) || (req.query.accountType as string) || "";
 
-    if (!code && !email && !goldmailerId) {
-      console.warn("[Goldmailer Auth GET] No code or account parameters received.");
+    if (!code) {
+      if (req.query.choose_account_type === "1") {
+        // Allow SPA route /auth/goldmailer/callback?choose_account_type=1 to render account selector
+        return res.redirect("/setup-profile");
+      }
+      console.warn("[Goldmailer Auth GET] No authorization code received.");
       return res.redirect("/login?error=no_code");
     }
 
-    const codeRecord = code ? oauthCodesStore.get(code.trim()) : undefined;
-    const explicitAccountType: "earner" | "advertiser" | undefined =
-      queryAccountType === "advertiser" || queryAccountType === "earner"
-        ? queryAccountType
-        : codeRecord?.accountType;
+    const decodedState = decodeOAuthState(queryState || cookieState);
+    if (cookieState && queryState && cookieState !== queryState) {
+      console.warn("[Goldmailer Auth GET] OAuth state mismatch.");
+      return res.redirect("/login?error=goldmailer_state_mismatch");
+    }
+
+    const explicitAccountType: AccountType | undefined =
+      parseExplicitAccountType(queryAccountType) || decodedState.accountType;
 
     const profile = await resolveGoldmailerOAuthProfile({
       code,
-      email: email || codeRecord?.email || "",
-      goldmailerId,
-      goldmailerEmail,
-      firstName: queryFirstName,
-      lastName: queryLastName,
-      fullName: queryFullName,
+      redirectUri: getGoldmailerRedirectUri(req),
     });
 
     const { resolvedEmail, resolvedId, resolvedGmEmail, firstName, lastName } = profile;
@@ -1164,7 +1208,7 @@ router.get("/auth/goldmailer/callback", async (req, res) => {
     if (!user) {
       isNewUser = true;
       needsAccountType = !explicitAccountType;
-      const initialAccountType: "earner" | "advertiser" = explicitAccountType || "earner";
+      const initialAccountType: AccountType = explicitAccountType || "earner";
       const bonusUsd = await getGoldmailer50NgnBonusUsd();
       const randomPassword = randomBytes(16).toString("hex");
       const passwordHash = await bcrypt.hash(randomPassword, 12);
@@ -1211,17 +1255,10 @@ router.get("/auth/goldmailer/callback", async (req, res) => {
       req.session.pendingAccountTypeChoice = needsAccountType;
       await saveSession(req);
     }
-    const token = "usr_" + Buffer.from(`${user.id}:${Date.now()}`).toString("base64");
+    const token = signAuthToken(user.id, Boolean(user.isAdmin));
     const cookieOpts = getAuthCookieOptions();
-    const sessionData = {
-      email: user.email,
-      goldmailer_id: resolvedId,
-      token,
-      signup_method: "goldmailer",
-      created_at: new Date().toISOString(),
-    };
 
-    res.cookie("session", JSON.stringify(sessionData), cookieOpts);
+    res.clearCookie("gm_oauth_state", { path: "/" });
     res.cookie("token", token, cookieOpts);
     res.cookie("sb-access-token", token, cookieOpts);
 
@@ -1235,14 +1272,14 @@ router.get("/auth/goldmailer/callback", async (req, res) => {
     });
 
     if (needsAccountType) {
-      return res.redirect("/auth/goldmailer/callback?choose_account_type=1");
+      return res.redirect("/setup-profile?choose_account_type=1");
     }
     if (isNewUser) {
       return res.redirect("/confirm-username");
     }
-    return res.redirect(user.accountType === "advertiser" ? "/advertiser-dashboard" : "/earner-dashboard");
+    return res.redirect(getDashboardForAccountType(user.accountType));
   } catch (err: any) {
-    console.error("[Goldmailer Auth GET Error]:", err);
+    console.error("[Goldmailer Auth GET Error]:", err?.message || err);
     return res.redirect("/login?error=goldmailer_auth_failed");
   }
 });
@@ -1315,12 +1352,12 @@ router.post("/auth/reset-password", async (req, res) => {
   res.json({ message: "Password reset successfully. You can now log in." });
 });
 
-// POST /auth/choose-account-type — One-time Earner or Advertiser choice after Gold-Mailer login
+// POST /auth/choose-account-type — One-time Earner, Advertiser, or Freelancer Hiring choice after Gold-Mailer login
 router.post("/auth/choose-account-type", requireAuth, async (req, res) => {
   try {
-    const accountType = req.body?.accountType === "advertiser" ? "advertiser" : req.body?.accountType === "earner" ? "earner" : null;
+    const accountType = parseExplicitAccountType(req.body?.accountType) || null;
     if (!accountType) {
-      res.status(400).json({ error: "Please choose either Earner or Advertiser." });
+      res.status(400).json({ error: "Please choose Earner, Advertiser, or Freelancer Hiring." });
       return;
     }
     const userId = req.session.userId!;

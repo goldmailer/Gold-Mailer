@@ -103,12 +103,14 @@ export default function JobDetails() {
                   <MessageSquare className="h-4 w-4" /> Message Client to Apply
                 </button>
               ) : (
-                <Link
+                <a
                   href="/freelancer/setup"
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:opacity-90"
                 >
                   Register Freelancer Profile to Apply
-                </Link>
+                </a>
               )}
             </div>
           </div>

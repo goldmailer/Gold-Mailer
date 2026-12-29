@@ -59,8 +59,8 @@ export async function resolveClientIp(req: any): Promise<string> {
 
 // Auto-authenticated CPX redirect / direct URL
 export const getCpxRedirectUrl = (userId: string, email: string = "") => {
-  const cpxAppId = process.env.CPX_APP_ID || "36554";
-  const cpxSecret = process.env.CPX_SECRET || "7pSyJPPfNZYNV2zLirffBdjnTt39SY67";
+  const cpxAppId = process.env.CPX_APP_ID || "";
+  const cpxSecret = process.env.CPX_SECRET || "";
   const cleanUid = encodeURIComponent(String(userId || "1").trim());
   const cpxHash =
     process.env.CPX_HASH ||
@@ -140,7 +140,7 @@ router.get(["/surveys/config", "/api/surveys/config"], async (req: any, res: any
       if (uRes.rows.length) userEmail = uRes.rows[0].email || "";
     } catch {}
   }
-  const cpxSecret = process.env.CPX_SECRET || "7pSyJPPfNZYNV2zLirffBdjnTt39SY67";
+  const cpxSecret = process.env.CPX_SECRET || "";
   const cpxHash = crypto.createHash("md5").update(`${userId}-${cpxSecret}`).digest("hex");
   return res.json({
     userId,
@@ -175,8 +175,8 @@ const handleFetchLiveSurveys = async (req: any, res: any) => {
       } catch {}
     }
 
-    const cpxAppId = process.env.CPX_APP_ID || "36554";
-    const cpxSecret = process.env.CPX_SECRET || "7pSyJPPfNZYNV2zLirffBdjnTt39SY67";
+    const cpxAppId = process.env.CPX_APP_ID || "";
+    const cpxSecret = process.env.CPX_SECRET || "";
     const cpxHash =
       process.env.CPX_HASH ||
       crypto.createHash("md5").update(`${userId}-${cpxSecret}`).digest("hex");
@@ -244,7 +244,7 @@ const handleFetchLiveSurveys = async (req: any, res: any) => {
           title: s.title || `${category} Survey #${sId.slice(-4) || idx + 1}`,
           category,
           reward: `$${payoutUsd.toFixed(2)}`,
-          time: `${loi} mins`,
+          time: loi === 1 ? "1 min" : `${loi} mins`,
           durationMinutes: loi,
           rating: Number(s.statistics_rating_avg) || 4.8,
           provider: "CPX",

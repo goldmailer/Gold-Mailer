@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { PublicShell } from "@/components/PublicShell";
 import { DiamondIcon } from "@/components/PayGigsLogo";
-import { useAuth } from "@/contexts/AuthContext";
+import { useAuth, getDashboardPath } from "@/contexts/AuthContext";
 import { formatCurrency, formatDiamonds } from "@/lib/paygigs-api";
 
 interface PublicStatsResponse {
@@ -67,9 +67,15 @@ export default function MarketplaceHome() {
     (item) => statsData?.toggles?.[item.key] && typeof statsData?.stats?.[item.key] === "number"
   );
 
-  const postJobHref = user?.accountType === "advertiser" ? "/post-job" : "/register?type=advertiser&next=/post-job";
-  const postTaskHref = user?.accountType === "advertiser" ? "/post-task" : "/register?type=advertiser&next=/post-task";
-  const startEarningHref = user ? (user.accountType === "advertiser" ? "/advertiser-dashboard" : "/earner-dashboard") : "/register?type=earner";
+  const postJobHref =
+    user?.accountType === "advertiser" || user?.accountType === "hirer" || user?.isAdmin
+      ? "/post-job"
+      : "/register?type=hirer&next=/post-job";
+  const postTaskHref =
+    user?.accountType === "advertiser" || user?.isAdmin
+      ? "/post-task"
+      : "/register?type=advertiser&next=/post-task";
+  const startEarningHref = user ? getDashboardPath(user.accountType) : "/register?type=earner";
 
   return (
     <PublicShell>
@@ -88,13 +94,15 @@ export default function MarketplaceHome() {
 
             {/* 4 Required Hero Action Buttons */}
             <div className="mt-7 grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:items-center sm:justify-center">
-              <Link
+              <a
                 href="/freelancers"
+                target="_blank"
+                rel="noopener noreferrer"
                 className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-primary px-4 py-2.5 text-xs sm:text-sm font-bold text-primary-foreground shadow-sm transition-opacity hover:opacity-90"
               >
                 <Users className="h-4 w-4" />
                 Hire a Freelancer
-              </Link>
+              </a>
               <Link
                 href={postJobHref}
                 className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-primary/35 bg-card px-4 py-2.5 text-xs sm:text-sm font-bold text-foreground transition-colors hover:bg-secondary"
@@ -191,12 +199,14 @@ export default function MarketplaceHome() {
             <div className="pg-card p-6 text-center">
               <p className="text-sm font-semibold text-foreground">No freelancers yet</p>
               <p className="mt-1 text-xs text-muted-foreground">Be the first professional to create a public freelancer profile on PayGigs.</p>
-              <Link
+              <a
                 href="/freelancer/setup"
+                target="_blank"
+                rel="noopener noreferrer"
                 className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground hover:opacity-90"
               >
                 Register Freelancer Profile
-              </Link>
+              </a>
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -341,14 +351,20 @@ export default function MarketplaceHome() {
         <section className="pg-card p-6 sm:p-8 text-center bg-gradient-to-r from-sky-500/10 via-sky-400/5 to-sky-500/10">
           <h2 className="text-xl font-extrabold text-foreground">Ready to grow or earn on PayGigs?</h2>
           <p className="mt-2 text-xs sm:text-sm text-muted-foreground max-w-xl mx-auto">
-            Create a separate Advertiser / Hire account to post jobs and social media tasks, or choose an Earner account to complete online gigs.
+            Choose an Earner account to complete gigs, an Advertiser account for social tasks, or a Freelancer Hiring account to hire talent.
           </p>
           <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
             <Link
-              href="/register?type=advertiser"
+              href="/register?type=hirer"
               className="rounded-xl bg-primary px-4 py-2.5 text-xs sm:text-sm font-bold text-primary-foreground hover:opacity-90"
             >
-              Join to Hire &amp; Advertise
+              Hire Freelancers
+            </Link>
+            <Link
+              href="/register?type=advertiser"
+              className="rounded-xl border border-primary/40 bg-card px-4 py-2.5 text-xs sm:text-sm font-bold text-primary hover:bg-secondary"
+            >
+              Advertise Tasks
             </Link>
             <Link
               href="/register?type=earner"

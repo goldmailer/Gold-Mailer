@@ -12,10 +12,11 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
-import { useAuth } from "@/contexts/AuthContext";
+import { useAuth, getDashboardPath } from "@/contexts/AuthContext";
 import { PayGigsLogo } from "@/components/PayGigsLogo";
 import { CountrySelect } from "@/components/CountrySelect";
 import { AutocompleteChips } from "@/components/AutocompleteChips";
+import { SkillsTagSelector } from "@/components/SkillsTagSelector";
 import { FREELANCE_CATEGORIES, pgFetch, safeExternalUrl } from "@/lib/paygigs-api";
 import { getCountryFlag, getCountryInfo } from "@/lib/countries";
 import {
@@ -52,6 +53,7 @@ interface DraftState {
   title: string;
   category: string;
   skills: string[];
+  skillIds?: number[];
   tools: string[];
   bio: string;
   experience: string;
@@ -71,6 +73,7 @@ const emptyDraft = (defaultCountry = "US", defaultCurrency = "USD"): DraftState 
   title: "",
   category: "",
   skills: [],
+  skillIds: [],
   tools: [],
   bio: "",
   experience: "",
@@ -141,8 +144,7 @@ export default function FreelancerSetup() {
   const newPortInputRef = useRef<HTMLInputElement | null>(null);
   const [uploadingNewPort, setUploadingNewPort] = useState(false);
 
-  const dashboardHref =
-    user?.accountType === "advertiser" ? "/advertiser-dashboard" : "/earner-dashboard";
+  const dashboardHref = getDashboardPath(user?.accountType);
 
   // Load existing server profile (if editing) — never overwrite non-empty local draft silently
   useEffect(() => {
@@ -270,7 +272,7 @@ export default function FreelancerSetup() {
       title: "Draft saved",
       description: "You can continue setting up your freelancer profile anytime.",
     });
-    setLocation(dashboardHref);
+    setLocation(user?.hasFreelancerProfile ? "/freelancer/dashboard" : dashboardHref);
   };
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -400,22 +402,29 @@ export default function FreelancerSetup() {
         }),
       });
 
+      if (Array.isArray(draft.skillIds) && draft.skillIds.length > 0) {
+        await pgFetch("/api/mp/freelancer/profile", {
+          method: "PATCH",
+          body: JSON.stringify({
+            headline: draft.title.trim(),
+            skillIds: draft.skillIds,
+            hourlyRate: draft.hourlyRate.trim() ? Number(draft.hourlyRate) : undefined,
+            isOnline: true,
+          }),
+        }).catch(() => {});
+      }
+
       try {
         localStorage.removeItem(DRAFT_KEY);
       } catch {}
 
       await refreshUser?.().catch(() => {});
 
-      const slugOrId = res?.freelancer?.slug || res?.freelancer?.id;
       toast({
         title: "Freelancer profile published",
         description: "Your profile is now live on PayGigs.",
       });
-      if (slugOrId) {
-        setLocation(`/freelancers/${encodeURIComponent(String(slugOrId))}`);
-      } else {
-        setLocation("/freelancers");
-      }
+      setLocation("/freelancer/dashboard");
     } catch (err: any) {
       setStepError(err?.message || "Could not publish profile. Please try again.");
     } finally {
@@ -606,15 +615,15 @@ export default function FreelancerSetup() {
                   </p>
                 </div>
 
-                <AutocompleteChips
-                  label="Core skills"
-                  values={draft.skills}
-                  onChange={(next) => update("skills", next)}
-                  suggestions={ALL_SKILLS}
-                  recommended={recommendedSkills}
-                  placeholder="Try typing 'web', 'design', 'video', 'seo'..."
-                  max={15}
-                  helperText="Add up to 15 skills. No duplicates allowed."
+                <SkillsTagSelector
+                  selectedIds={Array.isArray(draft.skillIds) ? draft.skillIds : []}
+                  onChange={(ids, selectedSkills) => {
+                    update("skillIds", ids);
+                    update("skills", selectedSkills.map((s) => s.name));
+                  }}
+                  maxSkills={15}
+                  label="Core skills (searchable catalog)"
+                  placeholder="Try typing 'React', 'Logo', 'SEO', 'Video'..."
                 />
 
                 <div className="border-t border-border pt-5">

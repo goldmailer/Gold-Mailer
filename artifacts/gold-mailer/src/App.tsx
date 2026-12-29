@@ -1,7 +1,6 @@
 import { useEffect, useRef } from "react";
-import { useAuth } from "@/contexts/AuthContext";
+import { useAuth, getDashboardPath } from "@/contexts/AuthContext";
 import { useLocation } from "wouter";
-import GoldmailerAuthorize from "@/pages/GoldmailerAuthorize";
 import GoldmailerCallback from "@/pages/GoldmailerCallback";
 import AdminEmail from "@/pages/AdminEmail";
 import { Switch, Route, Router as WouterRouter } from "wouter";
@@ -10,7 +9,15 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
-import { ProtectedRoute, AdvertiserRoute, EarnerRoute, AdminRoute } from "@/components/ProtectedRoute";
+import {
+  ProtectedRoute,
+  AdvertiserRoute,
+  HirerRoute,
+  AdvertiserOrHirerRoute,
+  MessagingRoute,
+  EarnerRoute,
+  AdminRoute,
+} from "@/components/ProtectedRoute";
 import { PageErrorBoundary } from "@/components/PageErrorBoundary";
 import { setAuthTokenGetter } from "@workspace/api-client-react";
 
@@ -65,6 +72,8 @@ import ConfirmUsername from "@/pages/ConfirmUsername";
 import Analysis from "@/pages/Analysis";
 import RatePopup from "@/components/RatePopup";
 import AdvertiserDashboard from "@/pages/AdvertiserDashboard";
+import HirerDashboard from "@/pages/HirerDashboard";
+import FreelancerDashboard from "@/pages/FreelancerDashboard";
 import EarnerDashboard from "@/pages/EarnerDashboard";
 import Freelancers from "@/pages/Freelancers";
 import FreelancerProfile from "@/pages/FreelancerProfile";
@@ -80,6 +89,12 @@ import FollowersList from "@/pages/FollowersList";
 import ReviewsPage from "@/pages/ReviewsPage";
 import WalletDiamonds from "@/pages/WalletDiamonds";
 import SupportPage from "@/pages/SupportPage";
+import ProjectsMarketplace from "@/pages/ProjectsMarketplace";
+import PostProject from "@/pages/PostProject";
+import ContestsMarketplace from "@/pages/ContestsMarketplace";
+import ProjectWorkspace from "@/pages/ProjectWorkspace";
+import MembershipPlans from "@/pages/MembershipPlans";
+import AdminMarketplace from "@/pages/AdminMarketplace";
 
 function FreelancerSetupRedirect() {
   const [, setLocation] = useLocation();
@@ -89,15 +104,20 @@ function FreelancerSetupRedirect() {
   return null;
 }
 
+function RealGoldmailerStartRedirect() {
+  useEffect(() => {
+    const query = typeof window !== "undefined" ? window.location.search : "";
+    window.location.replace(`/api/auth/goldmailer/start${query}`);
+  }, []);
+  return null;
+}
+
 function DashboardRedirect() {
   const { user } = useAuth();
   const [, setLocation] = useLocation();
   useEffect(() => {
     if (!user) return;
-    setLocation(
-      user.accountType === "advertiser" ? "/advertiser-dashboard" : "/earner-dashboard",
-      { replace: true }
-    );
+    setLocation(getDashboardPath(user.accountType), { replace: true });
   }, [user, setLocation]);
   return null;
 }
@@ -121,8 +141,8 @@ function Router() {
       <Route path="/auth" component={Login} />
       <Route path="/verify-email" component={VerifyEmail} />
       <Route path="/auth/goldmailer/callback" component={GoldmailerCallback} />
-      <Route path="/auth/goldmailer/authorize" component={GoldmailerAuthorize} />
-      <Route path="/oauth/authorize" component={GoldmailerAuthorize} />
+      <Route path="/auth/goldmailer/authorize" component={RealGoldmailerStartRedirect} />
+      <Route path="/oauth/authorize" component={RealGoldmailerStartRedirect} />
       <Route path="/forgot-password" component={ForgotPassword} />
       <Route path="/reset-password" component={ResetPassword} />
       <Route path="/profile/:id/followers">
@@ -241,6 +261,9 @@ function Router() {
       <Route path="/advertiser-dashboard">
         <AdvertiserRoute><AdvertiserDashboard /></AdvertiserRoute>
       </Route>
+      <Route path="/hirer-dashboard">
+        <HirerRoute><HirerDashboard /></HirerRoute>
+      </Route>
       <Route path="/earner-dashboard">
         <EarnerRoute><EarnerDashboard /></EarnerRoute>
       </Route>
@@ -263,7 +286,7 @@ function Router() {
         <EarnerRoute><Surveys /></EarnerRoute>
       </Route>
       <Route path="/deposit">
-        <AdvertiserRoute><Deposit /></AdvertiserRoute>
+        <AdvertiserOrHirerRoute><Deposit /></AdvertiserOrHirerRoute>
       </Route>
       <Route path="/withdraw">
         <EarnerRoute><Withdraw /></EarnerRoute>
@@ -281,7 +304,7 @@ function Router() {
         <ProtectedRoute><ReviewsPage /></ProtectedRoute>
       </Route>
       <Route path="/messages">
-        <ProtectedRoute><Messages /></ProtectedRoute>
+        <MessagingRoute><Messages /></MessagingRoute>
       </Route>
       <Route path="/settings">
         <ProtectedRoute><Settings /></ProtectedRoute>
@@ -302,19 +325,33 @@ function Router() {
 
       <Route path="/freelancers" component={Freelancers} />
       <Route path="/freelancers/:id" component={FreelancerProfile} />
+      <Route path="/freelancer/dashboard">
+        <ProtectedRoute><FreelancerDashboard /></ProtectedRoute>
+      </Route>
       <Route path="/freelancer/setup">
         <ProtectedRoute><FreelancerSetup /></ProtectedRoute>
       </Route>
       <Route path="/register-freelancer">
         <ProtectedRoute><FreelancerSetupRedirect /></ProtectedRoute>
       </Route>
+      <Route path="/projects" component={ProjectsMarketplace} />
+      <Route path="/projects/:id" component={ProjectsMarketplace} />
+      <Route path="/post-project">
+        <HirerRoute><PostProject /></HirerRoute>
+      </Route>
+      <Route path="/contests" component={ContestsMarketplace} />
+      <Route path="/contests/:id" component={ContestsMarketplace} />
+      <Route path="/workspace/:id">
+        <ProtectedRoute><ProjectWorkspace /></ProtectedRoute>
+      </Route>
+      <Route path="/freelancer/plans" component={MembershipPlans} />
       <Route path="/jobs" component={Jobs} />
       <Route path="/jobs/:id" component={JobDetails} />
       <Route path="/post-job">
-        <AdvertiserRoute><PostJob /></AdvertiserRoute>
+        <AdvertiserOrHirerRoute><PostJob /></AdvertiserOrHirerRoute>
       </Route>
       <Route path="/my-jobs">
-        <AdvertiserRoute><MyJobs /></AdvertiserRoute>
+        <AdvertiserOrHirerRoute><MyJobs /></AdvertiserOrHirerRoute>
       </Route>
       <Route path="/tasks" component={PublicTasks} />
       <Route path="/tasks/:id" component={TaskDetails} />
@@ -355,6 +392,9 @@ function Router() {
       <Route path="/admin-login" component={AdminLogin} />
       <Route path="/admin/email">
         <AdminRoute><AdminEmail /></AdminRoute>
+      </Route>
+      <Route path="/admin/marketplace">
+        <AdminRoute><AdminMarketplace /></AdminRoute>
       </Route>
       <Route path="/admin">
         <AdminRoute><Admin /></AdminRoute>
@@ -527,13 +567,13 @@ const ROUTE_SEO_META: Record<string, { title: string; description: string; canon
   "/register": {
     title: "Create Your Free Account | PayGigs",
     description:
-      "Join PayGigs as an Advertiser / Hire account or an Earner account. Hire freelancers, post jobs, or earn from tasks.",
+      "Join PayGigs to earn from tasks, advertise campaigns, or hire skilled freelancers online.",
     canonicalPath: "/register",
   },
   "/signup": {
     title: "Create Your Free Account | PayGigs",
     description:
-      "Join PayGigs as an Advertiser / Hire account or an Earner account. Hire freelancers, post jobs, or earn from tasks.",
+      "Join PayGigs to earn from tasks, advertise campaigns, or hire skilled freelancers online.",
     canonicalPath: "/register",
   },
   "/terms": {

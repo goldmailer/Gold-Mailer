@@ -57,6 +57,8 @@ export default function WalletDiamonds() {
   const [submitting, setSubmitting] = useState(false);
 
   const isAdvertiser = user?.accountType === "advertiser";
+  const isHirer = user?.accountType === "hirer";
+  const isSpendWallet = isAdvertiser || isHirer;
 
   const loadWallet = useCallback(async () => {
     setLoading(true);
@@ -170,11 +172,19 @@ export default function WalletDiamonds() {
 
   return (
     <DashboardLayout
-      title={isAdvertiser ? "Advertiser Wallet" : "Earner Diamonds Wallet"}
+      title={
+        isHirer
+          ? "Freelancer Hiring Wallet"
+          : isAdvertiser
+            ? "Advertiser Wallet"
+            : "Earner Diamonds Wallet"
+      }
       subtitle={
-        isAdvertiser
-          ? "Manage your advertising Diamonds balance for posting social media tasks."
-          : "View your Diamonds balance, local currency value, and payout history."
+        isHirer
+          ? "Manage your balance for hiring freelancers and posting jobs."
+          : isAdvertiser
+            ? "Manage your advertising Diamonds balance for posting social media tasks."
+            : "View your Diamonds balance, local currency value, and payout history."
       }
     >
       {loading || !data ? (
@@ -185,11 +195,11 @@ export default function WalletDiamonds() {
         <div className="space-y-6">
           {/* Primary Wallet Card (STRICTLY separated by account type) */}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {isAdvertiser ? (
+            {isSpendWallet ? (
               <div className="pg-card p-6 space-y-4">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
-                    Advertising Balance
+                    {isHirer ? "Hiring Balance" : "Advertising Balance"}
                   </span>
                   <DiamondIcon className="h-5 w-5" />
                 </div>
@@ -216,10 +226,10 @@ export default function WalletDiamonds() {
                     Add Funds
                   </Link>
                   <Link
-                    href="/post-task"
+                    href={isHirer ? "/post-job" : "/post-task"}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-4 py-2 text-xs font-bold text-foreground hover:bg-muted"
                   >
-                    Post a Task
+                    {isHirer ? "Post a Job" : "Post a Task"}
                   </Link>
                 </div>
               </div>
@@ -281,12 +291,14 @@ export default function WalletDiamonds() {
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <Link
-                    href="/messages"
+                  <a
+                    href="/freelancer/dashboard"
+                    target="_blank"
+                    rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-4 py-2 text-xs font-bold text-foreground hover:bg-muted"
                   >
-                    View Contracts
-                  </Link>
+                    Freelancer Dashboard
+                  </a>
                   <Link
                     href="/withdraw"
                     className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:opacity-90"
@@ -342,7 +354,7 @@ export default function WalletDiamonds() {
           </div>
 
           {/* Direct Diamond Withdrawal Request Form (Earner only) */}
-          {!isAdvertiser && (
+          {!isSpendWallet && (
             <section className="pg-card p-6 space-y-4">
               <div className="flex items-center gap-2">
                 <Wallet className="h-5 w-5 text-primary" />

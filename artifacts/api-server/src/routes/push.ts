@@ -127,11 +127,11 @@ router.post("/push/test", requireAuth, async (req, res) => {
     const userId = req.session.userId!;
     const endpoint = String(req.body?.endpoint || "").trim();
     const testPayload = {
-      title: "TaskNest Push Notifications Active!",
+      title: "PayGigs Push Notifications Active!",
       body: "You will now receive instant alerts for new paid tasks, microjobs, surveys, and account updates.",
       url: "/tasks",
       category: "announcement" as const,
-      tag: `tasknest-test-${userId}-${Date.now()}`,
+      tag: `paygigs-test-${userId}-${Date.now()}`,
     };
 
     if (endpoint) {

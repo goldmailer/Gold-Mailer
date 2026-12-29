@@ -279,15 +279,15 @@ router.post(["/admin/email-settings/test", "/email-settings/test"], requireAdmin
       return;
     }
 
-    const testSubject = `TaskNest Email Provider Test (${new Date().toLocaleTimeString()})`;
+    const testSubject = `PayGigs Email Provider Test (${new Date().toLocaleTimeString()})`;
     const testHtml = `
       <div style="font-family: Arial, sans-serif; background-color: #0a0a0a; color: #ffffff; padding: 24px; border-radius: 12px; border: 1px solid #262626;">
         <div style="display: flex; align-items: center; margin-bottom: 16px;">
-          <div style="width: 36px; height: 36px; border-radius: 8px; background: #00ff88; color: #000; font-weight: 900; line-height: 36px; text-align: center; margin-right: 12px;">TN</div>
-          <h2 style="margin: 0; color: #00ff88;">TaskNest Test Email</h2>
+          <div style="width: 36px; height: 36px; border-radius: 8px; background: #00ff88; color: #000; font-weight: 900; line-height: 36px; text-align: center; margin-right: 12px;">PG</div>
+          <h2 style="margin: 0; color: #00ff88;">PayGigs Test Email</h2>
         </div>
         <p style="color: #d4d4d8; font-size: 14px; line-height: 1.6;">
-          This is a live test email from your TaskNest 3-provider email failover system (Brevo → Resend → SMTP).
+          This is a live test email from your PayGigs 3-provider email failover system (Brevo → Resend → SMTP).
         </p>
         <div style="background: #141414; border: 1px solid #333; border-radius: 8px; padding: 14px; margin: 16px 0;">
           <p style="margin: 4px 0; font-size: 13px;"><strong>Provider Mode:</strong> ${requestedProvider ? requestedProvider.toUpperCase() : "Auto (Active + Failover)"}</p>
@@ -303,28 +303,28 @@ router.post(["/admin/email-settings/test", "/email-settings/test"], requireAdmin
         to: toEmail,
         subject: testSubject,
         html: testHtml,
-        text: `TaskNest Live Email Test dispatched via Brevo to ${toEmail}`,
+        text: `PayGigs Live Email Test dispatched via Brevo to ${toEmail}`,
       });
     } else if (requestedProvider === "resend") {
       result = await sendWithResend({
         to: toEmail,
         subject: testSubject,
         html: testHtml,
-        text: `TaskNest Live Email Test dispatched via Resend to ${toEmail}`,
+        text: `PayGigs Live Email Test dispatched via Resend to ${toEmail}`,
       });
     } else if (requestedProvider === "smtp") {
       result = await sendWithSmtp({
         to: toEmail,
         subject: testSubject,
         html: testHtml,
-        text: `TaskNest Live Email Test dispatched via SMTP to ${toEmail}`,
+        text: `PayGigs Live Email Test dispatched via SMTP to ${toEmail}`,
       });
     } else {
       result = await sendEmail({
         to: toEmail,
         subject: testSubject,
         html: testHtml,
-        text: `TaskNest Live Email Test to ${toEmail}`,
+        text: `PayGigs Live Email Test to ${toEmail}`,
       });
     }
 

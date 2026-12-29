@@ -380,7 +380,7 @@ router.post("/tasks/submit", requireEarner, async (req, res) => {
     success: true,
     autoApproved: false,
     status: "submitted",
-    message: "Proof submitted successfully! TaskNest AI is verifying your screenshot in the background.",
+    message: "Proof submitted successfully! PayGigs AI is verifying your screenshot in the background.",
     submission: inserted[0],
   });
 

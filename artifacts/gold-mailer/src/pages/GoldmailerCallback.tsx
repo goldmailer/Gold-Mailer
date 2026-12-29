@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
-import { useAuth } from "@/contexts/AuthContext";
+import { useAuth, getDashboardPath, type AccountType } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
-import { Mail, RefreshCw, CheckCircle2, AlertCircle, Briefcase, Coins } from "lucide-react";
+import { Mail, RefreshCw, CheckCircle2, AlertCircle, Briefcase, Coins, Megaphone, Users, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { convertUsdToLocal, getLiveUsdToNgnRate } from "@/lib/currency";
 
@@ -11,6 +11,7 @@ export default function GoldmailerCallback() {
   const { user, login } = useAuth();
   const { toast } = useToast();
   const [status, setStatus] = useState<"loading" | "choose_type" | "success" | "error">("loading");
+  const [showHireOptions, setShowHireOptions] = useState(false);
   const [savingType, setSavingType] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [needsUsername, setNeedsUsername] = useState(false);
@@ -20,7 +21,7 @@ export default function GoldmailerCallback() {
       setLocation("/confirm-username", { replace: true });
       return;
     }
-    setLocation(accountType === "advertiser" ? "/advertiser-dashboard" : "/earner-dashboard", { replace: true });
+    setLocation(getDashboardPath(accountType), { replace: true });
   };
 
   useEffect(() => {
@@ -33,23 +34,17 @@ export default function GoldmailerCallback() {
     const handleAuth = async () => {
       try {
         const code = params.get("code") || "";
-        const goldmailerId = params.get("goldmailer_id") || params.get("id") || "";
-        const email = params.get("email") || "";
-        const goldmailerEmail = params.get("goldmailer_email") || email;
-        const firstName = params.get("first_name") || params.get("firstName") || params.get("given_name") || "";
-        const lastName = params.get("last_name") || params.get("lastName") || params.get("family_name") || "";
-        const name = params.get("name") || params.get("full_name") || "";
+        const state = params.get("state") || "";
         const queryAccountType = params.get("account_type") || params.get("accountType") || "";
         const storedAccountType = sessionStorage.getItem("pendingAccountType") || "";
-        const accountType =
-          queryAccountType === "advertiser" || queryAccountType === "earner"
-            ? queryAccountType
-            : storedAccountType === "advertiser" || storedAccountType === "earner"
-              ? storedAccountType
-              : "";
+        const candidate = queryAccountType || storedAccountType;
+        const accountType: AccountType | "" =
+          candidate === "advertiser" || candidate === "hirer" || candidate === "earner"
+            ? candidate
+            : "";
 
-        if (!code && !email && !goldmailerId) {
-          throw new Error("No authorization code or account parameters received.");
+        if (!code) {
+          throw new Error("No authorization code was received from Gold-Mailer.");
         }
 
         const res = await fetch("/api/auth/goldmailer/callback", {
@@ -58,14 +53,8 @@ export default function GoldmailerCallback() {
           credentials: "include",
           body: JSON.stringify({
             code,
-            goldmailerId,
-            email,
-            goldmailerEmail,
-            firstName,
-            lastName,
-            name,
+            state: state || undefined,
             accountType: accountType || undefined,
-            autoCreate: true,
           }),
         });
 
@@ -75,7 +64,6 @@ export default function GoldmailerCallback() {
         }
 
         sessionStorage.removeItem("pendingAccountType");
-        localStorage.setItem("session", JSON.stringify({ email: data.user.email, signup_method: "goldmailer" }));
         login(data.user, data.token);
 
         const ngnRate = getLiveUsdToNgnRate() || 1328.78;
@@ -114,7 +102,7 @@ export default function GoldmailerCallback() {
     handleAuth();
   }, [login, setLocation, toast]);
 
-  const handleChooseAccountType = async (accountType: "earner" | "advertiser") => {
+  const handleChooseAccountType = async (accountType: AccountType) => {
     setSavingType(true);
     setErrorMsg("");
     try {
@@ -170,10 +158,12 @@ export default function GoldmailerCallback() {
         {status === "choose_type" && (
           <div className="space-y-4 text-left">
             <div className="text-center space-y-1">
-              <h1 className="text-xl font-bold text-foreground">Choose Your Account Type</h1>
+              <h1 className="text-xl font-bold text-foreground">
+                {showHireOptions ? "Choose Hiring Account" : "Choose Earn or Hire"}
+              </h1>
               <p className="text-xs text-muted-foreground">
                 {user?.email ? `Signed in as ${user.email}. ` : ""}
-                Select how you want to use PayGigs (chosen once to keep dashboards separate).
+                Your account type is saved permanently so dashboards stay completely separate.
               </p>
             </div>
 
@@ -183,43 +173,95 @@ export default function GoldmailerCallback() {
               </div>
             )}
 
-            <button
-              type="button"
-              disabled={savingType}
-              onClick={() => handleChooseAccountType("earner")}
-              className="w-full rounded-xl border border-border bg-background/60 p-4 text-left transition-all hover:border-primary/60 hover:bg-secondary/50 disabled:opacity-50"
-            >
-              <div className="flex items-start gap-3">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
-                  <Coins className="h-4.5 w-4.5" />
-                </div>
-                <div>
-                  <div className="text-sm font-bold text-foreground">Earner Account</div>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    Complete social media tasks, surveys, and jobs to earn Diamonds and withdraw.
-                  </p>
-                </div>
-              </div>
-            </button>
+            {!showHireOptions ? (
+              <div className="space-y-3">
+                <button
+                  type="button"
+                  disabled={savingType}
+                  onClick={() => handleChooseAccountType("earner")}
+                  className="w-full rounded-xl border border-border bg-background/60 p-4 text-left transition-all hover:border-primary/60 hover:bg-secondary/50 disabled:opacity-50"
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
+                      <Coins className="h-4.5 w-4.5" />
+                    </div>
+                    <div>
+                      <div className="text-sm font-bold text-foreground">Earn</div>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        Create an Earner account to complete social media tasks, surveys, and jobs.
+                      </p>
+                    </div>
+                  </div>
+                </button>
 
-            <button
-              type="button"
-              disabled={savingType}
-              onClick={() => handleChooseAccountType("advertiser")}
-              className="w-full rounded-xl border border-border bg-background/60 p-4 text-left transition-all hover:border-primary/60 hover:bg-secondary/50 disabled:opacity-50"
-            >
-              <div className="flex items-start gap-3">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
-                  <Briefcase className="h-4.5 w-4.5" />
-                </div>
-                <div>
-                  <div className="text-sm font-bold text-foreground">Advertiser / Hire Account</div>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    Post social media tasks and jobs, advertise your links, and hire freelancers.
-                  </p>
-                </div>
+                <button
+                  type="button"
+                  disabled={savingType}
+                  onClick={() => setShowHireOptions(true)}
+                  className="w-full rounded-xl border border-border bg-background/60 p-4 text-left transition-all hover:border-primary/60 hover:bg-secondary/50 disabled:opacity-50"
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
+                      <Briefcase className="h-4.5 w-4.5" />
+                    </div>
+                    <div>
+                      <div className="text-sm font-bold text-foreground">Hire</div>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        Choose Advertiser Account (social tasks &amp; jobs) or Freelancer Hiring Account.
+                      </p>
+                    </div>
+                  </div>
+                </button>
               </div>
-            </button>
+            ) : (
+              <div className="space-y-3">
+                <button
+                  type="button"
+                  onClick={() => setShowHireOptions(false)}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" /> Back
+                </button>
+
+                <button
+                  type="button"
+                  disabled={savingType}
+                  onClick={() => handleChooseAccountType("advertiser")}
+                  className="w-full rounded-xl border border-border bg-background/60 p-4 text-left transition-all hover:border-primary/60 hover:bg-secondary/50 disabled:opacity-50"
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
+                      <Megaphone className="h-4.5 w-4.5" />
+                    </div>
+                    <div>
+                      <div className="text-sm font-bold text-foreground">Create Advertiser Account</div>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        For posting social tasks and jobs for earners.
+                      </p>
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={savingType}
+                  onClick={() => handleChooseAccountType("hirer")}
+                  className="w-full rounded-xl border border-border bg-background/60 p-4 text-left transition-all hover:border-primary/60 hover:bg-secondary/50 disabled:opacity-50"
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
+                      <Users className="h-4.5 w-4.5" />
+                    </div>
+                    <div>
+                      <div className="text-sm font-bold text-foreground">Create Freelancer Hiring Account</div>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        For browsing, hiring, and messaging freelancers.
+                      </p>
+                    </div>
+                  </div>
+                </button>
+              </div>
+            )}
           </div>
         )}
 

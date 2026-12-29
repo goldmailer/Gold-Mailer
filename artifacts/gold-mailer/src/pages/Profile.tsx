@@ -546,10 +546,10 @@ export default function Profile() {
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-primary selection:text-primary-foreground">
       <Sidebar />
-      <main className="px-4 pb-28 pt-20 sm:px-8">
+      <main className="px-4 pb-32 pt-24 sm:px-8">
         <div className="mx-auto max-w-5xl space-y-8">
           {/* Top Bar Navigation */}
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <Link
               href="/tasks"
               className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
@@ -560,9 +560,9 @@ export default function Profile() {
               <div className="flex items-center gap-3">
                 <Link
                   href="/confirm-username"
-                  className="inline-flex items-center gap-1.5 text-xs text-amber-400 font-bold hover:underline"
+                  className="inline-flex items-center gap-1.5 text-xs text-amber-400 font-bold hover:underline whitespace-nowrap"
                 >
-                  <Sparkles size={12} /> Sync Goldmailer / Handle
+                  <Sparkles size={12} /> Sync Gold-Mailer Handle
                 </Link>
                 <Link
                   href="/settings"
@@ -737,7 +737,7 @@ export default function Profile() {
                         : "text-muted-foreground hover:text-foreground hover:bg-muted border border-transparent"
                     }`}
                   >
-                    <Share2 size={16} /> Social Accounts ({verifiedCount})
+                    <Share2 size={16} /> Socials ({verifiedCount})
                   </button>
                 </div>
               </div>

@@ -51,18 +51,19 @@ export function DashboardLayout({
   const [location, setLocation] = useLocation();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  const isAdvertiser = user?.accountType === "advertiser";
+  const accountType = user?.accountType === "advertiser" ? "advertiser" : user?.accountType === "hirer" ? "hirer" : "earner";
+  const isAdvertiser = accountType === "advertiser";
+  const isHirer = accountType === "hirer";
+  const dashboardHref = isHirer ? "/hirer-dashboard" : isAdvertiser ? "/advertiser-dashboard" : "/earner-dashboard";
+  const freelancerHref = user?.hasFreelancerProfile ? "/freelancer/dashboard" : "/freelancer/setup";
 
-  // STRICTLY SEPARATED MENUS — Advertiser / Hire vs Earner
-  const navItems: NavItem[] = isAdvertiser
+  // STRICTLY SEPARATED MENUS — Earner, Advertiser, and Freelancer Hiring
+  const navItems: NavItem[] = isHirer
     ? [
-        { label: "Dashboard", href: "/advertiser-dashboard", icon: LayoutDashboard },
-        { label: "Post Task", href: "/post-task", icon: PlusCircle },
-        { label: "My Tasks", href: "/my-tasks", icon: ListChecks },
+        { label: "Dashboard", href: "/hirer-dashboard", icon: LayoutDashboard },
+        { label: "Browse Freelancers", href: "/freelancers", icon: Users },
         { label: "Post Job", href: "/post-job", icon: Briefcase },
         { label: "My Jobs", href: "/my-jobs", icon: ClipboardList },
-        { label: "Browse Freelancers", href: "/freelancers", icon: Users },
-        { label: "Proof Submissions", href: "/my-tasks", icon: FileCheck },
         { label: "Messages", href: "/messages", icon: MessageSquare },
         { label: "Wallet / Diamonds", href: "/wallet", icon: Wallet },
         { label: "Deposit", href: "/deposit", icon: ArrowDownToLine },
@@ -75,41 +76,67 @@ export function DashboardLayout({
         { label: "Settings", href: "/settings", icon: Settings },
         { label: "Support", href: "/support", icon: Headphones },
       ]
-    : [
-        { label: "Dashboard", href: "/earner-dashboard", icon: LayoutDashboard },
-        { label: "Social Tasks", href: "/tasks", icon: CheckSquare },
-        { label: "Jobs", href: "/jobs", icon: Briefcase },
-        { label: "Surveys & Offers", href: "/surveys", icon: ClipboardList },
-        { label: "My Submissions", href: "/submissions", icon: FileCheck },
-        { label: "Freelancers", href: "/freelancers", icon: Users },
-        { label: "Wallet / Diamonds", href: "/wallet", icon: Wallet },
-        { label: "Withdraw", href: "/withdraw", icon: ArrowUpFromLine },
-        { label: "Transactions", href: "/transactions", icon: Receipt },
-        { label: "Reviews", href: "/reviews", icon: Star },
-        { label: "Followers", href: "/followers", icon: UserPlus },
-        { label: "Following", href: "/following", icon: UserCheck },
-        { label: "Notifications", href: "/inbox", icon: Bell },
-        { label: "Profile", href: "/profile", icon: UserIcon },
-        { label: "Settings", href: "/settings", icon: Settings },
-        { label: "Support", href: "/support", icon: Headphones },
-      ];
+    : isAdvertiser
+      ? [
+          { label: "Dashboard", href: "/advertiser-dashboard", icon: LayoutDashboard },
+          { label: "Post Task", href: "/post-task", icon: PlusCircle },
+          { label: "My Tasks", href: "/my-tasks", icon: ListChecks },
+          { label: "Post Job", href: "/post-job", icon: Briefcase },
+          { label: "My Jobs", href: "/my-jobs", icon: ClipboardList },
+          { label: "Proof Submissions", href: "/my-tasks", icon: FileCheck },
+          { label: "Wallet / Diamonds", href: "/wallet", icon: Wallet },
+          { label: "Deposit", href: "/deposit", icon: ArrowDownToLine },
+          { label: "Transactions", href: "/transactions", icon: Receipt },
+          { label: "Reviews", href: "/reviews", icon: Star },
+          { label: "Followers", href: "/followers", icon: UserPlus },
+          { label: "Following", href: "/following", icon: UserCheck },
+          { label: "Notifications", href: "/inbox", icon: Bell },
+          { label: "Profile", href: "/profile", icon: UserIcon },
+          { label: "Settings", href: "/settings", icon: Settings },
+          { label: "Support", href: "/support", icon: Headphones },
+        ]
+      : [
+          { label: "Dashboard", href: "/earner-dashboard", icon: LayoutDashboard },
+          { label: "Social Tasks", href: "/tasks", icon: CheckSquare },
+          { label: "Jobs", href: "/jobs", icon: Briefcase },
+          { label: "Surveys & Offers", href: "/surveys", icon: ClipboardList },
+          { label: "My Submissions", href: "/submissions", icon: FileCheck },
+          { label: "Wallet / Diamonds", href: "/wallet", icon: Wallet },
+          { label: "Withdraw", href: "/withdraw", icon: ArrowUpFromLine },
+          { label: "Transactions", href: "/transactions", icon: Receipt },
+          { label: "Reviews", href: "/reviews", icon: Star },
+          { label: "Followers", href: "/followers", icon: UserPlus },
+          { label: "Following", href: "/following", icon: UserCheck },
+          { label: "Notifications", href: "/inbox", icon: Bell },
+          { label: "Profile", href: "/profile", icon: UserIcon },
+          { label: "Settings", href: "/settings", icon: Settings },
+          { label: "Support", href: "/support", icon: Headphones },
+        ];
 
   // Mobile bottom nav strictly separated by account type — short labels, Home centered
-  const mobileBottom: NavItem[] = isAdvertiser
+  const mobileBottom: NavItem[] = isHirer
     ? [
-        { label: "Deposit", href: "/deposit", icon: ArrowDownToLine },
-        { label: "My Tasks", href: "/my-tasks", icon: ListChecks },
-        { label: "Home", href: "/advertiser-dashboard", icon: LayoutDashboard },
+        { label: "Freelancers", href: "/freelancers", icon: Users },
         { label: "Jobs", href: "/my-jobs", icon: Briefcase },
+        { label: "Home", href: "/hirer-dashboard", icon: LayoutDashboard },
+        { label: "Messages", href: "/messages", icon: MessageSquare },
         { label: "Profile", href: "/profile", icon: UserIcon },
       ]
-    : [
-        { label: "Withdraw", href: "/withdraw", icon: ArrowUpFromLine },
-        { label: "Tasks", href: "/tasks", icon: CheckSquare },
-        { label: "Home", href: "/earner-dashboard", icon: LayoutDashboard },
-        { label: "Surveys", href: "/surveys", icon: ClipboardList },
-        { label: "Profile", href: "/profile", icon: UserIcon },
-      ];
+    : isAdvertiser
+      ? [
+          { label: "Deposit", href: "/deposit", icon: ArrowDownToLine },
+          { label: "My Tasks", href: "/my-tasks", icon: ListChecks },
+          { label: "Home", href: "/advertiser-dashboard", icon: LayoutDashboard },
+          { label: "Jobs", href: "/my-jobs", icon: Briefcase },
+          { label: "Profile", href: "/profile", icon: UserIcon },
+        ]
+      : [
+          { label: "Withdraw", href: "/withdraw", icon: ArrowUpFromLine },
+          { label: "Tasks", href: "/tasks", icon: CheckSquare },
+          { label: "Home", href: "/earner-dashboard", icon: LayoutDashboard },
+          { label: "Surveys", href: "/surveys", icon: ClipboardList },
+          { label: "Profile", href: "/profile", icon: UserIcon },
+        ];
 
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST", credentials: "include" }).catch(() => {});
@@ -117,7 +144,7 @@ export function DashboardLayout({
     setLocation("/login");
   };
 
-  const walletUsd = isAdvertiser
+  const walletUsd = isAdvertiser || isHirer
     ? Number(user?.advertisingWallet || 0)
     : Number(user?.balance || 0);
   const diamondsCount = Math.max(0, Math.round(walletUsd * 1000));
@@ -129,7 +156,7 @@ export function DashboardLayout({
   const sidebarContent = (
     <div className="flex h-full flex-col">
       <div className="flex items-center justify-between px-4 py-4 border-b border-border">
-        <Link href={isAdvertiser ? "/advertiser-dashboard" : "/earner-dashboard"}>
+        <Link href={dashboardHref}>
           <PayGigsLogo size="sm" />
         </Link>
         <button
@@ -144,7 +171,7 @@ export function DashboardLayout({
 
       <div className="px-4 py-3 border-b border-border">
         <div className="text-[11px] font-bold uppercase tracking-wider text-primary">
-          {isAdvertiser ? "Advertiser / Hire Account" : "Earner Account"}
+          {isHirer ? "Freelancer Hiring Account" : isAdvertiser ? "Advertiser Account" : "Earner Account"}
         </div>
         <div className="mt-1 flex items-center gap-1.5 text-sm font-bold tabular-nums text-foreground">
           <DiamondIcon className="h-4 w-4 shrink-0" />
@@ -177,31 +204,18 @@ export function DashboardLayout({
         })}
 
         <div className="pt-2 mt-2 border-t border-border">
-          <Link
-            href="/freelancer/setup"
+          <a
+            href={freelancerHref}
+            target="_blank"
+            rel="noopener noreferrer"
             onClick={() => setDrawerOpen(false)}
-            className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors ${
-              location === "/freelancer/setup"
-                ? "bg-primary text-primary-foreground"
-                : "bg-secondary text-secondary-foreground hover:opacity-90"
-            }`}
+            className="flex items-center gap-2.5 rounded-lg bg-secondary px-3 py-2 text-[13px] font-semibold text-secondary-foreground hover:opacity-90"
           >
             <Briefcase className="h-4 w-4 shrink-0" />
             <span className="truncate">
-              {user?.hasFreelancerProfile ? "Freelancer Profile" : "Register Freelancer Profile"}
+              {user?.hasFreelancerProfile ? "Freelancer Dashboard" : "Register Freelancer Profile"}
             </span>
-          </Link>
-
-          {user?.hasFreelancerProfile && (
-            <Link
-              href="/messages"
-              onClick={() => setDrawerOpen(false)}
-              className="mt-1 flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-semibold text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <MessageSquare className="h-4 w-4 shrink-0" />
-              <span className="truncate">Freelancer Messages</span>
-            </Link>
-          )}
+          </a>
 
           {user?.isAdmin && (
             <Link

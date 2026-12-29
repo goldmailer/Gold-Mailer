@@ -201,7 +201,12 @@ const handleProfileUpdate = async (req: any, res: any) => {
     updateFields.onboardingStep = Math.max(0, Math.round(Number(req.body.onboardingStep)));
   }
   // Only allow setting accountType during initial onboarding (never mix dashboards later)
-  if (isInitialOnboarding && (req.body.accountType === "advertiser" || req.body.accountType === "earner")) {
+  if (
+    isInitialOnboarding &&
+    (req.body.accountType === "advertiser" ||
+      req.body.accountType === "hirer" ||
+      req.body.accountType === "earner")
+  ) {
     updateFields.accountType = req.body.accountType;
   }
 
@@ -235,7 +240,12 @@ const handleProfileUpdate = async (req: any, res: any) => {
   res.json({
     id: user.id,
     email: user.email,
-    accountType: (user as any).accountType === "advertiser" ? "advertiser" : "earner",
+    accountType:
+      (user as any).accountType === "advertiser"
+        ? "advertiser"
+        : (user as any).accountType === "hirer"
+          ? "hirer"
+          : "earner",
     preferredCurrency: (user as any).preferredCurrency ?? null,
     bio: (user as any).bio ?? "",
     skills: (user as any).skills ?? null,

@@ -14,10 +14,18 @@ export interface LinkedBank {
   linkedAt?: string | null;
 }
 
+export type AccountType = "earner" | "advertiser" | "hirer";
+
+export function getDashboardPath(accountType?: string | null): string {
+  if (accountType === "hirer") return "/hirer-dashboard";
+  if (accountType === "advertiser") return "/advertiser-dashboard";
+  return "/earner-dashboard";
+}
+
 export interface User {
   id: number;
   email: string;
-  accountType?: "earner" | "advertiser";
+  accountType?: AccountType;
   preferredCurrency?: string | null;
   skills?: string | null;
   interests?: string | null;
@@ -107,24 +115,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const data = await r.json();
         if (data && data.id) setUser(data);
       } else if (r.status === 401) {
-        // Explicit unauthorized from server: clear user state so stale UI doesn't stay shown
+        if (typeof window !== "undefined") {
+          localStorage.removeItem("token");
+          sessionStorage.removeItem("token");
+        }
         setUser(null);
       }
     } catch {}
   }, []);
 
   useEffect(() => {
+    let active = true;
     const token = getStoredAuthToken();
     const headers: Record<string, string> = {};
     if (token) headers["Authorization"] = `Bearer ${token}`;
 
     fetch("/api/auth/me", { credentials: "include", headers })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (data && data.id) setUser(data);
+      .then(async (r) => {
+        if (r.ok) {
+          const data = await r.json().catch(() => null);
+          if (active && data && data.id) setUser(data);
+        } else if (r.status === 401 && active) {
+          if (typeof window !== "undefined") {
+            localStorage.removeItem("token");
+            sessionStorage.removeItem("token");
+          }
+          setUser(null);
+        }
       })
       .catch(() => {})
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Poll /api/auth/me every 10 seconds when logged in so header & top balance stay synced

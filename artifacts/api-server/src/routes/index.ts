@@ -28,10 +28,12 @@ import analyticsRouter from "./analytics";
 import pushRouter from "./push";
 import videosRouter from "./videos";
 import paygigsRouter from "./paygigs";
+import freelanceMarketplaceRouter from "./freelance-marketplace";
 
 const router: IRouter = Router();
 
 router.use(paygigsRouter);
+router.use(freelanceMarketplaceRouter);
 router.use(healthRouter);
 router.use(authRouter);
 router.use(userRouter);

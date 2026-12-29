@@ -50,40 +50,48 @@ export function Sidebar() {
   const [location] = useLocation();
   const queryClient = useQueryClient();
 
-  const isAdvertiser = user?.accountType === "advertiser";
-  const dashboardHref = isAdvertiser ? "/advertiser-dashboard" : "/earner-dashboard";
+  const accountType = user?.accountType === "advertiser" ? "advertiser" : user?.accountType === "hirer" ? "hirer" : "earner";
+  const isAdvertiser = accountType === "advertiser";
+  const isHirer = accountType === "hirer";
+  const dashboardHref = isHirer ? "/hirer-dashboard" : isAdvertiser ? "/advertiser-dashboard" : "/earner-dashboard";
+  const freelancerHref = user?.hasFreelancerProfile ? "/freelancer/dashboard" : "/freelancer/setup";
 
-  const quickLinks = isAdvertiser
+  const quickLinks = isHirer
     ? [
-        { href: "/advertiser-dashboard", label: "Dashboard" },
-        { href: "/post-task", label: "Post Task" },
-        { href: "/my-tasks", label: "My Tasks" },
+        { href: "/hirer-dashboard", label: "Dashboard" },
+        { href: "/freelancers", label: "Freelancers" },
         { href: "/post-job", label: "Post Job" },
         { href: "/my-jobs", label: "My Jobs" },
-        { href: "/freelancers", label: "Freelancers" },
+        { href: "/messages", label: "Messages" },
         { href: "/wallet", label: "Wallet" },
         { href: "/deposit", label: "Deposit" },
       ]
-    : [
-        { href: "/earner-dashboard", label: "Dashboard" },
-        { href: "/tasks", label: "Tasks" },
-        { href: "/jobs", label: "Jobs" },
-        { href: "/surveys", label: "Surveys" },
-        { href: "/submissions", label: "Submissions" },
-        { href: "/freelancers", label: "Freelancers" },
-        { href: "/wallet", label: "Wallet" },
-        { href: "/withdraw", label: "Withdraw" },
-      ];
+    : isAdvertiser
+      ? [
+          { href: "/advertiser-dashboard", label: "Dashboard" },
+          { href: "/post-task", label: "Post Task" },
+          { href: "/my-tasks", label: "My Tasks" },
+          { href: "/post-job", label: "Post Job" },
+          { href: "/my-jobs", label: "My Jobs" },
+          { href: "/wallet", label: "Wallet" },
+          { href: "/deposit", label: "Deposit" },
+        ]
+      : [
+          { href: "/earner-dashboard", label: "Dashboard" },
+          { href: "/tasks", label: "Tasks" },
+          { href: "/jobs", label: "Jobs" },
+          { href: "/surveys", label: "Surveys" },
+          { href: "/submissions", label: "Submissions" },
+          { href: "/wallet", label: "Wallet" },
+          { href: "/withdraw", label: "Withdraw" },
+        ];
 
-  const navItems = isAdvertiser
+  const navItems = isHirer
     ? [
-        { href: "/advertiser-dashboard", label: "Dashboard", icon: LayoutDashboard },
-        { href: "/post-task", label: "Post Task", icon: PlusCircle },
-        { href: "/my-tasks", label: "My Tasks", icon: ListChecks },
+        { href: "/hirer-dashboard", label: "Dashboard", icon: LayoutDashboard },
+        { href: "/freelancers", label: "Browse Freelancers", icon: Users },
         { href: "/post-job", label: "Post Job", icon: Briefcase },
         { href: "/my-jobs", label: "My Jobs", icon: ClipboardList },
-        { href: "/freelancers", label: "Browse Freelancers", icon: Users },
-        { href: "/my-tasks", label: "Proof Submissions", icon: FileCheck },
         { href: "/messages", label: "Messages", icon: MessageSquare },
         { href: "/wallet", label: "Wallet / Diamonds", icon: Wallet },
         { href: "/deposit", label: "Deposit", icon: ArrowDownToLine },
@@ -96,24 +104,42 @@ export function Sidebar() {
         { href: "/settings", label: "Settings", icon: Settings },
         { href: "/support", label: "Support", icon: Headphones },
       ]
-    : [
-        { href: "/earner-dashboard", label: "Dashboard", icon: LayoutDashboard },
-        { href: "/tasks", label: "Social Tasks", icon: CheckSquare },
-        { href: "/jobs", label: "Jobs", icon: Briefcase },
-        { href: "/surveys", label: "Surveys & Offers", icon: ClipboardList },
-        { href: "/submissions", label: "My Submissions", icon: FileCheck },
-        { href: "/freelancers", label: "Freelancers", icon: Users },
-        { href: "/wallet", label: "Wallet / Diamonds", icon: Wallet },
-        { href: "/withdraw", label: "Withdraw", icon: ArrowUpFromLine },
-        { href: "/transactions", label: "Transactions", icon: Receipt },
-        { href: "/reviews", label: "Reviews", icon: Star },
-        { href: "/followers", label: "Followers", icon: UserPlus },
-        { href: "/following", label: "Following", icon: UserCheck },
-        { href: "/inbox", label: "Notifications", icon: Bell, badge: unreadCount },
-        { href: "/profile", label: "Profile", icon: UserIcon },
-        { href: "/settings", label: "Settings", icon: Settings },
-        { href: "/support", label: "Support", icon: Headphones },
-      ];
+    : isAdvertiser
+      ? [
+          { href: "/advertiser-dashboard", label: "Dashboard", icon: LayoutDashboard },
+          { href: "/post-task", label: "Post Task", icon: PlusCircle },
+          { href: "/my-tasks", label: "My Tasks", icon: ListChecks },
+          { href: "/post-job", label: "Post Job", icon: Briefcase },
+          { href: "/my-jobs", label: "My Jobs", icon: ClipboardList },
+          { href: "/my-tasks", label: "Proof Submissions", icon: FileCheck },
+          { href: "/wallet", label: "Wallet / Diamonds", icon: Wallet },
+          { href: "/deposit", label: "Deposit", icon: ArrowDownToLine },
+          { href: "/transactions", label: "Transactions", icon: Receipt },
+          { href: "/reviews", label: "Reviews", icon: Star },
+          { href: "/followers", label: "Followers", icon: UserPlus },
+          { href: "/following", label: "Following", icon: UserCheck },
+          { href: "/inbox", label: "Notifications", icon: Bell, badge: unreadCount },
+          { href: "/profile", label: "Profile", icon: UserIcon },
+          { href: "/settings", label: "Settings", icon: Settings },
+          { href: "/support", label: "Support", icon: Headphones },
+        ]
+      : [
+          { href: "/earner-dashboard", label: "Dashboard", icon: LayoutDashboard },
+          { href: "/tasks", label: "Social Tasks", icon: CheckSquare },
+          { href: "/jobs", label: "Jobs", icon: Briefcase },
+          { href: "/surveys", label: "Surveys & Offers", icon: ClipboardList },
+          { href: "/submissions", label: "My Submissions", icon: FileCheck },
+          { href: "/wallet", label: "Wallet / Diamonds", icon: Wallet },
+          { href: "/withdraw", label: "Withdraw", icon: ArrowUpFromLine },
+          { href: "/transactions", label: "Transactions", icon: Receipt },
+          { href: "/reviews", label: "Reviews", icon: Star },
+          { href: "/followers", label: "Followers", icon: UserPlus },
+          { href: "/following", label: "Following", icon: UserCheck },
+          { href: "/inbox", label: "Notifications", icon: Bell, badge: unreadCount },
+          { href: "/profile", label: "Profile", icon: UserIcon },
+          { href: "/settings", label: "Settings", icon: Settings },
+          { href: "/support", label: "Support", icon: Headphones },
+        ];
 
   useEffect(() => {
     if (!user) return;
@@ -146,7 +172,7 @@ export function Sidebar() {
     window.location.href = "/";
   };
 
-  const walletUsd = isAdvertiser
+  const walletUsd = isAdvertiser || isHirer
     ? Number(user?.advertisingWallet || 0)
     : Number(user?.balance || 0);
   const diamondsCount = Math.max(0, Math.round(walletUsd * 1000));
@@ -249,7 +275,11 @@ export function Sidebar() {
             {user && (
               <div className="border-b border-border px-4 py-3">
                 <div className="text-[11px] font-bold uppercase tracking-wider text-primary">
-                  {isAdvertiser ? "Advertiser / Hire Account" : "Earner Account"}
+                  {isHirer
+                    ? "Freelancer Hiring Account"
+                    : isAdvertiser
+                      ? "Advertiser Account"
+                      : "Earner Account"}
                 </div>
                 <div className="mt-1 flex items-center gap-1.5 text-sm font-bold tabular-nums text-foreground">
                   <DiamondIcon className="h-4 w-4 shrink-0" />
@@ -292,18 +322,20 @@ export function Sidebar() {
               })}
 
               <div className="mt-2 border-t border-border pt-2 space-y-1">
-                <Link
-                  href="/freelancer/setup"
+                <a
+                  href={freelancerHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   onClick={() => setOpen(false)}
                   className="flex items-center gap-2.5 rounded-lg bg-secondary px-3 py-2 text-[13px] font-semibold text-secondary-foreground hover:opacity-90"
                 >
                   <Briefcase className="h-4 w-4 shrink-0" />
                   <span className="truncate">
                     {user?.hasFreelancerProfile
-                      ? "Freelancer Profile"
+                      ? "Freelancer Dashboard"
                       : "Register Freelancer Profile"}
                   </span>
-                </Link>
+                </a>
 
                 {user?.isAdmin && (
                   <Link

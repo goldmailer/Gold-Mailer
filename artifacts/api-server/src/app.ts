@@ -640,15 +640,15 @@ pool.query(`
    CREATE TABLE IF NOT EXISTS "email_settings" (
      "id" serial PRIMARY KEY,
      "active_provider" text NOT NULL DEFAULT 'brevo',
-     "sender_email" text NOT NULL DEFAULT 'noreply@tasknest.name.ng',
-     "sender_name" text NOT NULL DEFAULT 'TaskNest',
-     "domain" text NOT NULL DEFAULT 'tasknest.name.ng',
+     "sender_email" text NOT NULL DEFAULT 'noreply@paygigs.online',
+     "sender_name" text NOT NULL DEFAULT 'PayGigs',
+     "domain" text NOT NULL DEFAULT 'paygigs.online',
      "fallback_enabled" boolean NOT NULL DEFAULT true,
      "brevo_daily_limit" integer NOT NULL DEFAULT 300,
      "updated_at" timestamp NOT NULL DEFAULT now()
    );
    INSERT INTO "email_settings" (id, active_provider, sender_email, sender_name, fallback_enabled)
-   VALUES (1, 'brevo', 'noreply@tasknest.name.ng', 'TaskNest', true)
+   VALUES (1, 'brevo', 'noreply@paygigs.online', 'PayGigs', true)
    ON CONFLICT (id) DO NOTHING;
 
    ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "provider_order" text NOT NULL DEFAULT 'brevo,resend,smtp';
@@ -958,7 +958,15 @@ app.get("/sitemap.xml", async (_req, res) => {
 // When bundled by esbuild, import.meta.url points to dist/index.mjs which lives at
 // artifacts/api-server/dist/ — so the frontend build is two levels up then into gold-mailer.
 const __serverDir = path.dirname(fileURLToPath(import.meta.url));
-const frontendDistPath = path.resolve(__serverDir, "../../gold-mailer/dist/public");
+const frontendDistCandidates = [
+  path.resolve(__serverDir, "../../gold-mailer/dist/public"),
+  path.resolve(process.cwd(), "artifacts/gold-mailer/dist/public"),
+  path.resolve(process.cwd(), "../gold-mailer/dist/public"),
+  path.resolve(process.cwd(), "dist/public"),
+];
+const frontendDistPath =
+  frontendDistCandidates.find((candidate) => fs.existsSync(path.join(candidate, "index.html"))) ||
+  frontendDistCandidates[0];
 
 interface RouteHeadSeo {
   title: string;
@@ -1097,6 +1105,9 @@ const PRIVATE_APP_EXACT_ROUTES = new Set([
   "/submissions",
   "/inbox",
   "/ebook",
+  "/hirer-dashboard",
+  "/freelancer/dashboard",
+  "/freelancer/setup",
   "/unsubscribe",
   "/admin-login",
   "/admin",
@@ -1210,7 +1221,8 @@ if (fs.existsSync(frontendDistPath)) {
   );
 
   // SPA fallback: inject server-side SEO tags, mark private routes noindex, and return real HTTP 404 for unknown routes
-  app.get("/*path", async (req, res) => {
+  // Express 5 requires explicit "/" alongside "/{*path}" so root GET / always serves index.html
+  const spaFallbackHandler = async (req: Request, res: Response) => {
     const indexPath = path.join(frontendDistPath, "index.html");
     const cleanPath = (req.path || "/").replace(/\/+$/, "") || "/";
 
@@ -1484,7 +1496,9 @@ if (fs.existsSync(frontendDistPath)) {
     } catch {
       return res.status(404).sendFile(indexPath);
     }
-  });
+  };
+  app.get("/", spaFallbackHandler);
+  app.get("/{*path}", spaFallbackHandler);
 } else {
   logger.warn(
     { frontendDistPath },

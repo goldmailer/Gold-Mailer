@@ -428,7 +428,7 @@ export default function Settings() {
   return (
     <div className="min-h-screen bg-background">
       <Sidebar />
-      <main className="pt-20 pb-28 max-w-2xl mx-auto px-4 sm:px-6">
+      <main className="pt-20 pb-32 max-w-2xl mx-auto px-4 sm:px-6">
         <h1 className="text-2xl font-black mb-1">{t("settings.title") || "Settings"}</h1>
         <p className="text-muted-foreground text-sm mb-6">
           {t("settings.subtitle") || "Manage your account, verification options, security and preferences"}
@@ -610,7 +610,6 @@ export default function Settings() {
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => setProfileChannel("email")}
                   className={`flex items-center justify-center gap-2 p-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
                     profileChannel === "email"
                       ? "bg-primary/15 border-primary text-primary"
@@ -869,7 +868,6 @@ export default function Settings() {
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => setEmailChannel("email")}
                   className={`flex items-center justify-center gap-2 p-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
                     emailChannel === "email"
                       ? "bg-primary/15 border-primary text-primary"
@@ -978,7 +976,6 @@ export default function Settings() {
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => setPwChannel("email")}
                   className={`flex items-center justify-center gap-2 p-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
                     pwChannel === "email"
                       ? "bg-primary/15 border-primary text-primary"

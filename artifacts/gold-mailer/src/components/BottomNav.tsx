@@ -8,6 +8,7 @@ import {
   ClipboardList,
   LayoutDashboard,
   ListChecks,
+  MessageSquare,
   User as UserIcon,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
@@ -21,32 +22,42 @@ export function BottomNav() {
   const [location] = useLocation();
   const { user } = useAuth();
   const loc = location || "/";
-  const isAdvertiser = user?.accountType === "advertiser";
+  const accountType = user?.accountType === "advertiser" ? "advertiser" : user?.accountType === "hirer" ? "hirer" : "earner";
+  const isAdvertiser = accountType === "advertiser";
+  const isHirer = accountType === "hirer";
 
   useEffect(() => {
     try {
       localStorage.setItem(
         "paygigs_account_mode",
-        isAdvertiser ? "advertising" : "earning"
+        isHirer ? "hiring" : isAdvertiser ? "advertising" : "earning"
       );
     } catch {}
-  }, [isAdvertiser]);
+  }, [isAdvertiser, isHirer]);
 
-  const items = isAdvertiser
+  const items = isHirer
     ? [
-        { label: "Deposit", href: "/deposit", icon: ArrowDownToLine },
-        { label: "My Tasks", href: "/my-tasks", icon: ListChecks },
-        { label: "Home", href: "/advertiser-dashboard", icon: LayoutDashboard, center: true },
-        { label: "Jobs", href: "/my-jobs", icon: Briefcase },
+        { label: "Freelancers", href: "/freelancers", icon: Briefcase },
+        { label: "Jobs", href: "/my-jobs", icon: ClipboardList },
+        { label: "Home", href: "/hirer-dashboard", icon: LayoutDashboard, center: true },
+        { label: "Messages", href: "/messages", icon: MessageSquare },
         { label: "Profile", href: "/profile", icon: UserIcon },
       ]
-    : [
-        { label: "Withdraw", href: "/withdraw", icon: ArrowUpFromLine },
-        { label: "Tasks", href: "/tasks", icon: CheckSquare },
-        { label: "Home", href: "/earner-dashboard", icon: LayoutDashboard, center: true },
-        { label: "Surveys", href: "/surveys", icon: ClipboardList },
-        { label: "Profile", href: "/profile", icon: UserIcon },
-      ];
+    : isAdvertiser
+      ? [
+          { label: "Deposit", href: "/deposit", icon: ArrowDownToLine },
+          { label: "My Tasks", href: "/my-tasks", icon: ListChecks },
+          { label: "Home", href: "/advertiser-dashboard", icon: LayoutDashboard, center: true },
+          { label: "Jobs", href: "/my-jobs", icon: Briefcase },
+          { label: "Profile", href: "/profile", icon: UserIcon },
+        ]
+      : [
+          { label: "Withdraw", href: "/withdraw", icon: ArrowUpFromLine },
+          { label: "Tasks", href: "/tasks", icon: CheckSquare },
+          { label: "Home", href: "/earner-dashboard", icon: LayoutDashboard, center: true },
+          { label: "Surveys", href: "/surveys", icon: ClipboardList },
+          { label: "Profile", href: "/profile", icon: UserIcon },
+        ];
 
   const isActive = (href: string) =>
     loc === href || (href !== "/" && loc.startsWith(href + "/"));

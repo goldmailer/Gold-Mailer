@@ -171,7 +171,7 @@ router.post("/user/social-verifications/generate", requireAuth, async (req, res)
 
   if (existingVerified.length > 0) {
     res.status(400).json({
-      error: "This social media account is already verified by another TaskNest user.",
+      error: "This social media account is already verified by another PayGigs user.",
     });
     return;
   }
@@ -261,7 +261,7 @@ router.post("/user/social-verifications/generate", requireAuth, async (req, res)
       `Go to Edit Profile / Bio`,
       `Paste this code anywhere in your ${platConfig.placementNote.toLowerCase()}: ${newCode}`,
       `Save your profile`,
-      `Come back to TaskNest and tap CONFIRM`,
+      `Come back to PayGigs and tap CONFIRM`,
     ],
     note: platConfig.placementNote,
     expiry: "Code expires in 24 hours",

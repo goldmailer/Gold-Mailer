@@ -3,7 +3,7 @@ import { Link, useLocation } from "wouter";
 import { Menu, X } from "lucide-react";
 import { PayGigsLogo } from "@/components/PayGigsLogo";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { useAuth } from "@/contexts/AuthContext";
+import { useAuth, getDashboardPath } from "@/contexts/AuthContext";
 
 const NAV_LINKS = [
   { label: "Freelancers", href: "/freelancers" },
@@ -17,8 +17,7 @@ export function PublicHeader() {
   const [location] = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
 
-  const dashboardHref =
-    user?.accountType === "advertiser" ? "/advertiser-dashboard" : "/earner-dashboard";
+  const dashboardHref = getDashboardPath(user?.accountType);
 
   return (
     <header className="sticky top-0 z-40 border-b border-border pg-glass">
@@ -148,7 +147,7 @@ export function PublicFooter() {
             <ul className="space-y-2 text-xs text-muted-foreground">
               <li><Link href="/register" className="hover:text-primary">Create Account</Link></li>
               <li><Link href="/login" className="hover:text-primary">Sign In</Link></li>
-              <li><Link href="/freelancer/setup" className="hover:text-primary">Become a Freelancer</Link></li>
+              <li><a href="/freelancer/setup" target="_blank" rel="noopener noreferrer" className="hover:text-primary">Become a Freelancer</a></li>
               <li><Link href="/support" className="hover:text-primary">Support Center</Link></li>
             </ul>
           </div>

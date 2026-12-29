@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { MapPin, Search, Star, SlidersHorizontal } from "lucide-react";
 import { PublicShell } from "@/components/PublicShell";
+import { SkillsTagSelector } from "@/components/SkillsTagSelector";
 import { FREELANCE_CATEGORIES, formatCurrency } from "@/lib/paygigs-api";
 
 export default function Freelancers() {
@@ -17,6 +18,8 @@ export default function Freelancers() {
   const [availability, setAvailability] = useState("all");
   const [sort, setSort] = useState("newest");
   const [showFilters, setShowFilters] = useState(false);
+  const [skillIds, setSkillIds] = useState<number[]>([]);
+  const [onlineOnly, setOnlineOnly] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -32,9 +35,28 @@ export default function Freelancers() {
     if (sort) params.set("sort", sort);
 
     try {
-      const res = await fetch(`/api/freelancers?${params.toString()}`);
-      const data = await res.json();
-      setFreelancers(data?.freelancers || []);
+      if (skillIds.length > 0 || onlineOnly) {
+        const mp = new URLSearchParams();
+        if (search.trim()) mp.set("q", search.trim());
+        if (skillIds.length > 0) mp.set("skillIds", skillIds.join(","));
+        if (country.trim()) mp.set("country", country.trim().toUpperCase());
+        if (maxPrice) mp.set("maxRate", maxPrice);
+        if (onlineOnly) mp.set("onlineOnly", "1");
+        const res = await fetch(`/api/mp/freelancers?${mp.toString()}`);
+        const data = await res.json();
+        setFreelancers(
+          (data?.freelancers || []).map((f: any) => ({
+            ...f,
+            startingPrice: f.startingPrice ?? f.hourlyRate ?? 0,
+            category: f.category || f.headline || "Freelancer",
+            rating: f.rating ?? f.avgRating ?? 0,
+          }))
+        );
+      } else {
+        const res = await fetch(`/api/freelancers?${params.toString()}`);
+        const data = await res.json();
+        setFreelancers(data?.freelancers || []);
+      }
     } catch {
       setFreelancers([]);
     } finally {
@@ -57,12 +79,14 @@ export default function Freelancers() {
               Browse real registered freelancers on PayGigs. Filter by skills, category, country, rate, and rating.
             </p>
           </div>
-          <Link
+          <a
             href="/freelancer/setup"
+            target="_blank"
+            rel="noopener noreferrer"
             className="inline-flex items-center justify-center rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 whitespace-nowrap"
           >
             Register Freelancer Profile
-          </Link>
+          </a>
         </div>
 
         {/* Search & Filters */}
@@ -112,6 +136,29 @@ export default function Freelancers() {
             >
               Search
             </button>
+          </div>
+
+          <SkillsTagSelector
+            selectedIds={skillIds}
+            onChange={(ids) => setSkillIds(ids)}
+            maxSkills={10}
+            label="Filter by Skills"
+            placeholder="Search skills (e.g. React, UI/UX, Copywriting)..."
+            compact
+          />
+
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <label className="inline-flex items-center gap-1.5 cursor-pointer font-semibold text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={onlineOnly}
+                onChange={(e) => setOnlineOnly(e.target.checked)}
+              />
+              Online now only
+            </label>
+            <Link href="/projects" className="text-primary font-bold hover:underline">
+              Browse Open Projects →
+            </Link>
           </div>
 
           {showFilters && (
@@ -179,12 +226,14 @@ export default function Freelancers() {
             <p className="mt-1 text-xs text-muted-foreground max-w-sm mx-auto">
               Only real registered freelancer profiles appear here. Adjust your filters or create your freelancer profile now.
             </p>
-            <Link
+            <a
               href="/freelancer/setup"
+              target="_blank"
+              rel="noopener noreferrer"
               className="mt-4 inline-flex items-center rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:opacity-90"
             >
               Create Freelancer Profile
-            </Link>
+            </a>
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">

@@ -173,7 +173,7 @@ export default function Surveys() {
     <div className="min-h-screen bg-background text-foreground flex">
       <Sidebar />
 
-      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-22 pb-28">
+      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 pb-32">
         {/* TOP BAR / STATS */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
           <div>

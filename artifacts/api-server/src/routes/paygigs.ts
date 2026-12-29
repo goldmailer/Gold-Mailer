@@ -1,7 +1,16 @@
 import { Router } from "express";
 import { randomUUID } from "node:crypto";
 import { pool } from "@workspace/db";
-import { requireAdmin, requireAuth, requireAdvertiser, requireEarner, extractUserIdFromReq } from "../lib/auth-middleware";
+import {
+  requireAdmin,
+  requireAuth,
+  requireAdvertiser,
+  requireHirer,
+  requireAdvertiserOrHirer,
+  requireMessagingAccess,
+  requireEarner,
+  extractUserIdFromReq,
+} from "../lib/auth-middleware";
 import { fetchLiveExchangeRates } from "../lib/exchange-rates";
 import { getCurrencyForCountry } from "../lib/country-currencies";
 
@@ -929,7 +938,7 @@ router.get("/uploads/:id", async (req, res) => {
   }
 });
 
-router.post("/jobs", requireAdvertiser, async (req, res) => {
+router.post("/jobs", requireAdvertiserOrHirer, async (req, res) => {
   try {
     const userId = req.session.userId!;
     const b = req.body || {};
@@ -954,6 +963,7 @@ router.post("/jobs", requireAdvertiser, async (req, res) => {
       return;
     }
 
+    await ensurePayGigsSchema().catch(() => {});
     const inserted = await pool.query(
       `INSERT INTO freelance_jobs (client_id, title, category, description, skills, budget, currency, deadline, attachments, status)
        VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9::jsonb,'open')
@@ -966,35 +976,44 @@ router.post("/jobs", requireAdvertiser, async (req, res) => {
   }
 });
 
-router.get("/my-jobs", requireAdvertiser, async (req, res) => {
+router.get("/my-jobs", requireAdvertiserOrHirer, async (req, res) => {
+  const mapJob = (row: any) => ({
+    id: Number(row.id),
+    clientId: Number(row.client_id),
+    title: row.title,
+    category: row.category,
+    description: row.description,
+    skills: parseJsonSafe<string[]>(row.skills, []),
+    budget: Number(row.budget || 0),
+    currency: row.currency || "USD",
+    deadline: row.deadline || null,
+    attachments: parseJsonSafe<string[]>(row.attachments, []),
+    status: row.status,
+    createdAt: row.created_at,
+  });
   try {
     const userId = req.session.userId!;
-    const r = await pool.query(
-      `SELECT * FROM freelance_jobs WHERE client_id = $1 ORDER BY created_at DESC`,
-      [userId]
-    );
-    res.json({
-      jobs: r.rows.map((row: any) => ({
-        id: Number(row.id),
-        clientId: Number(row.client_id),
-        title: row.title,
-        category: row.category,
-        description: row.description,
-        skills: parseJsonSafe<string[]>(row.skills, []),
-        budget: Number(row.budget || 0),
-        currency: row.currency || "USD",
-        deadline: row.deadline || null,
-        attachments: parseJsonSafe<string[]>(row.attachments, []),
-        status: row.status,
-        createdAt: row.created_at,
-      })),
-    });
+    let r;
+    try {
+      r = await pool.query(
+        `SELECT * FROM freelance_jobs WHERE client_id = $1 ORDER BY created_at DESC`,
+        [userId]
+      );
+    } catch {
+      await ensurePayGigsSchema().catch(() => {});
+      r = await pool.query(
+        `SELECT * FROM freelance_jobs WHERE client_id = $1 ORDER BY created_at DESC`,
+        [userId]
+      );
+    }
+    res.json({ jobs: r.rows.map(mapJob) });
   } catch (err: any) {
+    console.error("[GET /my-jobs Error]:", err?.message || err);
     res.status(500).json({ error: "Failed to load your jobs" });
   }
 });
 
-router.delete("/jobs/:id", requireAdvertiser, async (req, res) => {
+router.delete("/jobs/:id", requireAdvertiserOrHirer, async (req, res) => {
   try {
     const userId = req.session.userId!;
     const id = Number(req.params.id);
@@ -1017,7 +1036,7 @@ router.delete("/jobs/:id", requireAdvertiser, async (req, res) => {
 // ============================================================================
 // 4. HIRING CONTRACTS (CLIENT <-> FREELANCER, NORMAL CURRENCY — NO DIAMONDS)
 // ============================================================================
-router.post("/contracts", requireAdvertiser, async (req, res) => {
+router.post("/contracts", requireHirer, async (req, res) => {
   try {
     const clientId = req.session.userId!;
     const b = req.body || {};
@@ -1216,7 +1235,7 @@ router.post("/contracts/:id/action", requireAuth, async (req, res) => {
 // ============================================================================
 // 5. FREELANCER-ONLY MESSAGING (BLOCKED FOR NORMAL TASK CHAT)
 // ============================================================================
-router.get("/messages/threads", requireAuth, async (req, res) => {
+router.get("/messages/threads", requireMessagingAccess, async (req, res) => {
   try {
     const userId = req.session.userId!;
     const r = await pool.query(
@@ -1273,7 +1292,7 @@ router.get("/messages/threads", requireAuth, async (req, res) => {
   }
 });
 
-router.get("/messages/threads/:otherUserId", requireAuth, async (req, res) => {
+router.get("/messages/threads/:otherUserId", requireMessagingAccess, async (req, res) => {
   try {
     const userId = req.session.userId!;
     const otherId = Number(req.params.otherUserId);
@@ -1325,7 +1344,7 @@ router.get("/messages/threads/:otherUserId", requireAuth, async (req, res) => {
   }
 });
 
-router.post("/messages", requireAuth, async (req, res) => {
+router.post("/messages", requireMessagingAccess, async (req, res) => {
   try {
     const senderId = req.session.userId!;
     const recipientId = Number(req.body?.recipientId);
@@ -1342,19 +1361,34 @@ router.post("/messages", requireAuth, async (req, res) => {
       return;
     }
 
-    // Strict policy: messaging is ONLY allowed for freelancer hiring (at least one side must be a registered freelancer)
-    const fpCheck = await pool.query(
-      `SELECT user_id FROM freelancer_profiles WHERE user_id IN ($1, $2) AND is_active = true`,
+    // Strict policy: messaging is ONLY between a Freelancer and a Freelancer Hiring account (never pure Advertiser accounts)
+    const usersCheck = await pool.query(
+      `SELECT u.id, u.account_type, u.is_admin,
+              EXISTS(SELECT 1 FROM freelancer_profiles fp WHERE fp.user_id = u.id AND fp.is_active = true) AS has_fp
+       FROM users u WHERE u.id IN ($1, $2)`,
       [senderId, recipientId]
     );
-    if (fpCheck.rows.length === 0) {
+    const senderRow = usersCheck.rows.find((r: any) => Number(r.id) === senderId);
+    const recipientRow = usersCheck.rows.find((r: any) => Number(r.id) === recipientId);
+    if (!senderRow || !recipientRow) {
+      res.status(404).json({ error: "Recipient account not found." });
+      return;
+    }
+    const senderIsFreelancer = Boolean(senderRow.has_fp);
+    const recipientIsFreelancer = Boolean(recipientRow.has_fp);
+    const senderIsHirer = senderRow.account_type === "hirer" || Boolean(senderRow.is_admin);
+    const recipientIsHirer = recipientRow.account_type === "hirer" || Boolean(recipientRow.is_admin);
+
+    const allowedPair =
+      (senderIsHirer && recipientIsFreelancer) ||
+      (senderIsFreelancer && recipientIsHirer);
+    if (!allowedPair) {
       res.status(403).json({
-        error: "Messaging is only available for freelancer hiring between clients and registered freelancers.",
+        error: "Messaging is only allowed between Freelancers and Freelancer Hiring accounts.",
       });
       return;
     }
 
-    const recipientIsFreelancer = fpCheck.rows.some((r: any) => Number(r.user_id) === recipientId);
     const clientId = recipientIsFreelancer ? senderId : recipientId;
     const freelancerUserId = recipientIsFreelancer ? recipientId : senderId;
 
