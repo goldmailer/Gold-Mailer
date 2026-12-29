@@ -227,6 +227,43 @@ export default function AdminEmail() {
     },
   });
 
+  const [verifyResult, setVerifyResult] = useState<{ success: boolean; message: string } | null>(null);
+  const verifySmtpMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch("/api/admin/email-settings/verify-smtp", {
+        method: "POST",
+        credentials: "include",
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          smtpConfig: {
+            host: smtpForm.host.trim(),
+            port: Number(smtpForm.port) || 587,
+            secure: Boolean(smtpForm.secure),
+            user: smtpForm.user.trim(),
+            pass: smtpForm.pass || undefined,
+            fromEmail: smtpForm.fromEmail.trim() || smtpForm.user.trim(),
+            fromName: smtpForm.fromName.trim() || "PayGigs",
+          },
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "SMTP connection verification failed");
+      return data;
+    },
+    onSuccess: (data) => {
+      setVerifyResult({ success: true, message: data.message || "SMTP connection verified." });
+      toast({ title: "SMTP Verified", description: data.message });
+    },
+    onError: (err: any) => {
+      setVerifyResult({ success: false, message: err.message || "SMTP connection failed." });
+      toast({
+        title: "SMTP Verification Failed",
+        description: err.message,
+        variant: "destructive",
+      });
+    },
+  });
+
   const resetQuotaMutation = useMutation({
     mutationFn: async () => {
       const res = await fetch("/api/admin/email-settings/reset-quota", {
@@ -824,7 +861,11 @@ export default function AdminEmail() {
                 value={smtpForm.port}
                 onChange={(e) => {
                   const portVal = Number(e.target.value) || 587;
-                  setSmtpForm((p) => ({ ...p, port: portVal, secure: portVal === 465 ? true : p.secure }));
+                  setSmtpForm((p) => ({
+                    ...p,
+                    port: portVal,
+                    secure: portVal === 465 ? true : portVal === 587 || portVal === 2525 ? false : p.secure,
+                  }));
                 }}
                 placeholder="587"
                 className="bg-background border-[#2e2e2e] text-white text-sm h-10 rounded-xl"
@@ -835,7 +876,14 @@ export default function AdminEmail() {
               <label className="text-xs font-bold text-zinc-300">Encryption Mode</label>
               <select
                 value={smtpForm.secure ? "ssl" : "starttls"}
-                onChange={(e) => setSmtpForm((p) => ({ ...p, secure: e.target.value === "ssl" }))}
+                onChange={(e) => {
+                  const isSsl = e.target.value === "ssl";
+                  setSmtpForm((p) => ({
+                    ...p,
+                    secure: isSsl,
+                    port: isSsl ? (p.port === 587 || p.port === 2525 ? 465 : p.port) : p.port === 465 ? 587 : p.port,
+                  }));
+                }}
                 className="w-full h-10 bg-background border border-[#2e2e2e] text-white text-xs font-medium rounded-xl px-3"
               >
                 <option value="starttls">STARTTLS (Port 587 - Recommended)</option>
@@ -877,7 +925,31 @@ export default function AdminEmail() {
             </div>
           </div>
 
-          <div className="flex justify-end">
+          {verifyResult && (
+            <div
+              className={`rounded-2xl p-3.5 border text-xs ${
+                verifyResult.success
+                  ? "bg-primary/5 border-primary/30 text-primary"
+                  : "bg-red-500/5 border-red-500/30 text-red-300"
+              }`}
+            >
+              {verifyResult.message}
+            </div>
+          )}
+
+          <p className="text-[11px] text-zinc-400">
+            Tip: For Gmail (<span className="font-mono">smtp.gmail.com</span>), use a 16-character Google App Password (spaces are stripped automatically) and your Gmail address as the sender. Note: Render Free Tier blocks outbound SMTP ports 25/465/587 — use Brevo/Resend HTTP APIs or a paid plan if connections time out.
+          </p>
+
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              variant="outline"
+              disabled={verifySmtpMutation.isPending || !smtpForm.host.trim() || !smtpForm.user.trim()}
+              onClick={() => verifySmtpMutation.mutate()}
+              className="border-purple-500/40 text-purple-300 hover:bg-purple-500/10 font-bold rounded-xl h-10 px-5 text-xs"
+            >
+              {verifySmtpMutation.isPending ? "Verifying..." : "Verify Connection"}
+            </Button>
             <Button
               disabled={saveSmtpMutation.isPending || !smtpForm.host.trim() || !smtpForm.user.trim()}
               onClick={() => saveSmtpMutation.mutate()}

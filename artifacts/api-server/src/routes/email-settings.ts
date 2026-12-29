@@ -14,6 +14,11 @@ import {
   getBrevoApiKey,
   getResendApiKey,
   isProviderConfigured,
+  normalizeSmtpPort,
+  normalizeSmtpSecure,
+  normalizeSmtpPassword,
+  setMemorySmtpConfig,
+  verifySmtpConnection,
   type EmailProvider,
 } from "../lib/email-provider";
 import {
@@ -24,6 +29,48 @@ import {
 } from "../lib/notification-jobs";
 
 const router = Router();
+
+let emailSchemaReady = false;
+async function ensureEmailSettingsTable() {
+  if (emailSchemaReady) return;
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS "email_settings" (
+        "id" serial PRIMARY KEY,
+        "active_provider" text NOT NULL DEFAULT 'brevo',
+        "sender_email" text NOT NULL DEFAULT 'noreply@paygigs.online',
+        "sender_name" text NOT NULL DEFAULT 'PayGigs',
+        "domain" text NOT NULL DEFAULT 'paygigs.online',
+        "fallback_enabled" boolean NOT NULL DEFAULT true,
+        "brevo_daily_limit" integer NOT NULL DEFAULT 300,
+        "updated_at" timestamp NOT NULL DEFAULT now()
+      );
+      INSERT INTO "email_settings" (id, active_provider, sender_email, sender_name, fallback_enabled)
+      VALUES (1, 'brevo', 'noreply@paygigs.online', 'PayGigs', true)
+      ON CONFLICT (id) DO NOTHING;
+      ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "provider_order" text NOT NULL DEFAULT 'brevo,resend,smtp';
+      ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "resend_daily_limit" integer NOT NULL DEFAULT 100;
+      ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "smtp_daily_limit" integer NOT NULL DEFAULT 500;
+      ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "brevo_sent_today" integer NOT NULL DEFAULT 0;
+      ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "resend_sent_today" integer NOT NULL DEFAULT 0;
+      ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "smtp_sent_today" integer NOT NULL DEFAULT 0;
+      ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "quota_reset_date" text;
+      ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "exhausted_providers" text NOT NULL DEFAULT '';
+      ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "last_failover_reason" text;
+      ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "last_failover_at" timestamp;
+      ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "smtp_host" text;
+      ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "smtp_port" integer DEFAULT 587;
+      ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "smtp_secure" boolean NOT NULL DEFAULT false;
+      ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "smtp_user" text;
+      ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "smtp_pass" text;
+      ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "smtp_from_email" text;
+      ALTER TABLE "email_settings" ADD COLUMN IF NOT EXISTS "smtp_from_name" text;
+    `);
+    emailSchemaReady = true;
+  } catch (err) {
+    console.warn("[email_settings schema guard warning]:", (err as any)?.message || err);
+  }
+}
 
 // GET /api/admin/email-settings (and /api/email-settings)
 router.get(["/admin/email-settings", "/email-settings"], requireAdmin, async (_req, res) => {
@@ -50,7 +97,7 @@ router.get(["/admin/email-settings", "/email-settings"], requireAdmin, async (_r
       fallbackEnabled: state.fallbackEnabled,
       senderEmail: state.senderEmail,
       senderName: state.senderName,
-      domain: "tasknest.name.ng",
+      domain: "paygigs.online",
       sentToday: state.sentToday,
       limits: state.limits,
       exhaustedProviders: state.exhaustedProviders,
@@ -75,7 +122,7 @@ router.get(["/admin/email-settings", "/email-settings"], requireAdmin, async (_r
             "Auto-switches to Provider 2 when quota finishes",
           ],
           domainNotice:
-            "Domain authentication on tasknest.name.ng (SPF & DKIM) is recommended in Brevo dashboard. Auto-failover routes to Resend -> SMTP if quota runs out.",
+            "Domain authentication on paygigs.online (SPF & DKIM) is recommended in Brevo dashboard. Auto-failover routes to Resend -> SMTP if quota runs out.",
         },
         resend: {
           id: "resend",
@@ -92,7 +139,7 @@ router.get(["/admin/email-settings", "/email-settings"], requireAdmin, async (_r
             "Official Resend SDK & REST",
             "Auto-switches to SMTP (Provider 3) when quota finishes",
           ],
-          domainNotice: "Configured for tasknest.name.ng via Resend API key.",
+          domainNotice: "Configured for paygigs.online via Resend API key.",
         },
         smtp: {
           id: "smtp",
@@ -158,13 +205,35 @@ router.post(["/admin/email-settings", "/email-settings"], requireAdmin, async (r
 
     // Optional SMTP fields update (preserve existing smtp_pass if not provided or masked)
     const smtpHost = smtp?.host !== undefined ? String(smtp.host).trim() : undefined;
-    const smtpPort = smtp?.port !== undefined ? Math.min(65535, Math.max(1, Number(smtp.port) || 587)) : undefined;
-    const smtpSecure = smtp?.secure !== undefined ? Boolean(smtp.secure) : undefined;
+    const smtpPort = smtp?.port !== undefined ? normalizeSmtpPort(smtp.port, 587) : undefined;
+    const effectivePort = smtpPort ?? current.smtp.port ?? 587;
+    const smtpSecure =
+      smtp?.secure !== undefined || smtp?.port !== undefined
+        ? normalizeSmtpSecure(effectivePort, smtp?.secure !== undefined ? Boolean(smtp.secure) : current.smtp.secure)
+        : undefined;
     const smtpUser = smtp?.user !== undefined ? String(smtp.user).trim() : undefined;
     const rawPass = smtp?.pass !== undefined ? String(smtp.pass) : undefined;
-    const smtpPass = rawPass && !/^[•*]+$/.test(rawPass.trim()) ? rawPass : undefined;
+    const targetHostForPass = smtpHost ?? current.smtp.host ?? "";
+    const smtpPass =
+      rawPass && rawPass.trim() && !/^[•*]+$/.test(rawPass.trim())
+        ? normalizeSmtpPassword(targetHostForPass, rawPass)
+        : undefined;
     const smtpFromEmail = smtp?.fromEmail !== undefined ? String(smtp.fromEmail).trim() : undefined;
     const smtpFromName = smtp?.fromName !== undefined ? String(smtp.fromName).trim() : undefined;
+
+    if (smtp && typeof smtp === "object") {
+      setMemorySmtpConfig({
+        ...(smtpHost !== undefined ? { host: smtpHost } : {}),
+        ...(smtpPort !== undefined ? { port: smtpPort } : {}),
+        ...(smtpSecure !== undefined ? { secure: smtpSecure } : {}),
+        ...(smtpUser !== undefined ? { user: smtpUser } : {}),
+        ...(smtpPass !== undefined ? { pass: smtpPass } : {}),
+        ...(smtpFromEmail !== undefined ? { fromEmail: smtpFromEmail } : {}),
+        ...(smtpFromName !== undefined ? { fromName: smtpFromName } : {}),
+      });
+    }
+
+    await ensureEmailSettingsTable();
 
     await pool.query(
       `INSERT INTO email_settings (
@@ -206,13 +275,13 @@ router.post(["/admin/email-settings", "/email-settings"], requireAdmin, async (r
            updated_at = now()
          WHERE id = 1`,
         [
-          smtpHost ?? null,
-          smtpPort ?? null,
-          smtpSecure ?? null,
-          smtpUser ?? null,
-          smtpPass ?? null,
-          smtpFromEmail ?? null,
-          smtpFromName ?? null,
+          smtpHost !== undefined ? smtpHost : null,
+          smtpPort !== undefined ? smtpPort : null,
+          smtpSecure !== undefined ? smtpSecure : null,
+          smtpUser !== undefined ? smtpUser : null,
+          smtpPass !== undefined ? smtpPass : null,
+          smtpFromEmail !== undefined ? smtpFromEmail : null,
+          smtpFromName !== undefined ? smtpFromName : null,
         ]
       );
     }
@@ -265,6 +334,37 @@ router.post(["/admin/email-settings/reset-quota", "/email-settings/reset-quota"]
     });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || "Failed to reset email quota" });
+  }
+});
+
+// POST /api/admin/email-settings/verify-smtp
+router.post(["/admin/email-settings/verify-smtp", "/email-settings/verify-smtp"], requireAdmin, async (req, res) => {
+  try {
+    const smtp = req.body?.smtpConfig || req.body?.smtp || req.body;
+    const result = await verifySmtpConnection(
+      smtp && typeof smtp === "object"
+        ? {
+            host: smtp.host !== undefined ? String(smtp.host).trim() : undefined,
+            port: smtp.port !== undefined ? normalizeSmtpPort(smtp.port, 587) : undefined,
+            secure: smtp.secure !== undefined ? Boolean(smtp.secure) : undefined,
+            user: smtp.user !== undefined ? String(smtp.user).trim() : undefined,
+            pass: smtp.pass !== undefined ? String(smtp.pass) : undefined,
+            fromEmail: smtp.fromEmail !== undefined ? String(smtp.fromEmail).trim() : undefined,
+            fromName: smtp.fromName !== undefined ? String(smtp.fromName).trim() : undefined,
+          }
+        : undefined
+    );
+    res.json({
+      success: true,
+      message: `SMTP connection verified (${result.host}:${result.port} via ${result.secure ? "SSL/TLS" : "STARTTLS"} in ${result.latencyMs}ms).`,
+      details: result,
+    });
+  } catch (err: any) {
+    console.error("[SMTP Verify Error]:", err?.message || err);
+    res.status(400).json({
+      success: false,
+      error: err?.message || "SMTP connection verification failed.",
+    });
   }
 });
 

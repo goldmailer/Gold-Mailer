@@ -88,7 +88,15 @@ let memoryState: {
   quotaResetDate: string;
   lastFailoverReason: string | null;
   lastFailoverAt: string | null;
-  smtp: SmtpConfig;
+  smtp: {
+    host: string;
+    port?: number;
+    secure?: boolean;
+    user: string;
+    pass: string;
+    fromEmail: string;
+    fromName: string;
+  };
 } = {
   activeProvider: "brevo",
   providerOrder: [...DEFAULT_PROVIDER_ORDER],
@@ -101,14 +109,69 @@ let memoryState: {
   lastFailoverAt: null,
   smtp: {
     host: "",
-    port: 587,
-    secure: false,
+    port: undefined,
+    secure: undefined,
     user: "",
     pass: "",
-    fromEmail: SENDER_EMAIL,
-    fromName: SENDER_NAME,
+    fromEmail: "",
+    fromName: "",
   },
 };
+
+export function isGmailSmtpHost(host: string): boolean {
+  const h = String(host || "").toLowerCase().trim();
+  return h === "smtp.gmail.com" || h === "smtp.googlemail.com" || h.endsWith(".gmail.com");
+}
+
+export function normalizeSmtpPort(rawPort: unknown, fallback = 587): number {
+  const n = Number(rawPort);
+  if (Number.isFinite(n) && n >= 1 && n <= 65535) return Math.round(n);
+  return fallback;
+}
+
+export function normalizeSmtpSecure(port: number, rawSecure?: boolean): boolean {
+  // Port 465 always requires implicit SSL/TLS; 587/2525/25 use STARTTLS (secure: false)
+  if (port === 465) return true;
+  if (port === 587 || port === 2525 || port === 25) return false;
+  return Boolean(rawSecure);
+}
+
+export function normalizeSmtpPassword(host: string, rawPass: string): string {
+  const trimmed = String(rawPass || "").trim();
+  if (!trimmed) return "";
+  // Google App Passwords are displayed with spaces (e.g. "abcd efgh ijkl mnop")
+  if (isGmailSmtpHost(host)) {
+    return trimmed.replace(/\s+/g, "");
+  }
+  return trimmed;
+}
+
+export function resolveSmtpFromEmail(cfg: SmtpConfig, override?: string): string {
+  const candidate = String(override || cfg.fromEmail || "").trim();
+  if (
+    isGmailSmtpHost(cfg.host) &&
+    cfg.user &&
+    (!candidate ||
+      candidate.toLowerCase() === "noreply@paygigs.online" ||
+      candidate.toLowerCase() === "noreply@tasknest.name.ng")
+  ) {
+    return cfg.user;
+  }
+  return candidate || cfg.user || SENDER_EMAIL;
+}
+
+export function setMemorySmtpConfig(partial: Partial<SmtpConfig>): void {
+  if (partial.host !== undefined) memoryState.smtp.host = String(partial.host).trim();
+  if (partial.port !== undefined) memoryState.smtp.port = normalizeSmtpPort(partial.port);
+  if (partial.secure !== undefined) memoryState.smtp.secure = Boolean(partial.secure);
+  if (partial.user !== undefined) memoryState.smtp.user = String(partial.user).trim();
+  if (partial.pass !== undefined && partial.pass !== "") {
+    const targetHost = partial.host ?? memoryState.smtp.host ?? "";
+    memoryState.smtp.pass = normalizeSmtpPassword(targetHost, partial.pass);
+  }
+  if (partial.fromEmail !== undefined) memoryState.smtp.fromEmail = String(partial.fromEmail).trim();
+  if (partial.fromName !== undefined) memoryState.smtp.fromName = String(partial.fromName).trim();
+}
 
 export function normalizeProvider(val: unknown): EmailProvider | null {
   const s = String(val || "").toLowerCase().trim();
@@ -210,15 +273,16 @@ export async function getSmtpConfig(): Promise<SmtpConfig> {
   }
 
   const host = dbCfg.host || memoryState.smtp.host || envCfg.host;
-  const port = dbCfg.port || memoryState.smtp.port || envCfg.port || 587;
-  const secure =
+  const port = normalizeSmtpPort(dbCfg.port ?? memoryState.smtp.port ?? envCfg.port, 587);
+  const rawSecure =
     dbCfg.host
-      ? Boolean(dbCfg.secure ?? port === 465)
+      ? dbCfg.secure
       : memoryState.smtp.host
       ? memoryState.smtp.secure
       : envCfg.secure;
+  const secure = normalizeSmtpSecure(port, rawSecure);
   const user = dbCfg.user || memoryState.smtp.user || envCfg.user;
-  const pass = dbCfg.pass || memoryState.smtp.pass || envCfg.pass;
+  const pass = normalizeSmtpPassword(host, dbCfg.pass || memoryState.smtp.pass || envCfg.pass);
   const fromEmail = dbCfg.fromEmail || memoryState.smtp.fromEmail || envCfg.fromEmail || user || SENDER_EMAIL;
   const fromName = dbCfg.fromName || memoryState.smtp.fromName || envCfg.fromName || SENDER_NAME;
 
@@ -715,6 +779,107 @@ export async function sendWithResend(options: SendEmailOptions): Promise<EmailSe
   }
 }
 
+function createSmtpTransporter(cfg: SmtpConfig) {
+  const port = normalizeSmtpPort(cfg.port, 587);
+  const secure = normalizeSmtpSecure(port, cfg.secure);
+  const pass = normalizeSmtpPassword(cfg.host, cfg.pass);
+  return nodemailer.createTransport({
+    host: cfg.host,
+    port,
+    secure,
+    requireTLS: !secure && (port === 587 || port === 2525),
+    auth: {
+      user: cfg.user,
+      pass,
+    },
+    family: 4,
+    connectionTimeout: 20000,
+    greetingTimeout: 15000,
+    socketTimeout: 20000,
+    tls: {
+      rejectUnauthorized: true,
+      minVersion: "TLSv1.2",
+      servername: cfg.host,
+    },
+  } as any);
+}
+
+export function formatSmtpError(err: any, cfg: Partial<SmtpConfig>): string {
+  const raw = String(err?.response || err?.message || err || "SMTP connection failed");
+  const lower = raw.toLowerCase();
+  const code = String(err?.code || "").toUpperCase();
+  const host = String(cfg.host || "");
+  const port = cfg.port || 587;
+
+  if (code === "EAUTH" || lower.includes("535") || lower.includes("username and password not accepted") || lower.includes("invalid login")) {
+    if (isGmailSmtpHost(host)) {
+      return `SMTP authentication failed (${raw}). For Gmail, enable 2-Step Verification and use a 16-character App Password instead of your regular password.`;
+    }
+    return `SMTP authentication failed (${raw}). Double-check your SMTP username and password.`;
+  }
+  if (lower.includes("wrong version number") || lower.includes("ssl routines") || lower.includes("tls") && lower.includes("handshake")) {
+    return `SMTP encryption mismatch on ${host}:${port} (${raw}). Use Port 465 with SSL/TLS or Port 587 with STARTTLS.`;
+  }
+  if (code === "ETIMEDOUT" || code === "ENETUNREACH" || code === "ECONNREFUSED" || lower.includes("timeout")) {
+    return `Could not reach ${host}:${port} (${raw}). Note: some hosts (including Render Free Tier) block outbound SMTP ports 25, 465, and 587 — try port 2525 (if supported), upgrade hosting, or use Brevo/Resend HTTP APIs.`;
+  }
+  if (lower.includes("550") || lower.includes("553") || lower.includes("sender address rejected") || lower.includes("mail from")) {
+    return `SMTP sender rejected (${raw}). Set "Sender From Email" to match your authenticated SMTP username (${cfg.user || "your email"}).`;
+  }
+  return raw;
+}
+
+export async function verifySmtpConnection(override?: Partial<SmtpConfig>): Promise<{
+  ok: boolean;
+  host: string;
+  port: number;
+  secure: boolean;
+  user: string;
+  fromEmail: string;
+  latencyMs: number;
+}> {
+  const saved = await getSmtpConfig();
+  const host = String(override?.host ?? saved.host ?? "").trim();
+  const port = normalizeSmtpPort(override?.port ?? saved.port, 587);
+  const secure = normalizeSmtpSecure(port, override?.secure ?? saved.secure);
+  const user = String(override?.user ?? saved.user ?? "").trim();
+  const passInput = override?.pass && !/^[•*]+$/.test(String(override.pass).trim()) ? String(override.pass) : saved.pass;
+  const pass = normalizeSmtpPassword(host, passInput);
+  const cfg: SmtpConfig = {
+    host,
+    port,
+    secure,
+    user,
+    pass,
+    fromEmail: String(override?.fromEmail ?? saved.fromEmail ?? user ?? SENDER_EMAIL).trim(),
+    fromName: String(override?.fromName ?? saved.fromName ?? SENDER_NAME).trim(),
+  };
+
+  if (!cfg.host || !cfg.user || !cfg.pass) {
+    throw new Error("SMTP is not configured (host, username, and password are required)");
+  }
+
+  const started = Date.now();
+  const transporter = createSmtpTransporter(cfg);
+  try {
+    await transporter.verify();
+  } catch (err: any) {
+    throw new Error(formatSmtpError(err, cfg));
+  } finally {
+    try { transporter.close(); } catch {}
+  }
+
+  return {
+    ok: true,
+    host: cfg.host,
+    port: cfg.port,
+    secure: cfg.secure,
+    user: cfg.user,
+    fromEmail: resolveSmtpFromEmail(cfg),
+    latencyMs: Date.now() - started,
+  };
+}
+
 /**
  * Provider 3: Custom SMTP via Nodemailer (Gmail SMTP, Zoho, PrivateEmail, cPanel, etc.)
  */
@@ -725,45 +890,36 @@ export async function sendWithSmtp(options: SendEmailOptions): Promise<EmailSend
   }
 
   const toList = Array.isArray(options.to) ? options.to : [options.to];
-  const fromEmail = options.fromEmail || cfg.fromEmail || cfg.user || SENDER_EMAIL;
+  const fromEmail = resolveSmtpFromEmail(cfg, options.fromEmail);
   const fromName = options.fromName || cfg.fromName || SENDER_NAME;
 
-  const transporter = nodemailer.createTransport({
-    host: cfg.host,
-    port: cfg.port || 587,
-    secure: cfg.secure || cfg.port === 465,
-    auth: {
-      user: cfg.user,
-      pass: cfg.pass,
-    },
-    connectionTimeout: 12000,
-    greetingTimeout: 10000,
-    socketTimeout: 15000,
-    tls: {
-      rejectUnauthorized: true,
-      minVersion: "TLSv1.2",
-    },
-  });
-
+  const transporter = createSmtpTransporter(cfg);
   const bccList = normalizeBccList(options.bcc, toList);
-  const info = await transporter.sendMail({
-    from: `"${fromName.replace(/"/g, "")}" <${fromEmail}>`,
-    to: toList.join(", "),
-    subject: options.subject,
-    html: options.html || (options.text ? `<p>${options.text}</p>` : undefined),
-    text: options.text,
-    headers: options.headers,
-    replyTo: options.replyTo,
-    ...(bccList.length > 0 ? { bcc: bccList } : {}),
-  });
 
-  return {
-    success: true,
-    provider: "smtp",
-    messageId: info.messageId,
-    fallbackUsed: false,
-    data: { id: info.messageId, accepted: info.accepted, response: info.response },
-  };
+  try {
+    const info = await transporter.sendMail({
+      from: `"${fromName.replace(/"/g, "")}" <${fromEmail}>`,
+      to: toList.join(", "),
+      subject: options.subject,
+      html: options.html || (options.text ? `<p>${options.text}</p>` : undefined),
+      text: options.text,
+      headers: options.headers,
+      replyTo: options.replyTo,
+      ...(bccList.length > 0 ? { bcc: bccList } : {}),
+    });
+
+    return {
+      success: true,
+      provider: "smtp",
+      messageId: info.messageId,
+      fallbackUsed: false,
+      data: { id: info.messageId, accepted: info.accepted, response: info.response, from: fromEmail, port: cfg.port, secure: cfg.secure },
+    };
+  } catch (err: any) {
+    throw new Error(formatSmtpError(err, cfg));
+  } finally {
+    try { transporter.close(); } catch {}
+  }
 }
 
 async function dispatchByProvider(provider: EmailProvider, options: SendEmailOptions): Promise<EmailSendResult> {

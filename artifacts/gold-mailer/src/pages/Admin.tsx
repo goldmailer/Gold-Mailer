@@ -5764,13 +5764,24 @@ export default function Admin() {
                           value={smtpForm.port}
                           onChange={(e) => {
                             const portVal = Number(e.target.value) || 587;
-                            setSmtpForm((p) => ({ ...p, port: portVal, secure: portVal === 465 ? true : p.secure }));
+                            setSmtpForm((p) => ({
+                              ...p,
+                              port: portVal,
+                              secure: portVal === 465 ? true : portVal === 587 || portVal === 2525 ? false : p.secure,
+                            }));
                           }}
                           className="h-9 text-xs"
                         />
                         <select
                           value={smtpForm.secure ? "ssl" : "starttls"}
-                          onChange={(e) => setSmtpForm((p) => ({ ...p, secure: e.target.value === "ssl" }))}
+                          onChange={(e) => {
+                            const isSsl = e.target.value === "ssl";
+                            setSmtpForm((p) => ({
+                              ...p,
+                              secure: isSsl,
+                              port: isSsl ? (p.port === 587 || p.port === 2525 ? 465 : p.port) : p.port === 465 ? 587 : p.port,
+                            }));
+                          }}
                           className="h-9 rounded-md border border-input bg-background px-3 text-xs"
                         >
                           <option value="starttls">STARTTLS (Port 587)</option>
