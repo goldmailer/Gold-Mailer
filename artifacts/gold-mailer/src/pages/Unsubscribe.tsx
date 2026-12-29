@@ -120,42 +120,42 @@ export default function Unsubscribe() {
   };
 
   return (
-    <div className="min-h-screen bg-[#0a0a0a] text-white flex items-center justify-center p-4">
-      <div className="w-full max-w-lg rounded-3xl border border-[#262626] bg-[#121212] p-6 sm:p-8 shadow-2xl space-y-6">
+    <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-4">
+      <div className="w-full max-w-lg rounded-3xl border border-border bg-card p-6 sm:p-8 shadow-2xl space-y-6">
         <div className="flex items-center justify-between">
-          <Link href="/" className="inline-flex items-center gap-1.5 text-xs font-bold text-zinc-400 hover:text-[#00ff88]">
+          <Link href="/" className="inline-flex items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-primary">
             <ArrowLeft size={14} /> Back to PayGigs
           </Link>
-          <div className="w-9 h-9 rounded-xl bg-[#00ff88] text-black font-black flex items-center justify-center text-sm">
+          <div className="w-9 h-9 rounded-xl bg-primary hover:bg-sky-600 text-primary-foreground font-black flex items-center justify-center text-sm">
             TN
           </div>
         </div>
 
         <div>
-          <div className="inline-flex items-center gap-2 rounded-full bg-[#00ff88]/10 border border-[#00ff88]/25 px-3 py-1 text-xs font-bold text-[#00ff88] mb-3">
+          <div className="inline-flex items-center gap-2 rounded-full bg-primary/10 border border-primary/25 px-3 py-1 text-xs font-bold text-primary mb-3">
             <Mail size={13} /> Email Preferences
           </div>
           <h1 className="text-2xl font-black tracking-tight">Manage PayGigs Email Alerts</h1>
           {subscriberEmail && (
-            <p className="text-xs text-zinc-400 mt-1">
-              Subscriber: <span className="text-white font-semibold">{subscriberEmail}</span>
+            <p className="text-xs text-muted-foreground mt-1">
+              Subscriber: <span className="text-foreground font-semibold">{subscriberEmail}</span>
             </p>
           )}
         </div>
 
         {loading ? (
-          <div className="py-10 flex items-center justify-center gap-2 text-sm text-zinc-400">
-            <Loader2 size={18} className="animate-spin text-[#00ff88]" /> Loading preferences...
+          <div className="py-10 flex items-center justify-center gap-2 text-sm text-muted-foreground">
+            <Loader2 size={18} className="animate-spin text-primary" /> Loading preferences...
           </div>
         ) : error ? (
           <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-5 space-y-3 text-sm">
             <div className="flex items-center gap-2 font-bold text-amber-300">
               <AlertCircle size={18} /> Could not verify link automatically
             </div>
-            <p className="text-xs text-zinc-300 leading-relaxed">{error}</p>
+            <p className="text-xs text-foreground leading-relaxed">{error}</p>
             <div className="flex gap-2 pt-1">
               <Link href="/login">
-                <Button size="sm" className="bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77]">
+                <Button size="sm" className="bg-primary hover:bg-sky-600 text-primary-foreground font-extrabold hover:bg-sky-600">
                   Sign In to Settings
                 </Button>
               </Link>
@@ -191,11 +191,11 @@ export default function Unsubscribe() {
                 return (
                   <label
                     key={item.key}
-                    className="flex items-start justify-between gap-4 rounded-2xl border border-[#262626] bg-[#18181b] p-4 cursor-pointer hover:border-[#00ff88]/40 transition"
+                    className="flex items-start justify-between gap-4 rounded-2xl border border-border bg-[#18181b] p-4 cursor-pointer hover:border-primary/40 transition"
                   >
                     <div>
-                      <p className="text-sm font-bold text-white">{item.title}</p>
-                      <p className="text-xs text-zinc-400 mt-0.5 leading-relaxed">{item.desc}</p>
+                      <p className="text-sm font-bold text-foreground">{item.title}</p>
+                      <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{item.desc}</p>
                     </div>
                     <input
                       type="checkbox"
@@ -207,7 +207,7 @@ export default function Unsubscribe() {
                           dailyUpdate: item.key === "dailyWorldNews" ? e.target.checked : prev.dailyUpdate,
                         }))
                       }
-                      className="mt-1 h-5 w-5 accent-[#00ff88] cursor-pointer shrink-0"
+                      className="mt-1 h-5 w-5 accent-[#0ea5e9] cursor-pointer shrink-0"
                     />
                   </label>
                 );
@@ -215,7 +215,7 @@ export default function Unsubscribe() {
             </div>
 
             {doneMessage && (
-              <div className="rounded-xl border border-[#00ff88]/30 bg-[#00ff88]/10 px-4 py-3 text-xs font-semibold text-[#00ff88] flex items-center gap-2">
+              <div className="rounded-xl border border-primary/30 bg-primary/10 px-4 py-3 text-xs font-semibold text-primary flex items-center gap-2">
                 <CheckCircle2 size={16} />
                 <span>{doneMessage}</span>
               </div>
@@ -225,7 +225,7 @@ export default function Unsubscribe() {
               <Button
                 disabled={saving}
                 onClick={() => submitPreferences(prefs)}
-                className="flex-1 bg-[#00ff88] text-black hover:bg-[#00dd77] font-black h-11 rounded-xl"
+                className="flex-1 bg-primary hover:bg-sky-600 text-primary-foreground hover:bg-sky-600 font-black h-11 rounded-xl"
               >
                 {saving ? "Saving..." : "Save Preferences"}
               </Button>

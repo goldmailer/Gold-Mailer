@@ -1,239 +1,109 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import {
-  ArrowDownCircle,
-  Home,
-  ArrowUpCircle,
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  Briefcase,
+  CheckSquare,
   ClipboardList,
-  Layers,
-  User,
-  List,
-  BarChart3,
+  LayoutDashboard,
+  ListChecks,
+  User as UserIcon,
 } from "lucide-react";
+import { useAuth } from "@/contexts/AuthContext";
 
-type AccountMode = "earning" | "advertising";
-
-function readAccountMode(): AccountMode {
-  try {
-    const saved = localStorage.getItem("tasknest_dashboard_mode");
-    if (saved === "advertising" || saved === "earning") return saved;
-  } catch {}
-  return "earning";
-}
-
+/**
+ * Unified PayGigs mobile bottom navigation — strictly separated by accountType
+ * (Advertiser / Hire vs Earner), short labels to prevent truncation at 360px,
+ * and Home/Dashboard centered in both.
+ */
 export function BottomNav() {
   const [location] = useLocation();
-  const loc = location || "";
-  const [accountMode, setAccountMode] = useState<AccountMode>(readAccountMode);
+  const { user } = useAuth();
+  const loc = location || "/";
+  const isAdvertiser = user?.accountType === "advertiser";
 
   useEffect(() => {
-    setAccountMode(readAccountMode());
-  }, [loc]);
+    try {
+      localStorage.setItem(
+        "paygigs_account_mode",
+        isAdvertiser ? "advertising" : "earning"
+      );
+    } catch {}
+  }, [isAdvertiser]);
 
-  useEffect(() => {
-    const onModeEvent = (e: any) => {
-      const next = e?.detail;
-      if (next === "advertising" || next === "earning") {
-        setAccountMode(next);
-      } else {
-        setAccountMode(readAccountMode());
-      }
-    };
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === "tasknest_dashboard_mode") {
-        setAccountMode(readAccountMode());
-      }
-    };
-    window.addEventListener("tasknest-dashboard-mode-change", onModeEvent);
-    window.addEventListener("storage", onStorage);
-    return () => {
-      window.removeEventListener("tasknest-dashboard-mode-change", onModeEvent);
-      window.removeEventListener("storage", onStorage);
-    };
-  }, []);
+  const items = isAdvertiser
+    ? [
+        { label: "Deposit", href: "/deposit", icon: ArrowDownToLine },
+        { label: "My Tasks", href: "/my-tasks", icon: ListChecks },
+        { label: "Home", href: "/advertiser-dashboard", icon: LayoutDashboard, center: true },
+        { label: "Jobs", href: "/my-jobs", icon: Briefcase },
+        { label: "Profile", href: "/profile", icon: UserIcon },
+      ]
+    : [
+        { label: "Withdraw", href: "/withdraw", icon: ArrowUpFromLine },
+        { label: "Tasks", href: "/tasks", icon: CheckSquare },
+        { label: "Home", href: "/earner-dashboard", icon: LayoutDashboard, center: true },
+        { label: "Surveys", href: "/surveys", icon: ClipboardList },
+        { label: "Profile", href: "/profile", icon: UserIcon },
+      ];
 
-  const isActive = (path: string) => {
-    if (path === "/dashboard") return loc === "/dashboard";
-    return loc.startsWith(path);
-  };
+  const isActive = (href: string) =>
+    loc === href || (href !== "/" && loc.startsWith(href + "/"));
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-40 bg-[#0a0a0a]/95 backdrop-blur-md border-t border-[#262626] md:hidden px-1 py-1.5 safe-area-pb">
-      <div className="grid grid-cols-5 items-center max-w-lg mx-auto relative px-1">
-        {accountMode === "advertising" ? (
-          <>
-            {/* Advertising Left 1: Profile */}
-            <Link
-              href="/profile"
-              className={`flex flex-col items-center justify-center py-1 transition-colors cursor-pointer ${
-                isActive("/profile") || isActive("/settings")
-                  ? "text-[#00ff88]"
-                  : "text-[#888888] hover:text-white"
-              }`}
-            >
-              <User
-                size={18}
-                className={isActive("/profile") || isActive("/settings") ? "text-[#00ff88]" : ""}
-              />
-              <span className="text-[10px] font-bold tracking-tight mt-0.5 leading-none">
-                Profile
-              </span>
-            </Link>
+    <nav
+      className="fixed bottom-0 left-0 right-0 z-40 border-t border-border pg-glass md:hidden safe-bottom"
+      aria-label="Mobile navigation"
+    >
+      <div className="grid grid-cols-5 h-[62px] max-w-lg mx-auto items-center px-1">
+        {items.map((item) => {
+          const Icon = item.icon;
+          const active = isActive(item.href);
 
-            {/* Advertising Left 2: Analysis */}
-            <Link
-              href="/analysis"
-              className={`flex flex-col items-center justify-center py-1 transition-colors cursor-pointer ${
-                isActive("/analysis") ? "text-[#00ff88]" : "text-[#888888] hover:text-white"
-              }`}
-            >
-              <BarChart3 size={18} className={isActive("/analysis") ? "text-[#00ff88]" : ""} />
-              <span className="text-[10px] font-bold tracking-tight mt-0.5 leading-none">
-                Analysis
-              </span>
-            </Link>
-
-            {/* Center: Home (stays in middle in both accounts) */}
-            <div className="flex flex-col items-center -mt-5">
+          if (item.center) {
+            return (
               <Link
-                href="/dashboard"
-                className="flex items-center justify-center w-12 h-12 rounded-full bg-[#00ff88] text-black shadow-lg shadow-[#00ff88]/30 hover:scale-105 active:scale-95 transition-all border-4 border-[#0a0a0a] cursor-pointer"
+                key={item.href}
+                href={item.href}
+                className="flex flex-col items-center justify-center -mt-4 min-w-0"
                 aria-label="Dashboard Home"
               >
-                <Home size={22} strokeWidth={2.5} />
+                <span
+                  className={`flex h-11 w-11 items-center justify-center rounded-full shadow-md border-4 border-background transition-transform active:scale-95 ${
+                    active
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-primary/90 text-primary-foreground hover:bg-primary"
+                  }`}
+                >
+                  <Icon className="h-5 w-5" />
+                </span>
+                <span
+                  className={`mt-0.5 text-[10px] font-bold leading-none ${
+                    active ? "text-primary" : "text-foreground"
+                  }`}
+                >
+                  {item.label}
+                </span>
               </Link>
-              <span
-                className={`text-[10px] font-black tracking-tight mt-0.5 leading-none ${
-                  isActive("/dashboard") ? "text-[#00ff88]" : "text-white"
-                }`}
-              >
-                Home
-              </span>
-            </div>
+            );
+          }
 
-            {/* Advertising Right 1: Deposit */}
+          return (
             <Link
-              href="/deposit"
-              className={`flex flex-col items-center justify-center py-1 transition-colors cursor-pointer ${
-                isActive("/deposit") ? "text-[#00ff88]" : "text-[#888888] hover:text-white"
+              key={item.href}
+              href={item.href}
+              className={`flex flex-col items-center justify-center gap-0.5 py-1 px-0.5 transition-colors min-w-0 ${
+                active ? "text-primary" : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              <ArrowDownCircle size={18} className={isActive("/deposit") ? "text-[#00ff88]" : ""} />
-              <span className="text-[10px] font-bold tracking-tight mt-0.5 leading-none">
-                Deposit
+              <Icon className="h-[18px] w-[18px] shrink-0" />
+              <span className="text-[10px] font-semibold leading-tight truncate max-w-full">
+                {item.label}
               </span>
             </Link>
-
-            {/* Advertising Right 2: Transaction */}
-            <Link
-              href="/transactions"
-              className={`flex flex-col items-center justify-center py-1 transition-colors cursor-pointer ${
-                isActive("/transactions") || isActive("/wallet")
-                  ? "text-[#00ff88]"
-                  : "text-[#888888] hover:text-white"
-              }`}
-            >
-              <List
-                size={18}
-                className={
-                  isActive("/transactions") || isActive("/wallet") ? "text-[#00ff88]" : ""
-                }
-              />
-              <span className="text-[10px] font-bold tracking-tight mt-0.5 leading-none">
-                Transaction
-              </span>
-            </Link>
-          </>
-        ) : (
-          <>
-            {/* Earnings Left 1: Withdraw */}
-            <Link
-              href="/withdraw"
-              className={`flex flex-col items-center justify-center py-1 transition-colors cursor-pointer ${
-                isActive("/withdraw") ? "text-[#00ff88]" : "text-[#888888] hover:text-white"
-              }`}
-            >
-              <ArrowUpCircle size={18} className={isActive("/withdraw") ? "text-[#00ff88]" : ""} />
-              <span className="text-[10px] font-bold tracking-tight mt-0.5 leading-none">
-                Withdraw
-              </span>
-            </Link>
-
-            {/* Earnings Left 2: Profile */}
-            <Link
-              href="/profile"
-              className={`flex flex-col items-center justify-center py-1 transition-colors cursor-pointer ${
-                isActive("/profile") || isActive("/settings")
-                  ? "text-[#00ff88]"
-                  : "text-[#888888] hover:text-white"
-              }`}
-            >
-              <User
-                size={18}
-                className={isActive("/profile") || isActive("/settings") ? "text-[#00ff88]" : ""}
-              />
-              <span className="text-[10px] font-bold tracking-tight mt-0.5 leading-none">
-                Profile
-              </span>
-            </Link>
-
-            {/* Center: Home (stays in middle in both accounts) */}
-            <div className="flex flex-col items-center -mt-5">
-              <Link
-                href="/dashboard"
-                className="flex items-center justify-center w-12 h-12 rounded-full bg-[#00ff88] text-black shadow-lg shadow-[#00ff88]/30 hover:scale-105 active:scale-95 transition-all border-4 border-[#0a0a0a] cursor-pointer"
-                aria-label="Dashboard Home"
-              >
-                <Home size={22} strokeWidth={2.5} />
-              </Link>
-              <span
-                className={`text-[10px] font-black tracking-tight mt-0.5 leading-none ${
-                  isActive("/dashboard") ? "text-[#00ff88]" : "text-white"
-                }`}
-              >
-                Home
-              </span>
-            </div>
-
-            {/* Earnings Right 1: Tasks */}
-            <Link
-              href="/tasks"
-              className={`flex flex-col items-center justify-center py-1 transition-colors cursor-pointer ${
-                isActive("/tasks") || isActive("/microjobs")
-                  ? "text-[#00ff88]"
-                  : "text-[#888888] hover:text-white"
-              }`}
-            >
-              <ClipboardList
-                size={18}
-                className={isActive("/tasks") || isActive("/microjobs") ? "text-[#00ff88]" : ""}
-              />
-              <span className="text-[10px] font-bold tracking-tight mt-0.5 leading-none">
-                Tasks
-              </span>
-            </Link>
-
-            {/* Earnings Right 2: Survey */}
-            <Link
-              href="/surveys"
-              className={`flex flex-col items-center justify-center py-1 transition-colors cursor-pointer ${
-                isActive("/surveys") || isActive("/dashboard/surveys")
-                  ? "text-[#00ff88]"
-                  : "text-[#888888] hover:text-white"
-              }`}
-            >
-              <Layers
-                size={18}
-                className={
-                  isActive("/surveys") || isActive("/dashboard/surveys") ? "text-[#00ff88]" : ""
-                }
-              />
-              <span className="text-[10px] font-bold tracking-tight mt-0.5 leading-none">
-                Survey
-              </span>
-            </Link>
-          </>
-        )}
+          );
+        })}
       </div>
     </nav>
   );

@@ -6,6 +6,9 @@ import { Sidebar } from "@/components/Sidebar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
+import { DiamondIcon } from "@/components/PayGigsLogo";
+import { CountrySelect } from "@/components/CountrySelect";
+import { formatDiamonds } from "@/lib/paygigs-api";
 import {
   ArrowUpRight,
   Banknote,
@@ -536,7 +539,7 @@ export default function Withdraw() {
     return (
       <div className="min-h-screen bg-background">
         <Sidebar />
-        <main className="mx-auto flex min-h-[70vh] max-w-xl items-center justify-center px-4 pt-16 lg:pl-72">
+        <main className="mx-auto flex min-h-[70vh] max-w-xl items-center justify-center px-4 pt-20 pb-24">
           <div className="rounded-3xl border border-emerald-500/30 bg-card p-10 text-center w-full">
             <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500/15">
               <Check size={32} className="text-emerald-300" />
@@ -563,7 +566,7 @@ export default function Withdraw() {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <Sidebar />
-      <main className="mx-auto max-w-4xl px-4 py-8 pt-16 sm:px-6 lg:py-12 lg:pl-72">
+      <main className="mx-auto max-w-4xl px-4 py-8 pt-22 pb-28 sm:px-6 lg:pb-12">
         <header className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">Wallet transfers</p>
@@ -574,25 +577,52 @@ export default function Withdraw() {
                 : `Withdraw your earnings via NOWPayments Crypto Payout (available worldwide, min ${cryptoMinFormatted} ${localCurrency}).`}
             </p>
           </div>
-          <div className="flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-2 text-xs font-semibold text-emerald-300">
+          <div className="flex items-center gap-2 rounded-lg border border-primary/25 bg-primary/10 px-3 py-2 text-xs font-semibold text-primary shrink-0">
             <ShieldCheck size={14} /> {isSupported ? "Paystack + NOWPayments" : "NOWPayments Crypto"}
           </div>
         </header>
 
         {/* Task Earning Wallet Balance Card */}
-        <div className="mb-6 rounded-2xl border border-primary/25 bg-primary/5 p-5">
-          <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="mb-6 pg-card border-primary/25 bg-primary/5 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="min-w-0">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              <Wallet size={15} className="text-primary" />
+              <DiamondIcon className="h-4 w-4 shrink-0" />
               <span>Task Earning Wallet</span>
             </div>
-            <span className="rounded-md bg-primary/15 px-2 py-0.5 text-[11px] font-bold text-primary">
-              Country: {config?.countryName || config?.countryCode || user?.country || "NG"} · {localCurrency}
-            </span>
+            <p className="mt-1.5 text-2xl sm:text-3xl font-black text-foreground tabular-nums flex items-center gap-2" data-testid="withdraw-available-balance">
+              <span>{formatDiamonds(Math.round(Number(user?.balance || 0) * 1000))}</span>
+              <span className="text-sm font-bold text-primary">Diamonds</span>
+            </p>
+            <p className="text-xs font-semibold text-primary tabular-nums">
+              ≈ {balanceLocalFormatted} {localCurrency}
+            </p>
           </div>
-          <p className="mt-2 text-2xl sm:text-3xl font-black text-primary tabular-nums" data-testid="withdraw-available-balance">
-            {balanceLocalFormatted} {localCurrency}
-          </p>
+          <div className="w-full sm:w-64 shrink-0 space-y-1">
+            <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
+              Payout Country &amp; Currency
+            </label>
+            <CountrySelect
+              value={config?.countryCode || user?.country || "US"}
+              onChange={async (code, info) => {
+                try {
+                  const res = await fetch("/api/user/profile", {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    credentials: "include",
+                    body: JSON.stringify({ country: code, preferredCurrency: info.currencyCode }),
+                  });
+                  if (res.ok) {
+                    await refreshUser();
+                    queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
+                    toast({ title: "Country updated", description: `Switched to ${info.name} (${info.currencyCode}).` });
+                  } else {
+                    toast({ title: "Update failed", description: "Could not update country.", variant: "destructive" });
+                  }
+                } catch {}
+              }}
+              placeholder="Select country"
+            />
+          </div>
         </div>
 
         <div className="grid gap-5 lg:grid-cols-[1.15fr_.85fr]">
@@ -944,7 +974,7 @@ export default function Withdraw() {
                               -{formatLocalValue(paystackCommissionLocal, symbol, localCurrency, localPerUsd)} {localCurrency}
                             </span>
                           </div>
-                          <div className="flex justify-between border-t border-border/60 pt-1.5 font-bold text-[#00ff88]">
+                          <div className="flex justify-between border-t border-border/60 pt-1.5 font-bold text-primary">
                             <span>Amount You Will Receive</span>
                             <span className="font-mono">
                               {formatLocalValue(paystackNetLocal, symbol, localCurrency, localPerUsd)} {localCurrency}
@@ -1049,7 +1079,7 @@ export default function Withdraw() {
                             -{formatLocalValue(cryptoCommissionLocal, symbol, localCurrency, localPerUsd)} {localCurrency}
                           </span>
                         </div>
-                        <div className="flex justify-between border-t border-border/60 pt-1.5 font-bold text-[#00ff88]">
+                        <div className="flex justify-between border-t border-border/60 pt-1.5 font-bold text-primary">
                           <span>Amount You Will Receive</span>
                           <span className="font-mono">
                             {formatLocalValue(cryptoNetLocal, symbol, localCurrency, localPerUsd)} {localCurrency}

@@ -179,7 +179,7 @@ export function AdminSocialVerifications() {
             size="sm"
             onClick={handleCheckAllBios}
             disabled={isCheckingAll}
-            className="gap-1.5 text-xs font-bold bg-[#00ff88] hover:bg-[#00dd77] text-black"
+            className="gap-1.5 text-xs font-bold bg-primary hover:bg-sky-600 text-primary-foreground"
           >
             <Sparkles size={13} className={isCheckingAll ? "animate-spin" : ""} />
             {isCheckingAll ? "Checking All..." : "Check All Pending Bios"}
@@ -203,7 +203,7 @@ export function AdminSocialVerifications() {
             onClick={() => setFilter("all")}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
               filter === "all"
-                ? "bg-primary text-black"
+                ? "bg-primary text-primary-foreground"
                 : "bg-muted text-muted-foreground hover:text-foreground"
             }`}
           >

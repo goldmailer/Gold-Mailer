@@ -57,7 +57,7 @@ export default function Exchange() {
   return (
     <div className="min-h-screen bg-background">
       <Sidebar />
-       <main className="mx-auto w-full max-w-xl px-4 py-8 pt-16 sm:pl-16">
+       <main className="mx-auto w-full max-w-xl px-4 pt-20 pb-28">
         <div className="flex items-center gap-3 mb-1">
           <h1 className="text-2xl font-black">Currency Exchange</h1>
         </div>

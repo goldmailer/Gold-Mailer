@@ -137,32 +137,32 @@ export function SupportChatInline() {
 
   if (!user) {
     return (
-      <div className="bg-[#0f1016] border border-[#242424] rounded-2xl p-6 text-white space-y-4">
+      <div className="bg-[#0f1016] border border-border rounded-2xl p-6 text-foreground space-y-4">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-[#00ff88]/15 border border-[#00ff88]/30 flex items-center justify-center text-[#00ff88]">
+          <div className="w-9 h-9 rounded-xl bg-primary/15 border border-primary/30 flex items-center justify-center text-primary">
             <MessageCircle size={18} />
           </div>
           <div>
             <h3 className="font-bold text-base">PayGigs Account & Screenshot Assistant</h3>
-            <p className="text-xs text-zinc-400">Sign in to check your balance or pre-verify task screenshots.</p>
+            <p className="text-xs text-muted-foreground">Sign in to check your balance or pre-verify task screenshots.</p>
           </div>
         </div>
-        <div className="p-3.5 bg-[#0a0a0a] rounded-xl border border-[#242424] flex flex-wrap items-center justify-between gap-3">
+        <div className="p-3.5 bg-background rounded-xl border border-border flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-[11px] text-zinc-400">Direct Support Email</p>
-            <p className="text-xs font-mono font-bold text-[#00ff88]">{SUPPORT_EMAIL}</p>
+            <p className="text-[11px] text-muted-foreground">Direct Support Email</p>
+            <p className="text-xs font-mono font-bold text-primary">{SUPPORT_EMAIL}</p>
           </div>
           <div className="flex gap-2">
             <a
               href={`mailto:${SUPPORT_EMAIL}?subject=PayGigs%20Support%20Inquiry`}
-              className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold text-xs border border-white/10 transition"
+              className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-foreground font-bold text-xs border border-border transition"
             >
               Email Support
             </a>
             <button
               type="button"
               onClick={() => setLocation("/login")}
-              className="px-4 py-2 rounded-xl bg-[#00ff88] hover:bg-[#00dd77] text-black font-extrabold text-xs transition cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-primary hover:bg-sky-600 text-primary-foreground font-extrabold text-xs transition cursor-pointer"
             >
               Sign In
             </button>
@@ -173,21 +173,21 @@ export function SupportChatInline() {
   }
 
   return (
-    <div className="bg-[#0a0b10] border border-white/15 rounded-2xl shadow-xl flex flex-col overflow-hidden text-white h-[620px]">
+    <div className="bg-[#0a0b10] border border-white/15 rounded-2xl shadow-xl flex flex-col overflow-hidden text-foreground h-[620px]">
       {/* Header */}
-      <div className="bg-[#10121a] border-b border-white/10 p-4 flex items-center justify-between shrink-0">
+      <div className="bg-[#10121a] border-b border-border p-4 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-[#00ff88]/30 via-emerald-500/20 to-teal-500/10 border border-[#00ff88]/40 flex items-center justify-center text-[#00ff88]">
+          <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-sky-400/30 via-emerald-500/20 to-teal-500/10 border border-primary/40 flex items-center justify-center text-primary">
             <MessageCircle size={20} />
           </div>
           <div>
-            <h2 className="font-black text-white text-sm sm:text-base flex items-center gap-2">
+            <h2 className="font-black text-foreground text-sm sm:text-base flex items-center gap-2">
               PayGigs AI & Screenshot Helper
               <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" /> Online
               </span>
             </h2>
-            <p className="text-xs text-zinc-400">
+            <p className="text-xs text-muted-foreground">
               Instant account & screenshot verification • {SUPPORT_EMAIL}
             </p>
           </div>
@@ -197,7 +197,7 @@ export function SupportChatInline() {
             type="button"
             onClick={handleClearChat}
             disabled={clearing}
-            className="p-2 rounded-xl text-zinc-400 hover:text-red-400 bg-white/5 hover:bg-white/10 border border-white/5 transition flex items-center gap-1 text-xs font-semibold cursor-pointer"
+            className="p-2 rounded-xl text-muted-foreground hover:text-red-400 bg-white/5 hover:bg-white/10 border border-border transition flex items-center gap-1 text-xs font-semibold cursor-pointer"
             title="Clear conversation history"
           >
             <Trash2 size={15} />
@@ -207,8 +207,8 @@ export function SupportChatInline() {
       </div>
 
       {/* Quick FAQ Bar */}
-      <div className="border-b border-white/5 bg-[#0d0f16] px-4 py-2 flex items-center gap-2 overflow-x-auto no-scrollbar shrink-0">
-        <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider shrink-0 mr-1">
+      <div className="border-b border-border bg-[#0d0f16] px-4 py-2 flex items-center gap-2 overflow-x-auto no-scrollbar shrink-0">
+        <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider shrink-0 mr-1">
           Quick:
         </span>
         {[
@@ -223,7 +223,7 @@ export function SupportChatInline() {
             key={q}
             type="button"
             onClick={() => sendText(q)}
-            className="px-3 py-1 rounded-full bg-white/5 hover:bg-emerald-500/10 border border-white/10 hover:border-emerald-500/30 text-xs text-zinc-300 hover:text-emerald-300 whitespace-nowrap transition cursor-pointer"
+            className="px-3 py-1 rounded-full bg-white/5 hover:bg-emerald-500/10 border border-border hover:border-emerald-500/30 text-xs text-zinc-300 hover:text-emerald-300 whitespace-nowrap transition cursor-pointer"
           >
             {q}
           </button>
@@ -234,12 +234,12 @@ export function SupportChatInline() {
       <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
         {messages.length === 0 ? (
           <div className="text-center py-10 space-y-4 max-w-md mx-auto">
-            <div className="w-16 h-16 rounded-3xl bg-[#00ff88]/10 border border-[#00ff88]/20 text-[#00ff88] flex items-center justify-center mx-auto">
+            <div className="w-16 h-16 rounded-3xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center mx-auto">
               <Sparkles size={30} />
             </div>
             <div>
-              <h3 className="text-lg font-black text-white">PayGigs Assistant</h3>
-              <p className="text-xs text-zinc-400 mt-1.5 leading-relaxed">
+              <h3 className="text-lg font-black text-foreground">PayGigs Assistant</h3>
+              <p className="text-xs text-muted-foreground mt-1.5 leading-relaxed">
                 Verify your account, check payout requirements, or upload task screenshots for instant feedback.
               </p>
             </div>
@@ -254,7 +254,7 @@ export function SupportChatInline() {
                 className={"flex items-end gap-2.5 " + (isUser ? "justify-end" : "justify-start")}
               >
                 {!isUser && (
-                  <div className="w-7 h-7 rounded-xl bg-emerald-500/20 border border-emerald-500/30 text-[#00ff88] flex items-center justify-center shrink-0 text-xs font-black">
+                  <div className="w-7 h-7 rounded-xl bg-emerald-500/20 border border-emerald-500/30 text-primary flex items-center justify-center shrink-0 text-xs font-black">
                     AI
                   </div>
                 )}
@@ -262,12 +262,12 @@ export function SupportChatInline() {
                   className={
                     "max-w-[88%] sm:max-w-[75%] px-4 py-3 rounded-2xl text-sm leading-relaxed shadow-md " +
                     (isUser
-                      ? "bg-[#00ff88] text-black font-medium rounded-br-xs"
-                      : "bg-[#161822] text-zinc-100 rounded-bl-xs border border-white/10")
+                      ? "bg-primary hover:bg-sky-600 text-primary-foreground font-medium rounded-br-xs"
+                      : "bg-muted text-foreground rounded-bl-xs border border-border")
                   }
                 >
                   {m.imageUrl && (
-                    <div className="mb-2 rounded-xl overflow-hidden border border-white/10 bg-black/40">
+                    <div className="mb-2 rounded-xl overflow-hidden border border-border bg-black/40">
                       <img
                         src={m.imageUrl}
                         alt="Attached support proof"
@@ -277,13 +277,13 @@ export function SupportChatInline() {
                   )}
                   <p className="whitespace-pre-wrap break-words">{parsed.text}</p>
                   {!isUser && parsed.options.length > 0 && (
-                    <div className="mt-3 pt-2.5 border-t border-white/10 flex flex-wrap gap-1.5">
+                    <div className="mt-3 pt-2.5 border-t border-border flex flex-wrap gap-1.5">
                       {parsed.options.map((option, idx) => (
                         <button
                           key={idx}
                           type="button"
                           onClick={() => sendText(option)}
-                          className="px-2.5 py-1 rounded-lg bg-[#00ff88]/15 hover:bg-[#00ff88]/30 border border-[#00ff88]/40 text-xs font-bold text-[#00ff88] transition cursor-pointer"
+                          className="px-2.5 py-1 rounded-lg bg-primary/15 hover:bg-primary/30 border border-primary/40 text-xs font-bold text-primary transition cursor-pointer"
                         >
                           {option}
                         </button>
@@ -293,7 +293,7 @@ export function SupportChatInline() {
                   <p
                     className={
                       "text-[10px] mt-1.5 font-mono " +
-                      (isUser ? "text-black/60 text-right" : "text-zinc-500")
+                      (isUser ? "text-black/60 text-right" : "text-muted-foreground")
                     }
                   >
                     {new Date(m.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
@@ -305,7 +305,7 @@ export function SupportChatInline() {
         )}
 
         {sending && (
-          <div className="flex items-center gap-2 text-zinc-400 text-xs py-2 pl-9 animate-pulse font-mono">
+          <div className="flex items-center gap-2 text-muted-foreground text-xs py-2 pl-9 animate-pulse font-mono">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
             PayGigs Support is typing a reply...
           </div>
@@ -314,15 +314,15 @@ export function SupportChatInline() {
       </div>
 
       {photoPreview && (
-        <div className="bg-[#141620] px-4 py-2 border-t border-white/10 flex items-center justify-between">
+        <div className="bg-[#141620] px-4 py-2 border-t border-border flex items-center justify-between">
           <div className="flex items-center gap-2">
             <img src={photoPreview} alt="Upload preview" className="w-10 h-10 rounded-lg object-cover border border-white/20" />
-            <span className="text-xs text-zinc-300 font-medium">Photo attached for inspection</span>
+            <span className="text-xs text-foreground font-medium">Photo attached for inspection</span>
           </div>
           <button
             type="button"
             onClick={() => setPhotoPreview(null)}
-            className="text-zinc-400 hover:text-white p-1 rounded-lg cursor-pointer"
+            className="text-muted-foreground hover:text-foreground p-1 rounded-lg cursor-pointer"
           >
             <X size={16} />
           </button>
@@ -330,7 +330,7 @@ export function SupportChatInline() {
       )}
 
       {/* Input */}
-      <div className="border-t border-white/10 bg-[#10121a] p-3 sm:p-4 shrink-0">
+      <div className="border-t border-border bg-[#10121a] p-3 sm:p-4 shrink-0">
         <div className="flex items-center gap-2 sm:gap-3">
           <input
             ref={fileInputRef}
@@ -342,7 +342,7 @@ export function SupportChatInline() {
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="p-2.5 rounded-xl bg-[#161822] hover:bg-white/10 text-zinc-400 hover:text-[#00ff88] border border-white/10 transition cursor-pointer"
+            className="p-2.5 rounded-xl bg-muted hover:bg-white/10 text-muted-foreground hover:text-primary border border-border transition cursor-pointer"
             title="Attach photo screenshot or proof"
           >
             <ImageIcon size={18} />
@@ -358,13 +358,13 @@ export function SupportChatInline() {
               }
             }}
             placeholder="Type a message or verify account..."
-            className="flex-1 bg-[#161822] border-white/10 text-white placeholder:text-zinc-500 rounded-2xl px-4 py-3 text-sm focus:border-[#00ff88] focus:ring-1 focus:ring-[#00ff88]"
+            className="flex-1 bg-muted border-border text-foreground placeholder:text-muted-foreground rounded-2xl px-4 py-3 text-sm focus:border-primary focus:ring-1 focus:ring-primary"
           />
 
           <Button
             onClick={() => sendText(input)}
             disabled={(!input.trim() && !photoPreview) || sending}
-            className="bg-[#00ff88] text-black hover:bg-[#00dd77] font-black rounded-2xl h-11 px-5 disabled:opacity-40 transition cursor-pointer flex items-center gap-2"
+            className="bg-primary hover:bg-sky-600 text-primary-foreground hover:bg-sky-600 font-black rounded-2xl h-11 px-5 disabled:opacity-40 transition cursor-pointer flex items-center gap-2"
           >
             <span>Send</span>
             <Send size={15} />

@@ -43,7 +43,7 @@ export default function StakeHistory() {
   return (
     <div className="min-h-screen bg-background">
       <Sidebar />
-      <main className="pt-4 max-w-4xl mx-auto px-4 sm:pl-16 py-8">
+      <main className="pt-20 pb-28 max-w-4xl mx-auto px-4 ">
 
         <div className="flex items-center gap-3 mb-6">
           <Link href="/dashboard">

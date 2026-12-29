@@ -4,23 +4,7 @@ import { Briefcase, CheckCircle2, Coins, ArrowLeft, ArrowRight, Eye, EyeOff } fr
 import { PublicShell } from "@/components/PublicShell";
 import { PayGigsMark } from "@/components/PayGigsLogo";
 import { useAuth } from "@/contexts/AuthContext";
-
-const COUNTRIES = [
-  { code: "US", name: "United States" },
-  { code: "GB", name: "United Kingdom" },
-  { code: "CA", name: "Canada" },
-  { code: "NG", name: "Nigeria" },
-  { code: "GH", name: "Ghana" },
-  { code: "KE", name: "Kenya" },
-  { code: "ZA", name: "South Africa" },
-  { code: "IN", name: "India" },
-  { code: "AU", name: "Australia" },
-  { code: "DE", name: "Germany" },
-  { code: "FR", name: "France" },
-  { code: "AE", name: "United Arab Emirates" },
-  { code: "EG", name: "Egypt" },
-  { code: "CI", name: "Côte d'Ivoire" },
-];
+import { CountrySelect } from "@/components/CountrySelect";
 
 export default function Register() {
   const [, setLocation] = useLocation();
@@ -214,17 +198,11 @@ export default function Register() {
 
               <div>
                 <label className="block text-xs font-semibold text-foreground mb-1">Country</label>
-                <select
+                <CountrySelect
                   value={country}
-                  onChange={(e) => setCountry(e.target.value)}
-                  className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
-                >
-                  {COUNTRIES.map((c) => (
-                    <option key={c.code} value={c.code}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(code) => setCountry(code)}
+                  placeholder="Search and select your country"
+                />
               </div>
 
               <button

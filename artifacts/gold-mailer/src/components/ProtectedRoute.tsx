@@ -1,8 +1,9 @@
 import { useAuth } from "@/contexts/AuthContext";
 import { useLocation } from "wouter";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import AdminLogin from "@/pages/AdminLogin";
 import { PageErrorBoundary } from "@/components/PageErrorBoundary";
+import { useToast } from "@/hooks/use-toast";
 
 export function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -21,6 +22,92 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
           <div className="w-9 h-9 border-2 border-primary border-t-transparent rounded-full animate-spin" />
           <p className="text-muted-foreground text-sm">
             {loading ? "Loading..." : "Redirecting to sign in..."}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return <PageErrorBoundary>{children}</PageErrorBoundary>;
+}
+
+export function AdvertiserRoute({ children }: { children: React.ReactNode }) {
+  const { user, loading } = useAuth();
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
+  const notifiedRef = useRef(false);
+
+  const allowed = Boolean(user && (user.accountType === "advertiser" || user.isAdmin));
+
+  useEffect(() => {
+    if (loading) return;
+    if (!user) {
+      setLocation("/login");
+      return;
+    }
+    if (!allowed) {
+      if (!notifiedRef.current) {
+        notifiedRef.current = true;
+        toast({
+          title: "Access denied",
+          description: "This page is only available for Advertiser / Hire accounts.",
+          variant: "destructive",
+        });
+      }
+      setLocation("/earner-dashboard", { replace: true });
+    }
+  }, [user, loading, allowed, setLocation, toast]);
+
+  if (loading || !user || !allowed) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background text-foreground">
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-9 h-9 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+          <p className="text-muted-foreground text-sm">
+            {loading ? "Loading..." : "Redirecting to your dashboard..."}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return <PageErrorBoundary>{children}</PageErrorBoundary>;
+}
+
+export function EarnerRoute({ children }: { children: React.ReactNode }) {
+  const { user, loading } = useAuth();
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
+  const notifiedRef = useRef(false);
+
+  const allowed = Boolean(user && (user.accountType !== "advertiser" || user.isAdmin));
+
+  useEffect(() => {
+    if (loading) return;
+    if (!user) {
+      setLocation("/login");
+      return;
+    }
+    if (!allowed) {
+      if (!notifiedRef.current) {
+        notifiedRef.current = true;
+        toast({
+          title: "Access denied",
+          description: "This page is only available for Earner accounts.",
+          variant: "destructive",
+        });
+      }
+      setLocation("/advertiser-dashboard", { replace: true });
+    }
+  }, [user, loading, allowed, setLocation, toast]);
+
+  if (loading || !user || !allowed) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background text-foreground">
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-9 h-9 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+          <p className="text-muted-foreground text-sm">
+            {loading ? "Loading..." : "Redirecting to your dashboard..."}
           </p>
         </div>
       </div>

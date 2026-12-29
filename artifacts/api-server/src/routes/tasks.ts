@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db, usersTable, taskSubmissionsTable } from "@workspace/db";
 import { eq, sql, and, inArray } from "drizzle-orm";
-import { requireAuth, requireAdmin } from "../lib/auth-middleware";
+import { requireAuth, requireAdmin, requireEarner } from "../lib/auth-middleware";
 import { checkTelegramChannelMember } from "../lib/telegram";
 import { verifyTaskScreenshotWithExistingAI } from "../lib/ai-verify";
 import { pool } from "@workspace/db";
@@ -67,7 +67,7 @@ router.get("/tasks", requireAuth, async (req, res) => {
 });
 
 // GET /tasks/my — user's task submission history
-router.get("/tasks/my", requireAuth, async (req, res) => {
+router.get("/tasks/my", requireEarner, async (req, res) => {
   const userId = req.session.userId!;
   const subs = await db.select().from(taskSubmissionsTable)
     .where(eq(taskSubmissionsTable.userId, userId))
@@ -89,7 +89,7 @@ router.get("/tasks/my", requireAuth, async (req, res) => {
 });
 
 // POST /tasks/submit — user submits proof with Screenshot (required) & Username (required)
-router.post("/tasks/submit", requireAuth, async (req, res) => {
+router.post("/tasks/submit", requireEarner, async (req, res) => {
   const userId = req.session.userId!;
   const {
     taskId,

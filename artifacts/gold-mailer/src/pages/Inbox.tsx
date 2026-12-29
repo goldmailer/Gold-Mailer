@@ -44,7 +44,7 @@ const TYPE_ICONS: Record<string, { icon: any; color: string; bg: string }> = {
   kyc: { icon: ShieldCheck, color: "text-amber-400", bg: "bg-amber-500/10" },
   reward: { icon: Gift, color: "text-primary", bg: "bg-primary/10" },
   staking: { icon: TrendingUp, color: "text-green-400", bg: "bg-green-500/10" },
-  support: { icon: MessageCircle, color: "text-[#00ff88]", bg: "bg-[#00ff88]/10" },
+  support: { icon: MessageCircle, color: "text-primary", bg: "bg-primary/10" },
   info: { icon: Info, color: "text-purple-400", bg: "bg-purple-500/10" },
 };
 
@@ -167,13 +167,13 @@ export default function Inbox({
       {user ? (
         <Sidebar />
       ) : (
-        <header className="sticky top-0 z-30 bg-[#0a0a0a]/95 backdrop-blur-md border-b border-[#1a1a1a]">
+        <header className="sticky top-0 z-30 bg-background/95 backdrop-blur-md border-b border-[#1a1a1a]">
           <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3.5">
-            <Link href="/" className="flex items-center gap-2.5 text-white">
-              <ArrowLeft size={16} className="text-zinc-400" />
+            <Link href="/" className="flex items-center gap-2.5 text-foreground">
+              <ArrowLeft size={16} className="text-muted-foreground" />
               <img src="/favicon.svg" alt="PayGigs" className="h-8 w-8 rounded-xl" />
               <span className="text-base font-black tracking-tight">
-                Task <span className="text-[#00ff88]">Nest</span>
+                Pay<span className="text-primary">Gigs</span>
               </span>
             </Link>
             <div className="flex items-center gap-2">
@@ -181,14 +181,14 @@ export default function Inbox({
                 variant="ghost"
                 size="sm"
                 onClick={() => setLocation("/login")}
-                className="text-zinc-200 hover:text-white"
+                className="text-foreground hover:text-foreground"
               >
                 Sign in
               </Button>
               <Button
                 size="sm"
                 onClick={() => setLocation("/register")}
-                className="bg-[#00ff88] text-black hover:bg-[#00dd77] font-black rounded-xl"
+                className="bg-primary hover:bg-sky-600 text-primary-foreground hover:bg-sky-600 font-black rounded-xl"
               >
                 Start Earning
               </Button>
@@ -197,11 +197,11 @@ export default function Inbox({
         </header>
       )}
 
-      <main className={`${user ? "pt-20 md:pt-24" : "pt-6"} max-w-4xl mx-auto px-4`}>
+      <main className={`${user ? "pt-20 md:pt-24" : "pt-6"} pb-28 max-w-4xl mx-auto px-4`}>
         {/* Page Header & In-App Tab Bar */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-5">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-[#00ff88]/15 border border-[#00ff88]/30 flex items-center justify-center text-[#00ff88] shrink-0">
+            <div className="w-11 h-11 rounded-2xl bg-primary/15 border border-primary/30 flex items-center justify-center text-primary shrink-0">
               {activeTab === "support" ? <LifeBuoy size={22} /> : <Bell size={22} />}
             </div>
             <div>
@@ -224,8 +224,8 @@ export default function Inbox({
               onClick={() => switchTab("support")}
               className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
                 activeTab === "support"
-                  ? "bg-[#00ff88] text-black shadow-sm"
-                  : "text-zinc-400 hover:text-white"
+                  ? "bg-primary hover:bg-sky-600 text-primary-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
               }`}
             >
               <MessageCircle size={15} />
@@ -236,8 +236,8 @@ export default function Inbox({
               onClick={() => switchTab("inbox")}
               className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
                 activeTab === "inbox"
-                  ? "bg-[#00ff88] text-black shadow-sm"
-                  : "text-zinc-400 hover:text-white"
+                  ? "bg-primary hover:bg-sky-600 text-primary-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
               }`}
             >
               <Bell size={15} />
@@ -246,8 +246,8 @@ export default function Inbox({
                 <span
                   className={`px-1.5 py-0.5 rounded-full text-[10px] font-black leading-none ${
                     activeTab === "inbox"
-                      ? "bg-black text-[#00ff88]"
-                      : "bg-[#00ff88] text-black"
+                      ? "bg-black text-primary"
+                      : "bg-primary hover:bg-sky-600 text-primary-foreground"
                   }`}
                 >
                   {unreadCount > 99 ? "99+" : unreadCount}
@@ -268,8 +268,8 @@ export default function Inbox({
                   onClick={() => setSupportMode("chattercom")}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
                     supportMode === "chattercom"
-                      ? "bg-[#00ff88]/15 text-[#00ff88] border border-[#00ff88]/40"
-                      : "text-zinc-400 hover:text-white"
+                      ? "bg-primary/15 text-primary border border-primary/40"
+                      : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   <LifeBuoy size={14} />
@@ -280,8 +280,8 @@ export default function Inbox({
                   onClick={() => setSupportMode("assistant")}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
                     supportMode === "assistant"
-                      ? "bg-[#00ff88]/15 text-[#00ff88] border border-[#00ff88]/40"
-                      : "text-zinc-400 hover:text-white"
+                      ? "bg-primary/15 text-primary border border-primary/40"
+                      : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   <Sparkles size={14} />
@@ -293,7 +293,7 @@ export default function Inbox({
                 <button
                   type="button"
                   onClick={() => setIframeKey((k) => k + 1)}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-400 hover:text-[#00ff88] transition cursor-pointer"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-primary transition cursor-pointer"
                 >
                   <RefreshCw size={13} />
                   <span>Reload Chat</span>
@@ -303,18 +303,18 @@ export default function Inbox({
 
             {supportMode === "chattercom" ? (
               <div className="rounded-2xl border border-[#242429] bg-[#0f1016] overflow-hidden shadow-2xl">
-                <div className="bg-[#14151d] border-b border-[#242429] px-4 py-2.5 flex items-center justify-between text-xs text-zinc-400">
+                <div className="bg-[#14151d] border-b border-[#242429] px-4 py-2.5 flex items-center justify-between text-xs text-muted-foreground">
                   <div className="flex items-center gap-2">
                     <span className="relative flex h-2 w-2">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#00ff88] opacity-75" />
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-[#00ff88]" />
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75" />
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-primary" />
                     </span>
-                    <span className="font-bold text-white">PayGigs Support Center</span>
-                    <span className="hidden sm:inline text-zinc-500">• Replies sync to your Inbox</span>
+                    <span className="font-bold text-foreground">PayGigs Support Center</span>
+                    <span className="hidden sm:inline text-muted-foreground">• Replies sync to your Inbox</span>
                   </div>
                   <a
                     href="mailto:partner@paygigs.online?subject=PayGigs%20Support"
-                    className="text-[#00ff88] hover:underline font-medium"
+                    className="text-primary hover:underline font-medium"
                   >
                     partner@paygigs.online
                   </a>
@@ -340,7 +340,7 @@ export default function Inbox({
           <div>
             {!user ? (
               <div className="text-center py-16 bg-card border border-border rounded-2xl px-6">
-                <div className="w-16 h-16 rounded-2xl bg-[#00ff88]/10 text-[#00ff88] flex items-center justify-center mx-auto mb-4">
+                <div className="w-16 h-16 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mx-auto mb-4">
                   <Mail size={30} />
                 </div>
                 <h2 className="text-xl font-bold mb-2">Sign in to view your Inbox</h2>
@@ -356,7 +356,7 @@ export default function Inbox({
                   </Button>
                   <Button
                     onClick={() => setLocation("/login")}
-                    className="bg-[#00ff88] text-black hover:bg-[#00dd77] font-black"
+                    className="bg-primary hover:bg-sky-600 text-primary-foreground hover:bg-sky-600 font-black"
                   >
                     Sign In
                   </Button>
@@ -457,7 +457,7 @@ export default function Inbox({
                     </p>
                     <Button
                       onClick={() => switchTab("support")}
-                      className="bg-[#00ff88] text-black hover:bg-[#00dd77] font-black gap-2"
+                      className="bg-primary hover:bg-sky-600 text-primary-foreground hover:bg-sky-600 font-black gap-2"
                     >
                       <MessageCircle size={16} />
                       Open Support Center

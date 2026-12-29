@@ -91,31 +91,31 @@ export default function Advertise() {
   );
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[#0a0a0a] text-white selection:bg-[#00ff88] selection:text-black">
-      <header className="sticky top-0 z-30 border-b border-[#1a1a1a] bg-[#0a0a0a]/95 backdrop-blur-md">
+    <div className="min-h-screen overflow-x-hidden bg-background text-foreground selection:bg-primary selection:text-primary-foreground">
+      <header className="sticky top-0 z-30 border-b border-[#1a1a1a] bg-background/95 backdrop-blur-md">
         <nav className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-4 sm:px-6 lg:px-8">
           <Link href="/" className="flex items-center gap-2.5">
             <img src="/favicon.svg" alt="PayGigs" className="h-9 w-9 rounded-xl" />
-            <span className="text-base font-black tracking-tight sm:text-lg text-white">
-              Task <span className="text-[#00ff88]">Nest</span>
+            <span className="text-base font-black tracking-tight sm:text-lg text-foreground">
+              Pay<span className="text-primary">Gigs</span>
             </span>
           </Link>
           <div className="flex items-center gap-2.5">
             <Link
               href="/"
-              className="hidden sm:inline-flex text-xs font-bold text-zinc-300 hover:text-[#00ff88] px-3 py-2"
+              className="hidden sm:inline-flex text-xs font-bold text-foreground hover:text-primary px-3 py-2"
             >
               Earn Daily
             </Link>
             <Link
               href="/discover"
-              className="hidden sm:inline-flex items-center gap-1.5 text-xs font-bold text-zinc-300 hover:text-[#00ff88] px-3 py-2"
+              className="hidden sm:inline-flex items-center gap-1.5 text-xs font-bold text-foreground hover:text-primary px-3 py-2"
             >
-              <Compass size={14} className="text-[#00ff88]" /> Discover
+              <Compass size={14} className="text-primary" /> Discover
             </Link>
             <Button
               variant="ghost"
-              className="text-white hover:text-[#00ff88] hover:bg-[#1a1a1a] px-3 text-sm font-semibold"
+              className="text-foreground hover:text-primary hover:bg-muted px-3 text-sm font-semibold"
               onClick={() => setLocation("/login")}
             >
               Sign in
@@ -123,7 +123,7 @@ export default function Advertise() {
             <Button
               data-prevent-ad="true"
               onClick={() => setLocation("/post-task")}
-              className="bg-[#00ff88] hover:bg-[#00dd77] text-black font-black rounded-xl px-4 sm:px-5 text-sm shadow-lg shadow-[#00ff88]/20"
+              className="bg-primary hover:bg-sky-600 text-primary-foreground font-black rounded-xl px-4 sm:px-5 text-sm shadow-lg shadow-primary/20"
             >
               Post a Task
             </Button>
@@ -134,24 +134,24 @@ export default function Advertise() {
       <main>
         {/* Hero */}
         <section className="relative border-b border-[#1a1a1a] px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
-          <div className="pointer-events-none absolute -left-32 -top-20 h-96 w-96 rounded-full bg-[#00ff88]/10 blur-[130px]" />
+          <div className="pointer-events-none absolute -left-32 -top-20 h-96 w-96 rounded-full bg-primary/10 blur-[130px]" />
           <div className="relative mx-auto grid max-w-7xl gap-10 lg:grid-cols-[1.15fr_.85fr] lg:items-center">
             <div className="space-y-5">
-              <div className="inline-flex items-center gap-2 rounded-full border border-[#00ff88]/30 bg-[#00ff88]/10 px-3.5 py-1.5 text-xs font-bold text-[#00ff88]">
+              <div className="inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-3.5 py-1.5 text-xs font-bold text-primary">
                 <Globe2 size={14} /> Hire Micro-Workers Globally · USA, UK &amp; Worldwide
               </div>
-              <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black leading-[1.08] tracking-tight text-white">
-                Hire Workers for <span className="text-[#00ff88]">Micro-Jobs &amp; Tasks</span> in Seconds
+              <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black leading-[1.08] tracking-tight text-foreground">
+                Hire Workers for <span className="text-primary">Micro-Jobs &amp; Tasks</span> in Seconds
               </h1>
               <p className="max-w-2xl text-base sm:text-lg text-[#a1a1aa] leading-relaxed">
-                Promote your YouTube videos, TikTok and Instagram profiles, mobile apps, website traffic, and custom sign-up funnels. Pay real verified micro-workers from the USA, UK, and worldwide in <strong className="text-white">USD ($)</strong>, <strong className="text-white">GBP (£)</strong>, or <strong className="text-white">USDT Crypto</strong> starting from $0.05 per task.
+                Promote your YouTube videos, TikTok and Instagram profiles, mobile apps, website traffic, and custom sign-up funnels. Pay real verified micro-workers from the USA, UK, and worldwide in <strong className="text-foreground">USD ($)</strong>, <strong className="text-foreground">GBP (£)</strong>, or <strong className="text-foreground">USDT Crypto</strong> starting from $0.05 per task.
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-2">
                 <Button
                   data-prevent-ad="true"
                   onClick={() => setLocation("/post-task")}
-                  className="h-12 bg-[#00ff88] hover:bg-[#00dd77] text-black font-black px-7 rounded-xl text-sm sm:text-base shadow-lg shadow-[#00ff88]/20 inline-flex items-center gap-2"
+                  className="h-12 bg-primary hover:bg-sky-600 text-primary-foreground font-black px-7 rounded-xl text-sm sm:text-base shadow-lg shadow-primary/20 inline-flex items-center gap-2"
                 >
                   <Megaphone size={18} /> Launch a Micro-Job Campaign
                 </Button>
@@ -159,47 +159,47 @@ export default function Advertise() {
                   data-prevent-ad="true"
                   variant="outline"
                   onClick={() => setLocation("/register?mode=advertiser")}
-                  className="h-12 border-[#2a2a2a] bg-[#141414] hover:bg-[#1a1a1a] hover:border-[#00ff88]/40 text-white font-bold px-6 rounded-xl text-sm sm:text-base"
+                  className="h-12 border-border bg-card hover:bg-muted hover:border-primary/40 text-foreground font-bold px-6 rounded-xl text-sm sm:text-base"
                 >
                   Create Free Advertiser Account
                 </Button>
               </div>
 
               <div className="grid grid-cols-3 gap-3 pt-4 max-w-xl">
-                <div className="rounded-xl border border-[#242424] bg-[#141414] p-3">
-                  <p className="text-xs text-[#888888]">Cost per Task</p>
-                  <p className="text-lg font-black text-[#00ff88]">From $0.05</p>
+                <div className="rounded-xl border border-border bg-card p-3">
+                  <p className="text-xs text-muted-foreground">Cost per Task</p>
+                  <p className="text-lg font-black text-primary">From $0.05</p>
                 </div>
-                <div className="rounded-xl border border-[#242424] bg-[#141414] p-3">
-                  <p className="text-xs text-[#888888]">Currencies</p>
-                  <p className="text-lg font-black text-white">USD · GBP · USDT</p>
+                <div className="rounded-xl border border-border bg-card p-3">
+                  <p className="text-xs text-muted-foreground">Currencies</p>
+                  <p className="text-lg font-black text-foreground">USD · GBP · USDT</p>
                 </div>
-                <div className="rounded-xl border border-[#242424] bg-[#141414] p-3">
-                  <p className="text-xs text-[#888888]">Proof Checks</p>
-                  <p className="text-lg font-black text-white">AI + Screenshot</p>
+                <div className="rounded-xl border border-border bg-card p-3">
+                  <p className="text-xs text-muted-foreground">Proof Checks</p>
+                  <p className="text-lg font-black text-foreground">AI + Screenshot</p>
                 </div>
               </div>
             </div>
 
             {/* Interactive Campaign Estimator */}
-            <div className="rounded-3xl border border-[#00ff88]/30 bg-[#121212] p-6 sm:p-7 shadow-2xl space-y-5">
+            <div className="rounded-3xl border border-primary/30 bg-card p-6 sm:p-7 shadow-2xl space-y-5">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-wider text-[#00ff88]">
+                  <p className="text-xs font-bold uppercase tracking-wider text-primary">
                     Instant Campaign Estimator
                   </p>
-                  <h2 className="text-xl font-black text-white mt-1">
+                  <h2 className="text-xl font-black text-foreground mt-1">
                     Calculate Your Micro-Job Budget
                   </h2>
                 </div>
-                <BarChart3 size={22} className="text-[#00ff88]" />
+                <BarChart3 size={22} className="text-primary" />
               </div>
 
               <div className="space-y-4">
                 <div>
                   <div className="flex justify-between text-xs font-semibold mb-1.5">
-                    <span className="text-zinc-300">Verified Workers Needed</span>
-                    <span className="text-[#00ff88] font-black">{workersNeeded.toLocaleString()} workers</span>
+                    <span className="text-foreground">Verified Workers Needed</span>
+                    <span className="text-primary font-black">{workersNeeded.toLocaleString()} workers</span>
                   </div>
                   <input
                     type="range"
@@ -208,15 +208,15 @@ export default function Advertise() {
                     step={10}
                     value={workersNeeded}
                     onChange={(e) => setWorkersNeeded(Number(e.target.value))}
-                    className="w-full accent-[#00ff88] cursor-pointer"
+                    className="w-full accent-[#0ea5e9] cursor-pointer"
                     aria-label="Workers needed"
                   />
                 </div>
 
                 <div>
                   <div className="flex justify-between text-xs font-semibold mb-1.5">
-                    <span className="text-zinc-300">Pay Per Completed Task</span>
-                    <span className="text-[#00ff88] font-black">${payPerTask.toFixed(2)} USD</span>
+                    <span className="text-foreground">Pay Per Completed Task</span>
+                    <span className="text-primary font-black">${payPerTask.toFixed(2)} USD</span>
                   </div>
                   <div className="grid grid-cols-4 gap-2">
                     {[0.02, 0.05, 0.1, 0.25].map((rate) => (
@@ -226,8 +226,8 @@ export default function Advertise() {
                         onClick={() => setPayPerTask(rate)}
                         className={`rounded-xl py-2 text-xs font-bold border transition ${
                           payPerTask === rate
-                            ? "border-[#00ff88] bg-[#00ff88]/15 text-[#00ff88]"
-                            : "border-[#262626] bg-[#181818] text-zinc-300 hover:border-zinc-500"
+                            ? "border-primary bg-primary/15 text-primary"
+                            : "border-border bg-muted text-foreground hover:border-zinc-500"
                         }`}
                       >
                         ${rate.toFixed(2)}
@@ -236,18 +236,18 @@ export default function Advertise() {
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-[#262626] bg-[#171717] p-4 flex items-center justify-between">
+                <div className="rounded-2xl border border-border bg-[#171717] p-4 flex items-center justify-between">
                   <div>
-                    <p className="text-xs text-zinc-400">Estimated Total Budget</p>
-                    <p className="text-2xl font-black text-white">${estimatedTotalUsd} USD</p>
-                    <p className="text-xs text-zinc-400">
+                    <p className="text-xs text-muted-foreground">Estimated Total Budget</p>
+                    <p className="text-2xl font-black text-foreground">${estimatedTotalUsd} USD</p>
+                    <p className="text-xs text-muted-foreground">
                       ≈ £{estimatedTotalGbp} GBP · {estimatedTotalUsd} USDT
                     </p>
                   </div>
                   <Button
                     data-prevent-ad="true"
                     onClick={() => setLocation("/post-task")}
-                    className="bg-[#00ff88] hover:bg-[#00dd77] text-black font-black rounded-xl px-4 h-10 text-xs"
+                    className="bg-primary hover:bg-sky-600 text-primary-foreground font-black rounded-xl px-4 h-10 text-xs"
                   >
                     Post Now <ArrowRight size={14} className="ml-1" />
                   </Button>
@@ -260,10 +260,10 @@ export default function Advertise() {
         {/* Supported Micro-Job Categories */}
         <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
           <div className="max-w-2xl mb-8">
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#00ff88]">
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary">
               Available Task Formats
             </p>
-            <h2 className="mt-2 text-2xl sm:text-3xl font-black text-white">
+            <h2 className="mt-2 text-2xl sm:text-3xl font-black text-foreground">
               What Micro-Jobs Can You Post on PayGigs?
             </h2>
           </div>
@@ -272,19 +272,19 @@ export default function Advertise() {
             {categories.map((cat) => (
               <div
                 key={cat.label}
-                className="rounded-2xl border border-[#262626] bg-[#141414] p-5 hover:border-[#00ff88]/40 transition-colors"
+                className="rounded-2xl border border-border bg-card p-5 hover:border-primary/40 transition-colors"
               >
                 <span className="text-2xl">{cat.icon}</span>
-                <h3 className="mt-3 text-base font-bold text-white">{cat.label}</h3>
-                <p className="mt-1 text-xs text-zinc-400">
+                <h3 className="mt-3 text-base font-bold text-foreground">{cat.label}</h3>
+                <p className="mt-1 text-xs text-muted-foreground">
                   Example: {cat.type} with verified proof submission.
                 </p>
               </div>
             ))}
-            <div className="rounded-2xl border border-[#00ff88]/30 bg-[#00ff88]/10 p-5">
-              <Sparkles size={22} className="text-[#00ff88]" />
-              <h3 className="mt-3 text-base font-bold text-white">AI Multi-Task Studio</h3>
-              <p className="mt-1 text-xs text-zinc-300">
+            <div className="rounded-2xl border border-primary/30 bg-primary/10 p-5">
+              <Sparkles size={22} className="text-primary" />
+              <h3 className="mt-3 text-base font-bold text-foreground">AI Multi-Task Studio</h3>
+              <p className="mt-1 text-xs text-foreground">
                 Generate &amp; publish multiple micro-jobs at once from a single campaign prompt.
               </p>
             </div>
@@ -292,13 +292,13 @@ export default function Advertise() {
         </section>
 
         {/* Pricing Tiers */}
-        <section className="border-y border-[#1a1a1a] bg-[#0f0f0f] px-4 py-16 sm:px-6 lg:px-8">
+        <section className="border-y border-[#1a1a1a] bg-card px-4 py-16 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-7xl">
             <div className="text-center max-w-2xl mx-auto mb-10">
-              <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#00ff88]">
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary">
                 Transparent Global Pricing
               </p>
-              <h2 className="mt-2 text-2xl sm:text-4xl font-black text-white">
+              <h2 className="mt-2 text-2xl sm:text-4xl font-black text-foreground">
                 Pay Only for Verified Completed Tasks
               </h2>
             </div>
@@ -309,24 +309,24 @@ export default function Advertise() {
                   key={pkg.name}
                   className={`rounded-3xl border p-6 flex flex-col justify-between ${
                     pkg.featured
-                      ? "border-[#00ff88] bg-[#131b17] shadow-xl shadow-[#00ff88]/10"
-                      : "border-[#262626] bg-[#141414]"
+                      ? "border-primary bg-[#131b17] shadow-xl shadow-primary/10"
+                      : "border-border bg-card"
                   }`}
                 >
                   <div>
-                    <p className="text-xs font-bold uppercase tracking-wider text-[#00ff88]">
+                    <p className="text-xs font-bold uppercase tracking-wider text-primary">
                       {pkg.name}
                     </p>
-                    <p className="mt-3 text-3xl font-black text-white">
-                      ${pkg.priceUsd} <span className="text-xs font-normal text-zinc-400">USD / £{pkg.priceGbp} GBP</span>
+                    <p className="mt-3 text-3xl font-black text-foreground">
+                      ${pkg.priceUsd} <span className="text-xs font-normal text-muted-foreground">USD / £{pkg.priceGbp} GBP</span>
                     </p>
-                    <p className="mt-1 text-xs font-semibold text-zinc-300">
+                    <p className="mt-1 text-xs font-semibold text-foreground">
                       {pkg.workers} · {pkg.rate}
                     </p>
                     <ul className="mt-5 space-y-2.5">
                       {pkg.features.map((feat) => (
-                        <li key={feat} className="flex items-start gap-2 text-xs text-zinc-300">
-                          <CheckCircle2 size={14} className="text-[#00ff88] shrink-0 mt-0.5" />
+                        <li key={feat} className="flex items-start gap-2 text-xs text-foreground">
+                          <CheckCircle2 size={14} className="text-primary shrink-0 mt-0.5" />
                           <span>{feat}</span>
                         </li>
                       ))}
@@ -335,7 +335,7 @@ export default function Advertise() {
                   <Button
                     data-prevent-ad="true"
                     onClick={() => setLocation("/post-task")}
-                    className="mt-6 w-full bg-[#00ff88] hover:bg-[#00dd77] text-black font-black rounded-xl"
+                    className="mt-6 w-full bg-primary hover:bg-sky-600 text-primary-foreground font-black rounded-xl"
                   >
                     Start {pkg.name}
                   </Button>
@@ -370,31 +370,31 @@ export default function Advertise() {
                 copy: "Drive 10-second verified visits to websites and referral URLs starting from $0.01.",
               },
             ].map(({ icon: Icon, title, copy }) => (
-              <div key={title} className="rounded-2xl border border-[#262626] bg-[#141414] p-5">
-                <div className="w-10 h-10 rounded-xl bg-[#00ff88]/15 text-[#00ff88] flex items-center justify-center mb-3">
+              <div key={title} className="rounded-2xl border border-border bg-card p-5">
+                <div className="w-10 h-10 rounded-xl bg-primary/15 text-primary flex items-center justify-center mb-3">
                   <Icon size={18} />
                 </div>
-                <h3 className="text-sm font-black text-white">{title}</h3>
-                <p className="mt-1.5 text-xs text-zinc-400 leading-relaxed">{copy}</p>
+                <h3 className="text-sm font-black text-foreground">{title}</h3>
+                <p className="mt-1.5 text-xs text-muted-foreground leading-relaxed">{copy}</p>
               </div>
             ))}
           </div>
         </section>
 
         {/* Advertiser FAQ */}
-        <section className="border-t border-[#1a1a1a] bg-[#0d0d0d] px-4 py-16 sm:px-6 lg:px-8">
+        <section className="border-t border-[#1a1a1a] bg-background px-4 py-16 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-7xl">
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#00ff88] flex items-center gap-1.5">
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary flex items-center gap-1.5">
               <HelpCircle size={14} /> Advertiser FAQ
             </p>
-            <h2 className="mt-2 text-2xl sm:text-3xl font-black text-white mb-8">
+            <h2 className="mt-2 text-2xl sm:text-3xl font-black text-foreground mb-8">
               Hiring Workers &amp; Running Campaigns on PayGigs
             </h2>
             <div className="grid gap-4 md:grid-cols-2">
               {ADVERTISER_FAQS.map((item) => (
-                <article key={item.q} className="rounded-2xl border border-[#262626] bg-[#141414] p-5">
-                  <h3 className="text-sm sm:text-base font-bold text-white">{item.q}</h3>
-                  <p className="mt-2 text-xs sm:text-sm text-zinc-400 leading-relaxed">{item.a}</p>
+                <article key={item.q} className="rounded-2xl border border-border bg-card p-5">
+                  <h3 className="text-sm sm:text-base font-bold text-foreground">{item.q}</h3>
+                  <p className="mt-2 text-xs sm:text-sm text-muted-foreground leading-relaxed">{item.a}</p>
                 </article>
               ))}
             </div>
@@ -402,15 +402,15 @@ export default function Advertise() {
         </section>
       </main>
 
-      <footer className="border-t border-[#1a1a1a] bg-[#0a0a0a] px-5 py-8 lg:px-8">
-        <div className="mx-auto flex max-w-7xl flex-col gap-4 text-sm text-[#888888] sm:flex-row sm:items-center sm:justify-between">
+      <footer className="border-t border-[#1a1a1a] bg-background px-5 py-8 lg:px-8">
+        <div className="mx-auto flex max-w-7xl flex-col gap-4 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
           <span>© 2026 PayGigs (paygigs.online). Global Micro-Job Marketplace.</span>
           <div className="flex flex-wrap gap-5">
-            <Link href="/" className="hover:text-white">Home</Link>
-            <Link href="/about" className="hover:text-white">About</Link>
-            <Link href="/support" className="hover:text-white">Support</Link>
-            <Link href="/privacy" className="hover:text-white">Privacy</Link>
-            <Link href="/terms" className="hover:text-white">Terms</Link>
+            <Link href="/" className="hover:text-foreground">Home</Link>
+            <Link href="/about" className="hover:text-foreground">About</Link>
+            <Link href="/support" className="hover:text-foreground">Support</Link>
+            <Link href="/privacy" className="hover:text-foreground">Privacy</Link>
+            <Link href="/terms" className="hover:text-foreground">Terms</Link>
           </div>
         </div>
       </footer>

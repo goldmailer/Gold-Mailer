@@ -5,6 +5,7 @@ import { PublicShell } from "@/components/PublicShell";
 import { DiamondIcon } from "@/components/PayGigsLogo";
 import { useAuth } from "@/contexts/AuthContext";
 import { SOCIAL_PLATFORMS, formatDiamonds } from "@/lib/paygigs-api";
+import { taskTypes } from "@/lib/marketplace";
 
 export default function PublicTasks() {
   const { user } = useAuth();
@@ -12,12 +13,14 @@ export default function PublicTasks() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [platform, setPlatform] = useState("all");
+  const [taskType, setTaskType] = useState("all");
 
   const load = async () => {
     setLoading(true);
     const params = new URLSearchParams();
     if (search.trim()) params.set("search", search.trim());
     if (platform && platform !== "all") params.set("platform", platform);
+    if (taskType && taskType !== "all") params.set("taskType", taskType);
     try {
       const res = await fetch(`/api/tasks/public?${params.toString()}`);
       const data = await res.json();
@@ -32,34 +35,36 @@ export default function PublicTasks() {
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [platform]);
+  }, [platform, taskType]);
 
   return (
     <PublicShell>
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+      <div className="mx-auto max-w-7xl px-4 py-8 pb-28 sm:px-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between mb-6">
           <div>
             <h1 className="text-2xl font-extrabold text-foreground">Social Media Tasks</h1>
             <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
-              Follow, like, comment, share, subscribe, repost, and join groups to earn Diamonds.
+              Follow, like, comment, share, subscribe, repost, download apps, and complete microjobs to earn Diamonds.
             </p>
           </div>
-          <Link
-            href={user?.accountType === "advertiser" ? "/post-task" : "/register?type=advertiser"}
-            className="inline-flex items-center justify-center rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 whitespace-nowrap"
-          >
-            Post a Task
-          </Link>
+          {(!user || user.accountType === "advertiser" || user.isAdmin) && (
+            <Link
+              href={user?.accountType === "advertiser" ? "/post-task" : "/register?type=advertiser"}
+              className="inline-flex items-center justify-center rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 whitespace-nowrap"
+            >
+              Post a Task
+            </Link>
+          )}
         </div>
 
-        <div className="pg-card p-3.5 mb-6 flex flex-col sm:flex-row gap-2">
-          <div className="relative flex-1">
+        <div className="pg-card p-3.5 mb-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+          <div className="relative sm:col-span-2 lg:col-span-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && load()}
-              placeholder="Search social media tasks..."
+              placeholder="Search tasks..."
               className="w-full rounded-lg border border-input bg-background pl-9 pr-3 py-2 text-sm outline-none focus:border-primary"
             />
           </div>
@@ -69,7 +74,19 @@ export default function PublicTasks() {
             className="rounded-lg border border-input bg-background px-3 py-2 text-xs font-semibold outline-none focus:border-primary"
           >
             <option value="all">All Platforms</option>
-            {SOCIAL_PLATFORMS.map((p) => <option key={p} value={p}>{p}</option>)}
+            {SOCIAL_PLATFORMS.map((p) => (
+              <option key={p} value={p}>{p}</option>
+            ))}
+          </select>
+          <select
+            value={taskType}
+            onChange={(e) => setTaskType(e.target.value)}
+            className="rounded-lg border border-input bg-background px-3 py-2 text-xs font-semibold outline-none focus:border-primary"
+          >
+            <option value="all">All Task Categories ({taskTypes.length})</option>
+            {taskTypes.map((t) => (
+              <option key={t} value={t}>{t}</option>
+            ))}
           </select>
           <button
             type="button"
@@ -93,14 +110,14 @@ export default function PublicTasks() {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {tasks.map((t) => (
               <Link key={t.id} href={`/tasks/${t.id}`} className="pg-card p-3.5 transition-all hover:border-primary/50 flex flex-col">
-                <div className="flex items-center justify-between text-[11px]">
+                <div className="flex items-center justify-between text-[11px] gap-2">
                   <span className="font-semibold text-primary truncate">{t.platform || t.taskType}</span>
-                  <span className="text-muted-foreground tabular-nums">{t.workersCompleted}/{t.workersNeeded}</span>
+                  <span className="text-muted-foreground tabular-nums shrink-0">{t.workersCompleted}/{t.workersNeeded}</span>
                 </div>
                 <h2 className="mt-1.5 text-sm font-bold text-foreground line-clamp-2 flex-1">{t.title}</h2>
-                <div className="mt-3 pt-2.5 border-t border-border flex items-center justify-between text-xs">
+                <div className="mt-3 pt-2.5 border-t border-border flex items-center justify-between text-xs gap-2">
                   <span className="text-muted-foreground truncate">{t.actionType || t.proofType}</span>
-                  <span className="inline-flex items-center gap-1 font-extrabold text-primary tabular-nums">
+                  <span className="inline-flex items-center gap-1 font-extrabold text-primary tabular-nums shrink-0">
                     <DiamondIcon className="h-3.5 w-3.5" />
                     {formatDiamonds(t.diamonds)}
                   </span>

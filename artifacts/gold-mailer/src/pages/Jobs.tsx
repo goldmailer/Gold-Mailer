@@ -35,7 +35,7 @@ export default function Jobs() {
 
   return (
     <PublicShell>
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+      <div className="mx-auto max-w-7xl px-4 py-8 pb-28 sm:px-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between mb-6">
           <div>
             <h1 className="text-2xl font-extrabold text-foreground">Freelance Jobs</h1>
@@ -43,12 +43,14 @@ export default function Jobs() {
               Project-based freelance jobs paid in normal currency (separate from social media microtasks).
             </p>
           </div>
-          <Link
-            href={user?.accountType === "advertiser" ? "/post-job" : "/register?type=advertiser"}
-            className="inline-flex items-center justify-center rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 whitespace-nowrap"
-          >
-            Post a Job
-          </Link>
+          {(!user || user.accountType === "advertiser" || user.isAdmin) && (
+            <Link
+              href={user?.accountType === "advertiser" ? "/post-job" : "/register?type=advertiser"}
+              className="inline-flex items-center justify-center rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 whitespace-nowrap"
+            >
+              Post a Job
+            </Link>
+          )}
         </div>
 
         <div className="pg-card p-3.5 mb-6 flex flex-col sm:flex-row gap-2">

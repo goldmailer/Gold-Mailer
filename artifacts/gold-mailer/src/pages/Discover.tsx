@@ -579,21 +579,21 @@ export default function Discover() {
   })();
 
   return (
-    <div className="flex min-h-screen bg-[#0a0a0a] text-white">
+    <div className="flex min-h-screen bg-background text-foreground">
       <Sidebar />
 
-      <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-6">
+      <main className="flex-1 min-w-0 px-4 pt-20 pb-28 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-6">
         {/* Top Header Card */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-[#141414] border border-[#262626] rounded-2xl p-5 shadow-lg">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-card border border-border rounded-2xl p-5 shadow-lg">
           <div className="flex items-center gap-3">
-            <div className="h-11 w-11 rounded-xl bg-[#00ff88]/15 border border-[#00ff88]/30 flex items-center justify-center text-[#00ff88] shadow-inner">
+            <div className="h-11 w-11 rounded-xl bg-primary/15 border border-primary/30 flex items-center justify-center text-primary shadow-inner">
               <Compass size={24} />
             </div>
             <div>
-              <h1 className="text-xl sm:text-2xl font-black text-white flex items-center gap-2">
+              <h1 className="text-xl sm:text-2xl font-black text-foreground flex items-center gap-2">
                 Discover & Traffic Exchange
               </h1>
-              <p className="text-xs text-[#888888] mt-0.5">
+              <p className="text-xs text-muted-foreground mt-0.5">
                 View posts for 10 seconds to discover hidden coins. Promote your link to thousands of active members.
               </p>
             </div>
@@ -602,19 +602,19 @@ export default function Discover() {
           {/* User Stats & Wallet Buttons */}
           <div className="flex flex-wrap items-center gap-3">
             {/* Energy Icon & Count */}
-            <div className="px-3 py-2 rounded-xl bg-[#1a1a1a] border border-[#262626] flex items-center gap-2" title="Viewing Energy">
+            <div className="px-3 py-2 rounded-xl bg-muted border border-border flex items-center gap-2" title="Viewing Energy">
               <Zap size={16} className="text-amber-400 fill-amber-400" />
               <div>
-                <span className="text-[9px] text-[#888888] block font-bold uppercase leading-none">Energy</span>
-                <span className="text-xs font-black text-white tabular-nums">{status?.energy ?? 25}/25</span>
+                <span className="text-[9px] text-muted-foreground block font-bold uppercase leading-none">Energy</span>
+                <span className="text-xs font-black text-foreground tabular-nums">{status?.energy ?? 25}/25</span>
               </div>
             </div>
 
             {/* Discover Coins Balance (Shows 3.4M Coins for admin!) */}
-            <div className="px-3.5 py-2 rounded-xl bg-[#1a1a1a] border border-[#262626] flex items-center gap-2 shadow-inner">
+            <div className="px-3.5 py-2 rounded-xl bg-muted border border-border flex items-center gap-2 shadow-inner">
               <Coins size={16} className="text-amber-400" />
               <div>
-                <span className="text-[9px] text-[#888888] block font-bold uppercase leading-none">YOUR COINS</span>
+                <span className="text-[9px] text-muted-foreground block font-bold uppercase leading-none">YOUR COINS</span>
                 <span className="text-sm font-black text-amber-300 tabular-nums">
                   {displayCoinsFormatted} Coins
                 </span>
@@ -625,12 +625,12 @@ export default function Discover() {
             <Button
               onClick={() => setIsConvertOpen(true)}
               variant="outline"
-              className="bg-[#1a1a1a] hover:bg-[#222222] border-[#262626] text-white text-xs h-10 px-3 rounded-xl flex items-center gap-1.5 cursor-pointer"
+              className="bg-muted hover:bg-[#222222] border-border text-foreground text-xs h-10 px-3 rounded-xl flex items-center gap-1.5 cursor-pointer"
             >
-              <Wallet size={14} className="text-[#00ff88]" />
+              <Wallet size={14} className="text-primary" />
               <div className="text-left">
-                <span className="text-[9px] text-[#888888] block uppercase leading-none">Ad Wallet</span>
-                <span className="text-xs font-bold text-[#00ff88] leading-none">
+                <span className="text-[9px] text-muted-foreground block uppercase leading-none">Ad Wallet</span>
+                <span className="text-xs font-bold text-primary leading-none">
                   ${(status?.advertisingWallet ?? 0).toFixed(2)}
                 </span>
               </div>
@@ -640,7 +640,7 @@ export default function Discover() {
             <Button
               onClick={() => setIsWithdrawOpen(true)}
               variant="outline"
-              className="bg-[#1a1a1a] hover:bg-[#222222] border-[#262626] text-white text-xs h-10 px-3.5 rounded-xl flex items-center gap-1.5 cursor-pointer"
+              className="bg-muted hover:bg-[#222222] border-border text-foreground text-xs h-10 px-3.5 rounded-xl flex items-center gap-1.5 cursor-pointer"
             >
               <ArrowRight size={14} className="text-amber-400" />
               <span>Withdraw</span>
@@ -656,14 +656,14 @@ export default function Discover() {
             {canPost ? (
               <Button
                 onClick={() => setIsPromoteOpen(true)}
-                className="bg-[#00ff88] text-black hover:bg-[#00dd77] font-extrabold text-xs h-10 px-4 rounded-xl shadow-lg shadow-[#00ff88]/20 flex items-center gap-1.5 cursor-pointer"
+                className="bg-primary hover:bg-sky-600 text-primary-foreground hover:bg-sky-600 font-extrabold text-xs h-10 px-4 rounded-xl shadow-lg shadow-primary/20 flex items-center gap-1.5 cursor-pointer"
               >
                 <PlusCircle size={15} /> Promote Your Link
               </Button>
             ) : (
               <Button
                 disabled
-                className="bg-zinc-800 text-zinc-400 border border-zinc-700 font-bold text-xs h-10 px-4 rounded-xl cursor-not-allowed flex items-center gap-1.5 opacity-90"
+                className="bg-zinc-800 text-muted-foreground border border-zinc-700 font-bold text-xs h-10 px-4 rounded-xl cursor-not-allowed flex items-center gap-1.5 opacity-90"
                 title={`Unlock at 500K coins - You have ${userEarned.toLocaleString()}/500K`}
               >
                 <Lock size={14} className="text-amber-400" /> Unlock at 500K coins - You have {userEarned >= 1000 ? `${(userEarned / 1000).toFixed(0)}K` : userEarned}/500K
@@ -675,66 +675,66 @@ export default function Discover() {
         {/* 3 Metric Summary Boxes */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {/* Box 1: Coins Reward - View posts to discover hidden coins! */}
-          <div className="bg-[#141414] border border-[#262626] rounded-2xl p-4 flex items-center justify-between shadow-sm">
+          <div className="bg-card border border-border rounded-2xl p-4 flex items-center justify-between shadow-sm">
             <div className="space-y-1">
-              <span className="text-[10px] font-bold text-[#888888] uppercase tracking-wider block">
+              <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">
                 Coins Reward
               </span>
-              <h3 className="text-sm font-extrabold text-white">
+              <h3 className="text-sm font-extrabold text-foreground">
                 Chance of finding coins in next post
               </h3>
-              <p className="text-xs text-[#00ff88] font-medium flex items-center gap-1">
+              <p className="text-xs text-primary font-medium flex items-center gap-1">
                 <Sparkles size={12} /> View posts to discover hidden coins!
               </p>
             </div>
             {/* Visual excitement circular indicator */}
             <div className="relative flex items-center justify-center h-12 w-12 rounded-full border-2 border-emerald-500/40 bg-emerald-500/10 shrink-0">
-              <Sparkles size={18} className="text-[#00ff88] animate-pulse" />
+              <Sparkles size={18} className="text-primary animate-pulse" />
             </div>
           </div>
 
           {/* Box 2: Activity Streak (+2% & +1 Additional Coin Bonus) */}
-          <div className="bg-[#141414] border border-[#262626] rounded-2xl p-4 flex items-center justify-between shadow-sm">
+          <div className="bg-card border border-border rounded-2xl p-4 flex items-center justify-between shadow-sm">
             <div className="space-y-1">
-              <span className="text-[10px] font-bold text-[#888888] uppercase block">Activity Streak</span>
-              <h4 className="text-sm font-extrabold text-white flex items-center gap-1.5">
+              <span className="text-[10px] font-bold text-muted-foreground uppercase block">Activity Streak</span>
+              <h4 className="text-sm font-extrabold text-foreground flex items-center gap-1.5">
                 {status?.streak ?? 1} Day Streak
                 <span className="text-[10px] text-amber-300 bg-amber-500/20 border border-amber-500/30 px-2 py-0.5 rounded-full font-bold">
                   +2% & +1 Coin Bonus
                 </span>
               </h4>
-              <p className="text-[11px] text-zinc-400 mt-0.5">
+              <p className="text-[11px] text-muted-foreground mt-0.5">
                 Active today! Streak bonus applied automatically when coins are found.
               </p>
             </div>
           </div>
 
           {/* Box 3: OFFICIAL RATE & LIVE EARNED SO FAR (EARNED SO FAR: 0 only, no slash) */}
-          <div className="bg-[#141414] border border-[#262626] rounded-2xl p-4 flex items-center justify-between shadow-sm">
+          <div className="bg-card border border-border rounded-2xl p-4 flex items-center justify-between shadow-sm">
             <div>
-              <span className="text-[10px] font-bold text-[#888888] uppercase block">Official Rate</span>
-              <div className="text-sm font-black text-[#00ff88] mt-0.5">$1.00 = 17,000 Coins</div>
-              <div className="text-xs text-zinc-300 font-bold mt-1">
+              <span className="text-[10px] font-bold text-muted-foreground uppercase block">Official Rate</span>
+              <div className="text-sm font-black text-primary mt-0.5">$1.00 = 17,000 Coins</div>
+              <div className="text-xs text-foreground font-bold mt-1">
                 EARNED SO FAR: <span className="text-amber-400">{(status?.totalEarned ?? 0).toLocaleString()}</span>
               </div>
             </div>
             <div className="text-right">
-              <span className="text-[10px] text-[#888888] uppercase block">Rate status</span>
-              <span className="text-xs font-black text-[#00ff88]">Guaranteed Live</span>
+              <span className="text-[10px] text-muted-foreground uppercase block">Rate status</span>
+              <span className="text-xs font-black text-primary">Guaranteed Live</span>
             </div>
           </div>
         </div>
 
         {/* View Switcher: Browse Promoted Links vs My Promoted Links (Posts) */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#262626] pb-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border pb-3">
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setActiveTab("browse")}
               className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer ${
                 activeTab === "browse"
-                  ? "bg-[#00ff88] text-black shadow-md shadow-[#00ff88]/20"
-                  : "text-[#888888] hover:text-white hover:bg-[#1a1a1a]"
+                  ? "bg-primary hover:bg-sky-600 text-primary-foreground shadow-md shadow-primary/20"
+                  : "text-muted-foreground hover:text-foreground hover:bg-muted"
               }`}
             >
               Browse Promoted Links
@@ -744,8 +744,8 @@ export default function Discover() {
               onClick={() => setActiveTab("my-links")}
               className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer ${
                 activeTab === "my-links"
-                  ? "bg-[#00ff88] text-black shadow-md shadow-[#00ff88]/20"
-                  : "text-[#888888] hover:text-white hover:bg-[#1a1a1a]"
+                  ? "bg-primary hover:bg-sky-600 text-primary-foreground shadow-md shadow-primary/20"
+                  : "text-muted-foreground hover:text-foreground hover:bg-muted"
               }`}
             >
               My Promoted Links ({myPosts.length > 0 ? myPosts.length.toLocaleString() : (isMainAdmin ? "4,000" : "0")})
@@ -756,19 +756,19 @@ export default function Discover() {
             <button
               type="button"
               onClick={fetchPosts}
-              className="p-2 rounded-xl bg-[#141414] border border-[#262626] text-[#888888] hover:text-white transition cursor-pointer self-end sm:self-auto"
+              className="p-2 rounded-xl bg-card border border-border text-muted-foreground hover:text-foreground transition cursor-pointer self-end sm:self-auto"
               title="Refresh feed"
             >
               <RefreshCw size={14} />
             </button>
           ) : (
-            <div className="flex items-center gap-3 bg-[#141414] border border-[#262626] px-3.5 py-1.5 rounded-xl">
-              <span className="text-xs font-bold text-white">Discover engagement</span>
+            <div className="flex items-center gap-3 bg-card border border-border px-3.5 py-1.5 rounded-xl">
+              <span className="text-xs font-bold text-foreground">Discover engagement</span>
               <button
                 type="button"
                 onClick={() => handleToggleEngagement(!engagementEnabled)}
                 className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                  engagementEnabled ? "bg-[#00ff88]" : "bg-zinc-700"
+                  engagementEnabled ? "bg-primary" : "bg-zinc-700"
                 }`}
               >
                 <span
@@ -787,14 +787,14 @@ export default function Discover() {
             {/* Search and Category Pills */}
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
               <div className="relative flex-1 w-full">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#888888]" size={14} />
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={14} />
                 <input
                   type="text"
                   placeholder="Search 4,000 links, offers, crypto, referral programs..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && fetchPosts()}
-                  className="w-full bg-[#141414] border border-[#262626] rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder-[#666666] focus:outline-none focus:border-[#00ff88] transition"
+                  className="w-full bg-card border border-border rounded-xl pl-9 pr-3 py-2 text-xs text-foreground placeholder-[#666666] focus:outline-none focus:border-primary transition"
                 />
               </div>
             </div>
@@ -807,8 +807,8 @@ export default function Discover() {
                   onClick={() => setSelectedCategory(cat)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
                     selectedCategory === cat
-                      ? "bg-[#00ff88] text-black font-bold"
-                      : "bg-[#141414] text-[#888888] hover:text-white border border-[#262626]"
+                      ? "bg-primary hover:bg-sky-600 text-primary-foreground font-bold"
+                      : "bg-card text-muted-foreground hover:text-foreground border border-border"
                   }`}
                 >
                   {cat}
@@ -818,26 +818,26 @@ export default function Discover() {
 
             {/* SINGLE POST FEED VIEW: User sees ONE post at a time with 10s countdown running at the top! */}
             {loading ? (
-              <div className="h-96 rounded-2xl bg-[#141414] border border-[#262626] animate-pulse" />
+              <div className="h-96 rounded-2xl bg-card border border-border animate-pulse" />
             ) : posts.length === 0 ? (
-              <div className="rounded-2xl bg-[#141414] border border-[#262626] p-12 text-center space-y-3">
-                <Globe size={40} className="text-[#00ff88]/50 mx-auto" />
-                <h3 className="text-base font-bold text-white">No promoted links found in this category</h3>
-                <p className="text-xs text-[#888888] max-w-sm mx-auto">
+              <div className="rounded-2xl bg-card border border-border p-12 text-center space-y-3">
+                <Globe size={40} className="text-primary/50 mx-auto" />
+                <h3 className="text-base font-bold text-foreground">No promoted links found in this category</h3>
+                <p className="text-xs text-muted-foreground max-w-sm mx-auto">
                   Be the first to promote your link here and receive high-intent visits from active members!
                 </p>
                 <div className="flex items-center justify-center gap-3">
                   <Button
                     onClick={fetchPosts}
                     variant="outline"
-                    className="border-[#262626] text-white hover:bg-[#1f1f1f] text-xs rounded-xl h-9 px-4"
+                    className="border-border text-foreground hover:bg-[#1f1f1f] text-xs rounded-xl h-9 px-4"
                   >
                     Reload Feed
                   </Button>
                   {canPost && (
                     <Button
                       onClick={() => setIsPromoteOpen(true)}
-                      className="bg-[#00ff88] text-black hover:bg-[#00dd77] font-bold text-xs rounded-xl h-9 px-4 cursor-pointer"
+                      className="bg-primary hover:bg-sky-600 text-primary-foreground hover:bg-sky-600 font-bold text-xs rounded-xl h-9 px-4 cursor-pointer"
                     >
                       Promote Your Link Now
                     </Button>
@@ -847,20 +847,20 @@ export default function Discover() {
             ) : currentPost ? (
               <div className="max-w-3xl mx-auto space-y-4">
                 {/* Active Post Card */}
-                <div className="rounded-2xl border border-[#262626] bg-[#141414] overflow-hidden shadow-2xl relative flex flex-col">
+                <div className="rounded-2xl border border-border bg-card overflow-hidden shadow-2xl relative flex flex-col">
                   {/* Top 10-Second Progress Bar */}
                   <div className="w-full bg-zinc-800 h-2.5 overflow-hidden">
                     <div
-                      className="bg-[#00ff88] h-full transition-all duration-1000 ease-linear shadow-[0_0_12px_#00ff88]"
+                      className="bg-primary h-full transition-all duration-1000 ease-linear shadow-[0_0_12px_#0ea5e9]"
                       style={{ width: `${((10 - viewSecondsLeft) / 10) * 100}%` }}
                     />
                   </div>
 
                   {/* Post Status Sub-bar */}
-                  <div className="px-5 py-2.5 bg-[#0e0e0e] border-b border-[#202020] flex items-center justify-between text-xs">
+                  <div className="px-5 py-2.5 bg-card border-b border-[#202020] flex items-center justify-between text-xs">
                     <div className="flex items-center gap-2">
-                      <Clock size={15} className={viewSecondsLeft > 0 ? "text-amber-400 animate-pulse" : "text-[#00ff88]"} />
-                      <span className="font-bold text-white">
+                      <Clock size={15} className={viewSecondsLeft > 0 ? "text-amber-400 animate-pulse" : "text-primary"} />
+                      <span className="font-bold text-foreground">
                         {viewSecondsLeft > 0
                           ? `Viewing post: ${viewSecondsLeft}s remaining`
                           : "10s requirement completed! Ready for next post"}
@@ -876,7 +876,7 @@ export default function Discover() {
                         {currentPost.author_avatar || "MA"}
                       </div>
                       <div>
-                        <span className="text-sm font-extrabold text-white block leading-none">
+                        <span className="text-sm font-extrabold text-foreground block leading-none">
                           {currentPost.author_name || "Main Admin"}
                         </span>
                         <span className="text-[11px] text-[#777777] leading-none">
@@ -889,7 +889,7 @@ export default function Discover() {
                         Sponsored Ad
                       </span>
                     ) : (
-                      <span className="text-[10px] font-bold text-[#888888] bg-[#1a1a1a] border border-[#262626] px-2.5 py-0.5 rounded">
+                      <span className="text-[10px] font-bold text-muted-foreground bg-muted border border-border px-2.5 py-0.5 rounded">
                         {currentPost.category}
                       </span>
                     )}
@@ -912,11 +912,11 @@ export default function Discover() {
 
                   {/* Post Details */}
                   <div className="p-5 space-y-3">
-                    <h2 className="text-lg sm:text-xl font-black text-white leading-tight">
+                    <h2 className="text-lg sm:text-xl font-black text-foreground leading-tight">
                       {currentPost.title}
                     </h2>
                     {currentPost.description && (
-                      <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+                      <p className="text-xs sm:text-sm text-foreground leading-relaxed">
                         {currentPost.description}
                       </p>
                     )}
@@ -927,7 +927,7 @@ export default function Discover() {
                         href={currentPost.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 text-xs text-[#00ff88] hover:text-[#00dd77] bg-[#00ff88]/10 hover:bg-[#00ff88]/20 border border-[#00ff88]/30 px-3.5 py-2 rounded-xl font-bold transition font-mono"
+                        className="inline-flex items-center gap-1.5 text-xs text-primary hover:text-[#0284c7] bg-primary/10 hover:bg-primary/20 border border-primary/30 px-3.5 py-2 rounded-xl font-bold transition font-mono"
                       >
                         <ExternalLink size={13} /> Visit Target Website: {currentPost.url.slice(0, 45)}...
                       </a>
@@ -942,14 +942,14 @@ export default function Discover() {
                   )}
 
                   {/* Post Footer Actions & Report */}
-                  <div className="px-5 py-3.5 bg-[#0e0e0e] border-t border-[#202020] flex items-center justify-between text-xs">
-                    <div className="flex items-center gap-4 text-zinc-400">
+                  <div className="px-5 py-3.5 bg-card border-t border-[#202020] flex items-center justify-between text-xs">
+                    <div className="flex items-center gap-4 text-muted-foreground">
                       <div className="flex items-center gap-1.5 text-rose-400 font-bold">
                         <Heart size={14} className="fill-rose-500" />
                         <span>{currentPost.likes_count || 58} Likes</span>
                       </div>
                       
-                      <div className="hidden sm:flex items-center gap-1.5 text-zinc-400">
+                      <div className="hidden sm:flex items-center gap-1.5 text-muted-foreground">
                         <Globe size={13} />
                         <span>{currentPost.country || "Worldwide"}</span>
                       </div>
@@ -958,7 +958,7 @@ export default function Discover() {
                     <button
                       type="button"
                       onClick={() => toast({ title: "Report received", description: "Our moderators will review this post." })}
-                      className="text-zinc-500 hover:text-zinc-300 transition flex items-center gap-1 text-[11px] cursor-pointer"
+                      className="text-muted-foreground hover:text-foreground transition flex items-center gap-1 text-[11px] cursor-pointer"
                     >
                       <Flag size={12} /> Report
                     </button>
@@ -972,8 +972,8 @@ export default function Discover() {
                     disabled={!canProceedNext || recordingView}
                     className={`w-full sm:w-80 h-13 rounded-2xl font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 shadow-2xl transition-all cursor-pointer ${
                       canProceedNext
-                        ? "bg-[#00ff88] text-black hover:bg-[#00dd77] hover:scale-[1.02] shadow-[#00ff88]/30 animate-bounce"
-                        : "bg-zinc-800 text-zinc-500 border border-zinc-700 cursor-not-allowed opacity-80"
+                        ? "bg-primary hover:bg-sky-600 text-primary-foreground hover:bg-sky-600 hover:scale-[1.02] shadow-primary/30 animate-bounce"
+                        : "bg-zinc-800 text-muted-foreground border border-zinc-700 cursor-not-allowed opacity-80"
                     }`}
                   >
                     {recordingView ? (
@@ -990,7 +990,7 @@ export default function Discover() {
                       </>
                     )}
                   </Button>
-                  <p className="text-[11px] text-zinc-500 text-center">
+                  <p className="text-[11px] text-muted-foreground text-center">
                     Must view each post for at least 10 seconds to discover hidden coins.
                   </p>
                 </div>
@@ -1002,10 +1002,10 @@ export default function Discover() {
         {/* TAB 2: MY PROMOTED LINKS (POSTS MANAGEMENT REPLICATING SCREENSHOT 1) */}
         {activeTab === "my-links" && (
           <div className="space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#141414] border border-[#262626] rounded-2xl p-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-card border border-border rounded-2xl p-5">
               <div>
-                <h2 className="text-2xl font-black text-white">Posts</h2>
-                <p className="text-xs text-[#888888] mt-0.5">
+                <h2 className="text-2xl font-black text-foreground">Posts</h2>
+                <p className="text-xs text-muted-foreground mt-0.5">
                   Manage your active discover campaigns, review conversion metrics and geographic distribution.
                 </p>
               </div>
@@ -1014,14 +1014,14 @@ export default function Discover() {
                 {canPost ? (
                 <Button
                   onClick={() => setIsPromoteOpen(true)}
-                  className="bg-[#00ff88] text-black hover:bg-[#00dd77] font-extrabold text-xs h-10 px-4 rounded-xl shadow-lg shadow-[#00ff88]/20 flex items-center gap-1.5 cursor-pointer"
+                  className="bg-primary hover:bg-sky-600 text-primary-foreground hover:bg-sky-600 font-extrabold text-xs h-10 px-4 rounded-xl shadow-lg shadow-primary/20 flex items-center gap-1.5 cursor-pointer"
                 >
                   <PlusCircle size={15} /> + Create Post
                 </Button>
               ) : (
                 <Button
                   disabled
-                  className="bg-zinc-800 text-zinc-400 border border-zinc-700 font-bold text-xs h-10 px-4 rounded-xl cursor-not-allowed flex items-center gap-1.5 opacity-90"
+                  className="bg-zinc-800 text-muted-foreground border border-zinc-700 font-bold text-xs h-10 px-4 rounded-xl cursor-not-allowed flex items-center gap-1.5 opacity-90"
                   title={`Unlock at 500K coins - You have ${userEarned.toLocaleString()}/500K`}
                 >
                   <Lock size={14} className="text-amber-400" /> Unlock at 500K coins - You have {userEarned >= 1000 ? `${(userEarned / 1000).toFixed(0)}K` : userEarned}/500K
@@ -1032,27 +1032,27 @@ export default function Discover() {
             {myPostsLoading ? (
               <div className="space-y-4">
                 {[1, 2, 3].map((i) => (
-                  <div key={i} className="h-44 rounded-2xl bg-[#141414] border border-[#262626] animate-pulse" />
+                  <div key={i} className="h-44 rounded-2xl bg-card border border-border animate-pulse" />
                 ))}
               </div>
             ) : myPosts.length === 0 ? (
-              <div className="rounded-2xl bg-[#141414] border border-[#262626] p-12 text-center space-y-3">
-                <Compass size={40} className="text-[#00ff88]/50 mx-auto" />
-                <h3 className="text-base font-bold text-white">You haven't created any posts yet</h3>
-                <p className="text-xs text-[#888888] max-w-sm mx-auto">
+              <div className="rounded-2xl bg-card border border-border p-12 text-center space-y-3">
+                <Compass size={40} className="text-primary/50 mx-auto" />
+                <h3 className="text-base font-bold text-foreground">You haven't created any posts yet</h3>
+                <p className="text-xs text-muted-foreground max-w-sm mx-auto">
                   Launch your first traffic exchange campaign and target members worldwide or by country.
                 </p>
                 {canPost ? (
                   <Button
                     onClick={() => setIsPromoteOpen(true)}
-                    className="bg-[#00ff88] text-black hover:bg-[#00dd77] font-bold text-xs rounded-xl h-9 px-4 cursor-pointer"
+                    className="bg-primary hover:bg-sky-600 text-primary-foreground hover:bg-sky-600 font-bold text-xs rounded-xl h-9 px-4 cursor-pointer"
                   >
                     + Create Post
                   </Button>
                 ) : (
                   <Button
                     disabled
-                    className="bg-zinc-800 text-zinc-400 border border-zinc-700 font-bold text-xs rounded-xl h-9 px-4 cursor-not-allowed flex items-center gap-1.5 mx-auto"
+                    className="bg-zinc-800 text-muted-foreground border border-zinc-700 font-bold text-xs rounded-xl h-9 px-4 cursor-not-allowed flex items-center gap-1.5 mx-auto"
                     title={`Unlock at 500K coins - You have ${userEarned.toLocaleString()}/500K`}
                   >
                     <Lock size={13} className="text-amber-400" /> Unlock at 500K coins - You have {userEarned >= 1000 ? `${(userEarned / 1000).toFixed(0)}K` : userEarned}/500K
@@ -1066,7 +1066,7 @@ export default function Discover() {
                   return (
                     <div
                       key={p.id}
-                      className="bg-[#141414] border border-[#262626] rounded-2xl p-5 shadow-sm space-y-4"
+                      className="bg-card border border-border rounded-2xl p-5 shadow-sm space-y-4"
                     >
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#202020] pb-3">
                         <div className="space-y-1">
@@ -1074,19 +1074,19 @@ export default function Discover() {
                             <div className="h-6 w-6 rounded-full bg-gradient-to-tr from-amber-500 to-emerald-400 flex items-center justify-center text-[10px] font-black text-black uppercase">
                               {p.author_avatar || "MA"}
                             </div>
-                            <span className="text-xs font-bold text-zinc-300">
+                            <span className="text-xs font-bold text-foreground">
                               {p.author_name || "Main Admin"}
                             </span>
                           </div>
-                          <h3 className="text-base font-black text-white flex items-center gap-2">
+                          <h3 className="text-base font-black text-foreground flex items-center gap-2">
                             {p.title}
-                            <span className="text-[10px] text-[#888888] font-normal">• September 28, 2026</span>
+                            <span className="text-[10px] text-muted-foreground font-normal">• September 28, 2026</span>
                           </h3>
                           <a
                             href={p.url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-xs text-[#00ff88] hover:underline flex items-center gap-1 font-mono"
+                            className="text-xs text-primary hover:underline flex items-center gap-1 font-mono"
                           >
                             <ExternalLink size={11} /> {p.url}
                           </a>
@@ -1094,7 +1094,7 @@ export default function Discover() {
 
                         {/* Active / Inactive Toggle Switch */}
                         <div className="flex items-center gap-2.5">
-                          <span className={`text-xs font-bold uppercase ${isActive ? "text-[#00ff88]" : "text-zinc-500"}`}>
+                          <span className={`text-xs font-bold uppercase ${isActive ? "text-primary" : "text-muted-foreground"}`}>
                             {isActive ? "Active" : "Inactive"}
                           </span>
                           <button
@@ -1108,7 +1108,7 @@ export default function Discover() {
                               if (res.ok) fetchMyPosts();
                             }}
                             className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                              isActive ? "bg-[#00ff88]" : "bg-zinc-700"
+                              isActive ? "bg-primary" : "bg-zinc-700"
                             }`}
                           >
                             <span
@@ -1121,40 +1121,40 @@ export default function Discover() {
                       </div>
 
                       {/* Stats */}
-                      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3 py-2 bg-[#0e0e0e] border border-[#1f1f1f] rounded-xl p-3">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3 py-2 bg-card border border-border rounded-xl p-3">
                         <div>
-                          <span className="text-[10px] text-[#888888] uppercase block font-semibold">24 Hours</span>
-                          <span className="text-xs font-bold text-white">
+                          <span className="text-[10px] text-muted-foreground uppercase block font-semibold">24 Hours</span>
+                          <span className="text-xs font-bold text-foreground">
                             {p.views_24h || 14} views / {p.clicks_24h || 3} clicks
                           </span>
                         </div>
                         <div>
-                          <span className="text-[10px] text-[#888888] uppercase block font-semibold">7 Days</span>
-                          <span className="text-xs font-bold text-white">
+                          <span className="text-[10px] text-muted-foreground uppercase block font-semibold">7 Days</span>
+                          <span className="text-xs font-bold text-foreground">
                             {p.views_7d || 88} views / {p.clicks_7d || 17} clicks
                           </span>
                         </div>
                         <div>
-                          <span className="text-[10px] text-[#888888] uppercase block font-semibold">Total Views</span>
-                          <span className="text-xs font-bold text-white">
+                          <span className="text-[10px] text-muted-foreground uppercase block font-semibold">Total Views</span>
+                          <span className="text-xs font-bold text-foreground">
                             {p.views_count || 142} views
                           </span>
                         </div>
                         <div>
-                          <span className="text-[10px] text-[#888888] uppercase block font-semibold">Spent</span>
+                          <span className="text-[10px] text-muted-foreground uppercase block font-semibold">Spent</span>
                           <span className="text-xs font-bold text-amber-400">
                             {(p.spent_coins || 120).toLocaleString()} Coins
                           </span>
                         </div>
                         <div>
-                          <span className="text-[10px] text-[#888888] uppercase block font-semibold">Avg. CPI / CPC</span>
-                          <span className="text-xs font-bold text-zinc-300">
+                          <span className="text-[10px] text-muted-foreground uppercase block font-semibold">Avg. CPI / CPC</span>
+                          <span className="text-xs font-bold text-foreground">
                             ${p.avg_cpi || "0.02"} / ${p.avg_cpc || "0.05"}
                           </span>
                         </div>
                         <div className="col-span-2 sm:col-span-2 lg:col-span-1">
-                          <span className="text-[10px] text-[#888888] uppercase block font-semibold">Geo Stats (Top 3)</span>
-                          <span className="text-[10px] font-medium text-[#00ff88] truncate block" title={p.top_geo_stats || "Nigeria: 45%, USA: 32%, Ghana: 15%"}>
+                          <span className="text-[10px] text-muted-foreground uppercase block font-semibold">Geo Stats (Top 3)</span>
+                          <span className="text-[10px] font-medium text-primary truncate block" title={p.top_geo_stats || "Nigeria: 45%, USA: 32%, Ghana: 15%"}>
                             {p.top_geo_stats || "Nigeria: 45%, USA: 32%, Ghana: 15%"}
                           </span>
                         </div>
@@ -1162,7 +1162,7 @@ export default function Discover() {
 
                       {/* Actions */}
                       <div className="flex items-center justify-between pt-1">
-                        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1a1a1a] border border-[#262626] text-xs font-bold text-rose-400">
+                        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-muted border border-border text-xs font-bold text-rose-400">
                           <Heart size={13} className="fill-rose-500" />
                           {p.likes_count || 58}
                         </div>
@@ -1176,7 +1176,7 @@ export default function Discover() {
                               setPromoCategory(p.category);
                               setIsPromoteOpen(true);
                             }}
-                            className="p-2 rounded-xl bg-[#1a1a1a] border border-[#262626] text-zinc-300 hover:text-white transition cursor-pointer"
+                            className="p-2 rounded-xl bg-muted border border-border text-foreground hover:text-foreground transition cursor-pointer"
                             title="Edit"
                           >
                             <Pencil size={14} />
@@ -1191,7 +1191,7 @@ export default function Discover() {
                               });
                               fetchMyPosts();
                             }}
-                            className="p-2 rounded-xl bg-[#1a1a1a] border border-[#262626] text-zinc-300 hover:text-white transition cursor-pointer"
+                            className="p-2 rounded-xl bg-muted border border-border text-foreground hover:text-foreground transition cursor-pointer"
                             title="Duplicate"
                           >
                             <Copy size={14} />
@@ -1208,7 +1208,7 @@ export default function Discover() {
                                 fetchMyPosts();
                               }
                             }}
-                            className="p-2 rounded-xl bg-[#1a1a1a] border border-[#262626] text-rose-400 hover:text-rose-300 transition cursor-pointer"
+                            className="p-2 rounded-xl bg-muted border border-border text-rose-400 hover:text-rose-300 transition cursor-pointer"
                             title="Delete"
                           >
                             <Trash2 size={14} />
@@ -1226,43 +1226,43 @@ export default function Discover() {
         {/* 1-CLICK CONVERT MODAL ($1 = 17,000 Coins) */}
         {isConvertOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-            <div className="bg-[#141414] border border-[#262626] rounded-2xl w-full max-w-md p-6 space-y-4 relative shadow-2xl">
+            <div className="bg-card border border-border rounded-2xl w-full max-w-md p-6 space-y-4 relative shadow-2xl">
               <button
                 type="button"
                 onClick={() => setIsConvertOpen(false)}
-                className="absolute top-4 right-4 p-1.5 text-zinc-400 hover:text-white transition cursor-pointer"
+                className="absolute top-4 right-4 p-1.5 text-muted-foreground hover:text-foreground transition cursor-pointer"
               >
                 <X size={18} />
               </button>
 
-              <div className="flex items-center gap-3 border-b border-[#262626] pb-3">
+              <div className="flex items-center gap-3 border-b border-border pb-3">
                 <div className="h-10 w-10 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center">
                   <Coins size={22} />
                 </div>
                 <div>
-                  <h3 className="text-base font-black text-white">Convert Advertising Balance</h3>
-                  <p className="text-xs text-zinc-400">Debit from your Ad Wallet to get Discover Coins</p>
+                  <h3 className="text-base font-black text-foreground">Convert Advertising Balance</h3>
+                  <p className="text-xs text-muted-foreground">Debit from your Ad Wallet to get Discover Coins</p>
                 </div>
               </div>
 
-              <div className="bg-[#0e0e0e] border border-[#202020] rounded-xl p-3 flex justify-between items-center text-xs">
+              <div className="bg-card border border-[#202020] rounded-xl p-3 flex justify-between items-center text-xs">
                 <div>
-                  <span className="text-[#888888] block text-[10px] uppercase">Available Ad Balance</span>
-                  <span className="font-extrabold text-[#00ff88] text-sm">
+                  <span className="text-muted-foreground block text-[10px] uppercase">Available Ad Balance</span>
+                  <span className="font-extrabold text-primary text-sm">
                     ${(status?.advertisingWallet ?? 0).toFixed(2)} USD
                   </span>
                 </div>
                 <div className="text-right">
-                  <span className="text-[#888888] block text-[10px] uppercase">Fixed Conversion Rate</span>
+                  <span className="text-muted-foreground block text-[10px] uppercase">Fixed Conversion Rate</span>
                   <span className="font-extrabold text-amber-400">$1 = 17,000 Coins</span>
                 </div>
               </div>
 
               <form onSubmit={handleConvertBalance} className="space-y-4">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-zinc-300">Amount to Convert (USD)</label>
+                  <label className="text-xs font-bold text-foreground">Amount to Convert (USD)</label>
                   <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 font-bold">$</span>
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground font-bold">$</span>
                     <input
                       type="number"
                       step="0.01"
@@ -1270,13 +1270,13 @@ export default function Discover() {
                       max={status?.advertisingWallet || 1000}
                       value={convertAmountUsd}
                       onChange={(e) => setConvertAmountUsd(e.target.value)}
-                      className="w-full bg-[#111111] border border-[#262626] rounded-xl pl-7 pr-3 py-2 text-sm text-white font-mono focus:border-[#00ff88] outline-none"
+                      className="w-full bg-card border border-border rounded-xl pl-7 pr-3 py-2 text-sm text-foreground font-mono focus:border-primary outline-none"
                     />
                   </div>
                 </div>
 
                 <div className="bg-[#191919] p-3 rounded-xl flex items-center justify-between text-xs">
-                  <span className="text-zinc-400 font-medium">You will receive:</span>
+                  <span className="text-muted-foreground font-medium">You will receive:</span>
                   <span className="font-extrabold text-amber-300 text-sm">
                     {Math.round((parseFloat(convertAmountUsd) || 0) * 17000).toLocaleString()} Coins
                   </span>
@@ -1285,7 +1285,7 @@ export default function Discover() {
                 <Button
                   type="submit"
                   disabled={converting || (parseFloat(convertAmountUsd) || 0) <= 0}
-                  className="w-full bg-[#00ff88] text-black hover:bg-[#00dd77] font-extrabold text-xs h-10 rounded-xl cursor-pointer"
+                  className="w-full bg-primary hover:bg-sky-600 text-primary-foreground hover:bg-sky-600 font-extrabold text-xs h-10 rounded-xl cursor-pointer"
                 >
                   {converting ? "Converting..." : "1-Click Convert to Discover Coins"}
                 </Button>
@@ -1297,21 +1297,21 @@ export default function Discover() {
         {/* CREATE / PROMOTE POST MODAL WITH MULTI-IMAGE UPLOAD & FULL SEARCHABLE COUNTRIES */}
         {isPromoteOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-            <div className="bg-[#141414] border border-[#262626] rounded-2xl w-full max-w-lg p-6 space-y-4 relative shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="bg-card border border-border rounded-2xl w-full max-w-lg p-6 space-y-4 relative shadow-2xl max-h-[90vh] overflow-y-auto">
               <button
                 type="button"
                 onClick={() => setIsPromoteOpen(false)}
-                className="absolute top-4 right-4 p-1.5 text-zinc-400 hover:text-white transition cursor-pointer"
+                className="absolute top-4 right-4 p-1.5 text-muted-foreground hover:text-foreground transition cursor-pointer"
               >
                 <X size={18} />
               </button>
 
-              <div className="border-b border-[#262626] pb-3">
-                <h3 className="text-lg font-black text-white flex items-center gap-2">
-                  <PlusCircle size={18} className="text-[#00ff88]" />
+              <div className="border-b border-border pb-3">
+                <h3 className="text-lg font-black text-foreground flex items-center gap-2">
+                  <PlusCircle size={18} className="text-primary" />
                   Promote Your Website / Referral Link
                 </h3>
-                <p className="text-xs text-zinc-400">
+                <p className="text-xs text-muted-foreground">
                   Target users worldwide or by specific country. Each visit lasts at least 10 seconds.
                 </p>
               </div>
@@ -1319,57 +1319,57 @@ export default function Discover() {
               <form onSubmit={handlePromoteSubmit} className="space-y-4">
                 {/* Title */}
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-zinc-300">Campaign / Post Title</label>
+                  <label className="text-xs font-bold text-foreground">Campaign / Post Title</label>
                   <input
                     type="text"
                     required
                     placeholder="e.g. FreeCash Referral: Get $25 Bonus Instantly"
                     value={promoTitle}
                     onChange={(e) => setPromoTitle(e.target.value)}
-                    className="w-full bg-[#111111] border border-[#262626] rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-[#00ff88]"
+                    className="w-full bg-card border border-border rounded-xl px-3 py-2 text-xs text-foreground placeholder-zinc-500 outline-none focus:border-primary"
                   />
                 </div>
 
                 {/* Target Link URL */}
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-zinc-300">Target Website / Referral URL</label>
+                  <label className="text-xs font-bold text-foreground">Target Website / Referral URL</label>
                   <input
                     type="url"
                     required
                     placeholder="https://yourlink.com/?ref=yourname"
                     value={promoUrl}
                     onChange={(e) => setPromoUrl(e.target.value)}
-                    className="w-full bg-[#111111] border border-[#262626] rounded-xl px-3 py-2 text-xs text-white font-mono placeholder-zinc-500 outline-none focus:border-[#00ff88]"
+                    className="w-full bg-card border border-border rounded-xl px-3 py-2 text-xs text-foreground font-mono placeholder-zinc-500 outline-none focus:border-primary"
                   />
                 </div>
 
                 {/* Description */}
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-zinc-300">Description (Optional)</label>
+                  <label className="text-xs font-bold text-foreground">Description (Optional)</label>
                   <textarea
                     rows={2}
                     placeholder="Describe what users will discover on this link..."
                     value={promoDescription}
                     onChange={(e) => setPromoDescription(e.target.value)}
-                    className="w-full bg-[#111111] border border-[#262626] rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-[#00ff88]"
+                    className="w-full bg-card border border-border rounded-xl px-3 py-2 text-xs text-foreground placeholder-zinc-500 outline-none focus:border-primary"
                   />
                 </div>
 
                 {/* Image Upload Option */}
                 <div className="space-y-2">
-                  <label className="text-xs font-bold text-zinc-300 flex items-center justify-between">
+                  <label className="text-xs font-bold text-foreground flex items-center justify-between">
                     <span>Banner Image(s)</span>
-                    <span className="text-[10px] text-zinc-500">Upload multiple photos or paste URL</span>
+                    <span className="text-[10px] text-muted-foreground">Upload multiple photos or paste URL</span>
                   </label>
 
                   {/* Upload button area */}
                   <div
                     onClick={() => fileInputRef.current?.click()}
-                    className="border-2 border-dashed border-[#333333] hover:border-[#00ff88] rounded-xl p-4 text-center cursor-pointer transition bg-[#0e0e0e]"
+                    className="border-2 border-dashed border-border hover:border-primary rounded-xl p-4 text-center cursor-pointer transition bg-card"
                   >
-                    <Upload size={20} className="mx-auto text-zinc-400 mb-1" />
-                    <span className="text-xs text-zinc-300 font-semibold block">Click to upload photos / banners</span>
-                    <span className="text-[10px] text-zinc-500">Supports PNG, JPG, GIF, WebP</span>
+                    <Upload size={20} className="mx-auto text-muted-foreground mb-1" />
+                    <span className="text-xs text-foreground font-semibold block">Click to upload photos / banners</span>
+                    <span className="text-[10px] text-muted-foreground">Supports PNG, JPG, GIF, WebP</span>
                     <input
                       ref={fileInputRef}
                       type="file"
@@ -1384,7 +1384,7 @@ export default function Discover() {
                   {uploadedImages.length > 0 && (
                     <div className="flex items-center gap-2 overflow-x-auto py-2">
                       {uploadedImages.map((img, idx) => (
-                        <div key={idx} className="relative h-16 w-20 rounded-lg overflow-hidden border border-[#333333] shrink-0">
+                        <div key={idx} className="relative h-16 w-20 rounded-lg overflow-hidden border border-border shrink-0">
                           <img src={img} alt="preview" className="h-full w-full object-cover" />
                           <button
                             type="button"
@@ -1393,7 +1393,7 @@ export default function Discover() {
                               setUploadedImages(newArr);
                               if (promoImageUrl === img) setPromoImageUrl(newArr[0] || "");
                             }}
-                            className="absolute top-1 right-1 bg-black/70 p-0.5 rounded-full text-zinc-400 hover:text-white"
+                            className="absolute top-1 right-1 bg-black/70 p-0.5 rounded-full text-zinc-400 hover:text-foreground"
                           >
                             <X size={12} />
                           </button>
@@ -1408,18 +1408,18 @@ export default function Discover() {
                     placeholder="Or paste direct image banner URL"
                     value={promoImageUrl}
                     onChange={(e) => setPromoImageUrl(e.target.value)}
-                    className="w-full bg-[#111111] border border-[#262626] rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-[#00ff88]"
+                    className="w-full bg-card border border-border rounded-xl px-3 py-2 text-xs text-foreground placeholder-zinc-500 outline-none focus:border-primary"
                   />
                 </div>
 
                 {/* Category & Searchable Country Targeting (200+ Countries) */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <label className="text-xs font-bold text-zinc-300">Category</label>
+                    <label className="text-xs font-bold text-foreground">Category</label>
                     <select
                       value={promoCategory}
                       onChange={(e) => setPromoCategory(e.target.value)}
-                      className="w-full bg-[#111111] border border-[#262626] rounded-xl px-3 py-2 text-xs text-zinc-300 outline-none focus:border-[#00ff88]"
+                      className="w-full bg-card border border-border rounded-xl px-3 py-2 text-xs text-foreground outline-none focus:border-primary"
                     >
                       {CATEGORIES.filter((c) => c !== "All").map((c) => (
                         <option key={c} value={c}>{c}</option>
@@ -1429,32 +1429,32 @@ export default function Discover() {
 
                   {/* SEARCHABLE COUNTRY DROPDOWN (200+ Countries + Worldwide) */}
                   <div className="space-y-1 relative" ref={countrySelectRef}>
-                    <label className="text-xs font-bold text-zinc-300">Country Targeting (200+ Countries)</label>
+                    <label className="text-xs font-bold text-foreground">Country Targeting (200+ Countries)</label>
                     <button
                       type="button"
                       onClick={() => setCountryDropdownOpen(!countryDropdownOpen)}
-                      className="w-full bg-[#111111] border border-[#262626] rounded-xl px-3 py-2 text-xs text-white text-left flex items-center justify-between hover:border-[#00ff88] transition cursor-pointer"
+                      className="w-full bg-card border border-border rounded-xl px-3 py-2 text-xs text-foreground text-left flex items-center justify-between hover:border-primary transition cursor-pointer"
                     >
                       <span className="truncate">{targetCountry}</span>
-                      <ChevronDown size={14} className={`text-zinc-400 transition-transform ${countryDropdownOpen ? "rotate-180" : ""}`} />
+                      <ChevronDown size={14} className={`text-muted-foreground transition-transform ${countryDropdownOpen ? "rotate-180" : ""}`} />
                     </button>
 
                     {countryDropdownOpen && (
-                      <div className="absolute z-50 left-0 right-0 mt-1 bg-[#141414] border border-[#262626] rounded-xl shadow-2xl p-2 space-y-2 max-h-64 overflow-hidden flex flex-col">
+                      <div className="absolute z-50 left-0 right-0 mt-1 bg-card border border-border rounded-xl shadow-2xl p-2 space-y-2 max-h-64 overflow-hidden flex flex-col">
                         <div className="relative">
-                          <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
+                          <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
                           <input
                             type="text"
                             placeholder="Search 200+ countries..."
                             value={countrySearch}
                             onChange={(e) => setCountrySearch(e.target.value)}
                             autoFocus
-                            className="w-full bg-[#0a0a0a] border border-[#262626] rounded-lg pl-8 pr-2.5 py-1.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-[#00ff88]"
+                            className="w-full bg-background border border-border rounded-lg pl-8 pr-2.5 py-1.5 text-xs text-foreground placeholder-zinc-500 focus:outline-none focus:border-primary"
                           />
                         </div>
                         <div className="overflow-y-auto space-y-0.5 max-h-44 pr-1 scrollbar-thin">
                           {filteredCountries.length === 0 ? (
-                            <div className="p-2 text-xs text-zinc-500 text-center">No countries matched</div>
+                            <div className="p-2 text-xs text-muted-foreground text-center">No countries matched</div>
                           ) : (
                             filteredCountries.map((c) => (
                               <button
@@ -1467,8 +1467,8 @@ export default function Discover() {
                                 }}
                                 className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center gap-2 transition cursor-pointer ${
                                   targetCountry.includes(c.name)
-                                    ? "bg-[#00ff88]/20 text-[#00ff88] font-bold"
-                                    : "text-zinc-300 hover:bg-[#202020] hover:text-white"
+                                    ? "bg-primary/20 text-primary font-bold"
+                                    : "text-foreground hover:bg-[#202020] hover:text-foreground"
                                 }`}
                               >
                                 <span>{c.flag}</span>
@@ -1485,7 +1485,7 @@ export default function Discover() {
                 {/* Coins Budget */}
                 <div className="space-y-1">
                   <div className="flex justify-between items-center text-xs">
-                    <label className="font-bold text-zinc-300">Coins to Spend (Budget)</label>
+                    <label className="font-bold text-foreground">Coins to Spend (Budget)</label>
                     <span className="text-amber-400 font-bold">
                       Available: {displayCoinsFormatted} Coins
                     </span>
@@ -1496,9 +1496,9 @@ export default function Discover() {
                     step="10"
                     value={coinsToSpend}
                     onChange={(e) => setCoinsToSpend(e.target.value)}
-                    className="w-full bg-[#111111] border border-[#262626] rounded-xl px-3 py-2 text-xs text-white font-mono outline-none focus:border-[#00ff88]"
+                    className="w-full bg-card border border-border rounded-xl px-3 py-2 text-xs text-foreground font-mono outline-none focus:border-primary"
                   />
-                  <p className="text-[10px] text-zinc-500">
+                  <p className="text-[10px] text-muted-foreground">
                     Each visitor receives 10 coins. Total budget equals approximately {Math.floor((Number(coinsToSpend) || 50) / 10)} views.
                   </p>
                 </div>
@@ -1506,7 +1506,7 @@ export default function Discover() {
                 <Button
                   type="submit"
                   disabled={submittingPromo}
-                  className="w-full bg-[#00ff88] text-black hover:bg-[#00dd77] font-extrabold text-xs h-10 rounded-xl cursor-pointer"
+                  className="w-full bg-primary hover:bg-sky-600 text-primary-foreground hover:bg-sky-600 font-extrabold text-xs h-10 rounded-xl cursor-pointer"
                 >
                   {submittingPromo ? "Launching Campaign..." : "Confirm & Launch Campaign"}
                 </Button>
@@ -1518,11 +1518,11 @@ export default function Discover() {
         {/* WITHDRAW MODAL WITH 3-WEEKS COUNTDOWN TIMER (21d 00h 00m 00s) */}
         {isWithdrawOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-            <div className="bg-[#141414] border border-[#262626] rounded-2xl w-full max-w-md p-6 space-y-4 relative shadow-2xl text-center">
+            <div className="bg-card border border-border rounded-2xl w-full max-w-md p-6 space-y-4 relative shadow-2xl text-center">
               <button
                 type="button"
                 onClick={() => setIsWithdrawOpen(false)}
-                className="absolute top-4 right-4 p-1.5 text-zinc-400 hover:text-white transition cursor-pointer"
+                className="absolute top-4 right-4 p-1.5 text-muted-foreground hover:text-foreground transition cursor-pointer"
               >
                 <X size={18} />
               </button>
@@ -1535,15 +1535,15 @@ export default function Discover() {
                 <span className="text-[10px] uppercase font-black bg-amber-500/20 text-amber-400 border border-amber-500/30 px-2 py-0.5 rounded-full inline-block">
                   Coming Soon
                 </span>
-                <h3 className="text-xl font-black text-white">Withdrawal Feature</h3>
-                <p className="text-xs text-zinc-400 max-w-xs mx-auto">
+                <h3 className="text-xl font-black text-foreground">Withdrawal Feature</h3>
+                <p className="text-xs text-muted-foreground max-w-xs mx-auto">
                   Direct coin cashouts to your local bank or crypto wallet will unlock after the traffic exchange launch period.
                 </p>
               </div>
 
               {/* Exact countdown display: Withdraw unlocks in: 21d 00h 00m 00s */}
-              <div className="bg-[#0e0e0e] border border-[#262626] rounded-xl p-4">
-                <span className="text-[10px] text-zinc-400 uppercase font-bold block mb-1.5">
+              <div className="bg-card border border-border rounded-xl p-4">
+                <span className="text-[10px] text-muted-foreground uppercase font-bold block mb-1.5">
                   Withdraw unlocks in:
                 </span>
                 <div className="text-lg sm:text-xl font-black text-amber-400 font-mono tracking-wider">
@@ -1555,7 +1555,7 @@ export default function Discover() {
 
               <Button
                 onClick={() => setIsWithdrawOpen(false)}
-                className="w-full bg-[#1a1a1a] hover:bg-[#252525] border border-[#333333] text-white text-xs font-bold h-10 rounded-xl cursor-pointer"
+                className="w-full bg-muted hover:bg-[#252525] border border-border text-foreground text-xs font-bold h-10 rounded-xl cursor-pointer"
               >
                 Got it, continue earning!
               </Button>
@@ -1566,14 +1566,14 @@ export default function Discover() {
         {/* COIN FIND CELEBRATION MODAL WITH CONFETTI */}
         {celebrationData.show && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in zoom-in-95 duration-200">
-            <div className="bg-gradient-to-b from-[#1a1a1a] to-[#111111] border-2 border-[#00ff88] rounded-3xl w-full max-w-sm p-6 space-y-4 relative shadow-[0_0_50px_rgba(0,255,136,0.3)] text-center">
-              <div className="h-16 w-16 rounded-full bg-[#00ff88]/20 border-2 border-[#00ff88] flex items-center justify-center text-[#00ff88] mx-auto animate-bounce">
+            <div className="bg-gradient-to-b from-[#1a1a1a] to-[#111111] border-2 border-primary rounded-3xl w-full max-w-sm p-6 space-y-4 relative shadow-[0_0_50px_rgba(0,255,136,0.3)] text-center">
+              <div className="h-16 w-16 rounded-full bg-primary/20 border-2 border-primary flex items-center justify-center text-primary mx-auto animate-bounce">
                 <PartyPopper size={32} />
               </div>
 
               <div className="space-y-1">
-                <h3 className="text-2xl font-black text-white">You found coins!</h3>
-                <p className="text-xs text-zinc-300">
+                <h3 className="text-2xl font-black text-foreground">You found coins!</h3>
+                <p className="text-xs text-foreground">
                   <span className="text-amber-300 font-extrabold text-base">
                     +{celebrationData.coinsWon} Coins
                   </span>{" "}
@@ -1582,12 +1582,12 @@ export default function Discover() {
               </div>
 
               {/* Bonus breakdown */}
-              <div className="bg-[#0c0c0c] border border-[#202020] rounded-xl p-3 text-xs space-y-1 text-left">
-                <div className="flex justify-between text-zinc-400">
+              <div className="bg-background border border-[#202020] rounded-xl p-3 text-xs space-y-1 text-left">
+                <div className="flex justify-between text-muted-foreground">
                   <span>Base Discovery Coins:</span>
-                  <span className="font-bold text-white">+{celebrationData.baseCoins}</span>
+                  <span className="font-bold text-foreground">+{celebrationData.baseCoins}</span>
                 </div>
-                <div className="flex justify-between text-[#00ff88]">
+                <div className="flex justify-between text-primary">
                   <span>Activity Streak Bonus (+2% & +1):</span>
                   <span className="font-bold">+{celebrationData.streakBonus}</span>
                 </div>
@@ -1595,7 +1595,7 @@ export default function Discover() {
 
               <Button
                 onClick={() => setCelebrationData({ show: false, coinsWon: 0, baseCoins: 0, streakBonus: 0 })}
-                className="w-full bg-[#00ff88] text-black hover:bg-[#00dd77] font-black text-sm h-11 rounded-xl shadow-lg shadow-[#00ff88]/30 cursor-pointer"
+                className="w-full bg-primary hover:bg-sky-600 text-primary-foreground hover:bg-sky-600 font-black text-sm h-11 rounded-xl shadow-lg shadow-primary/30 cursor-pointer"
               >
                 Awesome! Continue Browsing
               </Button>
@@ -1606,14 +1606,14 @@ export default function Discover() {
         {/* WELCOME 500 COINS MODAL - USER CAN ONLY CLAIM ONCE */}
         {showWelcomePopup && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-            <div className="bg-[#141414] border border-[#262626] rounded-2xl w-full max-w-sm p-6 space-y-4 relative shadow-2xl text-center">
+            <div className="bg-card border border-border rounded-2xl w-full max-w-sm p-6 space-y-4 relative shadow-2xl text-center">
               <button
                 type="button"
                 onClick={() => {
                   setShowWelcomePopup(false);
                   localStorage.setItem("discover_claimed_welcome_500", "true");
                 }}
-                className="absolute top-3.5 right-3.5 text-zinc-500 hover:text-white p-1 rounded-lg transition cursor-pointer"
+                className="absolute top-3.5 right-3.5 text-muted-foreground hover:text-foreground p-1 rounded-lg transition cursor-pointer"
                 title="Dismiss"
               >
                 <X size={16} />
@@ -1622,8 +1622,8 @@ export default function Discover() {
                 <Sparkles size={28} />
               </div>
               <div className="space-y-1.5">
-                <h3 className="text-lg font-black text-white">Welcome to Discover!</h3>
-                <p className="text-xs text-zinc-300">
+                <h3 className="text-lg font-black text-foreground">Welcome to Discover!</h3>
+                <p className="text-xs text-foreground">
                   Claim your free bonus of <span className="text-amber-400 font-bold">500 Discover Coins</span>.
                 </p>
                 <p className="text-[11px] text-amber-400/90 font-medium bg-amber-500/10 border border-amber-500/20 rounded-lg py-1 px-2 inline-block">
@@ -1664,7 +1664,7 @@ export default function Discover() {
                     setIsClaimingWelcome(false);
                   }
                 }}
-                className="w-full bg-[#00ff88] text-black hover:bg-[#00dd77] font-black text-xs h-10 rounded-xl cursor-pointer shadow-lg shadow-[#00ff88]/20"
+                className="w-full bg-primary hover:bg-sky-600 text-primary-foreground hover:bg-sky-600 font-black text-xs h-10 rounded-xl cursor-pointer shadow-lg shadow-primary/20"
               >
                 {isClaimingWelcome ? "Claiming Coins..." : "Claim 500 Coins Once & Start Earning"}
               </Button>

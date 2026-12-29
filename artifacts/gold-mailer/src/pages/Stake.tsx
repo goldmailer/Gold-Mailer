@@ -48,7 +48,7 @@ export default function Stake() {
   return (
     <div className="min-h-screen bg-background">
       <Sidebar />
-      <main className="pt-16 max-w-3xl mx-auto px-4 sm:pl-16 py-8">
+      <main className="pt-20 pb-28 max-w-3xl mx-auto px-4 ">
         <h1 className="text-2xl font-black mb-1">{t("stake.title")}</h1>
         <p className="text-muted-foreground text-sm mb-6">Choose a plan and grow your money in 7 days</p>
 

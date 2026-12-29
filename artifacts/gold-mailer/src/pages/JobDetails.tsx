@@ -104,7 +104,7 @@ export default function JobDetails() {
                 </button>
               ) : (
                 <Link
-                  href="/register-freelancer"
+                  href="/freelancer/setup"
                   className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:opacity-90"
                 >
                   Register Freelancer Profile to Apply

@@ -199,7 +199,7 @@ export default function MyTasks() {
   });
 
   return (
-    <div className="min-h-screen bg-[#0a0a0a] text-white">
+    <div className="min-h-screen bg-background text-foreground">
       <Sidebar />
 
       {/* Screenshot Preview Modal */}
@@ -211,7 +211,7 @@ export default function MyTasks() {
           <img
             src={previewImage}
             alt="Full proof screenshot"
-            className="max-h-[85vh] max-w-[90vw] rounded-2xl border border-[#262626] object-contain"
+            className="max-h-[85vh] max-w-[90vw] rounded-2xl border border-border object-contain"
           />
         </div>
       )}
@@ -223,7 +223,7 @@ export default function MyTasks() {
           onClick={() => setCancellingTask(null)}
         >
           <div
-            className="bg-[#141414] border border-[#262626] rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl space-y-5"
+            className="bg-card border border-border rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl space-y-5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="w-12 h-12 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center text-red-400">
@@ -231,27 +231,27 @@ export default function MyTasks() {
             </div>
 
             <div>
-              <h3 className="text-xl font-black text-white">Cancel This Task?</h3>
-              <p className="mt-1 text-sm text-[#888888]">
+              <h3 className="text-xl font-black text-foreground">Cancel This Task?</h3>
+              <p className="mt-1 text-sm text-muted-foreground">
                 Are you sure you want to cancel{" "}
-                <span className="text-white font-bold">&quot;{cancellingTask.title}&quot;</span>?
+                <span className="text-foreground font-bold">&quot;{cancellingTask.title}&quot;</span>?
               </p>
             </div>
 
-            <div className="rounded-2xl border border-[#262626] bg-[#0a0a0a] p-4 space-y-2">
-              <div className="flex justify-between text-xs text-[#888888]">
+            <div className="rounded-2xl border border-border bg-background p-4 space-y-2">
+              <div className="flex justify-between text-xs text-muted-foreground">
                 <span>Workers Completed:</span>
-                <span className="font-bold text-white">
+                <span className="font-bold text-foreground">
                   {cancellingTask.workersCompleted} / {cancellingTask.workersNeeded}
                 </span>
               </div>
-              <div className="flex justify-between text-xs text-[#888888]">
+              <div className="flex justify-between text-xs text-muted-foreground">
                 <span>Unused Locked Budget:</span>
-                <span className="font-black text-[#00ff88]">
+                <span className="font-black text-primary">
                   ${Number(cancellingTask.lockedBudget ?? 0).toFixed(2)}
                 </span>
               </div>
-              <div className="border-t border-[#262626] pt-2 mt-2 flex items-center gap-2 text-xs text-emerald-400">
+              <div className="border-t border-border pt-2 mt-2 flex items-center gap-2 text-xs text-emerald-400">
                 <Wallet size={14} className="shrink-0" />
                 <span>
                   <strong>${Number(cancellingTask.lockedBudget ?? 0).toFixed(2)}</strong> will be
@@ -263,7 +263,7 @@ export default function MyTasks() {
             <div className="flex gap-3">
               <Button
                 variant="outline"
-                className="flex-1 border-[#262626] bg-transparent text-white hover:bg-white/5"
+                className="flex-1 border-border bg-transparent text-foreground hover:bg-white/5"
                 onClick={() => setCancellingTask(null)}
                 disabled={cancelMutation.isPending}
               >
@@ -281,28 +281,28 @@ export default function MyTasks() {
         </div>
       )}
 
-      <main className="px-4 pb-16 pt-20 sm:ml-16 sm:px-8">
+      <main className="px-4 pb-28 pt-20 sm:px-8">
         <div className="mx-auto max-w-5xl">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <Link
               href="/tasks"
-              className="flex items-center gap-2 text-sm text-[#888888] hover:text-white"
+              className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
             >
               <ArrowLeft size={15} /> Back to tasks
             </Link>
             <Link href="/post-task">
-              <Button className="bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77] gap-2">
+              <Button className="bg-primary hover:bg-sky-600 text-primary-foreground font-extrabold hover:bg-sky-600 gap-2">
                 <PlusCircle size={15} /> Post New Task
               </Button>
             </Link>
           </div>
 
           <div className="mt-6">
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#00ff88]">
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary">
               Advertiser Dashboard
             </p>
             <h1 className="mt-1 text-3xl sm:text-4xl font-black">My Posted Tasks</h1>
-            <p className="mt-1.5 text-sm text-[#888888]">
+            <p className="mt-1.5 text-sm text-muted-foreground">
               Manage your tasks, pause or resume anytime, cancel to refund unused budget, and review
               worker submissions.
             </p>
@@ -313,17 +313,17 @@ export default function MyTasks() {
               [1, 2].map((i) => (
                 <div
                   key={i}
-                  className="h-44 animate-pulse rounded-3xl border border-[#262626] bg-[#141414]"
+                  className="h-44 animate-pulse rounded-3xl border border-border bg-card"
                 />
               ))
             ) : myTasks.length === 0 ? (
-              <div className="rounded-3xl border border-[#262626] bg-[#141414] p-12 text-center">
-                <p className="text-lg font-bold text-white">You haven&apos;t posted any tasks yet</p>
-                <p className="mt-2 text-sm text-[#888888]">
+              <div className="rounded-3xl border border-border bg-card p-12 text-center">
+                <p className="text-lg font-bold text-foreground">You haven&apos;t posted any tasks yet</p>
+                <p className="mt-2 text-sm text-muted-foreground">
                   Post a custom task with Auto Approve (AI Check) or Manual Approve (You Check).
                 </p>
                 <Link href="/post-task">
-                  <Button className="mt-5 bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77]">
+                  <Button className="mt-5 bg-primary hover:bg-sky-600 text-primary-foreground font-extrabold hover:bg-sky-600">
                     Post a Task →
                   </Button>
                 </Link>
@@ -340,18 +340,18 @@ export default function MyTasks() {
                 return (
                   <section
                     key={task.id}
-                    className={`rounded-3xl border bg-[#141414] p-6 space-y-5 transition-colors ${
+                    className={`rounded-3xl border bg-card p-6 space-y-5 transition-colors ${
                       isPaused
                         ? "border-amber-500/40"
                         : isCancelled
                         ? "border-red-500/30 opacity-75"
-                        : "border-[#262626]"
+                        : "border-border"
                     }`}
                   >
-                    <div className="flex flex-col justify-between gap-4 border-b border-[#262626] pb-4 sm:flex-row sm:items-start">
+                    <div className="flex flex-col justify-between gap-4 border-b border-border pb-4 sm:flex-row sm:items-start">
                       <div className="space-y-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="rounded-full bg-[#00ff88]/10 px-2.5 py-0.5 text-xs font-bold text-[#00ff88]">
+                          <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-bold text-primary">
                             {task.taskType}
                           </span>
 
@@ -361,7 +361,7 @@ export default function MyTasks() {
                               <UserCheck size={12} /> [Manual Review]
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 rounded-md border border-[#00ff88]/30 bg-[#00ff88]/15 px-2 py-0.5 text-xs font-extrabold text-[#00ff88]">
+                            <span className="inline-flex items-center gap-1 rounded-md border border-primary/30 bg-primary/15 px-2 py-0.5 text-xs font-extrabold text-primary">
                               <Sparkles size={12} /> [AI Auto]
                             </span>
                           )}
@@ -390,22 +390,22 @@ export default function MyTasks() {
                           )}
                         </div>
 
-                        <h2 className="text-xl font-black text-white">{task.title}</h2>
-                        <p className="text-sm text-[#888888]">{task.description}</p>
+                        <h2 className="text-xl font-black text-foreground">{task.title}</h2>
+                        <p className="text-sm text-muted-foreground">{task.description}</p>
                       </div>
 
                       {/* Stats and Action Controls */}
                       <div className="flex flex-col sm:items-end gap-3 shrink-0">
                         <div className="flex flex-wrap gap-3">
-                          <div className="rounded-2xl border border-[#262626] bg-[#0a0a0a] px-3.5 py-2">
-                            <p className="text-[10px] uppercase font-bold text-[#888888]">Progress</p>
-                            <p className="text-sm font-black text-white">
+                          <div className="rounded-2xl border border-border bg-background px-3.5 py-2">
+                            <p className="text-[10px] uppercase font-bold text-muted-foreground">Progress</p>
+                            <p className="text-sm font-black text-foreground">
                               {task.workersCompleted} / {task.workersNeeded}
                             </p>
                           </div>
-                          <div className="rounded-2xl border border-[#262626] bg-[#0a0a0a] px-3.5 py-2">
-                            <p className="text-[10px] uppercase font-bold text-[#888888]">Locked Budget</p>
-                            <p className="text-sm font-black text-[#00ff88]">
+                          <div className="rounded-2xl border border-border bg-background px-3.5 py-2">
+                            <p className="text-[10px] uppercase font-bold text-muted-foreground">Locked Budget</p>
+                            <p className="text-sm font-black text-primary">
                               ${Number(task.lockedBudget ?? 0).toFixed(2)}
                             </p>
                           </div>
@@ -429,7 +429,7 @@ export default function MyTasks() {
                                 size="sm"
                                 disabled={resumeMutation.isPending}
                                 onClick={() => resumeMutation.mutate(task.id)}
-                                className="h-8 bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77] text-xs gap-1"
+                                className="h-8 bg-primary hover:bg-sky-600 text-primary-foreground font-extrabold hover:bg-sky-600 text-xs gap-1"
                               >
                                 <Play size={12} /> Resume Task
                               </Button>
@@ -451,18 +451,18 @@ export default function MyTasks() {
 
                     {/* Worker Submissions List */}
                     <div className="space-y-3">
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-[#888888]">
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                         Worker Submissions ({task.submissions.length})
                       </h3>
                       {task.submissions.length === 0 ? (
-                        <p className="rounded-2xl border border-[#262626] bg-[#0a0a0a] p-4 text-xs text-[#888888]">
+                        <p className="rounded-2xl border border-border bg-background p-4 text-xs text-muted-foreground">
                           No worker submissions yet.
                         </p>
                       ) : (
                         task.submissions.map((sub) => (
                           <div
                             key={sub.id}
-                            className="flex flex-col justify-between gap-4 rounded-2xl border border-[#262626] bg-[#0a0a0a] p-4 sm:flex-row sm:items-center"
+                            className="flex flex-col justify-between gap-4 rounded-2xl border border-border bg-background p-4 sm:flex-row sm:items-center"
                           >
                             <div className="flex items-start gap-4">
                               {sub.screenshotUrl && (
@@ -470,41 +470,41 @@ export default function MyTasks() {
                                   src={sub.screenshotUrl}
                                   alt="Worker screenshot"
                                   onClick={() => setPreviewImage(sub.screenshotUrl)}
-                                  className="h-16 w-16 shrink-0 cursor-pointer rounded-xl border border-[#262626] object-cover hover:border-[#00ff88]"
+                                  className="h-16 w-16 shrink-0 cursor-pointer rounded-xl border border-border object-cover hover:border-primary"
                                 />
                               )}
                               <div className="space-y-1">
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <span className="text-sm font-bold text-white">
+                                  <span className="text-sm font-bold text-foreground">
                                     {sub.submittedUsername || sub.workerName}
                                   </span>
-                                  <span className="text-xs text-[#888888]">({sub.workerEmail})</span>
+                                  <span className="text-xs text-muted-foreground">({sub.workerEmail})</span>
                                 </div>
-                                <p className="text-xs text-zinc-400">{sub.proofText}</p>
+                                <p className="text-xs text-muted-foreground">{sub.proofText}</p>
                                 {sub.aiReason && (
-                                  <p className="text-xs text-[#00ff88]">
+                                  <p className="text-xs text-primary">
                                     <strong>AI Check:</strong> {sub.aiReason}
                                   </p>
                                 )}
                                 {Array.isArray(sub.proofs) && sub.proofs.length > 1 ? (
-                                  <div className="mt-3 pt-2.5 border-t border-[#262626] space-y-2">
+                                  <div className="mt-3 pt-2.5 border-t border-border space-y-2">
                                     <div className="flex items-center justify-between">
-                                      <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                                      <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                                         All Submitted Proofs ({sub.proofs.length} Proofs)
                                       </span>
-                                      <span className="text-[10px] font-mono text-[#00ff88] bg-[#00ff88]/10 px-2 py-0.5 rounded-full border border-[#00ff88]/30">
+                                      <span className="text-[10px] font-mono text-primary bg-primary/10 px-2 py-0.5 rounded-full border border-primary/30">
                                         Multi-Proof Gallery
                                       </span>
                                     </div>
                                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                                       {sub.proofs.map((p, pIdx) => (
-                                        <div key={pIdx} className="rounded-xl border border-[#262626] bg-[#121212] p-2 space-y-1 hover:border-[#00ff88]/40 transition">
-                                          <div className="flex items-center justify-between text-[10px] font-bold text-[#00ff88]">
+                                        <div key={pIdx} className="rounded-xl border border-border bg-card p-2 space-y-1 hover:border-primary/40 transition">
+                                          <div className="flex items-center justify-between text-[10px] font-bold text-primary">
                                             <span>Proof {pIdx + 1}</span>
                                             <button
                                               type="button"
                                               onClick={() => setPreviewImage(p.image_url)}
-                                              className="text-zinc-400 hover:text-white"
+                                              className="text-muted-foreground hover:text-foreground"
                                             >
                                               <ExternalLink size={10} />
                                             </button>
@@ -514,11 +514,11 @@ export default function MyTasks() {
                                               src={p.image_url}
                                               alt={`Proof ${pIdx + 1}`}
                                               onClick={() => setPreviewImage(p.image_url)}
-                                              className="h-20 w-full rounded-lg object-cover cursor-pointer hover:opacity-90 border border-white/5"
+                                              className="h-20 w-full rounded-lg object-cover cursor-pointer hover:opacity-90 border border-border"
                                             />
                                           )}
                                           {p.text && (
-                                            <p className="text-[10px] text-zinc-300 line-clamp-2 leading-tight">
+                                            <p className="text-[10px] text-foreground line-clamp-2 leading-tight">
                                               {p.text}
                                             </p>
                                           )}
@@ -531,7 +531,7 @@ export default function MyTasks() {
                                     <button
                                       type="button"
                                       onClick={() => setPreviewImage(sub.screenshotUrl)}
-                                      className="inline-flex items-center gap-1 text-xs font-bold text-[#00ff88] hover:underline"
+                                      className="inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline"
                                     >
                                       View Full Screenshot <ExternalLink size={11} />
                                     </button>
@@ -552,7 +552,7 @@ export default function MyTasks() {
                                         decision: "approve",
                                       })
                                     }
-                                    className="bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77] gap-1"
+                                    className="bg-primary hover:bg-sky-600 text-primary-foreground font-extrabold hover:bg-sky-600 gap-1"
                                   >
                                     <Check size={14} /> Approve (${sub.amount.toFixed(2)})
                                   </Button>
@@ -585,7 +585,7 @@ export default function MyTasks() {
                                 </>
                               ) : sub.status === "approved" ? (
                                 <div className="flex flex-col items-end gap-1">
-                                  <span className="inline-flex items-center gap-1 rounded-full bg-[#00ff88]/15 px-3 py-1 text-xs font-bold text-[#00ff88]">
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-3 py-1 text-xs font-bold text-primary">
                                     <CheckCircle2 size={13} /> Approved (+${sub.amount.toFixed(2)})
                                   </span>
                                   {(sub.aiVerified || (sub.aiReason && (sub.aiReason.toLowerCase().includes("ai") || sub.aiReason.toLowerCase().includes("verified")))) && (

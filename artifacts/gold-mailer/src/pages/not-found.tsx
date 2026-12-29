@@ -28,7 +28,7 @@ export default function NotFound() {
         </p>
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
           <Link href={targetHome}>
-            <Button className="w-full sm:w-auto bg-primary text-black font-extrabold hover:bg-primary/90 gap-2">
+            <Button className="w-full sm:w-auto bg-primary text-primary-foreground font-extrabold hover:bg-primary/90 gap-2">
               <Home size={16} /> {buttonLabel}
             </Button>
           </Link>

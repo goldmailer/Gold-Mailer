@@ -97,7 +97,7 @@ export const ALL_SOCIAL_PLATFORMS: PlatformDef[] = [
     key: "twitter",
     label: "Twitter / X",
     icon: FaXTwitter,
-    iconColor: "text-zinc-200",
+    iconColor: "text-foreground",
     iconBg: "bg-zinc-700/20 border-zinc-700/30",
     placeholder: "@username",
     helper: "Put code in your Twitter / X bio.",
@@ -157,7 +157,7 @@ export const ALL_SOCIAL_PLATFORMS: PlatformDef[] = [
     key: "threads",
     label: "Threads",
     icon: FaThreads,
-    iconColor: "text-zinc-100",
+    iconColor: "text-foreground",
     iconBg: "bg-zinc-800/40 border-zinc-700/40",
     placeholder: "@username",
     helper: "Put code in your Threads bio.",
@@ -523,7 +523,7 @@ export default function Profile() {
       platform: item.platform,
       platformName: item.customPlatformName || platDef?.label || item.platform,
       username: item.username,
-      code: item.code || "TASKNEST-VERIFY",
+      code: item.code || "PAYGIGS-VERIFY",
       profileUrl: item.profileUrl || undefined,
       placementNote: platDef?.placementNote || "Bio/Description",
       verificationId: item.id,
@@ -544,15 +544,15 @@ export default function Profile() {
   const verifiedCount = linkedAccounts.filter((a) => a.verified).length;
 
   return (
-    <div className="min-h-screen bg-[#0a0a0a] text-white selection:bg-[#00ff88] selection:text-black">
+    <div className="min-h-screen bg-background text-foreground selection:bg-primary selection:text-primary-foreground">
       <Sidebar />
-      <main className="px-4 pb-20 pt-20 sm:ml-16 sm:px-8">
+      <main className="px-4 pb-28 pt-20 sm:px-8">
         <div className="mx-auto max-w-5xl space-y-8">
           {/* Top Bar Navigation */}
           <div className="flex items-center justify-between">
             <Link
               href="/tasks"
-              className="inline-flex items-center gap-2 text-sm text-[#888888] hover:text-white transition-colors"
+              className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
             >
               <ArrowLeft size={16} /> Back to tasks feed
             </Link>
@@ -566,7 +566,7 @@ export default function Profile() {
                 </Link>
                 <Link
                   href="/settings"
-                  className="inline-flex items-center gap-1 text-sm text-[#00ff88] font-bold hover:underline"
+                  className="inline-flex items-center gap-1 text-sm text-primary font-bold hover:underline"
                 >
                   Settings <ExternalLink size={13} />
                 </Link>
@@ -576,31 +576,31 @@ export default function Profile() {
 
           {/* USER NOT AVAILABLE (BLOCKED OR DELETED) */}
           {userUnavailable ? (
-            <div className="rounded-3xl border border-[#262626] bg-[#141414] p-12 text-center max-w-lg mx-auto space-y-4">
-              <div className="w-16 h-16 rounded-full bg-zinc-800/80 border border-zinc-700/60 flex items-center justify-center mx-auto text-zinc-400">
+            <div className="rounded-3xl border border-border bg-card p-12 text-center max-w-lg mx-auto space-y-4">
+              <div className="w-16 h-16 rounded-full bg-zinc-800/80 border border-zinc-700/60 flex items-center justify-center mx-auto text-muted-foreground">
                 <ShieldAlert size={28} />
               </div>
-              <h2 className="text-2xl font-black text-white">User not available</h2>
-              <p className="text-sm text-zinc-400 max-w-sm mx-auto">
+              <h2 className="text-2xl font-black text-foreground">User not available</h2>
+              <p className="text-sm text-muted-foreground max-w-sm mx-auto">
                 This account may have been removed, or you do not have permission to view this profile.
               </p>
               <div className="pt-2">
                 <Link href="/tasks">
-                  <Button className="bg-[#00ff88] text-black font-extrabold px-6 rounded-xl">
+                  <Button className="bg-primary hover:bg-sky-600 text-primary-foreground font-extrabold px-6 rounded-xl">
                     Back to Feed
                   </Button>
                 </Link>
               </div>
             </div>
           ) : loadingProfile ? (
-            <div className="rounded-3xl border border-[#262626] bg-[#141414] p-12 text-center flex flex-col items-center justify-center gap-3">
-              <Loader2 className="animate-spin text-[#00ff88]" size={28} />
-              <p className="text-sm text-zinc-400">Loading social profile...</p>
+            <div className="rounded-3xl border border-border bg-card p-12 text-center flex flex-col items-center justify-center gap-3">
+              <Loader2 className="animate-spin text-primary" size={28} />
+              <p className="text-sm text-muted-foreground">Loading social profile...</p>
             </div>
           ) : profileUser ? (
             <>
               {/* Profile Header Card */}
-              <div className="rounded-3xl border border-[#262626] bg-[#141414] p-6 sm:p-8 relative">
+              <div className="rounded-3xl border border-border bg-card p-6 sm:p-8 relative">
                 {/* 3-dots Instagram Style Menu (Block / Report User) */}
                 <div className="absolute top-6 right-6 flex items-center gap-2">
                   {!profileUser.isOwner && (
@@ -623,15 +623,15 @@ export default function Profile() {
                         <img
                           src={profileUser.avatarUrl}
                           alt={profileUser.name}
-                          className="w-20 h-20 rounded-2xl object-cover border-2 border-[#00ff88]/40"
+                          className="w-20 h-20 rounded-2xl object-cover border-2 border-primary/40"
                         />
                       ) : (
-                        <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-[#00ff88]/20 to-[#00aa55]/20 border border-[#00ff88]/40 flex items-center justify-center text-[#00ff88] text-3xl font-black">
+                        <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-sky-400/20 to-[#00aa55]/20 border border-primary/40 flex items-center justify-center text-primary text-3xl font-black">
                           {profileUser.name?.[0]?.toUpperCase() || "U"}
                         </div>
                       )}
                       {profileUser.isVerified && (
-                        <div className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-[#00ff88] text-black flex items-center justify-center text-xs font-black shadow-md">
+                        <div className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-primary hover:bg-sky-600 text-primary-foreground flex items-center justify-center text-xs font-black shadow-md">
                           ✓
                         </div>
                       )}
@@ -639,48 +639,48 @@ export default function Profile() {
 
                     <div className="space-y-1.5">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <h1 className="text-2xl font-black text-white">{profileUser.name}</h1>
-                        <span className="text-sm font-semibold text-zinc-400">@{profileUser.username}</span>
+                        <h1 className="text-2xl font-black text-foreground">{profileUser.name}</h1>
+                        <span className="text-sm font-semibold text-muted-foreground">@{profileUser.username}</span>
                         {profileUser.isVerified && (
-                          <span className="flex items-center gap-1 rounded-full bg-[#00ff88]/15 border border-[#00ff88]/30 px-2 py-0.5 text-[11px] font-bold text-[#00ff88]">
+                          <span className="flex items-center gap-1 rounded-full bg-primary/15 border border-primary/30 px-2 py-0.5 text-[11px] font-bold text-primary">
                             <CheckCircle2 size={11} /> Verified
                           </span>
                         )}
                       </div>
 
                       {/* Bio */}
-                      <p className="text-sm text-zinc-300 max-w-xl leading-relaxed whitespace-pre-line">
+                      <p className="text-sm text-foreground max-w-xl leading-relaxed whitespace-pre-line">
                         {profileUser.bio || "No bio yet."}
                       </p>
 
                       {/* Follow stats */}
                       <div className="flex items-center gap-6 pt-2 text-sm">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-black text-white">{profileUser.followersCount}</span>
-                          <span className="text-zinc-400 text-xs font-medium">Followers</span>
+                          <span className="font-black text-foreground">{profileUser.followersCount}</span>
+                          <span className="text-muted-foreground text-xs font-medium">Followers</span>
                         </div>
                         <div className="flex items-center gap-1.5">
-                          <span className="font-black text-white">{profileUser.followingCount}</span>
-                          <span className="text-zinc-400 text-xs font-medium">Following</span>
+                          <span className="font-black text-foreground">{profileUser.followingCount}</span>
+                          <span className="text-muted-foreground text-xs font-medium">Following</span>
                         </div>
                         <div className="flex items-center gap-1.5">
-                          <span className="font-black text-[#00ff88]">{userTasks.length + userMicrojobs.length}</span>
-                          <span className="text-zinc-400 text-xs font-medium">Total Posts</span>
+                          <span className="font-black text-primary">{userTasks.length + userMicrojobs.length}</span>
+                          <span className="text-muted-foreground text-xs font-medium">Total Posts</span>
                         </div>
                       </div>
                     </div>
                   </div>
 
                   {/* Action Buttons: Follow/Unfollow OR Edit Bio */}
-                  <div className="flex items-center gap-3 self-stretch sm:self-auto sm:mt-1 pt-3 sm:pt-0 border-t sm:border-t-0 border-[#262626]">
+                  <div className="flex items-center gap-3 self-stretch sm:self-auto sm:mt-1 pt-3 sm:pt-0 border-t sm:border-t-0 border-border">
                     {!profileUser.isOwner ? (
                       <Button
                         onClick={handleFollowToggle}
                         disabled={followLoading}
                         className={`h-10 px-6 rounded-xl font-bold cursor-pointer transition-all flex items-center gap-2 ${
                           profileUser.isFollowing
-                            ? "bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700"
-                            : "bg-[#00ff88] hover:bg-[#00dd77] text-black shadow-md shadow-[#00ff88]/20"
+                            ? "bg-zinc-800 hover:bg-zinc-700 text-foreground border border-zinc-700"
+                            : "bg-primary hover:bg-sky-600 text-primary-foreground shadow-md shadow-primary/20"
                         }`}
                       >
                         {followLoading ? (
@@ -699,7 +699,7 @@ export default function Profile() {
                       <Button
                         onClick={() => setShowBioModal(true)}
                         variant="outline"
-                        className="h-10 px-4 rounded-xl border-[#262626] bg-[#1a1a1a] text-zinc-200 hover:text-white hover:border-[#00ff88]/40 font-bold flex items-center gap-2 cursor-pointer"
+                        className="h-10 px-4 rounded-xl border-border bg-muted text-foreground hover:text-foreground hover:border-primary/40 font-bold flex items-center gap-2 cursor-pointer"
                       >
                         <Edit3 size={15} /> Edit Bio
                       </Button>
@@ -708,33 +708,33 @@ export default function Profile() {
                 </div>
 
                 {/* Tab Navigation: Tasks | Microjobs | Linked Accounts */}
-                <div className="flex items-center gap-2 mt-8 border-t border-[#262626] pt-4 overflow-x-auto">
+                <div className="flex items-center gap-2 mt-8 border-t border-border pt-4 overflow-x-auto no-scrollbar">
                   <button
                     onClick={() => setActiveTab("tasks")}
-                    className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-all cursor-pointer ${
+                    className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                       activeTab === "tasks"
-                        ? "bg-[#00ff88]/15 border border-[#00ff88]/40 text-[#00ff88]"
-                        : "text-zinc-400 hover:text-white hover:bg-zinc-900 border border-transparent"
+                        ? "bg-primary/15 border border-primary/40 text-primary"
+                        : "text-muted-foreground hover:text-foreground hover:bg-muted border border-transparent"
                     }`}
                   >
                     <ListTodo size={16} /> Tasks ({userTasks.length})
                   </button>
                   <button
                     onClick={() => setActiveTab("microjobs")}
-                    className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-all cursor-pointer ${
+                    className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                       activeTab === "microjobs"
-                        ? "bg-[#00ff88]/15 border border-[#00ff88]/40 text-[#00ff88]"
-                        : "text-zinc-400 hover:text-white hover:bg-zinc-900 border border-transparent"
+                        ? "bg-primary/15 border border-primary/40 text-primary"
+                        : "text-muted-foreground hover:text-foreground hover:bg-muted border border-transparent"
                     }`}
                   >
                     <Briefcase size={16} /> Microjobs ({userMicrojobs.length})
                   </button>
                   <button
                     onClick={() => setActiveTab("socials")}
-                    className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-all cursor-pointer ${
+                    className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                       activeTab === "socials"
-                        ? "bg-[#00ff88]/15 border border-[#00ff88]/40 text-[#00ff88]"
-                        : "text-zinc-400 hover:text-white hover:bg-zinc-900 border border-transparent"
+                        ? "bg-primary/15 border border-primary/40 text-primary"
+                        : "text-muted-foreground hover:text-foreground hover:bg-muted border border-transparent"
                     }`}
                   >
                     <Share2 size={16} /> Social Accounts ({verifiedCount})
@@ -746,45 +746,45 @@ export default function Profile() {
               {activeTab === "tasks" && (
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-lg font-black text-white flex items-center gap-2">
-                      <ListTodo size={18} className="text-[#00ff88]" /> Tasks by {profileUser.name}
+                    <h3 className="text-lg font-black text-foreground flex items-center gap-2">
+                      <ListTodo size={18} className="text-primary" /> Tasks by {profileUser.name}
                     </h3>
                     <Link href="/post-task">
-                      <Button size="sm" className="bg-[#00ff88] text-black font-extrabold rounded-xl">
+                      <Button size="sm" className="bg-primary hover:bg-sky-600 text-primary-foreground font-extrabold rounded-xl">
                         <Plus size={14} className="mr-1" /> Post Task
                       </Button>
                     </Link>
                   </div>
 
                   {loadingPosts ? (
-                    <div className="py-12 text-center text-zinc-500">
-                      <Loader2 className="animate-spin mx-auto text-[#00ff88] mb-2" size={20} />
+                    <div className="py-12 text-center text-muted-foreground">
+                      <Loader2 className="animate-spin mx-auto text-primary mb-2" size={20} />
                       Loading tasks...
                     </div>
                   ) : userTasks.length === 0 ? (
-                    <div className="rounded-2xl border border-[#262626] bg-[#141414] p-10 text-center text-zinc-500 space-y-2">
+                    <div className="rounded-2xl border border-border bg-card p-10 text-center text-muted-foreground space-y-2">
                       <ListTodo size={32} className="mx-auto text-zinc-600" />
-                      <p className="font-semibold text-zinc-400">No active tasks posted yet</p>
-                      <p className="text-xs text-zinc-500">Tasks created by this user will appear here.</p>
+                      <p className="font-semibold text-muted-foreground">No active tasks posted yet</p>
+                      <p className="text-xs text-muted-foreground">Tasks created by this user will appear here.</p>
                     </div>
                   ) : (
                     <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                       {userTasks.map((t) => (
-                        <div key={t.id} className="rounded-xl border border-[#242424] bg-[#141414] p-3 space-y-2 hover:border-[#00ff88]/40 transition-colors">
+                        <div key={t.id} className="rounded-xl border border-border bg-card p-3 space-y-2 hover:border-primary/40 transition-colors">
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 truncate max-w-[120px]">
                               {t.taskType || "Task"}
                             </span>
-                            <span className="text-sm font-black text-[#00ff88]">
+                            <span className="text-sm font-black text-primary">
                               ${Number(t.payPerTask || t.pay_per_task || 0).toFixed(2)}
                             </span>
                           </div>
-                          <h4 className="font-bold text-xs sm:text-sm text-white line-clamp-1">{t.title}</h4>
-                          <p className="text-[11px] text-zinc-400 line-clamp-2 leading-snug">{t.description}</p>
-                          <div className="flex items-center justify-between pt-2 border-t border-[#222222] text-[11px] text-zinc-400">
+                          <h4 className="font-bold text-xs sm:text-sm text-foreground line-clamp-1">{t.title}</h4>
+                          <p className="text-[11px] text-muted-foreground line-clamp-2 leading-snug">{t.description}</p>
+                          <div className="flex items-center justify-between pt-2 border-t border-border text-[11px] text-muted-foreground">
                             <span>{t.workersCompleted || 0} / {t.workersNeeded || 0} spots</span>
                             <Link href={`/tasks`}>
-                              <span className="text-[#00ff88] font-bold hover:underline cursor-pointer">View →</span>
+                              <span className="text-primary font-bold hover:underline cursor-pointer">View →</span>
                             </Link>
                           </div>
                         </div>
@@ -798,7 +798,7 @@ export default function Profile() {
               {activeTab === "microjobs" && (
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-lg font-black text-white flex items-center gap-2">
+                    <h3 className="text-lg font-black text-foreground flex items-center gap-2">
                       <Briefcase size={18} className="text-cyan-400" /> Microjobs by {profileUser.name}
                     </h3>
                     <Link href="/post-microjob">
@@ -809,20 +809,20 @@ export default function Profile() {
                   </div>
 
                   {loadingPosts ? (
-                    <div className="py-12 text-center text-zinc-500">
+                    <div className="py-12 text-center text-muted-foreground">
                       <Loader2 className="animate-spin mx-auto text-cyan-400 mb-2" size={20} />
                       Loading microjobs...
                     </div>
                   ) : userMicrojobs.length === 0 ? (
-                    <div className="rounded-2xl border border-[#262626] bg-[#141414] p-10 text-center text-zinc-500 space-y-2">
+                    <div className="rounded-2xl border border-border bg-card p-10 text-center text-muted-foreground space-y-2">
                       <Briefcase size={32} className="mx-auto text-zinc-600" />
-                      <p className="font-semibold text-zinc-400">No active microjobs posted yet</p>
-                      <p className="text-xs text-zinc-500">Microjobs created by this user will appear here.</p>
+                      <p className="font-semibold text-muted-foreground">No active microjobs posted yet</p>
+                      <p className="text-xs text-muted-foreground">Microjobs created by this user will appear here.</p>
                     </div>
                   ) : (
                     <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                       {userMicrojobs.map((t) => (
-                        <div key={t.id} className="rounded-xl border border-[#242424] bg-[#141414] p-3 space-y-2 hover:border-cyan-400/40 transition-colors">
+                        <div key={t.id} className="rounded-xl border border-border bg-card p-3 space-y-2 hover:border-cyan-400/40 transition-colors">
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-400 border border-cyan-500/30 truncate max-w-[120px]">
                               {t.taskType || "Microjob"}
@@ -831,9 +831,9 @@ export default function Profile() {
                               ${Number(t.payPerTask || t.pay_per_task || 0).toFixed(2)}
                             </span>
                           </div>
-                          <h4 className="font-bold text-xs sm:text-sm text-white line-clamp-1">{t.title}</h4>
-                          <p className="text-[11px] text-zinc-400 line-clamp-2 leading-snug">{t.description}</p>
-                          <div className="flex items-center justify-between pt-2 border-t border-[#222222] text-[11px] text-zinc-400">
+                          <h4 className="font-bold text-xs sm:text-sm text-foreground line-clamp-1">{t.title}</h4>
+                          <p className="text-[11px] text-muted-foreground line-clamp-2 leading-snug">{t.description}</p>
+                          <div className="flex items-center justify-between pt-2 border-t border-border text-[11px] text-muted-foreground">
                             <span>{t.workersCompleted || 0} / {t.workersNeeded || 0} spots</span>
                             <Link href={`/microjobs`}>
                               <span className="text-cyan-400 font-bold hover:underline cursor-pointer">View →</span>
@@ -862,14 +862,14 @@ export default function Profile() {
 
                   {/* OWNER ONLY: LINK SOCIAL MEDIA (ALL PLATFORMS) */}
                   {profileUser.isOwner && (
-                    <section className="rounded-3xl border border-[#262626] bg-[#141414] p-6 sm:p-8">
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#262626]">
+                    <section className="rounded-3xl border border-border bg-card p-6 sm:p-8">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-border">
                         <div>
                           <div className="flex items-center gap-2">
-                            <Share2 className="text-[#00ff88]" size={22} />
+                            <Share2 className="text-primary" size={22} />
                             <h2 className="text-xl font-black tracking-tight">Link Social Media</h2>
                           </div>
-                          <p className="text-sm text-[#888888] mt-1">
+                          <p className="text-sm text-muted-foreground mt-1">
                             Connect your accounts across all supported platforms. Generate a unique code, paste it into your bio, and verify ownership instantly.
                           </p>
                         </div>
@@ -877,7 +877,7 @@ export default function Profile() {
                         <Button
                           onClick={() => setShowCustomModal(true)}
                           variant="outline"
-                          className="border-[#00ff88]/40 bg-[#00ff88]/10 text-[#00ff88] hover:bg-[#00ff88]/20 font-bold h-10 px-4 shrink-0 rounded-xl gap-2 cursor-pointer"
+                          className="border-primary/40 bg-primary/10 text-primary hover:bg-primary/20 font-bold h-10 px-4 shrink-0 rounded-xl gap-2 cursor-pointer"
                         >
                           <Plus size={16} /> Add Custom Platform
                         </Button>
@@ -895,7 +895,7 @@ export default function Profile() {
                           return (
                             <div
                               key={plat.key}
-                              className="rounded-2xl border border-[#262626] bg-[#0a0a0a] p-5 transition hover:border-[#383838]"
+                              className="rounded-2xl border border-border bg-background p-5 transition hover:border-[#383838]"
                             >
                               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                                 <div className="flex items-center gap-3.5 min-w-[200px]">
@@ -906,7 +906,7 @@ export default function Profile() {
                                   </div>
                                   <div>
                                     <div className="flex items-center gap-2">
-                                      <h4 className="font-bold text-sm text-white">{plat.label}</h4>
+                                      <h4 className="font-bold text-sm text-foreground">{plat.label}</h4>
                                       {isVerified && (
                                         <span className="flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
                                           <CheckCircle2 size={10} /> Verified
@@ -922,7 +922,7 @@ export default function Profile() {
                                     value={currentInput}
                                     onChange={(e) => handleInputChange(plat.key, e.target.value)}
                                     placeholder={plat.placeholder}
-                                    className="bg-[#141414] border-[#262626] text-white placeholder:text-[#555555] rounded-xl h-11 text-sm font-medium focus-visible:ring-[#00ff88]"
+                                    className="bg-card border-border text-foreground placeholder:text-muted-foreground rounded-xl h-11 text-sm font-medium focus-visible:ring-primary"
                                   />
 
                                   <Button
@@ -930,7 +930,7 @@ export default function Profile() {
                                       handleGenerateCode(plat.key, plat.label, plat.placementNote)
                                     }
                                     disabled={isGenerating || !currentInput.trim()}
-                                    className="bg-[#00ff88] hover:bg-[#00dd77] text-black font-extrabold h-11 px-5 rounded-xl shrink-0 cursor-pointer shadow-md shadow-[#00ff88]/15"
+                                    className="bg-primary hover:bg-sky-600 text-primary-foreground font-extrabold h-11 px-5 rounded-xl shrink-0 cursor-pointer shadow-md shadow-primary/15"
                                   >
                                     {isGenerating ? (
                                       <>
@@ -965,13 +965,13 @@ export default function Profile() {
           {/* EDIT BIO MODAL */}
           {showBioModal && (
             <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
-              <div className="w-full max-w-md rounded-3xl border border-[#262626] bg-[#141414] p-6 text-white shadow-2xl space-y-4">
+              <div className="w-full max-w-md rounded-3xl border border-border bg-card p-6 text-foreground shadow-2xl space-y-4">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-[#00ff88]/15 border border-[#00ff88]/30 flex items-center justify-center text-[#00ff88]">
+                  <div className="w-10 h-10 rounded-xl bg-primary/15 border border-primary/30 flex items-center justify-center text-primary">
                     <Edit3 size={18} />
                   </div>
                   <div>
-                    <h3 className="font-bold text-lg text-white">Edit Profile Bio</h3>
+                    <h3 className="font-bold text-lg text-foreground">Edit Profile Bio</h3>
                     <p className="text-xs text-muted-foreground">Tell the PayGigs community about yourself</p>
                   </div>
                 </div>
@@ -983,9 +983,9 @@ export default function Profile() {
                     value={newBio}
                     onChange={(e) => setNewBio(e.target.value)}
                     placeholder="Write a short bio about what you do or offer..."
-                    className="w-full rounded-xl bg-[#0a0a0a] border border-[#262626] p-3 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-[#00ff88]"
+                    className="w-full rounded-xl bg-background border border-border p-3 text-sm text-foreground placeholder:text-zinc-600 focus:outline-none focus:border-primary"
                   />
-                  <div className="text-right text-[11px] text-zinc-500 mt-1">
+                  <div className="text-right text-[11px] text-muted-foreground mt-1">
                     {newBio.length}/280 characters
                   </div>
                 </div>
@@ -994,14 +994,14 @@ export default function Profile() {
                   <Button
                     variant="outline"
                     onClick={() => setShowBioModal(false)}
-                    className="flex-1 border-[#262626] bg-[#1a1a1a] text-zinc-300 rounded-xl"
+                    className="flex-1 border-border bg-muted text-foreground rounded-xl"
                   >
                     Cancel
                   </Button>
                   <Button
                     onClick={handleSaveBio}
                     disabled={savingBio}
-                    className="flex-1 bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77] rounded-xl"
+                    className="flex-1 bg-primary hover:bg-sky-600 text-primary-foreground font-extrabold hover:bg-sky-600 rounded-xl"
                   >
                     {savingBio ? "Saving..." : "Save Bio"}
                   </Button>
@@ -1013,51 +1013,51 @@ export default function Profile() {
           {/* Add Custom Platform Modal */}
           {showCustomModal && (
             <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
-              <div className="w-full max-w-md rounded-3xl border border-[#262626] bg-[#121212] p-6 text-white shadow-2xl">
+              <div className="w-full max-w-md rounded-3xl border border-border bg-card p-6 text-foreground shadow-2xl">
                 <div className="flex items-center gap-3 mb-4">
-                  <div className="w-10 h-10 rounded-xl bg-[#00ff88]/15 border border-[#00ff88]/30 flex items-center justify-center text-[#00ff88]">
+                  <div className="w-10 h-10 rounded-xl bg-primary/15 border border-primary/30 flex items-center justify-center text-primary">
                     <FaGlobe size={20} />
                   </div>
                   <div>
-                    <h3 className="font-black text-lg text-white">Add Custom Platform</h3>
-                    <p className="text-xs text-zinc-400">Link any other website or social network</p>
+                    <h3 className="font-black text-lg text-foreground">Add Custom Platform</h3>
+                    <p className="text-xs text-muted-foreground">Link any other website or social network</p>
                   </div>
                 </div>
 
                 <div className="space-y-4 my-5">
                   <div>
-                    <label className="text-xs font-semibold mb-1 block text-zinc-300">
+                    <label className="text-xs font-semibold mb-1 block text-foreground">
                       Platform Name *
                     </label>
                     <Input
                       placeholder="e.g. Medium, GitHub, Pinterest, OnlyFans"
                       value={customPlatformName}
                       onChange={(e) => setCustomPlatformName(e.target.value)}
-                      className="bg-[#181818] border-[#262626] text-white rounded-xl"
+                      className="bg-muted border-border text-foreground rounded-xl"
                     />
                   </div>
 
                   <div>
-                    <label className="text-xs font-semibold mb-1 block text-zinc-300">
+                    <label className="text-xs font-semibold mb-1 block text-foreground">
                       Username / Handle *
                     </label>
                     <Input
                       placeholder="@yourhandle or profile name"
                       value={customUsername}
                       onChange={(e) => setCustomUsername(e.target.value)}
-                      className="bg-[#181818] border-[#262626] text-white rounded-xl"
+                      className="bg-muted border-border text-foreground rounded-xl"
                     />
                   </div>
 
                   <div>
-                    <label className="text-xs font-semibold mb-1 block text-zinc-300">
+                    <label className="text-xs font-semibold mb-1 block text-foreground">
                       Profile URL (optional)
                     </label>
                     <Input
                       placeholder="https://example.com/@yourprofile"
                       value={customUrl}
                       onChange={(e) => setCustomUrl(e.target.value)}
-                      className="bg-[#181818] border-[#262626] text-white rounded-xl"
+                      className="bg-muted border-border text-foreground rounded-xl"
                     />
                   </div>
                 </div>
@@ -1066,7 +1066,7 @@ export default function Profile() {
                   <Button
                     variant="outline"
                     onClick={() => setShowCustomModal(false)}
-                    className="flex-1 border-[#262626] bg-[#181818] text-zinc-300 hover:text-white rounded-xl"
+                    className="flex-1 border-border bg-muted text-foreground hover:text-foreground rounded-xl"
                   >
                     Cancel
                   </Button>
@@ -1089,7 +1089,7 @@ export default function Profile() {
                         { name: customPlatformName.trim(), url: customUrl.trim() }
                       );
                     }}
-                    className="flex-1 bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77] rounded-xl"
+                    className="flex-1 bg-primary hover:bg-sky-600 text-primary-foreground font-extrabold hover:bg-sky-600 rounded-xl"
                   >
                     Generate Code
                   </Button>

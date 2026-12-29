@@ -68,7 +68,7 @@ export default function AdvertiserDashboard() {
             <Briefcase className="h-4 w-4 text-primary" />
           </div>
           <div className="mt-1.5 text-lg font-extrabold tabular-nums text-foreground">{myJobs.length}</div>
-          <Link href="/post-job" className="text-[11px] font-semibold text-primary hover:underline">Post a new job</Link>
+          <Link href="/my-jobs" className="text-[11px] font-semibold text-primary hover:underline">Manage jobs</Link>
         </div>
 
         <div className="pg-card p-3.5">
@@ -82,22 +82,47 @@ export default function AdvertiserDashboard() {
       </div>
 
       {/* Quick Actions */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-6">
-        <Link href="/post-task" className="pg-card p-3 flex items-center gap-2.5 hover:border-primary/50 transition-colors">
-          <PlusCircle className="h-4.5 w-4.5 text-primary shrink-0" />
-          <span className="text-xs font-bold">Post Social Task</span>
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 mb-6">
+        <Link href="/post-task" className="pg-card p-3 flex items-center gap-2 hover:border-primary/50 transition-colors">
+          <PlusCircle className="h-4 w-4 text-primary shrink-0" />
+          <span className="text-xs font-bold truncate">Post Task</span>
         </Link>
-        <Link href="/post-job" className="pg-card p-3 flex items-center gap-2.5 hover:border-primary/50 transition-colors">
-          <Briefcase className="h-4.5 w-4.5 text-primary shrink-0" />
-          <span className="text-xs font-bold">Post Freelance Job</span>
+        <Link href="/post-job" className="pg-card p-3 flex items-center gap-2 hover:border-primary/50 transition-colors">
+          <Briefcase className="h-4 w-4 text-primary shrink-0" />
+          <span className="text-xs font-bold truncate">Post Job</span>
         </Link>
-        <Link href="/freelancers" className="pg-card p-3 flex items-center gap-2.5 hover:border-primary/50 transition-colors">
-          <Users className="h-4.5 w-4.5 text-primary shrink-0" />
-          <span className="text-xs font-bold">Hire Freelancer</span>
+        <Link href="/my-tasks" className="pg-card p-3 flex items-center gap-2 hover:border-primary/50 transition-colors">
+          <ListChecks className="h-4 w-4 text-primary shrink-0" />
+          <span className="text-xs font-bold truncate">Proof Submissions</span>
         </Link>
-        <Link href="/deposit" className="pg-card p-3 flex items-center gap-2.5 hover:border-primary/50 transition-colors">
-          <Wallet className="h-4.5 w-4.5 text-primary shrink-0" />
-          <span className="text-xs font-bold">Deposit Funds</span>
+        <Link href="/freelancers" className="pg-card p-3 flex items-center gap-2 hover:border-primary/50 transition-colors">
+          <Users className="h-4 w-4 text-primary shrink-0" />
+          <span className="text-xs font-bold truncate">Hire Freelancer</span>
+        </Link>
+        <Link href="/deposit" className="pg-card p-3 flex items-center gap-2 hover:border-primary/50 transition-colors">
+          <Wallet className="h-4 w-4 text-primary shrink-0" />
+          <span className="text-xs font-bold truncate">Deposit Funds</span>
+        </Link>
+      </div>
+
+      {/* Freelancer Profile CTA */}
+      <div className="pg-card p-3.5 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="min-w-0">
+          <div className="text-xs font-bold text-foreground">
+            {user?.hasFreelancerProfile ? "Manage your Freelancer Profile" : "Also offer services as a Freelancer"}
+          </div>
+          <div className="text-[11px] text-muted-foreground">
+            {user?.hasFreelancerProfile
+              ? "Update your skills, portfolio, rates, and availability."
+              : "Create a linked freelancer profile on PayGigs."}
+          </div>
+        </div>
+        <Link
+          href="/freelancer/setup"
+          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 shrink-0"
+        >
+          <Briefcase className="h-3.5 w-3.5" />
+          {user?.hasFreelancerProfile ? "Edit Freelancer Profile" : "Create Freelancer Profile"}
         </Link>
       </div>
 
@@ -106,7 +131,7 @@ export default function AdvertiserDashboard() {
         <section className="pg-card p-4">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-sm font-bold">Your Posted Freelance Jobs</h2>
-            <Link href="/post-job" className="text-xs font-semibold text-primary hover:underline">+ New Job</Link>
+            <Link href="/my-jobs" className="text-xs font-semibold text-primary hover:underline">Manage all</Link>
           </div>
           {loading ? (
             <div className="h-24 animate-pulse rounded-lg bg-muted/60" />

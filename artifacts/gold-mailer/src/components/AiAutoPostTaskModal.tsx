@@ -186,18 +186,18 @@ export function AiAutoPostTaskModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in duration-200">
-      <div className="bg-[#121212] border border-[#2a2a2a] rounded-3xl w-full max-w-2xl p-6 sm:p-7 space-y-5 relative shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div className="bg-card border border-border rounded-3xl w-full max-w-2xl p-6 sm:p-7 space-y-5 relative shadow-2xl max-h-[90vh] overflow-y-auto">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#262626] pb-4">
+        <div className="flex items-center justify-between border-b border-border pb-4">
           <div className="flex items-center gap-3">
             <div className="h-10 w-10 rounded-2xl bg-gradient-to-tr from-violet-600 via-fuchsia-600 to-emerald-500 flex items-center justify-center text-white shadow-lg shadow-violet-500/30">
               <Sparkles size={20} className="animate-spin text-amber-300" />
             </div>
             <div>
-              <h2 className="text-base sm:text-lg font-black text-white flex items-center gap-2">
+              <h2 className="text-base sm:text-lg font-black text-foreground flex items-center gap-2">
                 <span>🤖 AI Multi-Task Post (Marketplace)</span>
               </h2>
-              <p className="text-xs text-zinc-400">
+              <p className="text-xs text-muted-foreground">
                 Post multiple micro-tasks at once with intelligent link detection & instant worker assignment.
               </p>
             </div>
@@ -205,7 +205,7 @@ export function AiAutoPostTaskModal({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-xl bg-[#1c1c1c] text-zinc-400 hover:text-white transition cursor-pointer"
+            className="p-1.5 rounded-xl bg-muted text-muted-foreground hover:text-foreground transition cursor-pointer"
           >
             <X size={18} />
           </button>
@@ -214,9 +214,9 @@ export function AiAutoPostTaskModal({
         {mode === "input" && (
           <div className="space-y-4">
             {/* Guide Accordion */}
-            <div className="bg-[#181818] border border-[#262626] rounded-2xl p-3.5 text-xs space-y-2">
+            <div className="bg-muted border border-border rounded-2xl p-3.5 text-xs space-y-2">
               <div
-                className="flex items-center justify-between cursor-pointer font-bold text-zinc-300 hover:text-white"
+                className="flex items-center justify-between cursor-pointer font-bold text-foreground hover:text-foreground"
                 onClick={() => setShowGuide(!showGuide)}
               >
                 <span className="flex items-center gap-1.5">
@@ -226,15 +226,15 @@ export function AiAutoPostTaskModal({
                 <ChevronDown size={14} className={`transform transition ${showGuide ? "rotate-180" : ""}`} />
               </div>
               {showGuide && (
-                <div className="text-zinc-400 space-y-1.5 pt-1 text-[11px] leading-relaxed border-t border-[#262626]">
+                <div className="text-muted-foreground space-y-1.5 pt-1 text-[11px] leading-relaxed border-t border-border">
                   <p>Paste multiple links, 1 per line:</p>
-                  <code className="block bg-[#0e0e0e] p-2 rounded-lg text-emerald-400 font-mono text-[10px]">
+                  <code className="block bg-card p-2 rounded-lg text-emerald-400 font-mono text-[10px]">
                     https://youtube.com/watch?v=xyz | Optional Custom Title | Task Type<br />
                     https://t.me/mychannel | Join Telegram Channel<br />
                     https://twitter.com/myaccount<br />
                     https://example.com/signup
                   </code>
-                  <p className="text-zinc-500">
+                  <p className="text-muted-foreground">
                     The AI automatically detects task types (YouTube, Telegram, TikTok, Twitter/X, Website) and generates titles.
                   </p>
                 </div>
@@ -244,11 +244,11 @@ export function AiAutoPostTaskModal({
             {/* Multi-Link Textarea Input */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs">
-                <label className="font-extrabold text-white flex items-center gap-1.5">
+                <label className="font-extrabold text-foreground flex items-center gap-1.5">
                   <PlusCircle size={14} className="text-emerald-400" />
                   <span>Enter Multi Task Links (One link per line)</span>
                 </label>
-                <span className="text-[11px] font-mono text-zinc-400 bg-[#1e1e1e] px-2 py-0.5 rounded-md">
+                <span className="text-[11px] font-mono text-muted-foreground bg-muted px-2 py-0.5 rounded-md">
                   {detectedUrls.length} link{detectedUrls.length === 1 ? "" : "s"} detected
                 </span>
               </div>
@@ -257,7 +257,7 @@ export function AiAutoPostTaskModal({
                 onChange={(e) => setRawText(e.target.value)}
                 placeholder="https://youtube.com/watch?v=sample&#10;https://t.me/crypto_official&#10;https://twitter.com/cryptogems&#10;https://mysite.com/register"
                 rows={5}
-                className="w-full bg-[#0a0a0a] border border-[#2a2a2a] focus:border-violet-500 rounded-2xl p-3.5 text-xs text-white placeholder-zinc-600 outline-none font-mono leading-relaxed transition"
+                className="w-full bg-background border border-border focus:border-violet-500 rounded-2xl p-3.5 text-xs text-foreground placeholder-zinc-600 outline-none font-mono leading-relaxed transition"
               />
             </div>
 
@@ -265,7 +265,7 @@ export function AiAutoPostTaskModal({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {/* Workers Needed */}
               <div className="space-y-1">
-                <label className="text-xs font-bold text-zinc-300 flex items-center gap-1">
+                <label className="text-xs font-bold text-foreground flex items-center gap-1">
                   <Users size={13} className="text-primary" />
                   Workers Needed
                 </label>
@@ -274,20 +274,20 @@ export function AiAutoPostTaskModal({
                   min="1"
                   value={workersNeeded}
                   onChange={(e) => setWorkersNeeded(Math.max(1, parseInt(e.target.value, 10) || 1))}
-                  className="w-full bg-[#0d0d0d] border border-[#2a2a2a] rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-violet-500"
+                  className="w-full bg-background border border-border rounded-xl px-3 py-2 text-xs text-foreground outline-none focus:border-violet-500"
                 />
               </div>
 
               {/* Proof Required */}
               <div className="space-y-1">
-                <label className="text-xs font-bold text-zinc-300 flex items-center gap-1">
-                  <FileCheck size={13} className="text-[#00ff88]" />
+                <label className="text-xs font-bold text-foreground flex items-center gap-1">
+                  <FileCheck size={13} className="text-primary" />
                   Proof Required
                 </label>
                 <select
                   value={proofType}
                   onChange={(e) => setProofType(e.target.value as any)}
-                  className="w-full bg-[#0d0d0d] border border-[#2a2a2a] rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-violet-500"
+                  className="w-full bg-background border border-border rounded-xl px-3 py-2 text-xs text-foreground outline-none focus:border-violet-500"
                 >
                   <option value="screenshot">Screenshot (AI Vision)</option>
                   <option value="link">Link (Proof URL)</option>
@@ -297,11 +297,11 @@ export function AiAutoPostTaskModal({
 
               {/* Task Type */}
               <div className="space-y-1">
-                <label className="text-xs font-bold text-zinc-300">Task Type</label>
+                <label className="text-xs font-bold text-foreground">Task Type</label>
                 <select
                   value={taskType}
                   onChange={(e) => setTaskType(e.target.value)}
-                  className="w-full bg-[#0d0d0d] border border-[#2a2a2a] rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-violet-500 truncate"
+                  className="w-full bg-background border border-border rounded-xl px-3 py-2 text-xs text-foreground outline-none focus:border-violet-500 truncate"
                 >
                   <option value="auto">🤖 Auto-Detect by AI</option>
                   {taskTypes.map((t) => (
@@ -315,7 +315,7 @@ export function AiAutoPostTaskModal({
 
             {/* Instructions */}
             <div className="space-y-1">
-              <label className="text-xs font-bold text-zinc-300 flex items-center gap-1">
+              <label className="text-xs font-bold text-foreground flex items-center gap-1">
                 <FileText size={13} className="text-amber-400" />
                 Instructions for Workers
               </label>
@@ -324,17 +324,17 @@ export function AiAutoPostTaskModal({
                 onChange={(e) => setInstructions(e.target.value)}
                 rows={3}
                 placeholder="Give workers clear directions on what to do..."
-                className="w-full bg-[#0d0d0d] border border-[#2a2a2a] rounded-xl p-2.5 text-xs text-white outline-none focus:border-violet-500 resize-none"
+                className="w-full bg-background border border-border rounded-xl p-2.5 text-xs text-foreground outline-none focus:border-violet-500 resize-none"
               />
             </div>
 
             {/* Task Approval Type */}
             <div className="space-y-1">
-              <label className="text-xs font-bold text-zinc-300">Approval Type</label>
+              <label className="text-xs font-bold text-foreground">Approval Type</label>
               <select
                 value={approvalType}
                 onChange={(e) => setApprovalType(e.target.value as "auto" | "manual")}
-                className="w-full bg-[#0d0d0d] border border-[#2a2a2a] rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-violet-500"
+                className="w-full bg-background border border-border rounded-xl px-3 py-2 text-xs text-foreground outline-none focus:border-violet-500"
               >
                 <option value="auto">⚡ Auto Approve (AI Screenshot Verification)</option>
                 <option value="manual">👤 Manual Approve (Review Submissions)</option>
@@ -348,7 +348,7 @@ export function AiAutoPostTaskModal({
                 onClick={generatePreview}
                 disabled={detectedUrls.length === 0 || submitting}
                 variant="outline"
-                className="w-full sm:w-auto border-[#333333] hover:bg-[#202020] text-zinc-300 text-xs font-bold h-11 px-5 rounded-xl cursor-pointer"
+                className="w-full sm:w-auto border-border hover:bg-[#202020] text-foreground text-xs font-bold h-11 px-5 rounded-xl cursor-pointer"
               >
                 <Pencil size={14} className="mr-1.5" />
                 Preview & Adapt Tasks ({detectedUrls.length})
@@ -377,15 +377,15 @@ export function AiAutoPostTaskModal({
 
         {mode === "preview" && (
           <div className="space-y-4">
-            <div className="flex items-center justify-between border-b border-[#262626] pb-2 text-xs">
-              <span className="font-extrabold text-white flex items-center gap-2">
-                <CheckCircle2 size={16} className="text-[#00ff88]" />
+            <div className="flex items-center justify-between border-b border-border pb-2 text-xs">
+              <span className="font-extrabold text-foreground flex items-center gap-2">
+                <CheckCircle2 size={16} className="text-primary" />
                 Adapted Tasks Preview ({previewTasks.length})
               </span>
               <button
                 type="button"
                 onClick={() => setMode("input")}
-                className="text-zinc-400 hover:text-white underline cursor-pointer"
+                className="text-muted-foreground hover:text-foreground underline cursor-pointer"
               >
                 ← Back to links input
               </button>
@@ -393,11 +393,11 @@ export function AiAutoPostTaskModal({
 
             <div className="space-y-3 max-h-96 overflow-y-auto pr-1 scrollbar-thin">
               {previewTasks.map((t, idx) => (
-                <div key={t.id} className="bg-[#0e0e0e] border border-[#262626] rounded-2xl p-4 space-y-3">
+                <div key={t.id} className="bg-card border border-border rounded-2xl p-4 space-y-3">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-mono text-zinc-500 font-bold">Task #{idx + 1}</span>
+                    <span className="font-mono text-muted-foreground font-bold">Task #{idx + 1}</span>
                     <div className="flex items-center gap-2">
-                      <span className="bg-[#00ff88]/15 text-[#00ff88] px-2 py-0.5 rounded-md font-bold text-[10px]">
+                      <span className="bg-primary/15 text-primary px-2 py-0.5 rounded-md font-bold text-[10px]">
                         {t.taskType}
                       </span>
                       <button
@@ -406,7 +406,7 @@ export function AiAutoPostTaskModal({
                           const updated = previewTasks.filter((_, i) => i !== idx);
                           setPreviewTasks(updated);
                         }}
-                        className="text-zinc-500 hover:text-rose-400 transition p-1"
+                        className="text-muted-foreground hover:text-rose-400 transition p-1"
                         title="Remove task"
                       >
                         <Trash2 size={13} />
@@ -415,7 +415,7 @@ export function AiAutoPostTaskModal({
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[10px] text-zinc-400 font-bold uppercase">Task Title</label>
+                    <label className="text-[10px] text-muted-foreground font-bold uppercase">Task Title</label>
                     <input
                       type="text"
                       value={t.title}
@@ -424,13 +424,13 @@ export function AiAutoPostTaskModal({
                         updated[idx].title = e.target.value;
                         setPreviewTasks(updated);
                       }}
-                      className="w-full bg-[#181818] border border-[#2a2a2a] rounded-lg px-2.5 py-1.5 text-xs text-white focus:border-violet-500 outline-none"
+                      className="w-full bg-muted border border-border rounded-lg px-2.5 py-1.5 text-xs text-foreground focus:border-violet-500 outline-none"
                     />
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
                     <div>
-                      <label className="text-[10px] text-zinc-400 font-bold uppercase block mb-1">Target Link</label>
+                      <label className="text-[10px] text-muted-foreground font-bold uppercase block mb-1">Target Link</label>
                       <input
                         type="url"
                         value={t.url}
@@ -439,11 +439,11 @@ export function AiAutoPostTaskModal({
                           updated[idx].url = e.target.value;
                           setPreviewTasks(updated);
                         }}
-                        className="w-full bg-[#181818] border border-[#2a2a2a] rounded-lg px-2.5 py-1.5 text-xs text-white font-mono focus:border-violet-500 outline-none truncate"
+                        className="w-full bg-muted border border-border rounded-lg px-2.5 py-1.5 text-xs text-foreground font-mono focus:border-violet-500 outline-none truncate"
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] text-zinc-400 font-bold uppercase block mb-1">Task Type</label>
+                      <label className="text-[10px] text-muted-foreground font-bold uppercase block mb-1">Task Type</label>
                       <select
                         value={t.taskType}
                         onChange={(e) => {
@@ -451,7 +451,7 @@ export function AiAutoPostTaskModal({
                           updated[idx].taskType = e.target.value;
                           setPreviewTasks(updated);
                         }}
-                        className="w-full bg-[#181818] border border-[#2a2a2a] rounded-lg px-2.5 py-1.5 text-xs text-white focus:border-violet-500 outline-none"
+                        className="w-full bg-muted border border-border rounded-lg px-2.5 py-1.5 text-xs text-foreground focus:border-violet-500 outline-none"
                       >
                         {taskTypes.map((type) => (
                           <option key={type} value={type}>
@@ -461,7 +461,7 @@ export function AiAutoPostTaskModal({
                       </select>
                     </div>
                     <div>
-                      <label className="text-[10px] text-zinc-400 font-bold uppercase block mb-1">Proof Required</label>
+                      <label className="text-[10px] text-muted-foreground font-bold uppercase block mb-1">Proof Required</label>
                       <select
                         value={t.proofType}
                         onChange={(e) => {
@@ -469,7 +469,7 @@ export function AiAutoPostTaskModal({
                           updated[idx].proofType = e.target.value as any;
                           setPreviewTasks(updated);
                         }}
-                        className="w-full bg-[#181818] border border-[#2a2a2a] rounded-lg px-2.5 py-1.5 text-xs text-white focus:border-violet-500 outline-none"
+                        className="w-full bg-muted border border-border rounded-lg px-2.5 py-1.5 text-xs text-foreground focus:border-violet-500 outline-none"
                       >
                         <option value="screenshot">Screenshot</option>
                         <option value="link">Link</option>
@@ -480,7 +480,7 @@ export function AiAutoPostTaskModal({
 
                   <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
                     <div className="sm:col-span-1">
-                      <label className="text-[10px] text-zinc-400 font-bold uppercase block mb-1">Workers Needed</label>
+                      <label className="text-[10px] text-muted-foreground font-bold uppercase block mb-1">Workers Needed</label>
                       <input
                         type="number"
                         min="1"
@@ -490,11 +490,11 @@ export function AiAutoPostTaskModal({
                           updated[idx].workersNeeded = Math.max(1, parseInt(e.target.value, 10) || 1);
                           setPreviewTasks(updated);
                         }}
-                        className="w-full bg-[#181818] border border-[#2a2a2a] rounded-lg px-2.5 py-1.5 text-xs text-white focus:border-violet-500 outline-none"
+                        className="w-full bg-muted border border-border rounded-lg px-2.5 py-1.5 text-xs text-foreground focus:border-violet-500 outline-none"
                       />
                     </div>
                     <div className="sm:col-span-3">
-                      <label className="text-[10px] text-zinc-400 font-bold uppercase block mb-1">Instructions</label>
+                      <label className="text-[10px] text-muted-foreground font-bold uppercase block mb-1">Instructions</label>
                       <input
                         type="text"
                         value={t.instructions}
@@ -503,7 +503,7 @@ export function AiAutoPostTaskModal({
                           updated[idx].instructions = e.target.value;
                           setPreviewTasks(updated);
                         }}
-                        className="w-full bg-[#181818] border border-[#2a2a2a] rounded-lg px-2.5 py-1.5 text-xs text-white focus:border-violet-500 outline-none"
+                        className="w-full bg-muted border border-border rounded-lg px-2.5 py-1.5 text-xs text-foreground focus:border-violet-500 outline-none"
                       />
                     </div>
                   </div>
@@ -516,7 +516,7 @@ export function AiAutoPostTaskModal({
                 type="button"
                 onClick={() => setMode("input")}
                 variant="outline"
-                className="border-[#333333] text-zinc-300 text-xs h-10 px-4 rounded-xl cursor-pointer"
+                className="border-border text-foreground text-xs h-10 px-4 rounded-xl cursor-pointer"
               >
                 Back
               </Button>
@@ -524,7 +524,7 @@ export function AiAutoPostTaskModal({
                 type="button"
                 onClick={() => handlePublishAll(previewTasks)}
                 disabled={submitting}
-                className="bg-[#00ff88] text-black hover:bg-[#00dd77] font-black text-xs h-10 px-6 rounded-xl shadow-lg shadow-[#00ff88]/20 cursor-pointer"
+                className="bg-primary hover:bg-sky-600 text-primary-foreground hover:bg-sky-600 font-black text-xs h-10 px-6 rounded-xl shadow-lg shadow-primary/20 cursor-pointer"
               >
                 {submitting ? "Publishing All..." : `Publish All ${previewTasks.length} Tasks Now`}
               </Button>

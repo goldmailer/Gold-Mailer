@@ -402,14 +402,14 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
     return (
       <div className="min-h-screen bg-background text-foreground">
         <Sidebar />
-        <main className="px-4 pb-16 pt-24 sm:ml-16 sm:px-8">
+        <main className="px-4 pb-16 pt-24 sm:px-8">
           <div className="mx-auto max-w-xl text-center">
-            <div className="rounded-3xl border border-amber-500/30 bg-[#141414] p-8 shadow-2xl space-y-4">
+            <div className="rounded-3xl border border-amber-500/30 bg-card p-8 shadow-2xl space-y-4">
               <div className="w-14 h-14 rounded-2xl bg-amber-400/10 text-amber-400 flex items-center justify-center mx-auto border border-amber-400/20">
                 <Megaphone size={28} />
               </div>
-              <h2 className="text-2xl font-black text-white">Advertising Account Required</h2>
-              <p className="text-xs text-zinc-400 leading-relaxed max-w-md mx-auto">
+              <h2 className="text-2xl font-black text-foreground">Advertising Account Required</h2>
+              <p className="text-xs text-muted-foreground leading-relaxed max-w-md mx-auto">
                 Earnings accounts cannot post tasks or microjobs. Task and microjob creation is exclusive to Advertising accounts. Switch to Advertising Mode to fund and launch campaigns.
               </p>
               <div className="pt-2 flex flex-col sm:flex-row justify-center gap-3">
@@ -427,7 +427,7 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                   <Megaphone size={14} className="mr-1.5" /> Switch to Advertising Mode
                 </Button>
                 <Link href="/dashboard">
-                  <Button variant="outline" className="border-[#27272a] bg-transparent text-white hover:bg-white/5 text-xs px-5 py-2.5 rounded-xl">
+                  <Button variant="outline" className="border-[#27272a] bg-transparent text-foreground hover:bg-white/5 text-xs px-5 py-2.5 rounded-xl">
                     Return to Dashboard
                   </Button>
                 </Link>
@@ -442,7 +442,7 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
   return (
     <div className="min-h-screen bg-background text-foreground">
       <Sidebar />
-      <main className="px-4 pb-16 pt-20 sm:ml-16">
+      <main className="px-4 pb-28 pt-20">
         <div className="mx-auto max-w-5xl">
           {/* Top Navigation */}
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -470,7 +470,7 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
           </div>
 
           <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_320px]">
-            <section className="rounded-3xl border border-white/5 bg-card p-6 sm:p-8">
+            <section className="rounded-3xl border border-border bg-card p-6 sm:p-8">
               {/* Header Title & Balance */}
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <div>
@@ -500,14 +500,14 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
               </div>
 
               {/* Feed Switcher (Tasks vs Microjobs) */}
-              <div className="mt-5 flex gap-2 p-1.5 bg-black/40 border border-white/10 rounded-2xl w-fit">
+              <div className="mt-5 flex gap-2 p-1.5 bg-black/40 border border-border rounded-2xl w-fit">
                 <Link href="/post-task">
                   <button
                     type="button"
                     className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
                       !isMicrojob
-                        ? "bg-primary text-black shadow-md"
-                        : "text-muted-foreground hover:text-white"
+                        ? "bg-primary text-primary-foreground shadow-md"
+                        : "text-muted-foreground hover:text-foreground"
                     }`}
                   >
                     <BriefcaseBusiness size={14} /> Post Task (/post-task)
@@ -519,7 +519,7 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                     className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
                       isMicrojob
                         ? "bg-amber-400 text-black shadow-md"
-                        : "text-muted-foreground hover:text-white"
+                        : "text-muted-foreground hover:text-foreground"
                     }`}
                   >
                     <Zap size={14} /> Post Microjob (/post-microjob)
@@ -528,14 +528,14 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
               </div>
 
               {/* ── MAIN POST TASKS OPTIONS: SINGLE VS AI MULTI-TASK ── */}
-              <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-1.5 bg-black/40 border border-white/10 rounded-2xl">
+              <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-1.5 bg-black/40 border border-border rounded-2xl">
                 <button
                   type="button"
                   onClick={() => setPostMode("single")}
                   className={`flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-xs sm:text-sm font-black transition-all cursor-pointer ${
                     postMode === "single"
                       ? "bg-primary text-primary-foreground shadow-lg shadow-primary/25"
-                      : "text-muted-foreground hover:text-white hover:bg-white/5"
+                      : "text-muted-foreground hover:text-foreground hover:bg-white/5"
                   }`}
                 >
                   <PenTool size={16} />
@@ -547,7 +547,7 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                   className={`flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-xs sm:text-sm font-black transition-all cursor-pointer ${
                     postMode === "ai-multi"
                       ? "bg-gradient-to-r from-violet-600 via-fuchsia-600 to-emerald-500 text-white shadow-lg shadow-violet-500/25 ring-2 ring-violet-400/40"
-                      : "text-muted-foreground hover:text-white hover:bg-white/5"
+                      : "text-muted-foreground hover:text-foreground hover:bg-white/5"
                   }`}
                 >
                   <Sparkles size={16} className="text-amber-300 animate-spin" />
@@ -565,8 +565,8 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                     <input
                       value={form.title}
                       onChange={(event) => update("title", event.target.value)}
-                      className="mt-2 w-full rounded-xl border border-white/10 bg-background p-3 outline-none focus:border-primary"
-                      placeholder={isMicrojob ? "Example: Follow @tasknest on Instagram" : "Example: Visit website, create account, submit proof"}
+                      className="mt-2 w-full rounded-xl border border-border bg-background p-3 outline-none focus:border-primary"
+                      placeholder={isMicrojob ? "Example: Follow @paygigs on Instagram" : "Example: Visit website, create account, submit proof"}
                     />
                   </label>
 
@@ -576,7 +576,7 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                       <select
                         value={form.taskType}
                         onChange={(event) => update("taskType", event.target.value)}
-                        className="mt-2 w-full rounded-xl border border-white/10 bg-background p-3 outline-none focus:border-primary text-sm"
+                        className="mt-2 w-full rounded-xl border border-border bg-background p-3 outline-none focus:border-primary text-sm"
                       >
                         {taskTypes.map((type) => (
                           <option key={type}>{type}</option>
@@ -598,16 +598,16 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                         value={customPay}
                         onChange={(e) => setCustomPay(e.target.value)}
                         placeholder={`$${costPerWorker.toFixed(2)}`}
-                        className="mt-2 w-full rounded-xl border border-white/10 bg-background p-3 outline-none focus:border-primary text-sm"
+                        className="mt-2 w-full rounded-xl border border-border bg-background p-3 outline-none focus:border-primary text-sm"
                       />
                     </label>
                   </div>
 
                   {/* Social Media Task & AI Auto Verification */}
-                  <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-4 space-y-3.5">
+                  <div className="rounded-2xl border border-border bg-white/[0.02] p-4 space-y-3.5">
                     <label className="flex items-center justify-between cursor-pointer">
                       <div>
-                        <span className="text-sm font-bold text-white flex items-center gap-1.5">
+                        <span className="text-sm font-bold text-foreground flex items-center gap-1.5">
                           <Sparkles size={14} className="text-primary" /> Social Media Task?
                         </span>
                         <p className="text-xs text-muted-foreground mt-0.5">
@@ -623,14 +623,14 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                     </label>
 
                     {isSocialTask && (
-                      <div className="space-y-3 pt-3 border-t border-white/10 animate-in fade-in">
+                      <div className="space-y-3 pt-3 border-t border-border animate-in fade-in">
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div>
-                            <label className="block text-xs font-bold text-zinc-300 mb-1">Select Platform</label>
+                            <label className="block text-xs font-bold text-foreground mb-1">Select Platform</label>
                             <select
                               value={socialPlatform}
                               onChange={(e) => setSocialPlatform(e.target.value)}
-                              className="w-full rounded-xl border border-white/10 bg-background p-2.5 text-xs outline-none focus:border-primary"
+                              className="w-full rounded-xl border border-border bg-background p-2.5 text-xs outline-none focus:border-primary"
                             >
                               <option value="instagram">Instagram</option>
                               <option value="tiktok">TikTok</option>
@@ -641,28 +641,28 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                             </select>
                           </div>
                           <div>
-                            <label className="block text-xs font-bold text-zinc-300 mb-1">Target Username / Link</label>
+                            <label className="block text-xs font-bold text-foreground mb-1">Target Username / Link</label>
                             <input
                               value={targetUsername}
                               onChange={(e) => setTargetUsername(e.target.value)}
-                              placeholder="@tasknest_official or full URL"
-                              className="w-full rounded-xl border border-white/10 bg-background p-2.5 text-xs outline-none focus:border-primary"
+                              placeholder="@paygigs_official or full URL"
+                              className="w-full rounded-xl border border-border bg-background p-2.5 text-xs outline-none focus:border-primary"
                             />
                           </div>
                         </div>
 
                         <div>
-                          <label className="block text-xs font-bold text-zinc-300 mb-1">Requirement Instructions</label>
+                          <label className="block text-xs font-bold text-foreground mb-1">Requirement Instructions</label>
                           <input
                             value={requirementText}
                             onChange={(e) => setRequirementText(e.target.value)}
-                            placeholder="e.g. Follow @tasknest_official and like latest 3 posts"
-                            className="w-full rounded-xl border border-white/10 bg-background p-2.5 text-xs outline-none focus:border-primary"
+                            placeholder="e.g. Follow @paygigs_official and like latest 3 posts"
+                            className="w-full rounded-xl border border-border bg-background p-2.5 text-xs outline-none focus:border-primary"
                           />
                         </div>
 
                         <div>
-                          <label className="block text-xs font-bold text-zinc-300 mb-1.5">Verification Mode</label>
+                          <label className="block text-xs font-bold text-foreground mb-1.5">Verification Mode</label>
                           <div className="grid grid-cols-2 gap-2">
                             <button
                               type="button"
@@ -670,7 +670,7 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                               className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                                 verificationMode === "auto"
                                   ? "border-primary bg-primary/15 text-primary"
-                                  : "border-white/10 bg-white/5 text-zinc-400"
+                                  : "border-border bg-white/5 text-muted-foreground"
                               }`}
                             >
                               <Sparkles size={13} /> [Auto AI Check]
@@ -681,7 +681,7 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                               className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                                 verificationMode === "manual"
                                   ? "border-amber-400 bg-amber-400/15 text-amber-300"
-                                  : "border-white/10 bg-white/5 text-zinc-400"
+                                  : "border-border bg-white/5 text-muted-foreground"
                               }`}
                             >
                               <UserCheck size={13} /> [Manual Approval]
@@ -697,7 +697,7 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                     <input
                       value={form.taskUrl}
                       onChange={(event) => update("taskUrl", event.target.value)}
-                      className="mt-2 w-full rounded-xl border border-white/10 bg-background p-3 outline-none focus:border-primary"
+                      className="mt-2 w-full rounded-xl border border-border bg-background p-3 outline-none focus:border-primary"
                       placeholder="https://..."
                     />
                   </label>
@@ -708,7 +708,7 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                       value={form.description}
                       onChange={(event) => update("description", event.target.value)}
                       rows={4}
-                      className="mt-2 w-full resize-none rounded-xl border border-white/10 bg-background p-3 outline-none focus:border-primary"
+                      className="mt-2 w-full resize-none rounded-xl border border-border bg-background p-3 outline-none focus:border-primary"
                       placeholder="Tell workers exactly what to do and what counts as valid proof."
                     />
                   </label>
@@ -719,7 +719,7 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                       <select
                         value={form.proofType}
                         onChange={(event) => update("proofType", event.target.value)}
-                        className="mt-2 w-full rounded-xl border border-white/10 bg-background p-3 outline-none focus:border-primary"
+                        className="mt-2 w-full rounded-xl border border-border bg-background p-3 outline-none focus:border-primary"
                       >
                         <option value="screenshot">Screenshot</option>
                         <option value="link">Link</option>
@@ -734,7 +734,7 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                         min="1"
                         value={form.workersNeeded}
                         onChange={(event) => update("workersNeeded", event.target.value)}
-                        className="mt-2 w-full rounded-xl border border-white/10 bg-background p-3 outline-none focus:border-primary"
+                        className="mt-2 w-full rounded-xl border border-border bg-background p-3 outline-none focus:border-primary"
                       />
                     </label>
                   </div>
@@ -763,16 +763,16 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2 border-t border-white/10 text-xs">
-                      <div className="bg-background/80 rounded-xl p-2.5 border border-white/5">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2 border-t border-border text-xs">
+                      <div className="bg-background/80 rounded-xl p-2.5 border border-border">
                         <span className="text-muted-foreground block text-[11px]">Pay per Worker</span>
                         <span className="font-bold text-foreground">{convert(costPerWorker).symbol}{convert(costPerWorker).formatted}</span>
                       </div>
-                      <div className="bg-background/80 rounded-xl p-2.5 border border-white/5">
+                      <div className="bg-background/80 rounded-xl p-2.5 border border-border">
                         <span className="text-muted-foreground block text-[11px]">Workers Goal</span>
                         <span className="font-bold text-foreground">{workersCount} workers</span>
                       </div>
-                      <div className="col-span-2 sm:col-span-1 bg-background/80 rounded-xl p-2.5 border border-white/5">
+                      <div className="col-span-2 sm:col-span-1 bg-background/80 rounded-xl p-2.5 border border-border">
                         <span className="text-muted-foreground block text-[11px]">{walletLabel}</span>
                         <span className="font-bold text-foreground">{convert(walletBalance).symbol}{convert(walletBalance).formatted}</span>
                       </div>
@@ -813,8 +813,8 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                         onClick={() => update("approvalType", "auto")}
                         className={`flex items-start gap-3.5 rounded-2xl border p-4 cursor-pointer transition-all ${
                           form.approvalType === "auto"
-                            ? "border-[#00ff88] bg-[#00ff88]/10 shadow-[0_0_20px_rgba(0,255,136,0.1)]"
-                            : "border-white/10 bg-background hover:border-white/25"
+                            ? "border-primary bg-primary/10 shadow-[0_0_20px_rgba(0,255,136,0.1)]"
+                            : "border-border bg-background hover:border-white/25"
                         }`}
                       >
                         <input
@@ -823,15 +823,15 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                           value="auto"
                           checked={form.approvalType === "auto"}
                           onChange={() => update("approvalType", "auto")}
-                          className="mt-1 h-4 w-4 accent-[#00ff88]"
+                          className="mt-1 h-4 w-4 accent-[#0ea5e9]"
                         />
                         <div className="flex-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-sm font-black text-white flex items-center gap-1.5">
-                              <Sparkles size={15} className="text-[#00ff88]" />
+                            <span className="text-sm font-black text-foreground flex items-center gap-1.5">
+                              <Sparkles size={15} className="text-primary" />
                               Auto Approve (AI Check) - Recommended
                             </span>
-                            <span className="rounded-md bg-[#00ff88]/20 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#00ff88]">
+                            <span className="rounded-md bg-primary/20 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-primary">
                               [AI Auto]
                             </span>
                           </div>
@@ -846,7 +846,7 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                         className={`flex items-start gap-3.5 rounded-2xl border p-4 cursor-pointer transition-all ${
                           form.approvalType === "manual"
                             ? "border-amber-400 bg-amber-400/10"
-                            : "border-white/10 bg-background hover:border-white/25"
+                            : "border-border bg-background hover:border-white/25"
                         }`}
                       >
                         <input
@@ -859,7 +859,7 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                         />
                         <div className="flex-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-sm font-black text-white flex items-center gap-1.5">
+                            <span className="text-sm font-black text-foreground flex items-center gap-1.5">
                               <UserCheck size={15} className="text-amber-400" />
                               Manual Approve (You Check)
                             </span>
@@ -907,8 +907,8 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                         <Sparkles size={16} className="text-amber-300 animate-spin" />
                       </div>
                       <div>
-                        <h3 className="text-sm font-black text-white">AI Multi-Task Batch Engine</h3>
-                        <p className="text-xs text-zinc-300">
+                        <h3 className="text-sm font-black text-foreground">AI Multi-Task Batch Engine</h3>
+                        <p className="text-xs text-foreground">
                           Paste multiple links at once. The AI automatically adapts: Workers needed, Proof required, Instructions, and Task type!
                         </p>
                       </div>
@@ -918,11 +918,11 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                   {/* Multi-Link Textarea Input */}
                   <div className="space-y-2">
                     <div className="flex items-center justify-between text-xs">
-                      <label className="font-extrabold text-white flex items-center gap-1.5">
+                      <label className="font-extrabold text-foreground flex items-center gap-1.5">
                         <PlusCircle size={15} className="text-emerald-400" />
                         <span>Enter Multi Task Links (One link per line)</span>
                       </label>
-                      <span className="text-[11px] font-mono text-zinc-300 bg-white/5 border border-white/10 px-2 py-0.5 rounded-md">
+                      <span className="text-[11px] font-mono text-foreground bg-white/5 border border-border px-2 py-0.5 rounded-md">
                         {detectedMultiUrls.length} link{detectedMultiUrls.length === 1 ? "" : "s"} detected
                       </span>
                     </div>
@@ -931,15 +931,15 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                       onChange={(e) => setMultiRawText(e.target.value)}
                       rows={5}
                       placeholder="https://youtube.com/watch?v=sample&#10;https://t.me/channel_join&#10;https://twitter.com/profile/status&#10;https://instagram.com/p/abc&#10;https://example.com/signup"
-                      className="w-full bg-background border border-white/10 focus:border-violet-500 rounded-2xl p-3.5 text-xs text-white placeholder-zinc-500 outline-none font-mono leading-relaxed transition"
+                      className="w-full bg-background border border-border focus:border-violet-500 rounded-2xl p-3.5 text-xs text-foreground placeholder-zinc-500 outline-none font-mono leading-relaxed transition"
                     />
 
                     {/* Quick Guide Toggle */}
-                    <div className="flex items-center justify-between text-xs text-zinc-400">
+                    <div className="flex items-center justify-between text-xs text-muted-foreground">
                       <button
                         type="button"
                         onClick={() => setShowMultiGuide(!showMultiGuide)}
-                        className="flex items-center gap-1 text-[11px] hover:text-white transition cursor-pointer"
+                        className="flex items-center gap-1 text-[11px] hover:text-foreground transition cursor-pointer"
                       >
                         <HelpCircle size={13} className="text-violet-400" />
                         <span>Optional line format: URL | Custom Title | Task Type</span>
@@ -952,14 +952,14 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                             "https://youtube.com/watch?v=sample-video | Watch & Like Our Video | Watch YouTube Video 60s\nhttps://t.me/official_crypto | Join Official Community | Join Telegram Channel\nhttps://x.com/crypto_brand | Follow on X & Repost | Follow on Twitter / X"
                           )
                         }
-                        className="text-[11px] text-[#00ff88] hover:underline cursor-pointer"
+                        className="text-[11px] text-primary hover:underline cursor-pointer"
                       >
                         Fill Sample Links
                       </button>
                     </div>
 
                     {showMultiGuide && (
-                      <div className="bg-[#101010] border border-white/5 rounded-xl p-3 text-[11px] text-zinc-400 space-y-1 font-mono">
+                      <div className="bg-[#101010] border border-border rounded-xl p-3 text-[11px] text-muted-foreground space-y-1 font-mono">
                         <div>https://youtube.com/watch?v=xyz</div>
                         <div>https://t.me/mychannel | Join Telegram Channel</div>
                         <div>https://mysite.com/register | Custom Title | Sign Up on Website</div>
@@ -968,7 +968,7 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                   </div>
 
                   {/* ── ADAPT TO: WORKERS NEEDED, PROOF REQUIRED, TASK TYPE, INSTRUCTIONS ── */}
-                  <div className="rounded-2xl border border-white/10 bg-background/50 p-5 space-y-4">
+                  <div className="rounded-2xl border border-border bg-background/50 p-5 space-y-4">
                     <h3 className="text-xs font-black uppercase tracking-wider text-primary flex items-center gap-1.5">
                       <Sparkles size={14} /> Batch Settings (Adapts to All Tasks)
                     </h3>
@@ -985,7 +985,7 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                           min="1"
                           value={multiWorkersNeeded}
                           onChange={(e) => setMultiWorkersNeeded(Math.max(1, parseInt(e.target.value, 10) || 1))}
-                          className="w-full rounded-xl border border-white/10 bg-background p-2.5 text-xs outline-none focus:border-violet-500"
+                          className="w-full rounded-xl border border-border bg-background p-2.5 text-xs outline-none focus:border-violet-500"
                         />
                         <div className="flex flex-wrap gap-1 pt-1">
                           {[10, 25, 50, 100, 250].map((num) => (
@@ -996,7 +996,7 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                               className={`text-[10px] px-2 py-0.5 rounded-md font-mono transition cursor-pointer ${
                                 multiWorkersNeeded === num
                                   ? "bg-violet-600 text-white font-bold"
-                                  : "bg-white/5 hover:bg-white/10 text-zinc-400"
+                                  : "bg-white/5 hover:bg-white/10 text-muted-foreground"
                               }`}
                             >
                               {num}
@@ -1008,13 +1008,13 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                       {/* Proof Required */}
                       <div className="space-y-1.5">
                         <label className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                          <FileCheck size={14} className="text-[#00ff88]" />
+                          <FileCheck size={14} className="text-primary" />
                           Proof Required
                         </label>
                         <select
                           value={multiProofType}
                           onChange={(e) => setMultiProofType(e.target.value as any)}
-                          className="w-full rounded-xl border border-white/10 bg-background p-2.5 text-xs outline-none focus:border-violet-500"
+                          className="w-full rounded-xl border border-border bg-background p-2.5 text-xs outline-none focus:border-violet-500"
                         >
                           <option value="screenshot">Screenshot (AI Vision Verification)</option>
                           <option value="link">Link (Worker Submits Proof URL)</option>
@@ -1034,7 +1034,7 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                         <select
                           value={multiTaskType}
                           onChange={(e) => setMultiTaskType(e.target.value)}
-                          className="w-full rounded-xl border border-white/10 bg-background p-2.5 text-xs outline-none focus:border-violet-500 truncate"
+                          className="w-full rounded-xl border border-border bg-background p-2.5 text-xs outline-none focus:border-violet-500 truncate"
                         >
                           <option value="auto">🤖 Auto-Detect by AI from URL</option>
                           {taskTypes.map((type) => (
@@ -1059,7 +1059,7 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                         value={multiInstructions}
                         onChange={(e) => setMultiInstructions(e.target.value)}
                         rows={3}
-                        className="w-full rounded-xl border border-white/10 bg-background p-2.5 text-xs outline-none focus:border-violet-500 resize-none font-sans leading-relaxed"
+                        className="w-full rounded-xl border border-border bg-background p-2.5 text-xs outline-none focus:border-violet-500 resize-none font-sans leading-relaxed"
                         placeholder="Step-by-step instructions for workers..."
                       />
                     </div>
@@ -1072,8 +1072,8 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                           onClick={() => setMultiApprovalType("auto")}
                           className={`flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer text-xs transition ${
                             multiApprovalType === "auto"
-                              ? "border-[#00ff88] bg-[#00ff88]/10 text-white font-bold"
-                              : "border-white/10 text-zinc-400 hover:border-white/20"
+                              ? "border-primary bg-primary/10 text-foreground font-bold"
+                              : "border-border text-muted-foreground hover:border-white/20"
                           }`}
                         >
                           <input
@@ -1081,7 +1081,7 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                             name="multi_approval"
                             checked={multiApprovalType === "auto"}
                             onChange={() => setMultiApprovalType("auto")}
-                            className="accent-[#00ff88]"
+                            className="accent-[#0ea5e9]"
                           />
                           <span>⚡ Auto Approve (AI Check & Instant Payout)</span>
                         </label>
@@ -1090,7 +1090,7 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                           className={`flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer text-xs transition ${
                             multiApprovalType === "manual"
                               ? "border-amber-400 bg-amber-400/10 text-white font-bold"
-                              : "border-white/10 text-zinc-400 hover:border-white/20"
+                              : "border-border text-muted-foreground hover:border-white/20"
                           }`}
                         >
                           <input
@@ -1110,11 +1110,11 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                   {multiAdaptedTasks.length > 0 && (
                     <div className="space-y-3 pt-2">
                       <div className="flex items-center justify-between">
-                        <h3 className="text-sm font-black text-white flex items-center gap-2">
-                          <CheckCircle2 size={16} className="text-[#00ff88]" />
+                        <h3 className="text-sm font-black text-foreground flex items-center gap-2">
+                          <CheckCircle2 size={16} className="text-primary" />
                           <span>Adapted Tasks ({multiAdaptedTasks.length})</span>
                         </h3>
-                        <span className="text-xs text-zinc-400">
+                        <span className="text-xs text-muted-foreground">
                           Edit titles, instructions, or types below before publishing:
                         </span>
                       </div>
@@ -1123,12 +1123,12 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                         {multiAdaptedTasks.map((t, idx) => (
                           <div
                             key={t.id}
-                            className="rounded-2xl border border-white/10 bg-background/80 p-4 space-y-3 transition hover:border-violet-500/40"
+                            className="rounded-2xl border border-border bg-background/80 p-4 space-y-3 transition hover:border-violet-500/40"
                           >
                             <div className="flex items-center justify-between text-xs">
-                              <span className="font-mono text-zinc-400 font-bold">Task #{idx + 1}</span>
+                              <span className="font-mono text-muted-foreground font-bold">Task #{idx + 1}</span>
                               <div className="flex items-center gap-2">
-                                <span className="bg-[#00ff88]/15 text-[#00ff88] px-2 py-0.5 rounded-md font-bold text-[10px]">
+                                <span className="bg-primary/15 text-primary px-2 py-0.5 rounded-md font-bold text-[10px]">
                                   {t.taskType}
                                 </span>
                                 <button
@@ -1136,7 +1136,7 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                                   onClick={() => {
                                     setMultiAdaptedTasks((prev) => prev.filter((_, i) => i !== idx));
                                   }}
-                                  className="text-zinc-500 hover:text-rose-400 p-1 transition"
+                                  className="text-muted-foreground hover:text-rose-400 p-1 transition"
                                   title="Remove task"
                                 >
                                   <Trash2 size={14} />
@@ -1146,7 +1146,7 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
 
                             {/* Task Title */}
                             <div>
-                              <label className="text-[10px] text-zinc-400 font-bold uppercase block mb-1">
+                              <label className="text-[10px] text-muted-foreground font-bold uppercase block mb-1">
                                 Task Title
                               </label>
                               <input
@@ -1157,14 +1157,14 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                                   updated[idx].title = e.target.value;
                                   setMultiAdaptedTasks(updated);
                                 }}
-                                className="w-full bg-[#121212] border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white outline-none focus:border-violet-500"
+                                className="w-full bg-card border border-border rounded-lg px-3 py-1.5 text-xs text-foreground outline-none focus:border-violet-500"
                               />
                             </div>
 
                             {/* URL, Task Type, Proof Type */}
                             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
                               <div>
-                                <label className="text-[10px] text-zinc-400 font-bold uppercase block mb-1">
+                                <label className="text-[10px] text-muted-foreground font-bold uppercase block mb-1">
                                   Task URL
                                 </label>
                                 <input
@@ -1175,12 +1175,12 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                                     updated[idx].url = e.target.value;
                                     setMultiAdaptedTasks(updated);
                                   }}
-                                  className="w-full bg-[#121212] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono outline-none focus:border-violet-500 truncate"
+                                  className="w-full bg-card border border-border rounded-lg px-2.5 py-1.5 text-xs text-foreground font-mono outline-none focus:border-violet-500 truncate"
                                 />
                               </div>
 
                               <div>
-                                <label className="text-[10px] text-zinc-400 font-bold uppercase block mb-1">
+                                <label className="text-[10px] text-muted-foreground font-bold uppercase block mb-1">
                                   Task Type
                                 </label>
                                 <select
@@ -1190,7 +1190,7 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                                     updated[idx].taskType = e.target.value;
                                     setMultiAdaptedTasks(updated);
                                   }}
-                                  className="w-full bg-[#121212] border border-white/10 rounded-lg px-2 py-1.5 text-xs text-white outline-none focus:border-violet-500"
+                                  className="w-full bg-card border border-border rounded-lg px-2 py-1.5 text-xs text-foreground outline-none focus:border-violet-500"
                                 >
                                   {taskTypes.map((type) => (
                                     <option key={type} value={type}>
@@ -1201,7 +1201,7 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                               </div>
 
                               <div>
-                                <label className="text-[10px] text-zinc-400 font-bold uppercase block mb-1">
+                                <label className="text-[10px] text-muted-foreground font-bold uppercase block mb-1">
                                   Proof Required
                                 </label>
                                 <select
@@ -1211,7 +1211,7 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                                     updated[idx].proofType = e.target.value as any;
                                     setMultiAdaptedTasks(updated);
                                   }}
-                                  className="w-full bg-[#121212] border border-white/10 rounded-lg px-2 py-1.5 text-xs text-white outline-none focus:border-violet-500"
+                                  className="w-full bg-card border border-border rounded-lg px-2 py-1.5 text-xs text-foreground outline-none focus:border-violet-500"
                                 >
                                   <option value="screenshot">Screenshot</option>
                                   <option value="link">Link</option>
@@ -1223,7 +1223,7 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                             {/* Workers Needed & Instructions */}
                             <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
                               <div className="sm:col-span-1">
-                                <label className="text-[10px] text-zinc-400 font-bold uppercase block mb-1">
+                                <label className="text-[10px] text-muted-foreground font-bold uppercase block mb-1">
                                   Workers Needed
                                 </label>
                                 <input
@@ -1235,11 +1235,11 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                                     updated[idx].workersNeeded = Math.max(1, parseInt(e.target.value, 10) || 1);
                                     setMultiAdaptedTasks(updated);
                                   }}
-                                  className="w-full bg-[#121212] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white outline-none focus:border-violet-500"
+                                  className="w-full bg-card border border-border rounded-lg px-2.5 py-1.5 text-xs text-foreground outline-none focus:border-violet-500"
                                 />
                               </div>
                               <div className="sm:col-span-3">
-                                <label className="text-[10px] text-zinc-400 font-bold uppercase block mb-1">
+                                <label className="text-[10px] text-muted-foreground font-bold uppercase block mb-1">
                                   Instructions
                                 </label>
                                 <input
@@ -1250,7 +1250,7 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                                     updated[idx].instructions = e.target.value;
                                     setMultiAdaptedTasks(updated);
                                   }}
-                                  className="w-full bg-[#121212] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white outline-none focus:border-violet-500"
+                                  className="w-full bg-card border border-border rounded-lg px-2.5 py-1.5 text-xs text-foreground outline-none focus:border-violet-500"
                                 />
                               </div>
                             </div>
@@ -1268,7 +1268,7 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                           <Calculator size={18} />
                         </div>
                         <div>
-                          <h3 className="text-sm font-black text-white uppercase tracking-wide">
+                          <h3 className="text-sm font-black text-foreground uppercase tracking-wide">
                             Total Batch Budget Amount
                           </h3>
                           <p className="text-xs text-muted-foreground">
@@ -1277,7 +1277,7 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                         </div>
                       </div>
                       <div className="text-right">
-                        <div className="text-2xl font-black text-[#00ff88]">
+                        <div className="text-2xl font-black text-primary">
                           ${multiTotalBudget.toFixed(2)} <span className="text-xs font-semibold text-muted-foreground">USD</span>
                         </div>
                         <div className="text-xs font-bold text-muted-foreground">
@@ -1286,20 +1286,20 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-white/10 text-xs">
-                      <div className="bg-background/80 rounded-xl p-2.5 border border-white/5">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-border text-xs">
+                      <div className="bg-background/80 rounded-xl p-2.5 border border-border">
                         <span className="text-muted-foreground block text-[11px]">Tasks Count</span>
                         <span className="font-bold text-foreground">{multiAdaptedTasks.length} tasks</span>
                       </div>
-                      <div className="bg-background/80 rounded-xl p-2.5 border border-white/5">
+                      <div className="bg-background/80 rounded-xl p-2.5 border border-border">
                         <span className="text-muted-foreground block text-[11px]">Total Workers</span>
                         <span className="font-bold text-foreground">{multiTotalWorkers} completions</span>
                       </div>
-                      <div className="bg-background/80 rounded-xl p-2.5 border border-white/5">
+                      <div className="bg-background/80 rounded-xl p-2.5 border border-border">
                         <span className="text-muted-foreground block text-[11px]">Est. Pay Rate</span>
                         <span className="font-bold text-foreground">$0.70 / worker</span>
                       </div>
-                      <div className="bg-background/80 rounded-xl p-2.5 border border-white/5">
+                      <div className="bg-background/80 rounded-xl p-2.5 border border-border">
                         <span className="text-muted-foreground block text-[11px]">{walletLabel}</span>
                         <span className="font-bold text-foreground">${walletBalance.toFixed(2)}</span>
                       </div>
@@ -1363,7 +1363,7 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
             {/* Sidebar */}
             <aside className="space-y-4">
               {/* Wallet Card */}
-              <div className="rounded-3xl border border-white/5 bg-card p-5">
+              <div className="rounded-3xl border border-border bg-card p-5">
                 <div className="flex items-center gap-2 text-primary">
                   <Megaphone size={18} />
                   <span className="font-bold">{walletLabel}</span>
@@ -1394,21 +1394,21 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                 <div className="space-y-2 text-xs">
                   {postMode === "ai-multi" ? (
                     <>
-                      <div className="flex justify-between py-1 border-b border-white/5">
+                      <div className="flex justify-between py-1 border-b border-border">
                         <span className="text-muted-foreground">Mode:</span>
                         <span className="font-bold text-violet-400">AI Multi-Task Batch</span>
                       </div>
-                      <div className="flex justify-between py-1 border-b border-white/5">
+                      <div className="flex justify-between py-1 border-b border-border">
                         <span className="text-muted-foreground">Tasks:</span>
                         <span className="font-medium text-foreground">{multiAdaptedTasks.length} tasks</span>
                       </div>
-                      <div className="flex justify-between py-1 border-b border-white/5">
+                      <div className="flex justify-between py-1 border-b border-border">
                         <span className="text-muted-foreground">Total Workers:</span>
                         <span className="font-medium text-foreground">{multiTotalWorkers}</span>
                       </div>
                       <div className="flex justify-between py-1 font-bold text-sm">
-                        <span className="text-[#00ff88]">Batch Budget:</span>
-                        <span className="text-[#00ff88]">${multiTotalBudget.toFixed(2)} USD</span>
+                        <span className="text-primary">Batch Budget:</span>
+                        <span className="text-primary">${multiTotalBudget.toFixed(2)} USD</span>
                       </div>
                       <div className="flex justify-between py-1 text-[11px] text-muted-foreground">
                         <span>Remaining Wallet:</span>
@@ -1419,15 +1419,15 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
                     </>
                   ) : (
                     <>
-                      <div className="flex justify-between py-1 border-b border-white/5">
+                      <div className="flex justify-between py-1 border-b border-border">
                         <span className="text-muted-foreground">Task:</span>
                         <span className="font-medium text-foreground truncate max-w-[140px]">{form.taskType}</span>
                       </div>
-                      <div className="flex justify-between py-1 border-b border-white/5">
+                      <div className="flex justify-between py-1 border-b border-border">
                         <span className="text-muted-foreground">Rate:</span>
                         <span className="font-medium text-foreground">${costPerWorker.toFixed(2)} / completion</span>
                       </div>
-                      <div className="flex justify-between py-1 border-b border-white/5">
+                      <div className="flex justify-between py-1 border-b border-border">
                         <span className="text-muted-foreground">Workers:</span>
                         <span className="font-medium text-foreground">{workersCount}</span>
                       </div>
@@ -1447,7 +1447,7 @@ export default function PostTask({ initialItemType }: { initialItemType?: "task"
               </div>
 
               {/* How approval works */}
-              <div className="rounded-3xl border border-white/5 bg-card p-5">
+              <div className="rounded-3xl border border-border bg-card p-5">
                 <div className="flex items-center gap-2">
                   <Info size={17} className="text-primary" />
                   <span className="font-bold">How approval works</span>

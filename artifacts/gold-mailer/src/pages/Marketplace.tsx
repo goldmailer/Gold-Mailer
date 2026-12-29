@@ -74,7 +74,7 @@ function ApprovalBadge({ approvalType }: { approvalType?: "auto" | "manual" }) {
     );
   }
   return (
-    <span className="inline-flex items-center gap-0.5 rounded-md border border-[#00ff88]/30 bg-[#00ff88]/15 px-1.5 py-0.5 text-[10px] font-extrabold text-[#00ff88]">
+    <span className="inline-flex items-center gap-0.5 rounded-md border border-primary/30 bg-primary/15 px-1.5 py-0.5 text-[10px] font-extrabold text-primary">
       <Sparkles size={10} /> [Auto]
     </span>
   );
@@ -83,7 +83,7 @@ function ApprovalBadge({ approvalType }: { approvalType?: "auto" | "manual" }) {
 function StatusBadge({ status }: { status: string }) {
   if (status === "approved") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-[#00ff88]/15 px-2 py-0.5 text-[10px] font-bold text-[#00ff88]">
+      <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-bold text-primary">
         <CheckCircle2 size={11} /> Approved
       </span>
     );
@@ -98,7 +98,7 @@ function StatusBadge({ status }: { status: string }) {
   if (status === "submitted" || status === "under_review") {
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-black text-emerald-300 animate-pulse">
-        <CheckCircle2 size={11} className="text-[#00ff88]" /> Submitted
+        <CheckCircle2 size={11} className="text-primary" /> Submitted
       </span>
     );
   }
@@ -126,12 +126,12 @@ function TaskDetailsModal({
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-[#141414] border border-[#27272a] p-5 sm:p-6 shadow-2xl space-y-4"
+        className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-card border border-[#27272a] p-5 sm:p-6 shadow-2xl space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
         <button
           onClick={onClose}
-          className="absolute top-4 right-4 p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+          className="absolute top-4 right-4 p-1.5 rounded-full text-muted-foreground hover:text-foreground hover:bg-white/10 transition-colors cursor-pointer"
         >
           <X size={18} />
         </button>
@@ -142,19 +142,19 @@ function TaskDetailsModal({
             <img
               src={(task as any).creator_avatar || (task as any).creatorAvatar}
               alt=""
-              className="w-8 h-8 rounded-full object-cover border border-white/10"
+              className="w-8 h-8 rounded-full object-cover border border-border"
             />
           ) : (
-            <span className="w-8 h-8 rounded-full bg-zinc-800 flex items-center justify-center text-xs text-zinc-300">
+            <span className="w-8 h-8 rounded-full bg-zinc-800 flex items-center justify-center text-xs text-foreground">
               <UserIcon size={14} />
             </span>
           )}
           <div className="min-w-0">
-            <p className="text-xs font-bold text-white">
+            <p className="text-xs font-bold text-foreground">
               {(task as any).creator_username ? `@${(task as any).creator_username}` : ((task as any).creator_name || "Advertiser")}
             </p>
             <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#00ff88]/10 text-[#00ff88]">
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-primary/10 text-primary">
                 {task.taskType}
               </span>
               <ApprovalBadge approvalType={task.approvalType ?? task.approval_type} />
@@ -163,48 +163,48 @@ function TaskDetailsModal({
         </div>
 
         {/* Title & Reward */}
-        <div className="border-y border-[#242424] py-3 flex items-center justify-between gap-3">
+        <div className="border-y border-border py-3 flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="text-base font-extrabold text-white leading-snug">{task.title}</h2>
-            <p className="text-xs text-zinc-400 mt-0.5">
+            <h2 className="text-base font-extrabold text-foreground leading-snug">{task.title}</h2>
+            <p className="text-xs text-muted-foreground mt-0.5">
               {Math.max(0, task.workersNeeded - task.workersCompleted)} spots available
             </p>
           </div>
           <div className="text-right shrink-0">
-            <span className="text-lg font-black text-[#00ff88]">
+            <span className="text-lg font-black text-primary">
               ${Number(task.payPerTask || 0).toFixed(2)}
             </span>
-            <span className="text-[10px] text-zinc-500 block">per completion</span>
+            <span className="text-[10px] text-muted-foreground block">per completion</span>
           </div>
         </div>
 
         {/* Full Description & Instructions */}
         <div className="space-y-1.5">
-          <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-400">Task Instructions</h4>
-          <div className="rounded-xl bg-[#0c0c0c] border border-[#222222] p-3 text-xs text-zinc-300 leading-relaxed whitespace-pre-wrap">
+          <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Task Instructions</h4>
+          <div className="rounded-xl bg-background border border-border p-3 text-xs text-foreground leading-relaxed whitespace-pre-wrap">
             {task.description || "Follow the instructions and submit your proof screenshot."}
           </div>
         </div>
 
         {/* Verification & Timer Notice */}
-        <div className="flex items-center gap-2 p-2.5 rounded-xl bg-white/5 border border-white/10 text-xs text-zinc-400">
-          <Clock3 size={14} className="text-[#00ff88] shrink-0" />
+        <div className="flex items-center gap-2 p-2.5 rounded-xl bg-white/5 border border-border text-xs text-muted-foreground">
+          <Clock3 size={14} className="text-primary shrink-0" />
           <span>Timer: 30s review & unedited screenshot proof required upon completion.</span>
         </div>
 
         {/* Comments Section */}
-        <div className="pt-2 border-t border-[#222222]">
+        <div className="pt-2 border-t border-border">
           <TaskComments taskId={task.id} initialCount={Number((task as any).comments_count || 0)} />
         </div>
 
         {/* Primary Earn Action */}
-        <div className="pt-3 border-t border-[#242424] flex gap-2">
+        <div className="pt-3 border-t border-border flex gap-2">
           <Button
             onClick={() => {
               onClose();
               onStartTask(task);
             }}
-            className="w-full bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77] h-9 text-xs rounded-xl shadow-md cursor-pointer flex items-center justify-center gap-1.5"
+            className="w-full bg-primary hover:bg-sky-600 text-primary-foreground font-extrabold hover:bg-sky-600 h-9 text-xs rounded-xl shadow-md cursor-pointer flex items-center justify-center gap-1.5"
           >
             <span>{isMicrojob ? "Start Microjob" : "Start Task"} · Earn ${Number(task.payPerTask || 0).toFixed(2)}</span>
             <ExternalLink size={13} />
@@ -389,30 +389,30 @@ function SubmissionModal({
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-lg rounded-2xl bg-[#141414] border border-[#27272a] p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
+        className="relative w-full max-w-lg rounded-2xl bg-card border border-[#27272a] p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <button
           onClick={onClose}
-          className="absolute top-4 right-4 p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition-colors"
+          className="absolute top-4 right-4 p-1.5 rounded-full text-muted-foreground hover:text-foreground hover:bg-white/10 transition-colors"
         >
           <X size={18} />
         </button>
 
         <div>
-          <span className="text-[10px] font-bold uppercase tracking-wider text-[#00ff88]">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-primary">
             Submit Proof
           </span>
-          <h2 className="text-base font-bold text-white mt-1 leading-snug">{task.title}</h2>
-          <p className="text-xs text-zinc-400 mt-0.5">
-            Earn <strong className="text-[#00ff88]">${task.payPerTask.toFixed(2)}</strong> upon approval
+          <h2 className="text-base font-bold text-foreground mt-1 leading-snug">{task.title}</h2>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Earn <strong className="text-primary">${task.payPerTask.toFixed(2)}</strong> upon approval
           </p>
         </div>
 
         {aiRejection && (
           <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 space-y-1.5 text-xs text-red-200">
             <p className="font-bold text-red-300">Previous Submission Rejected</p>
-            <p className="text-[11px] text-zinc-300 leading-snug">{aiRejection.reason}</p>
+            <p className="text-[11px] text-foreground leading-snug">{aiRejection.reason}</p>
             {aiRejection.canRetry && (
               <p className="text-[11px] text-amber-300 font-semibold">
                 You have {aiRejection.retriesRemaining} retry remaining. Upload a clean, unedited screenshot.
@@ -423,7 +423,7 @@ function SubmissionModal({
 
         {/* Username used */}
         <div className="space-y-1">
-          <label className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+          <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
             Your Username / Handle Used
           </label>
           <input
@@ -431,17 +431,17 @@ function SubmissionModal({
             value={submittedUsername}
             onChange={(e) => setSubmittedUsername(e.target.value)}
             placeholder="@yourhandle or account name"
-            className="w-full rounded-xl bg-[#0a0a0a] border border-[#27272a] p-2.5 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-[#00ff88]"
+            className="w-full rounded-xl bg-background border border-[#27272a] p-2.5 text-xs text-foreground placeholder-zinc-600 focus:outline-none focus:border-primary"
           />
         </div>
 
         {/* FIX 5: Dynamic Upload Boxes based on required proofs */}
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <label className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+            <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
               Upload Proofs ({requiredProofsCount} Required)
             </label>
-            <span className="text-[10px] font-bold text-[#00ff88] bg-[#00ff88]/10 px-2 py-0.5 rounded-full border border-[#00ff88]/30">
+            <span className="text-[10px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full border border-primary/30">
               {proofItems.filter(p => Boolean(p.image_url)).length} of {requiredProofsCount} uploaded
             </span>
           </div>
@@ -449,13 +449,13 @@ function SubmissionModal({
           {proofItems.slice(0, requiredProofsCount).map((item, idx) => {
             const reqLabel = proofReqLabels[idx] || `Screenshot proof ${idx + 1}`;
             return (
-              <div key={idx} className="rounded-2xl border border-[#27272a] bg-[#0a0a0a] p-3.5 space-y-2">
+              <div key={idx} className="rounded-2xl border border-[#27272a] bg-background p-3.5 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-white flex items-center gap-1.5">
-                    <span className="w-5 h-5 rounded-full bg-[#00ff88]/20 text-[#00ff88] flex items-center justify-center text-[10px] font-black">
+                  <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                    <span className="w-5 h-5 rounded-full bg-primary/20 text-primary flex items-center justify-center text-[10px] font-black">
                       {idx + 1}
                     </span>
-                    Upload Proof {idx + 1}: <span className="text-zinc-300 font-normal">{reqLabel}</span>
+                    Upload Proof {idx + 1}: <span className="text-foreground font-normal">{reqLabel}</span>
                   </span>
                   {item.image_url && (
                     <span className="text-[10px] font-bold text-emerald-400 flex items-center gap-1">
@@ -474,7 +474,7 @@ function SubmissionModal({
 
                 <div
                   onClick={() => document.getElementById(`proof-upload-input-${idx}`)?.click()}
-                  className="rounded-xl border-2 border-dashed border-[#27272a] hover:border-[#00ff88]/50 p-3 text-center cursor-pointer bg-[#121212] transition-colors"
+                  className="rounded-xl border-2 border-dashed border-[#27272a] hover:border-primary/50 p-3 text-center cursor-pointer bg-card transition-colors"
                 >
                   {item.preview ? (
                     <div className="space-y-1">
@@ -483,13 +483,13 @@ function SubmissionModal({
                         alt={`Proof ${idx + 1}`}
                         className="max-h-28 mx-auto rounded-lg object-contain border border-[#27272a]"
                       />
-                      <p className="text-[10px] text-zinc-400">Click to change screenshot</p>
+                      <p className="text-[10px] text-muted-foreground">Click to change screenshot</p>
                     </div>
                   ) : (
                     <div className="space-y-1 py-1">
-                      <Upload size={18} className="mx-auto text-zinc-500" />
-                      <p className="text-xs font-semibold text-zinc-300">Click to select Proof {idx + 1} screenshot</p>
-                      <p className="text-[10px] text-zinc-500">{reqLabel}</p>
+                      <Upload size={18} className="mx-auto text-muted-foreground" />
+                      <p className="text-xs font-semibold text-foreground">Click to select Proof {idx + 1} screenshot</p>
+                      <p className="text-[10px] text-muted-foreground">{reqLabel}</p>
                     </div>
                   )}
                 </div>
@@ -503,7 +503,7 @@ function SubmissionModal({
                     setProofItems(updated);
                   }}
                   placeholder={`Optional notes or link for Proof ${idx + 1}...`}
-                  className="w-full rounded-xl bg-[#141414] border border-[#27272a] p-2 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-[#00ff88]"
+                  className="w-full rounded-xl bg-card border border-[#27272a] p-2 text-xs text-foreground placeholder-zinc-600 focus:outline-none focus:border-primary"
                 />
               </div>
             );
@@ -515,7 +515,7 @@ function SubmissionModal({
             type="button"
             variant="outline"
             onClick={onClose}
-            className="flex-1 border-[#27272a] bg-transparent text-white hover:bg-white/5 text-xs h-9 rounded-xl"
+            className="flex-1 border-[#27272a] bg-transparent text-foreground hover:bg-white/5 text-xs h-9 rounded-xl"
           >
             Cancel
           </Button>
@@ -523,7 +523,7 @@ function SubmissionModal({
             type="button"
             disabled={mutation.isPending || !allProofsUploaded || !submittedUsername.trim()}
             onClick={() => mutation.mutate()}
-            className="flex-1 bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77] text-xs h-9 rounded-xl shadow-md cursor-pointer disabled:opacity-50"
+            className="flex-1 bg-primary hover:bg-sky-600 text-primary-foreground font-extrabold hover:bg-sky-600 text-xs h-9 rounded-xl shadow-md cursor-pointer disabled:opacity-50"
           >
             {mutation.isPending
               ? "Submitting..."
@@ -686,7 +686,7 @@ export default function Marketplace({ feedType: propFeedType }: { feedType?: "ta
   };
 
   return (
-    <div className="min-h-screen bg-[#0a0a0a] text-white selection:bg-[#00ff88] selection:text-black">
+    <div className="min-h-screen bg-background text-foreground selection:bg-primary selection:text-primary-foreground">
       <Sidebar />
 
       {/* Screenshot Preview Modal for History */}
@@ -699,7 +699,7 @@ export default function Marketplace({ feedType: propFeedType }: { feedType?: "ta
             <img
               src={previewImage}
               alt="Proof screenshot"
-              className="max-h-[85vh] max-w-full mx-auto rounded-2xl border border-[#262626] object-contain shadow-2xl"
+              className="max-h-[85vh] max-w-full mx-auto rounded-2xl border border-border object-contain shadow-2xl"
             />
             <button
               onClick={() => setPreviewImage(null)}
@@ -738,7 +738,7 @@ export default function Marketplace({ feedType: propFeedType }: { feedType?: "ta
         />
       )}
 
-      <main className="px-3 pb-16 pt-18 sm:ml-16 sm:px-6">
+      <main className="px-3 pb-28 pt-20 sm:px-6">
         <div className="mx-auto max-w-5xl">
           <CreatePostModal isOpen={isCreateModalOpen} onClose={() => setIsCreateModalOpen(false)} />
 
@@ -767,14 +767,14 @@ export default function Marketplace({ feedType: propFeedType }: { feedType?: "ta
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center mb-4">
             <div>
               <div className="flex items-center gap-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#00ff88]">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-primary">
                   {isMicrojob ? "⚡ Quick-Fire" : "📋 Earn Online"}
                 </span>
-                <span className="text-[9px] uppercase font-bold px-1.5 py-0.2 rounded-full bg-white/10 text-zinc-300">
+                <span className="text-[9px] uppercase font-bold px-1.5 py-0.2 rounded-full bg-white/10 text-foreground">
                   {isMicrojob ? "Microjobs" : "Tasks"}
                 </span>
               </div>
-              <h1 className="text-xl sm:text-2xl font-black tracking-tight text-white mt-0.5">
+              <h1 className="text-xl sm:text-2xl font-black tracking-tight text-foreground mt-0.5">
                 {isMicrojob ? "Microjobs Feed" : "Tasks Feed"}
               </h1>
             </div>
@@ -785,14 +785,14 @@ export default function Marketplace({ feedType: propFeedType }: { feedType?: "ta
               {(isAdvertiser || user?.isAdmin) ? (
                 <>
                   <Link href="/my-tasks">
-                    <Button variant="outline" size="sm" className="border-[#262626] bg-[#141414] text-white hover:border-[#00ff88]/50 text-xs h-8 rounded-lg gap-1.5">
-                      <BriefcaseBusiness size={13} className="text-[#00ff88]" /> Campaigns
+                    <Button variant="outline" size="sm" className="border-border bg-card text-foreground hover:border-primary/50 text-xs h-8 rounded-lg gap-1.5">
+                      <BriefcaseBusiness size={13} className="text-primary" /> Campaigns
                     </Button>
                   </Link>
                   <Button
                     size="sm"
                     onClick={() => setIsCreateModalOpen(true)}
-                    className="bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77] text-xs h-8 rounded-lg gap-1 cursor-pointer shadow-sm shadow-[#00ff88]/20"
+                    className="bg-primary hover:bg-sky-600 text-primary-foreground font-extrabold hover:bg-sky-600 text-xs h-8 rounded-lg gap-1 cursor-pointer shadow-sm shadow-primary/20"
                   >
                     <Plus size={14} /> Create Post
                   </Button>
@@ -804,13 +804,13 @@ export default function Marketplace({ feedType: propFeedType }: { feedType?: "ta
           {/* Feed Switcher (Tasks vs Microjobs) & Available vs History */}
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             {/* Primary Mode: Tasks vs Microjobs Switcher */}
-            <div className="flex gap-1 bg-[#141414] p-1 rounded-xl border border-[#242424]">
+            <div className="flex gap-1 bg-card p-1 rounded-xl border border-border">
               <Link href="/tasks">
                 <button
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                     !isMicrojob
-                      ? "bg-[#00ff88] text-black shadow-sm"
-                      : "text-[#888888] hover:text-white"
+                      ? "bg-primary hover:bg-sky-600 text-primary-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   <ListTodo size={13} /> Tasks
@@ -821,7 +821,7 @@ export default function Marketplace({ feedType: propFeedType }: { feedType?: "ta
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                     isMicrojob
                       ? "bg-amber-400 text-black shadow-sm"
-                      : "text-[#888888] hover:text-white"
+                      : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   <Zap size={13} /> Microjobs
@@ -830,13 +830,13 @@ export default function Marketplace({ feedType: propFeedType }: { feedType?: "ta
             </div>
 
             {/* Sub-view: Available vs History */}
-            <div className="flex gap-1 bg-[#141414] p-1 rounded-xl border border-[#242424]">
+            <div className="flex gap-1 bg-card p-1 rounded-xl border border-border">
               <button
                 onClick={() => setActiveTab("options")}
                 className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                   activeTab === "options"
-                    ? "bg-white/15 text-white"
-                    : "text-zinc-500 hover:text-zinc-300"
+                    ? "bg-white/15 text-foreground"
+                    : "text-muted-foreground hover:text-foreground"
                 }`}
               >
                 Available ({availableTasks.length})
@@ -845,8 +845,8 @@ export default function Marketplace({ feedType: propFeedType }: { feedType?: "ta
                 onClick={() => setActiveTab("history")}
                 className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                   activeTab === "history"
-                    ? "bg-white/15 text-white"
-                    : "text-zinc-500 hover:text-zinc-300"
+                    ? "bg-white/15 text-foreground"
+                    : "text-muted-foreground hover:text-foreground"
                 }`}
               >
                 <History size={12} /> History ({userSubmissions.length})
@@ -858,20 +858,20 @@ export default function Marketplace({ feedType: propFeedType }: { feedType?: "ta
           {activeTab === "options" && (
             <div className="space-y-3">
               {/* Compact Search & Filter Bar */}
-              <div className="flex flex-col gap-2 rounded-xl border border-[#242424] bg-[#141414] p-2 sm:flex-row">
-                <div className="flex flex-1 items-center gap-2 rounded-lg bg-[#0a0a0a] px-2.5">
-                  <Search size={14} className="text-[#888888]" />
+              <div className="flex flex-col gap-2 rounded-xl border border-border bg-card p-2 sm:flex-row">
+                <div className="flex flex-1 items-center gap-2 rounded-lg bg-background px-2.5">
+                  <Search size={14} className="text-muted-foreground" />
                   <input
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
                     placeholder="Search tasks..."
-                    className="w-full bg-transparent py-2 text-xs text-white placeholder:text-zinc-600 outline-none"
+                    className="w-full bg-transparent py-2 text-xs text-foreground placeholder:text-zinc-600 outline-none"
                   />
                 </div>
                 <select
                   value={type}
                   onChange={(event) => setType(event.target.value)}
-                  className="rounded-lg border border-[#262626] bg-[#0a0a0a] px-2.5 py-2 text-xs text-white outline-none sm:w-56"
+                  className="rounded-lg border border-border bg-background px-2.5 py-2 text-xs text-foreground outline-none sm:w-56"
                 >
                   <option value="">All task types</option>
                   {taskTypes.map((taskType) => (
@@ -886,35 +886,35 @@ export default function Marketplace({ feedType: propFeedType }: { feedType?: "ta
               {tasksLoading ? (
                 <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                   {[1, 2, 3, 4, 5, 6].map((item) => (
-                    <div key={item} className="h-32 animate-pulse rounded-2xl border border-[#242424] bg-[#141414]" />
+                    <div key={item} className="h-32 animate-pulse rounded-2xl border border-border bg-card" />
                   ))}
                 </div>
               ) : tasksError ? (
                 <div className="rounded-2xl border border-red-500/20 bg-red-500/5 p-6 text-center">
                   <AlertCircle className="mx-auto text-red-400 mb-1.5" size={24} />
-                  <p className="font-bold text-sm text-white">Could not load tasks</p>
+                  <p className="font-bold text-sm text-foreground">Could not load tasks</p>
                   <Button
                     onClick={() => {
                       refetchTasks();
                       refetchSubmissions();
                     }}
-                    className="mt-3 bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77] h-8 text-xs rounded-lg"
+                    className="mt-3 bg-primary hover:bg-sky-600 text-primary-foreground font-extrabold hover:bg-sky-600 h-8 text-xs rounded-lg"
                     size="sm"
                   >
                     Retry
                   </Button>
                 </div>
               ) : availableTasks.length === 0 ? (
-                <div className="rounded-2xl border border-[#242424] bg-[#141414] p-8 text-center space-y-2">
-                  <div className="w-10 h-10 rounded-full bg-[#00ff88]/10 text-[#00ff88] flex items-center justify-center mx-auto">
+                <div className="rounded-2xl border border-border bg-card p-8 text-center space-y-2">
+                  <div className="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center mx-auto">
                     <CheckCircle2 size={20} />
                   </div>
-                  <h2 className="text-base font-bold text-white">
+                  <h2 className="text-base font-bold text-foreground">
                     {userSubmissions.length > 0
                       ? "All Active Tasks Performed!"
                       : "No Tasks Available Right Now"}
                   </h2>
-                  <p className="text-xs text-[#888888] max-w-sm mx-auto">
+                  <p className="text-xs text-muted-foreground max-w-sm mx-auto">
                     {userSubmissions.length > 0
                       ? "You have completed all open tasks. View your history below."
                       : "Check back shortly for new advertiser tasks."}
@@ -922,7 +922,7 @@ export default function Marketplace({ feedType: propFeedType }: { feedType?: "ta
                   {userSubmissions.length > 0 && (
                     <Button
                       onClick={() => setActiveTab("history")}
-                      className="mt-2 bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77] h-8 text-xs rounded-lg"
+                      className="mt-2 bg-primary hover:bg-sky-600 text-primary-foreground font-extrabold hover:bg-sky-600 h-8 text-xs rounded-lg"
                     >
                       View Tasks History ({userSubmissions.length})
                     </Button>
@@ -933,7 +933,7 @@ export default function Marketplace({ feedType: propFeedType }: { feedType?: "ta
                   {availableTasks.map((task) => (
                     <article
                       key={task.id}
-                      className="flex flex-col justify-between rounded-2xl border border-[#242424] bg-[#141414] p-3 sm:p-3.5 transition hover:border-[#00ff88]/40 shadow-sm"
+                      className="flex flex-col justify-between rounded-2xl border border-border bg-card p-3 sm:p-3.5 transition hover:border-primary/40 shadow-sm"
                     >
                       <div>
                         {/* Card Top: Creator Header & 3-dots Option Menu */}
@@ -941,24 +941,24 @@ export default function Marketplace({ feedType: propFeedType }: { feedType?: "ta
                           <div className="flex items-center gap-1.5 min-w-0">
                             <Link
                               href={`/profile/${task.creatorId || (task as any).creator_id || ""}`}
-                              className="flex items-center gap-1.5 hover:text-[#00ff88] transition-colors group min-w-0"
+                              className="flex items-center gap-1.5 hover:text-primary transition-colors group min-w-0"
                             >
                               {(task as any).creator_avatar || (task as any).creatorAvatar ? (
                                 <img
                                   src={(task as any).creator_avatar || (task as any).creatorAvatar}
                                   alt=""
-                                  className="w-5 h-5 rounded-full object-cover border border-white/10 shrink-0"
+                                  className="w-5 h-5 rounded-full object-cover border border-border shrink-0"
                                 />
                               ) : (
-                                <span className="w-5 h-5 rounded-full bg-zinc-800 flex items-center justify-center text-[9px] text-zinc-300 shrink-0">
+                                <span className="w-5 h-5 rounded-full bg-zinc-800 flex items-center justify-center text-[9px] text-foreground shrink-0">
                                   <UserIcon size={10} />
                                 </span>
                               )}
-                              <span className="font-semibold text-xs text-zinc-300 group-hover:text-white transition-colors truncate">
+                              <span className="font-semibold text-xs text-foreground group-hover:text-foreground transition-colors truncate">
                                 {(task as any).creator_username ? `@${(task as any).creator_username}` : ((task as any).creator_name || "Advertiser")}
                               </span>
                             </Link>
-                            <span className="text-[10px] font-bold text-zinc-400 bg-white/5 px-1.5 py-0.5 rounded-full shrink-0 truncate max-w-[90px]">
+                            <span className="text-[10px] font-bold text-muted-foreground bg-white/5 px-1.5 py-0.5 rounded-full shrink-0 truncate max-w-[90px]">
                               {task.taskType}
                             </span>
                           </div>
@@ -980,20 +980,20 @@ export default function Marketplace({ feedType: propFeedType }: { feedType?: "ta
                         {/* Title */}
                         <h3
                           onClick={() => setDetailsTask(task)}
-                          className="text-xs sm:text-sm font-bold text-white line-clamp-1 hover:text-[#00ff88] cursor-pointer transition-colors"
+                          className="text-xs sm:text-sm font-bold text-foreground line-clamp-1 hover:text-primary cursor-pointer transition-colors"
                           title={task.title}
                         >
                           {task.title}
                         </h3>
 
                         {/* Description: show only 2 lines with "...more" */}
-                        <p className="mt-1 text-[11px] text-[#888888] leading-snug line-clamp-2">
+                        <p className="mt-1 text-[11px] text-muted-foreground leading-snug line-clamp-2">
                           {task.description}
                           {task.description && task.description.length > 50 && (
                             <button
                               type="button"
                               onClick={() => setDetailsTask(task)}
-                              className="text-zinc-400 hover:text-[#00ff88] font-bold ml-1 inline cursor-pointer"
+                              className="text-muted-foreground hover:text-primary font-bold ml-1 inline cursor-pointer"
                             >
                               ...more
                             </button>
@@ -1002,16 +1002,16 @@ export default function Marketplace({ feedType: propFeedType }: { feedType?: "ta
                       </div>
 
                       {/* Card Bottom: ONLY PRIMARY BUTTON (Earn) outside + Spots */}
-                      <div className="mt-2.5 pt-2 border-t border-[#222222] flex items-center justify-between gap-2">
+                      <div className="mt-2.5 pt-2 border-t border-border flex items-center justify-between gap-2">
                         <button
                           type="button"
                           onClick={() => handleStartTask(task)}
-                          className="h-7 px-3 rounded-full bg-[#00ff88] hover:bg-[#00dd77] text-black font-black text-xs transition-transform active:scale-95 cursor-pointer flex items-center gap-1 shadow-sm shadow-[#00ff88]/20"
+                          className="h-7 px-3 rounded-full bg-primary hover:bg-sky-600 text-primary-foreground font-black text-xs transition-transform active:scale-95 cursor-pointer flex items-center gap-1 shadow-sm shadow-primary/20"
                         >
                           <span>Earn ${Number(task.payPerTask || 0).toFixed(2)}</span>
                         </button>
 
-                        <span className="text-[10px] text-zinc-500 font-medium shrink-0">
+                        <span className="text-[10px] text-muted-foreground font-medium shrink-0">
                           {Math.max(0, task.workersNeeded - task.workersCompleted)} spots
                         </span>
                       </div>
@@ -1027,20 +1027,20 @@ export default function Marketplace({ feedType: propFeedType }: { feedType?: "ta
             <div className="space-y-2.5">
               {submissionsLoading ? (
                 [1, 2, 3].map((i) => (
-                  <div key={i} className="h-20 rounded-2xl border border-[#242424] bg-[#141414] animate-pulse" />
+                  <div key={i} className="h-20 rounded-2xl border border-border bg-card animate-pulse" />
                 ))
               ) : userSubmissions.length === 0 ? (
-                <div className="rounded-2xl border border-[#242424] bg-[#141414] p-8 text-center space-y-2">
-                  <div className="w-10 h-10 rounded-full bg-zinc-800 text-zinc-400 flex items-center justify-center mx-auto">
+                <div className="rounded-2xl border border-border bg-card p-8 text-center space-y-2">
+                  <div className="w-10 h-10 rounded-full bg-zinc-800 text-muted-foreground flex items-center justify-center mx-auto">
                     <History size={20} />
                   </div>
-                  <h2 className="text-base font-bold text-white">No Tasks History Yet</h2>
-                  <p className="text-xs text-[#888888] max-w-sm mx-auto">
+                  <h2 className="text-base font-bold text-foreground">No Tasks History Yet</h2>
+                  <p className="text-xs text-muted-foreground max-w-sm mx-auto">
                     When you complete a task, your proof status and rewards will be tracked here.
                   </p>
                   <Button
                     onClick={() => setActiveTab("options")}
-                    className="mt-2 bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77] h-8 text-xs rounded-lg"
+                    className="mt-2 bg-primary hover:bg-sky-600 text-primary-foreground font-extrabold hover:bg-sky-600 h-8 text-xs rounded-lg"
                   >
                     Browse Tasks
                   </Button>
@@ -1049,17 +1049,17 @@ export default function Marketplace({ feedType: propFeedType }: { feedType?: "ta
                 userSubmissions.map((sub) => (
                   <article
                     key={sub.id}
-                    className="rounded-2xl border border-[#242424] bg-[#141414] p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    className="rounded-2xl border border-border bg-card p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
                     <div className="space-y-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="rounded-full bg-[#00ff88]/10 px-2 py-0.5 text-[10px] font-bold text-[#00ff88]">
+                        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary">
                           {sub.taskType || "Task"}
                         </span>
                         <StatusBadge status={sub.status} />
                       </div>
-                      <h3 className="text-xs sm:text-sm font-bold text-white truncate">{sub.title}</h3>
-                      <p className="text-[11px] text-zinc-400 line-clamp-1">{sub.proofText}</p>
+                      <h3 className="text-xs sm:text-sm font-bold text-foreground truncate">{sub.title}</h3>
+                      <p className="text-[11px] text-muted-foreground line-clamp-1">{sub.proofText}</p>
                       {sub.status === "rejected" && (
                         <div className="mt-1.5 rounded-lg border border-red-500/20 bg-red-500/10 p-2 text-xs text-red-200 space-y-1">
                           {sub.aiReason && (
@@ -1068,7 +1068,7 @@ export default function Marketplace({ feedType: propFeedType }: { feedType?: "ta
                             </p>
                           )}
                           <div className="flex items-center justify-between gap-2 pt-1 border-t border-red-500/20">
-                            <span className="text-[10px] text-zinc-300 font-semibold">
+                            <span className="text-[10px] text-foreground font-semibold">
                               {Number(sub.retryCount ?? 0) >= 2
                                 ? "No retries remaining"
                                 : `${2 - Number(sub.retryCount ?? 0)} retries remaining`}
@@ -1090,7 +1090,7 @@ export default function Marketplace({ feedType: propFeedType }: { feedType?: "ta
                                   setSelected(t);
                                   setSelectedSubmission(sub);
                                 }}
-                                className="h-6 px-2.5 text-[11px] bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77] gap-1 rounded-md"
+                                className="h-6 px-2.5 text-[11px] bg-primary hover:bg-sky-600 text-primary-foreground font-extrabold hover:bg-sky-600 gap-1 rounded-md"
                               >
                                 <RotateCcw size={10} /> Retry Task
                               </Button>
@@ -1098,19 +1098,19 @@ export default function Marketplace({ feedType: propFeedType }: { feedType?: "ta
                           </div>
                         </div>
                       )}
-                      <p className="text-[10px] text-zinc-500">
+                      <p className="text-[10px] text-muted-foreground">
                         {new Date(sub.createdAt).toLocaleDateString()}
                       </p>
                     </div>
                     <div className="flex items-center gap-2.5 shrink-0 sm:flex-col sm:items-end">
-                      <p className={`text-sm font-black ${sub.status === "approved" ? "text-[#00ff88]" : "text-white"}`}>
+                      <p className={`text-sm font-black ${sub.status === "approved" ? "text-primary" : "text-foreground"}`}>
                         {sub.status === "approved" ? "+" : ""}${Number(sub.amount || 0).toFixed(2)}
                       </p>
                       {sub.proofUrl && (
                         <button
                           type="button"
                           onClick={() => setPreviewImage(sub.proofUrl)}
-                          className="inline-flex items-center gap-1 text-[11px] font-bold text-[#00ff88] hover:underline cursor-pointer"
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-primary hover:underline cursor-pointer"
                         >
                           <Eye size={11} /> Proof
                         </button>

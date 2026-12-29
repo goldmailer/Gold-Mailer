@@ -58,7 +58,7 @@ export default function Freelancers() {
             </p>
           </div>
           <Link
-            href="/register-freelancer"
+            href="/freelancer/setup"
             className="inline-flex items-center justify-center rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 whitespace-nowrap"
           >
             Register Freelancer Profile
@@ -180,7 +180,7 @@ export default function Freelancers() {
               Only real registered freelancer profiles appear here. Adjust your filters or create your freelancer profile now.
             </p>
             <Link
-              href="/register-freelancer"
+              href="/freelancer/setup"
               className="mt-4 inline-flex items-center rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:opacity-90"
             >
               Create Freelancer Profile

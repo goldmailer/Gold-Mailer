@@ -49,9 +49,9 @@ const TYPE_CONFIG: Record<
   deposit_declined: { icon: XCircle, color: "text-red-400", bg: "bg-red-400/10 border-red-400/20" },
   withdrawal_approved: { icon: ArrowUpCircle, color: "text-green-400", bg: "bg-green-400/10 border-green-400/20" },
   withdrawal_declined: { icon: XCircle, color: "text-red-400", bg: "bg-red-400/10 border-red-400/20" },
-  new_task: { icon: Zap, color: "text-[#00ff88]", bg: "bg-[#00ff88]/10 border-[#00ff88]/20" },
+  new_task: { icon: Zap, color: "text-primary", bg: "bg-primary/10 border-primary/20" },
   task_reminder: { icon: BellRing, color: "text-amber-400", bg: "bg-amber-400/10 border-amber-400/20" },
-  support: { icon: Mail, color: "text-[#00ff88]", bg: "bg-[#00ff88]/10 border-[#00ff88]/20" },
+  support: { icon: Mail, color: "text-primary", bg: "bg-primary/10 border-primary/20" },
 };
 
 function timeAgo(ts: number) {
@@ -184,7 +184,7 @@ export function NotificationBell() {
       <button
         onClick={handleOpen}
         data-testid="button-notification-bell"
-        className="relative w-9 h-9 rounded-xl bg-[#141414] border border-[#262626] flex items-center justify-center hover:border-primary/50 hover:bg-[#1a1a1a] transition-all shadow-sm"
+        className="relative w-9 h-9 rounded-xl bg-card border border-border flex items-center justify-center hover:border-primary/50 hover:bg-muted transition-all shadow-sm"
         aria-label="Notifications"
         title="View Notifications"
       >
@@ -197,11 +197,11 @@ export function NotificationBell() {
       </button>
 
       {open && (
-        <div className="absolute right-0 sm:right-auto sm:left-0 top-12 w-80 sm:w-96 bg-[#121212] border border-[#262626] rounded-2xl shadow-2xl z-50 overflow-hidden backdrop-blur-md">
-          <div className="flex items-center justify-between px-4 py-3 border-b border-[#222222] bg-[#161616]">
+        <div className="absolute right-0 sm:right-auto sm:left-0 top-12 w-80 sm:w-96 bg-card border border-border rounded-2xl shadow-2xl z-50 overflow-hidden backdrop-blur-md">
+          <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-muted">
             <div className="flex items-center gap-2">
               <Bell size={15} className="text-primary" />
-              <p className="font-bold text-sm text-white">Notifications</p>
+              <p className="font-bold text-sm text-foreground">Notifications</p>
               {unreadCount > 0 && (
                 <span className="bg-primary/20 text-primary text-[10px] font-bold px-2 py-0.5 rounded-full border border-primary/30">
                   {unreadCount} new
@@ -221,10 +221,10 @@ export function NotificationBell() {
           <div className="max-h-96 overflow-y-auto divide-y divide-[#222222]">
             {/* Browser Push Notification Opt-in Banner */}
             {pushPerm === "default" ? (
-              <div className="p-3 bg-gradient-to-r from-[#00ff88]/10 to-emerald-950/40 border-b border-[#00ff88]/20 flex items-center justify-between gap-2">
+              <div className="p-3 bg-gradient-to-r from-sky-400/10 to-emerald-950/40 border-b border-primary/20 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <BellRing size={15} className="text-[#00ff88] shrink-0" />
-                  <p className="text-[11px] text-zinc-200">
+                  <BellRing size={15} className="text-primary shrink-0" />
+                  <p className="text-[11px] text-foreground">
                     Enable instant PayGigs push alerts for new tasks, surveys &amp; payouts
                   </p>
                 </div>
@@ -237,14 +237,14 @@ export function NotificationBell() {
                     setPushPerm(res.permission);
                     setPushBusy(false);
                   }}
-                  className="px-2.5 py-1 text-[10px] bg-[#00ff88] hover:bg-[#00dd77] text-black font-black rounded-lg transition shrink-0 cursor-pointer shadow-sm"
+                  className="px-2.5 py-1 text-[10px] bg-primary hover:bg-sky-600 text-primary-foreground font-black rounded-lg transition shrink-0 cursor-pointer shadow-sm"
                 >
                   {pushBusy ? "Enabling..." : "Enable Push"}
                 </button>
               </div>
             ) : pushPerm === "granted" ? (
-              <div className="px-3.5 py-2 bg-[#00ff88]/5 border-b border-[#00ff88]/15 flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-[#00ff88] flex items-center gap-1.5">
+              <div className="px-3.5 py-2 bg-primary/5 border-b border-primary/15 flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-primary flex items-center gap-1.5">
                   <BellRing size={12} /> PayGigs Push Active
                 </span>
                 <button
@@ -256,7 +256,7 @@ export function NotificationBell() {
                     await sendTestTaskNestPush();
                     setPushBusy(false);
                   }}
-                  className="text-[10px] font-bold text-zinc-300 hover:text-[#00ff88] underline cursor-pointer"
+                  className="text-[10px] font-bold text-foreground hover:text-primary underline cursor-pointer"
                 >
                   {pushBusy ? "Sending..." : "Test Push"}
                 </button>
@@ -274,7 +274,7 @@ export function NotificationBell() {
                       <p className="text-xs font-black text-amber-300">Action Required: Verify Account</p>
                       <ChevronRight size={14} className="text-amber-400 shrink-0" />
                     </div>
-                    <p className="text-[11px] text-zinc-300 leading-snug mt-0.5">
+                    <p className="text-[11px] text-foreground leading-snug mt-0.5">
                       Please enter your 6-digit code to activate task rewards and withdrawals.
                     </p>
                     <span className="inline-block mt-1 text-[10px] text-amber-400 font-bold underline">
@@ -318,7 +318,7 @@ export function NotificationBell() {
                       <div className="flex items-center justify-between gap-2">
                         <p
                           className={`text-xs font-bold truncate ${
-                            !n.read ? "text-white" : "text-zinc-300"
+                            !n.read ? "text-foreground" : "text-foreground"
                           }`}
                         >
                           {n.title}
@@ -327,10 +327,10 @@ export function NotificationBell() {
                           <span className="w-2 h-2 rounded-full bg-primary shrink-0" />
                         )}
                       </div>
-                      <p className="text-xs text-zinc-400 leading-relaxed mt-0.5 break-words">
+                      <p className="text-xs text-muted-foreground leading-relaxed mt-0.5 break-words">
                         {n.body}
                       </p>
-                      <p className="text-[10px] text-zinc-500 mt-1">{timeAgo(n.timestamp)}</p>
+                      <p className="text-[10px] text-muted-foreground mt-1">{timeAgo(n.timestamp)}</p>
                     </div>
                   </div>
                 );

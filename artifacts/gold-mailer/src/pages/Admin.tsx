@@ -477,7 +477,7 @@ export default function Admin() {
       setMonetagResult(data);
       toast({
         title: "Monetag MCP Success",
-        description: data.message || `Action ${action} completed for tasknest.name.ng (ID 3506554)`,
+        description: data.message || `Action ${action} completed for paygigs.online (ID 3506554)`,
       });
       refetchAdTags();
     } catch (err: any) {
@@ -688,7 +688,7 @@ export default function Admin() {
     setAppetizeMeta(
       d.publicKey
         ? {
-            appName: d.appName || "Task Nest - Earn by Completing",
+            appName: d.appName || "PayGigs - Earn by Completing",
             bundle: d.bundle || "",
             platform: d.platform || "android",
             versionName: d.versionName || "",
@@ -749,11 +749,11 @@ export default function Admin() {
   const [showAddVideoForm, setShowAddVideoForm] = useState<boolean>(false);
   const [addVideoMode, setAddVideoMode] = useState<"generate" | "link">("generate");
   const [newVidTitle, setNewVidTitle] = useState<string>("");
-  const [newVidTopic, setNewVidTopic] = useState<string>("TaskNest Sign Up");
+  const [newVidTopic, setNewVidTopic] = useState<string>("PayGigs Sign Up");
   const [newVidDuration, setNewVidDuration] = useState<string>("10");
   const [newVidHeadline, setNewVidHeadline] = useState<string>("");
   const [newVidSubline, setNewVidSubline] = useState<string>("");
-  const [newVidCta, setNewVidCta] = useState<string>("Join Now - tasknest.name.ng");
+  const [newVidCta, setNewVidCta] = useState<string>("Join Now - paygigs.online");
   const [newVidUrl, setNewVidUrl] = useState<string>("");
   const [submittingVideo, setSubmittingVideo] = useState(false);
   const [downloadingVideoId, setDownloadingVideoId] = useState<string | null>(null);
@@ -1003,7 +1003,7 @@ export default function Admin() {
       toast({
         title: "App Download Link Saved",
         description: data.downloadUrl
-          ? "The Hero Page Download TaskNest button now links directly to your APK / App URL."
+          ? "The Hero Page Download PayGigs button now links directly to your APK / App URL."
           : "Cleared direct APK URL. Hero page will show instant mobile install prompt.",
       });
     } catch (err: any) {
@@ -1185,7 +1185,7 @@ export default function Admin() {
       applyKeepAliveResponse(data);
       toast({
         title: "24/7 Cloud Monitor Active",
-        description: `External 5-minute pinger active for ${data.created?.url || "TaskNest"}.`,
+        description: `External 5-minute pinger active for ${data.created?.url || "PayGigs"}.`,
       });
     } catch (err: any) {
       toast({ title: "Monitor Setup Failed", description: err.message, variant: "destructive" });
@@ -1352,8 +1352,8 @@ export default function Admin() {
           secure: Boolean(json.smtpConfig.secure),
           user: json.smtpConfig.user || "",
           pass: "",
-          fromEmail: json.smtpConfig.fromEmail || "noreply@tasknest.name.ng",
-          fromName: json.smtpConfig.fromName || "TaskNest",
+          fromEmail: json.smtpConfig.fromEmail || "noreply@paygigs.online",
+          fromName: json.smtpConfig.fromName || "PayGigs",
         }));
       }
       return json;
@@ -1400,7 +1400,7 @@ export default function Admin() {
             user: smtpForm.user.trim(),
             pass: smtpForm.pass || undefined,
             fromEmail: smtpForm.fromEmail.trim() || smtpForm.user.trim(),
-            fromName: smtpForm.fromName.trim() || "TaskNest",
+            fromName: smtpForm.fromName.trim() || "PayGigs",
           },
         }),
       });
@@ -2189,7 +2189,7 @@ export default function Admin() {
       const blobUrl = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = blobUrl;
-      a.download = `TaskNest-${video.filename || `${video.id}.mp4`}`;
+      a.download = `PayGigs-${video.filename || `${video.id}.mp4`}`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -2215,7 +2215,7 @@ export default function Admin() {
               durationSeconds: Number(newVidDuration),
               headline: newVidHeadline.trim() || newVidTitle.trim() || newVidTopic.toUpperCase(),
               subline: newVidSubline.trim() || "Tasks, Surveys & Instant Payouts",
-              cta: newVidCta.trim() || "Join Now - tasknest.name.ng",
+              cta: newVidCta.trim() || "Join Now - paygigs.online",
             }
           : {
               title: newVidTitle.trim(),
@@ -2329,16 +2329,16 @@ export default function Admin() {
           >
             <div className="p-4 border-b border-border flex items-center justify-between bg-card/50">
               <div className="flex items-center gap-2.5">
-                <img src="/favicon.svg" alt="Task Nest" className="w-6 h-6 rounded-md" />
+                <img src="/favicon.svg" alt="PayGigs" className="w-6 h-6 rounded-md" />
                 <div>
-                  <h2 className="font-bold text-sm text-white">Admin Options</h2>
+                  <h2 className="font-bold text-sm text-foreground">Admin Options</h2>
                   <p className="text-[11px] text-muted-foreground">Navigation & Controls</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setOptionsDrawerOpen(false)}
-                className="p-2 rounded-lg text-muted-foreground hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-white/10 transition-colors cursor-pointer"
                 aria-label="Close options menu"
               >
                 <X size={18} />
@@ -2365,8 +2365,8 @@ export default function Admin() {
                         }}
                         className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer ${
                           isActive
-                            ? "bg-primary text-black font-bold shadow-sm"
-                            : "text-zinc-300 hover:text-white hover:bg-white/5"
+                            ? "bg-primary text-primary-foreground font-bold shadow-sm"
+                            : "text-foreground hover:text-foreground hover:bg-white/5"
                         }`}
                       >
                         <Icon size={16} className={isActive ? "text-black" : "text-primary"} />
@@ -2393,7 +2393,7 @@ export default function Admin() {
                 </p>
                 <div className="px-3 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-300 space-y-1">
                   <p className="font-bold">Paystack + NOWPayments Active</p>
-                  <p className="text-[11px] text-zinc-400">Automated deposits, Paystack bank linking & payouts, and NOWPayments crypto payouts.</p>
+                  <p className="text-[11px] text-muted-foreground">Automated deposits, Paystack bank linking & payouts, and NOWPayments crypto payouts.</p>
                 </div>
               </div>
             </div>
@@ -2411,10 +2411,10 @@ export default function Admin() {
             {/* Task Proof Screenshot Modal */}
       {proofImagePreview && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4" onClick={() => setProofImagePreview(null)}>
-          <div className="relative max-w-2xl w-full bg-[#141414] border border-[#262626] rounded-2xl p-4 shadow-2xl" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center justify-between pb-3 mb-3 border-b border-[#262626]">
-              <h3 className="font-bold text-white text-sm">Proof Screenshot / Transfer Receipt</h3>
-              <button onClick={() => setProofImagePreview(null)} className="text-zinc-400 hover:text-white p-1 rounded-lg">
+          <div className="relative max-w-2xl w-full bg-card border border-border rounded-2xl p-4 shadow-2xl" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between pb-3 mb-3 border-b border-border">
+              <h3 className="font-bold text-foreground text-sm">Proof Screenshot / Transfer Receipt</h3>
+              <button onClick={() => setProofImagePreview(null)} className="text-muted-foreground hover:text-foreground p-1 rounded-lg">
                 <X size={18} />
               </button>
             </div>
@@ -2467,9 +2467,9 @@ export default function Admin() {
           </Link>
           <div>
             <div className="flex items-center gap-2">
-              <img src="/favicon.svg" alt="Task Nest" className="w-6 h-6 rounded-md" />
-              <h1 className="font-black text-lg sm:text-xl text-white">
-                Task <span className="text-primary">Nest</span>
+              <img src="/favicon.svg" alt="PayGigs" className="w-6 h-6 rounded-md" />
+              <h1 className="font-black text-lg sm:text-xl text-foreground">
+                Pay<span className="text-primary">Gigs</span>
               </h1>
               <span className="text-xs text-muted-foreground hidden sm:inline">· Admin Panel</span>
             </div>
@@ -2487,7 +2487,7 @@ export default function Admin() {
               onClick={() => setTab(tab === "analysis" ? "users" : "analysis")}
               className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer border ${
                 tab === "analysis"
-                  ? "bg-primary text-black border-primary"
+                  ? "bg-primary text-primary-foreground border-primary"
                   : "bg-primary/10 border-primary/30 text-primary hover:bg-primary/20"
               }`}
             >
@@ -2499,7 +2499,7 @@ export default function Admin() {
             <button
               type="button"
               onClick={() => setOptionsDrawerOpen(true)}
-              className="relative flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-border text-white text-xs font-bold transition-colors cursor-pointer"
+              className="relative flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-border text-foreground text-xs font-bold transition-colors cursor-pointer"
               aria-label="Open Admin Options Menu"
             >
               <Menu size={18} className="text-primary" />
@@ -2522,7 +2522,7 @@ export default function Admin() {
         <div className="mb-6 bg-card/60 border border-border rounded-2xl p-4 sm:p-5">
           <div className="flex items-center justify-between flex-wrap gap-3 mb-4">
             <div>
-              <h2 className="text-sm font-bold text-white flex items-center gap-2">
+              <h2 className="text-sm font-bold text-foreground flex items-center gap-2">
                 <BarChart3 size={16} className="text-primary" />
                 <span>Pay-In, Pay-Out & Profit Overview</span>
               </h2>
@@ -2537,7 +2537,7 @@ export default function Admin() {
                   refetchFinancialAnalysis();
                   refetchTrafficAnalytics();
                 }}
-                className="p-2 rounded-lg bg-white/5 hover:bg-white/10 border border-border text-muted-foreground hover:text-white transition-colors cursor-pointer"
+                className="p-2 rounded-lg bg-white/5 hover:bg-white/10 border border-border text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
                 title="Refresh metrics"
               >
                 <RefreshCw size={14} className={analysisFetching || trafficFetching ? "animate-spin text-primary" : ""} />
@@ -2545,7 +2545,7 @@ export default function Admin() {
               <button
                 type="button"
                 onClick={() => setTab("users")}
-                className="px-3 py-1.5 rounded-lg bg-white/10 text-white font-semibold text-xs hover:bg-white/15 transition-colors cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-white/10 text-foreground font-semibold text-xs hover:bg-white/15 transition-colors cursor-pointer"
               >
                 Back to Users
               </button>
@@ -2641,7 +2641,7 @@ export default function Admin() {
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
                     <Globe size={18} className="text-sky-400" />
-                    <h3 className="font-bold text-base text-white">Visitor & Page View Analytics</h3>
+                    <h3 className="font-bold text-base text-foreground">Visitor & Page View Analytics</h3>
                     <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-bold">
                       Google Analytics: {trafficAnalytics?.googleAnalytics?.measurementId || "G-SMVYQKQ7ES"}
                     </span>
@@ -2657,7 +2657,7 @@ export default function Admin() {
                   <button
                     type="button"
                     onClick={() => refetchTrafficAnalytics()}
-                    className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-border text-xs font-semibold text-zinc-200 flex items-center gap-1.5 cursor-pointer"
+                    className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-border text-xs font-semibold text-foreground flex items-center gap-1.5 cursor-pointer"
                   >
                     <RefreshCw size={13} className={trafficFetching ? "animate-spin text-primary" : ""} />
                     Refresh Traffic
@@ -2666,7 +2666,7 @@ export default function Admin() {
                     href="https://analytics.google.com/"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="px-3 py-1.5 rounded-lg bg-primary text-black font-bold text-xs flex items-center gap-1.5 hover:opacity-90"
+                    className="px-3 py-1.5 rounded-lg bg-primary text-primary-foreground font-bold text-xs flex items-center gap-1.5 hover:opacity-90"
                   >
                     Google Analytics <ExternalLink size={12} />
                   </a>
@@ -2680,7 +2680,7 @@ export default function Admin() {
                     <span>Total Page Views</span>
                     <Eye size={14} className="text-sky-400" />
                   </div>
-                  <p className="text-xl font-black font-mono tabular-nums text-white">
+                  <p className="text-xl font-black font-mono tabular-nums text-foreground">
                     {Number(trafficAnalytics?.totalPageViews ?? 0).toLocaleString()}
                   </p>
                   <p className="text-[11px] text-emerald-400 mt-1 font-mono tabular-nums">
@@ -2733,7 +2733,7 @@ export default function Admin() {
                 {/* 14-Day Daily Traffic */}
                 <div className="bg-background/60 border border-border rounded-xl p-4 space-y-3">
                   <div className="flex items-center justify-between">
-                    <h4 className="font-bold text-sm text-white">14-Day Visitors & Views</h4>
+                    <h4 className="font-bold text-sm text-foreground">14-Day Visitors & Views</h4>
                     <span className="text-[10px] text-muted-foreground uppercase">Daily UTC</span>
                   </div>
                   {(() => {
@@ -2747,14 +2747,14 @@ export default function Admin() {
                       <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
                         {series.slice().reverse().map((row) => (
                           <div key={row.date} className="flex items-center gap-2 text-xs">
-                            <span className="w-20 shrink-0 font-mono text-zinc-400">{row.date.slice(5)}</span>
+                            <span className="w-20 shrink-0 font-mono text-muted-foreground">{row.date.slice(5)}</span>
                             <div className="flex-1 h-2.5 rounded-full bg-white/5 overflow-hidden">
                               <div
                                 className="h-full rounded-full bg-sky-400"
                                 style={{ width: `${Math.max(row.pageViews > 0 ? 6 : 0, Math.round((row.pageViews / maxViews) * 100))}%` }}
                               />
                             </div>
-                            <span className="w-24 text-right font-mono tabular-nums text-zinc-200 shrink-0">
+                            <span className="w-24 text-right font-mono tabular-nums text-foreground shrink-0">
                               {row.pageViews}v / {row.uniqueVisitors}u
                             </span>
                           </div>
@@ -2767,14 +2767,14 @@ export default function Admin() {
                 {/* Top Viewed Pages */}
                 <div className="bg-background/60 border border-border rounded-xl p-4 space-y-3">
                   <div className="flex items-center justify-between">
-                    <h4 className="font-bold text-sm text-white">Top Pages (30d)</h4>
+                    <h4 className="font-bold text-sm text-foreground">Top Pages (30d)</h4>
                     <span className="text-[10px] text-muted-foreground uppercase">Views / Visitors</span>
                   </div>
                   {Array.isArray(trafficAnalytics?.topPages) && trafficAnalytics.topPages.length > 0 ? (
                     <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
                       {trafficAnalytics.topPages.map((pg: any) => (
                         <div key={pg.path} className="flex items-center justify-between gap-2 text-xs border-b border-border/40 pb-1.5">
-                          <span className="font-mono text-zinc-200 truncate">{pg.path}</span>
+                          <span className="font-mono text-foreground truncate">{pg.path}</span>
                           <span className="font-mono font-bold text-primary shrink-0 tabular-nums">
                             {pg.pageViews} ({pg.uniqueVisitors})
                           </span>
@@ -2789,14 +2789,14 @@ export default function Admin() {
                 {/* Top Referrers & Countries */}
                 <div className="bg-background/60 border border-border rounded-xl p-4 space-y-3">
                   <div className="flex items-center justify-between">
-                    <h4 className="font-bold text-sm text-white">Top Referrers (30d)</h4>
+                    <h4 className="font-bold text-sm text-foreground">Top Referrers (30d)</h4>
                     <span className="text-[10px] text-muted-foreground uppercase">Visits</span>
                   </div>
                   {Array.isArray(trafficAnalytics?.topReferrers) && trafficAnalytics.topReferrers.length > 0 ? (
                     <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
                       {trafficAnalytics.topReferrers.map((ref: any) => (
                         <div key={ref.referrer} className="flex items-center justify-between gap-2 text-xs border-b border-border/40 pb-1.5">
-                          <span className="text-zinc-200 truncate">{ref.referrer}</span>
+                          <span className="text-foreground truncate">{ref.referrer}</span>
                           <span className="font-mono font-bold text-sky-400 shrink-0 tabular-nums">
                             {ref.visits} ({ref.uniqueVisitors})
                           </span>
@@ -2811,7 +2811,7 @@ export default function Admin() {
                       <p className="text-[10px] uppercase font-bold text-muted-foreground mb-1.5">Top Visitor Countries</p>
                       <div className="flex flex-wrap gap-1.5">
                         {trafficAnalytics.topCountries.map((c: any) => (
-                          <span key={c.country} className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-white/5 border border-border text-zinc-200">
+                          <span key={c.country} className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-white/5 border border-border text-foreground">
                             {c.country}: {c.uniqueVisitors}
                           </span>
                         ))}
@@ -2828,7 +2828,7 @@ export default function Admin() {
               <div className="bg-card border border-border rounded-2xl p-5 space-y-4">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h3 className="font-bold text-base text-white">Pay-In Breakdown</h3>
+                    <h3 className="font-bold text-base text-foreground">Pay-In Breakdown</h3>
                     <p className="text-xs text-muted-foreground">All user deposits & advertiser funding</p>
                   </div>
                   <TrendingUp size={18} className="text-emerald-400" />
@@ -2842,13 +2842,13 @@ export default function Admin() {
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-muted-foreground">Paystack Checkouts</span>
-                    <span className="font-mono font-semibold text-white tabular-nums">
+                    <span className="font-mono font-semibold text-foreground tabular-nums">
                       {fmt(payInStats.manualBankUsd)}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-muted-foreground">Crypto (NOWPayments)</span>
-                    <span className="font-mono font-semibold text-white tabular-nums">
+                    <span className="font-mono font-semibold text-foreground tabular-nums">
                       {fmt(payInStats.cryptoUsd)}
                     </span>
                   </div>
@@ -2871,7 +2871,7 @@ export default function Admin() {
               <div className="bg-card border border-border rounded-2xl p-5 space-y-4">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h3 className="font-bold text-base text-white">Pay-Out Breakdown</h3>
+                    <h3 className="font-bold text-base text-foreground">Pay-Out Breakdown</h3>
                     <p className="text-xs text-muted-foreground">All worker withdrawals & net payouts</p>
                   </div>
                   <TrendingDown size={18} className="text-amber-400" />
@@ -2879,7 +2879,7 @@ export default function Admin() {
                 <div className="space-y-2.5 pt-2 border-t border-border text-sm">
                   <div className="flex items-center justify-between">
                     <span className="text-muted-foreground">Gross Requested (Approved)</span>
-                    <span className="font-mono font-semibold text-zinc-300 tabular-nums">
+                    <span className="font-mono font-semibold text-foreground tabular-nums">
                       {fmt(payOutStats.approvedGrossUsd)} ({payOutStats.approvedCount})
                     </span>
                   </div>
@@ -2891,13 +2891,13 @@ export default function Admin() {
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-muted-foreground">Paystack Bank Payouts</span>
-                    <span className="font-mono font-semibold text-white tabular-nums">
+                    <span className="font-mono font-semibold text-foreground tabular-nums">
                       {fmt(payOutStats.manualBankNetUsd)}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-muted-foreground">Crypto Payouts (NOWPayments)</span>
-                    <span className="font-mono font-semibold text-white tabular-nums">
+                    <span className="font-mono font-semibold text-foreground tabular-nums">
                       {fmt(payOutStats.cryptoNetUsd)}
                     </span>
                   </div>
@@ -2914,7 +2914,7 @@ export default function Admin() {
               <div className="bg-card border border-border rounded-2xl p-5 space-y-4">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h3 className="font-bold text-base text-white">Profit & Reserve Analysis</h3>
+                    <h3 className="font-bold text-base text-foreground">Profit & Reserve Analysis</h3>
                     <p className="text-xs text-muted-foreground">Platform fees, margin & wallet liabilities</p>
                   </div>
                   <DollarSign size={18} className="text-primary" />
@@ -2946,13 +2946,13 @@ export default function Admin() {
                   </div>
                   <div className="flex items-center justify-between pt-2 border-t border-border/60">
                     <span className="text-muted-foreground">User Earning Wallets</span>
-                    <span className="font-mono font-semibold text-white tabular-nums">
+                    <span className="font-mono font-semibold text-foreground tabular-nums">
                       {fmt(platformStats.userEarningWalletsUsd)}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-muted-foreground">Locked Task Escrow</span>
-                    <span className="font-mono font-semibold text-white tabular-nums">
+                    <span className="font-mono font-semibold text-foreground tabular-nums">
                       {fmt(platformStats.lockedTaskBudgetUsd)}
                     </span>
                   </div>
@@ -2965,7 +2965,7 @@ export default function Admin() {
               <div className="bg-card border border-border rounded-2xl p-5">
                 <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
                   <div>
-                    <h3 className="font-bold text-base text-white">14-Day Pay-In vs. Pay-Out & Profit History</h3>
+                    <h3 className="font-bold text-base text-foreground">14-Day Pay-In vs. Pay-Out & Profit History</h3>
                     <p className="text-xs text-muted-foreground">Daily approved deposits, net withdrawals paid, and commission profit</p>
                   </div>
                 </div>
@@ -2983,7 +2983,7 @@ export default function Admin() {
                     <tbody className="divide-y divide-border/50 font-mono tabular-nums">
                       {dailyTrend.slice().reverse().slice(0, 10).map((row) => (
                         <tr key={row.date} className="hover:bg-white/5">
-                          <td className="py-2.5 pr-4 text-zinc-300">{row.date}</td>
+                          <td className="py-2.5 pr-4 text-foreground">{row.date}</td>
                           <td className="py-2.5 px-4 text-right text-emerald-400">+{fmt(row.payIn)}</td>
                           <td className="py-2.5 px-4 text-right text-amber-400">-{fmt(row.payOut)}</td>
                           <td className="py-2.5 px-4 text-right text-primary font-bold">+{fmt(row.profit)}</td>
@@ -3002,7 +3002,7 @@ export default function Admin() {
             <div className="bg-card border border-border rounded-2xl p-5">
               <div className="flex items-center justify-between flex-wrap gap-3 mb-4">
                 <div>
-                  <h3 className="font-bold text-base text-white">All Pay-In & Pay-Out Ledger</h3>
+                  <h3 className="font-bold text-base text-foreground">All Pay-In & Pay-Out Ledger</h3>
                   <p className="text-xs text-muted-foreground">
                     Inspect every deposit and withdrawal with gross amount, platform fee profit, and net settlement
                   </p>
@@ -3020,8 +3020,8 @@ export default function Admin() {
                       onClick={() => setAnalysisFilter(item.key)}
                       className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                         analysisFilter === item.key
-                          ? "bg-primary text-black font-bold"
-                          : "text-muted-foreground hover:text-white"
+                          ? "bg-primary text-primary-foreground font-bold"
+                          : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
                       {item.label}
@@ -3089,20 +3089,20 @@ export default function Admin() {
                               </span>
                             </td>
                             <td className="py-3 px-3">
-                              <p className="font-medium text-white truncate max-w-[160px]">{entry.userName}</p>
+                              <p className="font-medium text-foreground truncate max-w-[160px]">{entry.userName}</p>
                               <p className="text-[11px] text-muted-foreground truncate max-w-[160px]">{entry.userEmail}</p>
                             </td>
                             <td className="py-3 px-3">
-                              <p className="text-zinc-200 font-medium">{entry.source}</p>
+                              <p className="text-foreground font-medium">{entry.source}</p>
                               <p className="text-[11px] text-muted-foreground truncate max-w-[220px]">{entry.detail}</p>
                             </td>
-                            <td className="py-3 px-3 text-right font-mono tabular-nums text-white font-semibold">
+                            <td className="py-3 px-3 text-right font-mono tabular-nums text-foreground font-semibold">
                               {fmt(entry.gross)}
                             </td>
                             <td className="py-3 px-3 text-right font-mono tabular-nums text-primary font-bold">
                               +{fmt(entry.profitFee)}
                             </td>
-                            <td className="py-3 px-3 text-right font-mono tabular-nums text-zinc-200">
+                            <td className="py-3 px-3 text-right font-mono tabular-nums text-foreground">
                               {fmt(entry.net)}
                             </td>
                             <td className="py-3 px-3">
@@ -3204,7 +3204,7 @@ export default function Admin() {
                   <div>
                     <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
                       <span>Unverified Accounts Pending</span>
-                      <span className="bg-primary text-black font-extrabold text-xs px-2 py-0.5 rounded-full">
+                      <span className="bg-primary text-primary-foreground font-extrabold text-xs px-2 py-0.5 rounded-full">
                         {allUsers.filter((u: any) => !u.isVerified).length} unverified
                       </span>
                     </h3>
@@ -3216,7 +3216,7 @@ export default function Admin() {
                 <Button
                   onClick={() => handlePushVerificationReminder()}
                   disabled={isPushingReminders}
-                  className="bg-primary text-black font-bold text-xs h-9 px-4 gap-2 hover:bg-primary/90 shadow-md"
+                  className="bg-primary text-primary-foreground font-bold text-xs h-9 px-4 gap-2 hover:bg-primary/90 shadow-md"
                 >
                   <Mail size={14} className={isPushingReminders ? "animate-spin" : ""} />
                   {isPushingReminders ? "Sending Notifications..." : "Push Verification Email to All"}
@@ -3539,14 +3539,14 @@ export default function Admin() {
                     <Zap size={20} className="text-amber-300" />
                   </div>
                   <div>
-                    <h3 className="font-black text-base text-white flex items-center gap-2 flex-wrap">
+                    <h3 className="font-black text-base text-foreground flex items-center gap-2 flex-wrap">
                       <span>Monetag MCP Server (AI Zone Creator)</span>
-                      <span className="bg-[#00ff88]/20 text-[#00ff88] text-[10px] font-bold px-2 py-0.5 rounded-full border border-[#00ff88]/30">
+                      <span className="bg-primary/20 text-primary text-[10px] font-bold px-2 py-0.5 rounded-full border border-primary/30">
                         mcp.monetag.com
                       </span>
                     </h3>
-                    <p className="text-xs text-zinc-300">
-                      Site: <strong>tasknest.name.ng</strong> (ID: 3506554) · Model Context Protocol Connected
+                    <p className="text-xs text-foreground">
+                      Site: <strong>paygigs.online</strong> (ID: 3506554) · Model Context Protocol Connected
                     </p>
                   </div>
                 </div>
@@ -3559,7 +3559,7 @@ export default function Admin() {
                   variant="outline"
                   onClick={() => triggerMonetagAction("listSites")}
                   disabled={monetagLoading}
-                  className="border-white/10 hover:bg-white/5 text-xs font-bold text-zinc-200 h-9 cursor-pointer"
+                  className="border-border hover:bg-white/5 text-xs font-bold text-foreground h-9 cursor-pointer"
                 >
                   📋 List Sites & Zones
                 </Button>
@@ -3576,7 +3576,7 @@ export default function Admin() {
                   variant="outline"
                   onClick={() => triggerMonetagAction("createZone", { type: "push", url: "/tasks" })}
                   disabled={monetagLoading}
-                  className="border-white/10 hover:bg-white/5 text-xs font-bold text-zinc-200 h-9 cursor-pointer"
+                  className="border-border hover:bg-white/5 text-xs font-bold text-foreground h-9 cursor-pointer"
                 >
                   🔔 Create Push Zone (/tasks)
                 </Button>
@@ -3584,18 +3584,18 @@ export default function Admin() {
 
               {/* Result output display */}
               {monetagResult && (
-                <div className="bg-[#0a0a0a] border border-white/10 rounded-xl p-3.5 space-y-2 text-xs font-mono">
-                  <div className="flex items-center justify-between text-zinc-400 border-b border-white/5 pb-1">
-                    <span className="text-[#00ff88] font-bold">✓ MCP Operation Completed</span>
+                <div className="bg-background border border-border rounded-xl p-3.5 space-y-2 text-xs font-mono">
+                  <div className="flex items-center justify-between text-muted-foreground border-b border-border pb-1">
+                    <span className="text-primary font-bold">✓ MCP Operation Completed</span>
                     <button
                       type="button"
                       onClick={() => setMonetagResult(null)}
-                      className="text-zinc-500 hover:text-white cursor-pointer"
+                      className="text-muted-foreground hover:text-foreground cursor-pointer"
                     >
                       Dismiss
                     </button>
                   </div>
-                  <pre className="text-zinc-300 text-[11px] overflow-x-auto whitespace-pre-wrap max-h-40">
+                  <pre className="text-foreground text-[11px] overflow-x-auto whitespace-pre-wrap max-h-40">
                     {typeof monetagResult === "string" ? monetagResult : JSON.stringify(monetagResult, null, 2)}
                   </pre>
                 </div>
@@ -4276,13 +4276,13 @@ export default function Admin() {
               </div>
             </div>
 
-            {/* ── TaskNest Mobile App Download URL (WebToNative ID: 6b190cac5619f3153d1bb235) ── */}
+            {/* ── PayGigs Mobile App Download URL (WebToNative ID: 6b190cac5619f3153d1bb235) ── */}
             <div className="bg-card border border-border rounded-2xl p-6 space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <h2 className="font-bold text-lg mb-1">TaskNest Mobile App Download (Hero Page)</h2>
+                  <h2 className="font-bold text-lg mb-1">PayGigs Mobile App Download (Hero Page)</h2>
                   <p className="text-muted-foreground text-xs">
-                    Paste your WebToNative APK / Google Play / Direct download link for App ID <span className="font-mono text-primary">6b190cac5619f3153d1bb235</span>. Visitors clicking &ldquo;Download TaskNest&rdquo; on the Hero Page will download it directly.
+                    Paste your WebToNative APK / Google Play / Direct download link for App ID <span className="font-mono text-primary">6b190cac5619f3153d1bb235</span>. Visitors clicking &ldquo;Download PayGigs&rdquo; on the Hero Page will download it directly.
                   </p>
                 </div>
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-primary/15 text-primary border border-primary/30 shrink-0">
@@ -4292,7 +4292,7 @@ export default function Admin() {
               <div className="flex flex-col sm:flex-row gap-2">
                 <Input
                   type="url"
-                  placeholder="https://... (e.g. direct TaskNest APK or Store URL)"
+                  placeholder="https://... (e.g. direct PayGigs APK or Store URL)"
                   value={appDownloadUrl}
                   onChange={(e) => setAppDownloadUrl(e.target.value)}
                   className="flex-1 text-xs"
@@ -4317,7 +4317,7 @@ export default function Admin() {
                     Appetize.io Live Preview API
                   </h2>
                   <p className="text-muted-foreground text-xs">
-                    Connect your Appetize API Token (<span className="font-mono text-foreground">tok_...</span>) to auto-sync your TaskNest Android build (<span className="font-mono text-foreground">b_...</span>) and add a live browser Android preview on the Hero Page.
+                    Connect your Appetize API Token (<span className="font-mono text-foreground">tok_...</span>) to auto-sync your PayGigs Android build (<span className="font-mono text-foreground">b_...</span>) and add a live browser Android preview on the Hero Page.
                   </p>
                 </div>
                 <span
@@ -4465,7 +4465,7 @@ export default function Admin() {
                     24/7 Always-On Keep-Alive Engine
                   </h2>
                   <p className="text-muted-foreground text-xs">
-                    Automatically runs a PostgreSQL warmup &amp; public HTTPS heartbeat every {keepAliveInterval || 4} minutes so TaskNest never goes idle or drops connections.
+                    Automatically runs a PostgreSQL warmup &amp; public HTTPS heartbeat every {keepAliveInterval || 4} minutes so PayGigs never goes idle or drops connections.
                   </p>
                 </div>
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-green-500/15 text-green-400 border border-green-500/30 shrink-0">
@@ -4505,7 +4505,7 @@ export default function Admin() {
               <Toggle
                 value={keepAliveEnabled}
                 onChange={setKeepAliveEnabled}
-                label="Keep TaskNest active 24 hours (auto-ping public health URL & warm PostgreSQL pool)"
+                label="Keep PayGigs active 24 hours (auto-ping public health URL & warm PostgreSQL pool)"
               />
 
               <div className="grid sm:grid-cols-2 gap-3">
@@ -5021,8 +5021,8 @@ export default function Admin() {
                   <BellRing size={20} className="text-amber-400" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-black text-white">Push Notification: Remind Users of Undone Tasks</h3>
-                  <p className="text-xs text-zinc-300">
+                  <h3 className="text-sm font-black text-foreground">Push Notification: Remind Users of Undone Tasks</h3>
+                  <p className="text-xs text-foreground">
                     Send instant push alerts & inbox reminders to all users for available tasks that have not been done.
                   </p>
                 </div>
@@ -5193,11 +5193,11 @@ export default function Admin() {
             </div>
             <div className="flex items-center justify-between flex-wrap gap-3 bg-gradient-to-r from-violet-950/40 via-purple-950/30 to-emerald-950/40 border border-violet-500/30 p-4 rounded-2xl shadow-lg">
               <div>
-                <h3 className="text-sm font-black text-white flex items-center gap-2">
+                <h3 className="text-sm font-black text-foreground flex items-center gap-2">
                   <BellRing size={16} className="text-amber-400" />
                   <span>Push Notification Reminder</span>
                 </h3>
-                <p className="text-xs text-zinc-300">
+                <p className="text-xs text-foreground">
                   Notify all users about open advertiser tasks that have not been completed yet.
                 </p>
               </div>
@@ -5342,7 +5342,7 @@ export default function Admin() {
                               <img
                                 src={m.imageUrl}
                                 alt="User attachment"
-                                className="max-h-48 rounded-lg object-cover border border-white/10 hover:opacity-90 transition-opacity"
+                                className="max-h-48 rounded-lg object-cover border border-border hover:opacity-90 transition-opacity"
                               />
                             </a>
                             <span className="text-[10px] opacity-60 mt-0.5 block">Click to view full photo</span>
@@ -5785,7 +5785,7 @@ export default function Admin() {
                           className="h-9 text-xs"
                         />
                         <Input
-                          placeholder="From Email (e.g. noreply@tasknest.name.ng)"
+                          placeholder="From Email (e.g. noreply@paygigs.online)"
                           value={smtpForm.fromEmail}
                           onChange={(e) => setSmtpForm((p) => ({ ...p, fromEmail: e.target.value }))}
                           className="h-9 text-xs"
@@ -5914,13 +5914,13 @@ export default function Admin() {
               )}
             </div>
 
-            {/* Instant TaskNest Push Notification Broadcast */}
+            {/* Instant PayGigs Push Notification Broadcast */}
             <div className="bg-card border border-border rounded-3xl p-6 shadow-sm space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-border">
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
                     <BellRing size={20} className="text-primary" />
-                    <h3 className="text-lg font-black">TaskNest Web Push Notifications</h3>
+                    <h3 className="text-lg font-black">PayGigs Web Push Notifications</h3>
                     <span className="text-xs px-2.5 py-0.5 rounded-full bg-primary/15 text-primary border border-primary/30 font-bold">
                       {adminPushStatus?.totalSubscriptions ?? 0} Active Devices ({adminPushStatus?.distinctUsers ?? 0} Users)
                     </span>
@@ -6137,7 +6137,7 @@ export default function Admin() {
           </div>
         )}
 
-        {/* ── TAB: Ad Videos & Studio (100+ Downloadable TaskNest Promo Ads + Add Video) ── */}
+        {/* ── TAB: Ad Videos & Studio (100+ Downloadable PayGigs Promo Ads + Add Video) ── */}
         {tab === "videos" && (() => {
           const allVideos: any[] = adminVideosData?.videos || [];
           const counts = adminVideosData?.counts || { total: 0, tenSec: 0, twentySec: 0, thirtySec: 0, custom: 0 };
@@ -6168,10 +6168,10 @@ export default function Admin() {
                 <div>
                   <h2 className="text-xl font-bold flex items-center gap-2">
                     <Film size={20} className="text-primary" />
-                    TaskNest Promo Ad Video Studio
+                    PayGigs Promo Ad Video Studio
                   </h2>
                   <p className="text-xs text-muted-foreground mt-1">
-                    Preview and download 100 ready-made TaskNest ad videos (40× 10s Virtual, 30× 20s Still, 30× 30s Full Story) or add your own custom ad videos.
+                    Preview and download 100 ready-made PayGigs ad videos (40× 10s Virtual, 30× 20s Still, 30× 30s Full Story) or add your own custom ad videos.
                   </p>
                 </div>
                 <Button
@@ -6218,16 +6218,16 @@ export default function Admin() {
                         type="button"
                         onClick={() => setAddVideoMode("generate")}
                         className={`px-3 py-1 rounded-lg font-bold cursor-pointer ${
-                          addVideoMode === "generate" ? "bg-primary text-black" : "text-muted-foreground"
+                          addVideoMode === "generate" ? "bg-primary text-primary-foreground" : "text-muted-foreground"
                         }`}
                       >
-                        Generate TaskNest MP4
+                        Generate PayGigs MP4
                       </button>
                       <button
                         type="button"
                         onClick={() => setAddVideoMode("link")}
                         className={`px-3 py-1 rounded-lg font-bold cursor-pointer ${
-                          addVideoMode === "link" ? "bg-primary text-black" : "text-muted-foreground"
+                          addVideoMode === "link" ? "bg-primary text-primary-foreground" : "text-muted-foreground"
                         }`}
                       >
                         Add Video URL
@@ -6239,7 +6239,7 @@ export default function Admin() {
                     <div className="space-y-1">
                       <label className="text-xs font-semibold text-muted-foreground">Video Title</label>
                       <Input
-                        placeholder="e.g. TaskNest Instant Sign Up Ad"
+                        placeholder="e.g. PayGigs Instant Sign Up Ad"
                         value={newVidTitle}
                         onChange={(e) => setNewVidTitle(e.target.value)}
                         className="text-xs"
@@ -6252,13 +6252,13 @@ export default function Admin() {
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="TaskNest Sign Up">TaskNest Sign Up</SelectItem>
+                          <SelectItem value="PayGigs Sign Up">PayGigs Sign Up</SelectItem>
                           <SelectItem value="GoldMailer Sign Up">GoldMailer Sign Up</SelectItem>
                           <SelectItem value="Withdraw & Deposit">Withdraw &amp; Deposit</SelectItem>
                           <SelectItem value="Surveys & Tasks">Surveys &amp; Tasks</SelectItem>
                           <SelectItem value="Post Tasks & Jobs">Post Tasks &amp; Jobs</SelectItem>
                           <SelectItem value="AI Multi-Task Post">AI Multi-Task Post</SelectItem>
-                          <SelectItem value="TaskNest Ecosystem">TaskNest Ecosystem</SelectItem>
+                          <SelectItem value="PayGigs Ecosystem">PayGigs Ecosystem</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
@@ -6282,7 +6282,7 @@ export default function Admin() {
                       <div className="space-y-1">
                         <label className="text-xs font-semibold text-muted-foreground">Headline</label>
                         <Input
-                          placeholder="EARN DAILY ON TASKNEST"
+                          placeholder="EARN DAILY ON PAYGIGS"
                           value={newVidHeadline}
                           onChange={(e) => setNewVidHeadline(e.target.value)}
                           className="text-xs"
@@ -6300,7 +6300,7 @@ export default function Admin() {
                       <div className="space-y-1">
                         <label className="text-xs font-semibold text-muted-foreground">CTA Footer</label>
                         <Input
-                          placeholder="Join Now - tasknest.name.ng"
+                          placeholder="Join Now - paygigs.online"
                           value={newVidCta}
                           onChange={(e) => setNewVidCta(e.target.value)}
                           className="text-xs"
@@ -6366,7 +6366,7 @@ export default function Admin() {
                       }}
                       className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
                         videoStyleFilter === f.key
-                          ? "bg-primary text-black border-primary"
+                          ? "bg-primary text-primary-foreground border-primary"
                           : "bg-background text-muted-foreground border-border hover:text-foreground"
                       }`}
                     >
@@ -6506,7 +6506,7 @@ export default function Admin() {
           onClick={() => !dangerActionLoading && setConfirmModal(null)}
         >
           <div
-            className="bg-[#12151f] border border-red-500/40 rounded-2xl p-6 max-w-md w-full shadow-2xl space-y-4"
+            className="bg-card border border-red-500/40 rounded-2xl p-6 max-w-md w-full shadow-2xl space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-3">
@@ -6514,7 +6514,7 @@ export default function Admin() {
                 <ShieldAlert size={22} />
               </div>
               <div>
-                <h3 className="font-black text-base text-white">
+                <h3 className="font-black text-base text-foreground">
                   {confirmModal.type === "delete-balances"
                     ? "DELETE ALL BALANCES"
                     : confirmModal.type === "clear-transactions"
@@ -6525,7 +6525,7 @@ export default function Admin() {
               </div>
             </div>
 
-            <p className="text-sm text-zinc-200 leading-relaxed">
+            <p className="text-sm text-foreground leading-relaxed">
               {confirmModal.type === "delete-balances"
                 ? "Are you sure? This will wipe all balances to ₦0"
                 : confirmModal.type === "clear-transactions"
@@ -6534,7 +6534,7 @@ export default function Admin() {
             </p>
 
             {confirmModal.type === "delete-balances" && (
-              <ul className="text-xs text-zinc-400 bg-black/40 border border-white/10 rounded-xl p-3 space-y-1 list-disc pl-6">
+              <ul className="text-xs text-zinc-400 bg-black/40 border border-border rounded-xl p-3 space-y-1 list-disc pl-6">
                 <li>All user wallet &amp; advertising wallet balances → ₦0</li>
                 <li>Admin balance &amp; Admin commission balance → ₦0</li>
                 <li>Deposit, withdraw &amp; transaction balances → ₦0</li>

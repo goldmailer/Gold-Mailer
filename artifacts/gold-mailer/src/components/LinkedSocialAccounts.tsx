@@ -85,7 +85,7 @@ export function getPlatformMeta(platform: string, customName?: string | null) {
       return {
         name: "Twitter / X",
         icon: FaXTwitter,
-        color: "text-zinc-200",
+        color: "text-foreground",
         bg: "bg-zinc-700/20 border-zinc-700/30",
       };
     case "facebook":
@@ -127,7 +127,7 @@ export function getPlatformMeta(platform: string, customName?: string | null) {
       return {
         name: "Threads",
         icon: FaThreads,
-        color: "text-zinc-100",
+        color: "text-foreground",
         bg: "bg-zinc-800/40 border-zinc-700/40",
       };
     case "twitch":
@@ -198,7 +198,7 @@ export function LinkedSocialAccounts({
         body: JSON.stringify({
           platform: acc.platform,
           username: cleanUser,
-          code: acc.code || "TASKNEST-THL35K",
+          code: acc.code || "PAYGIGS-VERIFY",
           verificationId: acc.id,
           customUrl: acc.profileUrl,
         }),
@@ -264,26 +264,26 @@ export function LinkedSocialAccounts({
 
   if (!accounts || accounts.length === 0) {
     return (
-      <div className="rounded-2xl border border-[#262626] bg-[#0e0e0e] p-6 text-center">
-        <ShieldCheck className="mx-auto mb-2 text-zinc-500" size={32} />
-        <h4 className="font-bold text-sm text-zinc-300">{title}</h4>
-        <p className="text-xs text-zinc-500 mt-1">No social accounts linked yet.</p>
+      <div className="rounded-2xl border border-border bg-card p-6 text-center">
+        <ShieldCheck className="mx-auto mb-2 text-muted-foreground" size={32} />
+        <h4 className="font-bold text-sm text-foreground">{title}</h4>
+        <p className="text-xs text-muted-foreground mt-1">No social accounts linked yet.</p>
       </div>
     );
   }
 
   return (
-    <div className="rounded-3xl border border-[#262626] bg-[#141414] p-6 sm:p-8">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-5 border-b border-[#262626]">
+    <div className="rounded-3xl border border-border bg-card p-6 sm:p-8">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-5 border-b border-border">
         <div>
           <div className="flex items-center gap-2">
-            <ShieldCheck size={20} className="text-[#00ff88]" />
-            <h3 className="text-lg font-black text-white">{title}</h3>
-            <span className="rounded-full bg-[#00ff88]/15 border border-[#00ff88]/30 px-2.5 py-0.5 text-xs font-bold text-[#00ff88]">
+            <ShieldCheck size={20} className="text-primary" />
+            <h3 className="text-lg font-black text-foreground">{title}</h3>
+            <span className="rounded-full bg-primary/15 border border-primary/30 px-2.5 py-0.5 text-xs font-bold text-primary">
               {localAccounts.filter((a) => a.verified || a.status === "verified").length} Verified
             </span>
           </div>
-          <p className="text-xs text-[#888888] mt-1">{description}</p>
+          <p className="text-xs text-muted-foreground mt-1">{description}</p>
         </div>
       </div>
 
@@ -298,7 +298,7 @@ export function LinkedSocialAccounts({
           return (
             <div
               key={acc.id}
-              className="flex items-center justify-between gap-3 p-4 rounded-2xl border border-[#262626] bg-[#0a0a0a] hover:border-[#383838] transition-all"
+              className="flex items-center justify-between gap-3 p-4 rounded-2xl border border-border bg-background hover:border-[#383838] transition-all"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div
@@ -309,7 +309,7 @@ export function LinkedSocialAccounts({
 
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="font-bold text-sm text-white truncate">
+                    <span className="font-bold text-sm text-foreground truncate">
                       {meta.name}
                     </span>
                     {/* Verified badge green, pending yellow */}
@@ -333,13 +333,13 @@ export function LinkedSocialAccounts({
                       href={acc.profileUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-xs text-zinc-400 hover:text-[#00ff88] flex items-center gap-1 truncate mt-0.5"
+                      className="text-xs text-muted-foreground hover:text-primary flex items-center gap-1 truncate mt-0.5"
                     >
                       @{acc.username.replace(/^@/, "")}
                       <ExternalLink size={10} className="shrink-0" />
                     </a>
                   ) : (
-                    <p className="text-xs text-zinc-400 truncate mt-0.5">
+                    <p className="text-xs text-muted-foreground truncate mt-0.5">
                       @{acc.username.replace(/^@/, "")}
                     </p>
                   )}

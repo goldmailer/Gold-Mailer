@@ -43,7 +43,7 @@ export default function Leaderboard() {
       <main className="pl-0 pt-0">
         {/* Header */}
         <div className="border-b border-border bg-gradient-to-r from-primary/10 to-amber-500/10">
-          <div className="max-w-3xl mx-auto px-4 sm:pl-16 pt-8 pb-6">
+          <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-8 pb-6">
             <div className="flex items-center gap-3 mb-1">
               <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center">
                 <Trophy size={20} className="text-primary" />
@@ -56,7 +56,7 @@ export default function Leaderboard() {
           </div>
         </div>
 
-        <div className="max-w-3xl mx-auto px-4 sm:pl-16 py-6 space-y-6">
+        <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-6">
           {/* Tab filter */}
           <div className="flex gap-2 bg-card border border-border rounded-xl p-1">
             {[

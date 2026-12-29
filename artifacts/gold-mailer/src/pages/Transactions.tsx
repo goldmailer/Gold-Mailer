@@ -56,7 +56,7 @@ export default function Transactions() {
   return (
     <div className="min-h-screen bg-background">
       <Sidebar />
-      <main className="pt-16 max-w-4xl mx-auto px-4 sm:pl-16 py-8">
+      <main className="pt-20 pb-28 max-w-4xl mx-auto px-4 ">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
           <div>
             <h1 className="text-2xl font-black mb-1">{t("tx.title")}</h1>
@@ -244,8 +244,8 @@ export default function Transactions() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4" onClick={() => setReceiptPreview(null)}>
           <div className="relative max-w-lg w-full bg-[#121620] border border-slate-800 rounded-2xl p-4 shadow-2xl" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-800">
-              <h3 className="font-bold text-white text-sm">Transfer Receipt Proof</h3>
-              <button onClick={() => setReceiptPreview(null)} className="text-slate-400 hover:text-white p-1 rounded-lg">
+              <h3 className="font-bold text-foreground text-sm">Transfer Receipt Proof</h3>
+              <button onClick={() => setReceiptPreview(null)} className="text-slate-400 hover:text-foreground p-1 rounded-lg">
                 <X size={18} />
               </button>
             </div>

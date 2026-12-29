@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { randomBytes } from "node:crypto";
 import { pool } from "@workspace/db";
-import { requireAuth } from "../lib/auth-middleware";
+import { requireAdvertiser, requireAuth } from "../lib/auth-middleware";
 import { fetchLiveExchangeRates } from "../lib/exchange-rates";
 import { formatCurrencyValue, getCurrencyForCountry } from "../lib/country-currencies";
 import { computeCountryMinimums, getRateSafe, roundLocalMinimum } from "../lib/payment-settings";
@@ -591,7 +591,7 @@ router.delete("/payments/paystack/linked-bank", requireAuth, async (req, res) =>
 // - Supported countries: all Paystack channels (card, bank, ussd, bank_transfer, mobile_money)
 // - Unsupported countries: card-only channel (`channels: ["card"]`)
 // - Minimum deposit: ₦1,000 (or USD/local equivalent at live FX rate)
-router.post("/payments/paystack/deposit", requireAuth, async (req, res) => {
+router.post("/payments/paystack/deposit", requireAdvertiser, async (req, res) => {
   try {
     const userRes = await pool.query(`SELECT id, email, country FROM users WHERE id = $1 LIMIT 1`, [req.session.userId]);
     const user = userRes.rows[0];

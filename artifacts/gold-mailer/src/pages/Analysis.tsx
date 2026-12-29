@@ -147,11 +147,11 @@ export default function Analysis() {
   );
 
   return (
-    <div className="min-h-screen bg-[#0a0a0a] text-white flex flex-col">
+    <div className="min-h-screen bg-background text-foreground flex flex-col">
       <Sidebar />
       <main className="flex-1 pb-28 md:pb-12 pt-20 md:pt-24 px-4 sm:px-6 max-w-6xl mx-auto w-full space-y-6">
         {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#222222] pb-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-5">
           <div>
             <div className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-400/10 border border-amber-400/30 text-amber-300 mb-2">
               <BarChart3 size={12} /> Advertising Account Analysis
@@ -159,14 +159,14 @@ export default function Analysis() {
             <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
               Campaign &amp; Ad Spend Analysis
             </h1>
-            <p className="text-xs sm:text-sm text-zinc-400 mt-1">
+            <p className="text-xs sm:text-sm text-muted-foreground mt-1">
               Track your advertising budget, deposit inflows, worker completions, and campaign ROI in real time.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Link
               href="/deposit"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#141414] border border-amber-400/30 text-amber-300 hover:bg-amber-400/10 text-xs font-bold transition-colors"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-card border border-amber-400/30 text-amber-300 hover:bg-amber-400/10 text-xs font-bold transition-colors"
             >
               <ArrowDownCircle size={14} /> Fund Ads Wallet
             </Link>
@@ -189,12 +189,12 @@ export default function Analysis() {
             <p className="text-2xl font-black mt-2 tabular-nums">
               {advWalletConv.symbol}{advWalletConv.formatted}
             </p>
-            <p className="text-[11px] text-zinc-400 mt-1">
+            <p className="text-[11px] text-muted-foreground mt-1">
               Locked: ${stats.lockedBudget.toFixed(2)}
             </p>
           </div>
 
-          <div className="rounded-2xl border border-[#262626] bg-[#141414] p-4">
+          <div className="rounded-2xl border border-border bg-card p-4">
             <div className="flex items-center justify-between text-xs text-emerald-400 font-bold">
               <span>Total Deposited</span>
               <Wallet size={15} />
@@ -202,25 +202,25 @@ export default function Analysis() {
             <p className="text-2xl font-black mt-2 tabular-nums">
               ${stats.totalDeposited.toFixed(2)}
             </p>
-            <p className="text-[11px] text-zinc-400 mt-1">
+            <p className="text-[11px] text-muted-foreground mt-1">
               Total Campaign Spend: ${stats.totalBudget.toFixed(2)}
             </p>
           </div>
 
-          <div className="rounded-2xl border border-[#262626] bg-[#141414] p-4">
-            <div className="flex items-center justify-between text-xs text-[#00ff88] font-bold">
+          <div className="rounded-2xl border border-border bg-card p-4">
+            <div className="flex items-center justify-between text-xs text-primary font-bold">
               <span>Task Completion</span>
               <TrendingUp size={15} />
             </div>
             <p className="text-2xl font-black mt-2 tabular-nums">
               {stats.completionRate}%
             </p>
-            <p className="text-[11px] text-zinc-400 mt-1">
+            <p className="text-[11px] text-muted-foreground mt-1">
               {stats.totalCompleted} / {stats.totalNeeded} workers filled
             </p>
           </div>
 
-          <div className="rounded-2xl border border-[#262626] bg-[#141414] p-4">
+          <div className="rounded-2xl border border-border bg-card p-4">
             <div className="flex items-center justify-between text-xs text-cyan-400 font-bold">
               <span>Worker Proofs</span>
               <Users size={15} />
@@ -228,27 +228,27 @@ export default function Analysis() {
             <p className="text-2xl font-black mt-2 tabular-nums">
               {stats.totalSubmissions}
             </p>
-            <p className="text-[11px] text-zinc-400 mt-1">
+            <p className="text-[11px] text-muted-foreground mt-1">
               {stats.approvedSubs} approved · {stats.pendingSubs} pending
             </p>
           </div>
         </div>
 
         {/* Spend & Deposit Chart */}
-        <section className="rounded-2xl border border-[#262626] bg-[#141414] p-5 space-y-4">
+        <section className="rounded-2xl border border-border bg-card p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-black text-white">Deposit vs Campaign Budget Activity</h2>
-              <p className="text-xs text-zinc-400">
+              <h2 className="text-base font-black text-foreground">Deposit vs Campaign Budget Activity</h2>
+              <p className="text-xs text-muted-foreground">
                 Green bars show approved deposits; amber bars show new campaign spend.
               </p>
             </div>
-            <div className="inline-flex rounded-xl bg-[#0a0a0a] border border-[#262626] p-1 text-xs">
+            <div className="inline-flex rounded-xl bg-background border border-border p-1 text-xs">
               <button
                 type="button"
                 onClick={() => setTimeframe("7d")}
                 className={`px-3 py-1 rounded-lg font-bold cursor-pointer ${
-                  timeframe === "7d" ? "bg-[#00ff88] text-black" : "text-zinc-400 hover:text-white"
+                  timeframe === "7d" ? "bg-primary hover:bg-sky-600 text-primary-foreground" : "text-zinc-400 hover:text-foreground"
                 }`}
               >
                 7D
@@ -257,7 +257,7 @@ export default function Analysis() {
                 type="button"
                 onClick={() => setTimeframe("30d")}
                 className={`px-3 py-1 rounded-lg font-bold cursor-pointer ${
-                  timeframe === "30d" ? "bg-[#00ff88] text-black" : "text-zinc-400 hover:text-white"
+                  timeframe === "30d" ? "bg-primary hover:bg-sky-600 text-primary-foreground" : "text-zinc-400 hover:text-foreground"
                 }`}
               >
                 14D
@@ -266,11 +266,11 @@ export default function Analysis() {
           </div>
 
           {loadingCampaigns || loadingTx ? (
-            <div className="h-44 flex items-center justify-center text-xs text-zinc-500">
+            <div className="h-44 flex items-center justify-center text-xs text-muted-foreground">
               Loading analytics...
             </div>
           ) : (
-            <div className="grid grid-cols-7 sm:grid-cols-7 gap-2 items-end h-44 pt-4 px-1 border-b border-[#222222]" style={{ gridTemplateColumns: `repeat(${dailySeries.length}, minmax(0, 1fr))` }}>
+            <div className="grid grid-cols-7 sm:grid-cols-7 gap-2 items-end h-44 pt-4 px-1 border-b border-border" style={{ gridTemplateColumns: `repeat(${dailySeries.length}, minmax(0, 1fr))` }}>
               {dailySeries.map((day) => {
                 const depPct = day.deposited > 0 ? Math.max(8, Math.round((day.deposited / maxChartVal) * 100)) : 2;
                 const spendPct = day.campaignSpend > 0 ? Math.max(8, Math.round((day.campaignSpend / maxChartVal) * 100)) : 2;
@@ -279,7 +279,7 @@ export default function Analysis() {
                     <div className="w-full flex-1 flex items-end justify-center gap-1">
                       <div
                         title={`${day.dateStr}: $${day.deposited.toFixed(2)} deposited`}
-                        className="w-2.5 sm:w-3 rounded-t bg-[#00ff88]/85 transition-all"
+                        className="w-2.5 sm:w-3 rounded-t bg-primary/85 transition-all"
                         style={{ height: `${depPct}%` }}
                       />
                       <div
@@ -288,7 +288,7 @@ export default function Analysis() {
                         style={{ height: `${spendPct}%` }}
                       />
                     </div>
-                    <span className="text-[10px] text-zinc-500 font-semibold truncate">{day.label}</span>
+                    <span className="text-[10px] text-muted-foreground font-semibold truncate">{day.label}</span>
                   </div>
                 );
               })}
@@ -297,28 +297,28 @@ export default function Analysis() {
         </section>
 
         {/* Campaigns Performance List */}
-        <section className="rounded-2xl border border-[#262626] bg-[#141414] p-5 space-y-4">
+        <section className="rounded-2xl border border-border bg-card p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-base font-black text-white">
+              <h2 className="text-base font-black text-foreground">
                 Campaign Performance ({stats.totalCampaigns})
               </h2>
-              <p className="text-xs text-zinc-400">
+              <p className="text-xs text-muted-foreground">
                 {stats.activeCampaigns} active · {stats.totalCampaigns - stats.activeCampaigns} paused/completed
               </p>
             </div>
             <Link
               href="/my-tasks"
-              className="text-xs font-bold text-[#00ff88] hover:underline inline-flex items-center gap-1"
+              className="text-xs font-bold text-primary hover:underline inline-flex items-center gap-1"
             >
               Manage Campaigns <ExternalLink size={12} />
             </Link>
           </div>
 
           {campaigns.length === 0 ? (
-            <div className="rounded-xl border border-[#222222] bg-[#0c0c0c] p-8 text-center space-y-2">
-              <p className="text-sm font-bold text-white">No campaigns launched yet</p>
-              <p className="text-xs text-zinc-400">
+            <div className="rounded-xl border border-border bg-background p-8 text-center space-y-2">
+              <p className="text-sm font-bold text-foreground">No campaigns launched yet</p>
+              <p className="text-xs text-muted-foreground">
                 Create a Task or Microjob campaign to start tracking real worker completions and ROI here.
               </p>
               <Link
@@ -339,36 +339,36 @@ export default function Analysis() {
                 return (
                   <div
                     key={c.id}
-                    className="rounded-xl border border-[#242424] bg-[#0e0e0e] p-4 space-y-2.5"
+                    className="rounded-xl border border-border bg-card p-4 space-y-2.5"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="font-bold text-sm text-white truncate">{c.title}</p>
-                        <p className="text-[11px] text-zinc-400">
+                        <p className="font-bold text-sm text-foreground truncate">{c.title}</p>
+                        <p className="text-[11px] text-muted-foreground">
                           {c.taskType} · ${Number(c.payPerTask || 0).toFixed(2)}/worker · Budget ${Number(c.totalCost || 0).toFixed(2)}
                         </p>
                       </div>
                       <span
                         className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full border ${
                           c.status === "approved" || c.status === "active"
-                            ? "bg-[#00ff88]/10 text-[#00ff88] border-[#00ff88]/30"
-                            : "bg-zinc-800 text-zinc-300 border-zinc-700"
+                            ? "bg-primary/10 text-primary border-primary/30"
+                            : "bg-zinc-800 text-foreground border-zinc-700"
                         }`}
                       >
                         {c.status || "active"}
                       </span>
                     </div>
 
-                    <div className="w-full h-2 rounded-full bg-[#1c1c1c] overflow-hidden">
+                    <div className="w-full h-2 rounded-full bg-muted overflow-hidden">
                       <div
-                        className="h-full rounded-full bg-gradient-to-r from-amber-400 to-[#00ff88]"
+                        className="h-full rounded-full bg-gradient-to-r from-amber-400 to-sky-600"
                         style={{ width: `${pct}%` }}
                       />
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
                       <span className="inline-flex items-center gap-1">
-                        <CheckCircle2 size={12} className="text-[#00ff88]" /> {done}/{needed} completed ({pct}%)
+                        <CheckCircle2 size={12} className="text-primary" /> {done}/{needed} completed ({pct}%)
                       </span>
                       <span className="inline-flex items-center gap-1">
                         <Clock3 size={12} className="text-amber-300" /> {subs.length} submissions ({pending} pending)

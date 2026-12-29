@@ -91,17 +91,17 @@ export default function ConfirmUsername() {
   };
 
   return (
-    <div className="min-h-screen bg-[#0a0a0a] text-white flex items-center justify-center p-4">
-      <div className="w-full max-w-md rounded-3xl bg-[#121212] border border-[#27272a] p-6 sm:p-8 shadow-2xl space-y-6">
+    <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-4">
+      <div className="w-full max-w-md rounded-3xl bg-card border border-[#27272a] p-6 sm:p-8 shadow-2xl space-y-6">
         {/* Header */}
         <div className="text-center space-y-2">
           <div className="w-16 h-16 rounded-2xl bg-amber-400/10 border border-amber-400/30 text-amber-400 flex items-center justify-center mx-auto shadow-lg shadow-amber-400/10">
             <Sparkles size={28} />
           </div>
-          <h1 className="text-2xl font-black tracking-tight text-white">
+          <h1 className="text-2xl font-black tracking-tight text-foreground">
             Confirm Your Username
           </h1>
-          <p className="text-xs text-zinc-400 max-w-xs mx-auto">
+          <p className="text-xs text-muted-foreground max-w-xs mx-auto">
             You've signed in with <span className="text-amber-400 font-bold">GoldMailer</span>. Choose your unique PayGigs handle to get started.
           </p>
         </div>
@@ -109,7 +109,7 @@ export default function ConfirmUsername() {
         {/* Goldmailer Sync Info Card */}
         <div className="bg-[#18181b] border border-[#27272a] rounded-2xl p-4 space-y-2.5">
           <div className="flex items-center justify-between text-xs pb-2 border-b border-[#27272a]">
-            <span className="text-zinc-400 flex items-center gap-1.5 font-medium">
+            <span className="text-muted-foreground flex items-center gap-1.5 font-medium">
               <Mail size={13} className="text-amber-400" /> Synced Account
             </span>
             <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-amber-400/10 text-amber-300 border border-amber-400/20">
@@ -118,16 +118,16 @@ export default function ConfirmUsername() {
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-gradient-to-br from-amber-400 to-[#00ff88] p-0.5">
-              <div className="w-full h-full rounded-full bg-[#121212] flex items-center justify-center font-black text-amber-300 text-sm">
+            <div className="w-10 h-10 rounded-full bg-gradient-to-br from-amber-400 to-sky-600 p-0.5">
+              <div className="w-full h-full rounded-full bg-card flex items-center justify-center font-black text-amber-300 text-sm">
                 {(user?.firstName || user?.email || "U").charAt(0).toUpperCase()}
               </div>
             </div>
             <div className="min-w-0">
-              <p className="text-xs font-bold text-white truncate">
+              <p className="text-xs font-bold text-foreground truncate">
                 {user?.firstName ? `${user.firstName} ${user.lastName || ""}`.trim() : user?.email?.split("@")[0] || "Goldmailer User"}
               </p>
-              <p className="text-[11px] text-zinc-400 truncate">{user?.email}</p>
+              <p className="text-[11px] text-muted-foreground truncate">{user?.email}</p>
             </div>
           </div>
         </div>
@@ -135,12 +135,12 @@ export default function ConfirmUsername() {
         {/* Username form */}
         <form onSubmit={handleConfirm} className="space-y-4">
           <div className="space-y-1.5">
-            <label className="text-xs font-bold uppercase tracking-wider text-zinc-300 flex items-center justify-between">
+            <label className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center justify-between">
               <span>PayGigs Username</span>
-              <span className="text-[10px] text-zinc-500 font-normal">letters, numbers, _</span>
+              <span className="text-[10px] text-muted-foreground font-normal">letters, numbers, _</span>
             </label>
             <div className="relative">
-              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500">
+              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground">
                 <AtSign size={15} />
               </span>
               <input
@@ -150,13 +150,13 @@ export default function ConfirmUsername() {
                 placeholder="your_username"
                 maxLength={25}
                 required
-                className="w-full bg-[#18181b] border border-[#27272a] rounded-xl pl-9 pr-3.5 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-[#00ff88] transition-colors font-medium"
+                className="w-full bg-[#18181b] border border-[#27272a] rounded-xl pl-9 pr-3.5 py-3 text-sm text-foreground placeholder-zinc-500 focus:outline-none focus:border-primary transition-colors font-medium"
               />
             </div>
             {validationError ? (
               <p className="text-[11px] text-red-400 font-medium">{validationError}</p>
             ) : (
-              <p className="text-[11px] text-zinc-500">
+              <p className="text-[11px] text-muted-foreground">
                 Your profile will be available at paygigs.online/@{username || "username"}
               </p>
             )}
@@ -164,7 +164,7 @@ export default function ConfirmUsername() {
 
           {/* Bio (Optional) */}
           <div className="space-y-1.5">
-            <label className="text-xs font-bold uppercase tracking-wider text-zinc-300">
+            <label className="text-xs font-bold uppercase tracking-wider text-foreground">
               Short Bio (Optional)
             </label>
             <textarea
@@ -173,7 +173,7 @@ export default function ConfirmUsername() {
               placeholder="Tell others what you do or offer..."
               rows={2}
               maxLength={160}
-              className="w-full bg-[#18181b] border border-[#27272a] rounded-xl p-3 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-[#00ff88] transition-colors resize-none"
+              className="w-full bg-[#18181b] border border-[#27272a] rounded-xl p-3 text-xs text-foreground placeholder-zinc-500 focus:outline-none focus:border-primary transition-colors resize-none"
             />
           </div>
 
@@ -181,7 +181,7 @@ export default function ConfirmUsername() {
           <button
             type="submit"
             disabled={submitting || Boolean(validationError) || !username}
-            className="w-full bg-[#00ff88] hover:bg-[#00dd77] disabled:opacity-50 text-black py-3.5 rounded-xl font-black text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-[#00ff88]/20"
+            className="w-full bg-primary hover:bg-sky-600 disabled:opacity-50 text-primary-foreground py-3.5 rounded-xl font-black text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-primary/20"
           >
             {submitting ? (
               <>
@@ -199,7 +199,7 @@ export default function ConfirmUsername() {
           <button
             type="button"
             onClick={() => setLocation("/dashboard")}
-            className="text-xs text-zinc-500 hover:text-zinc-300 transition-colors"
+            className="text-xs text-muted-foreground hover:text-foreground transition-colors"
           >
             Keep default handle and go to Dashboard &rarr;
           </button>

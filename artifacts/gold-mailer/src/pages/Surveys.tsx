@@ -6,6 +6,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useLiveCurrency } from "@/lib/currency";
 import { CurrencyToggle } from "@/components/CurrencyToggle";
 import { getPrimeOfferwallUrl } from "../lib/surveys/prime";
+import { DiamondIcon } from "@/components/PayGigsLogo";
+import { formatDiamonds } from "@/lib/paygigs-api";
 import {
   Clock,
   Sparkles,
@@ -167,35 +169,38 @@ export default function Surveys() {
   const cpxDirectUrl = `/api/surveys/cpx-direct?userId=${encodeURIComponent(realUserId)}&email=${encodeURIComponent(user?.email || "")}`;
 
   return (
-    <div className="min-h-screen bg-[#0a0a0a] text-zinc-100 flex">
+    <div className="min-h-screen bg-background text-foreground flex">
       <Sidebar />
 
-      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pt-16 lg:pl-72">
+      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-22 pb-28">
         {/* TOP BAR / STATS */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
           <div>
             <div className="flex items-center gap-2 mb-1">
-              <span className="h-2 w-2 rounded-full bg-[#00ff88] animate-pulse" />
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#00ff88]">
+              <span className="h-2 w-2 rounded-full bg-primary animate-pulse" />
+              <span className="text-[11px] font-bold uppercase tracking-wider text-primary">
                 Real-Time Survey Routers
               </span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
+            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-foreground">
               Paid Surveys & Offerwalls
             </h1>
-            <p className="text-xs sm:text-sm text-zinc-400 mt-1">
+            <p className="text-xs sm:text-sm text-muted-foreground mt-1">
               Complete verified market research surveys and earn real cash credited directly to your PayGigs wallet.
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <CurrencyToggle />
-            <div className="flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/5 px-4 py-2">
-              <Wallet size={16} className="text-[#00ff88]" />
-              <div>
-                <span className="text-[10px] uppercase font-bold text-zinc-400 block">Balance</span>
-                <span className="text-xs font-black text-white" data-testid="survey-user-balance">
-                  {formatDual(Number(user?.balance || 0))}
+            <div className="flex items-center gap-2.5 rounded-xl border border-border bg-card px-3.5 py-2 shadow-xs">
+              <DiamondIcon className="h-4.5 w-4.5 shrink-0" />
+              <div className="min-w-0">
+                <span className="text-[10px] uppercase font-bold text-muted-foreground block leading-none">Task Balance</span>
+                <span className="text-xs font-black text-foreground tabular-nums block mt-0.5" data-testid="survey-user-balance">
+                  {formatDiamonds(Math.round(Number(user?.balance || 0) * 1000))} Diamonds
+                </span>
+                <span className="text-[10px] font-medium text-primary tabular-nums block leading-tight">
+                  ≈ {formatDual(Number(user?.balance || 0))}
                 </span>
               </div>
             </div>
@@ -204,18 +209,18 @@ export default function Surveys() {
 
         {/* PROVIDER CARDS */}
         <section className="mb-10">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-bold text-white flex items-center gap-2">
-              <Layers size={18} className="text-[#00ff88]" /> Verified Offerwall Networks
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <h2 className="text-base sm:text-lg font-bold text-foreground flex items-center gap-2">
+              <Layers size={18} className="text-primary" /> Verified Offerwall Networks
             </h2>
             <Button
               variant="outline"
               size="sm"
               onClick={fetchLiveSurveys}
               disabled={loading}
-              className="text-xs border-white/10 hover:bg-white/5 text-zinc-300 cursor-pointer"
+              className="text-xs border-border hover:bg-muted text-foreground cursor-pointer shrink-0"
             >
-              <RefreshCw size={13} className={`mr-1.5 ${loading ? "animate-spin text-[#00ff88]" : ""}`} />
+              <RefreshCw size={13} className={`mr-1.5 ${loading ? "animate-spin text-primary" : ""}`} />
               Refresh
             </Button>
           </div>
@@ -224,7 +229,7 @@ export default function Surveys() {
             {providers.map((provider) => (
               <div
                 key={provider.id}
-                className="group relative flex flex-col justify-between rounded-2xl border border-white/10 bg-[#121212] p-5 hover:border-white/20 transition-all hover:shadow-lg hover:shadow-black/50"
+                className="pg-card group relative flex flex-col justify-between p-5 hover:border-primary/40 transition-all"
               >
                 <div>
                   <div className="flex items-center justify-between mb-3">
@@ -234,7 +239,7 @@ export default function Surveys() {
                     >
                       {provider.badge}
                     </span>
-                    <span className="text-xs text-zinc-400 flex items-center gap-1">
+                    <span className="text-xs text-muted-foreground flex items-center gap-1">
                       <Clock size={12} /> {provider.avgTime}
                     </span>
                   </div>
@@ -244,24 +249,24 @@ export default function Surveys() {
                       {provider.name.slice(0, 2).toUpperCase()}
                     </div>
                     <div>
-                      <h3 className="font-black text-base text-white">{provider.name}</h3>
-                      <p className="text-xs font-semibold text-[#00ff88]">{provider.rewardRange}</p>
+                      <h3 className="font-black text-base text-foreground">{provider.name}</h3>
+                      <p className="text-xs font-semibold text-primary">{provider.rewardRange}</p>
                     </div>
                   </div>
 
-                  <p className="text-xs text-zinc-400 mb-4 line-clamp-2 leading-relaxed">
+                  <p className="text-xs text-muted-foreground mb-4 line-clamp-2 leading-relaxed">
                     {provider.description}
                   </p>
                 </div>
 
-                <div className="grid grid-cols-4 gap-2 pt-2 border-t border-white/5">
+                <div className="grid grid-cols-4 gap-2 pt-2 border-t border-border">
                   {provider.id === "prime" ? (
                     <a
                       href={primeOfferwallUrl}
                       target={isInsideIframe ? "_blank" : "_self"}
                       rel="noopener noreferrer"
                       data-prevent-ad="true"
-                      className="col-span-3 inline-flex items-center justify-center gap-1.5 bg-[#a855f7] hover:bg-[#9333ea] text-white font-bold rounded-lg text-xs h-8 cursor-pointer shadow-sm transition-colors"
+                      className="col-span-3 inline-flex items-center justify-center gap-1.5 bg-[#a855f7] hover:bg-[#9333ea] text-foreground font-bold rounded-lg text-xs h-8 cursor-pointer shadow-sm transition-colors"
                     >
                       <Play size={12} className="fill-current" /> Start Offerwall
                     </a>
@@ -269,7 +274,7 @@ export default function Surveys() {
                     <Button
                       size="sm"
                       onClick={() => handleStartSurvey(provider)}
-                      className="col-span-3 bg-[#00ff88] text-black hover:bg-[#00dd77] font-bold rounded-lg text-xs h-8 cursor-pointer shadow-sm"
+                      className="col-span-3 bg-primary hover:bg-sky-600 text-primary-foreground hover:bg-sky-600 font-bold rounded-lg text-xs h-8 cursor-pointer shadow-sm"
                     >
                       Start Survey
                     </Button>
@@ -279,7 +284,7 @@ export default function Surveys() {
                     target="_blank"
                     rel="noopener noreferrer"
                     data-prevent-ad="true"
-                    className="col-span-1 border border-white/10 bg-white/5 hover:bg-white/10 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white transition-colors h-8"
+                    className="col-span-1 border border-border bg-white/5 hover:bg-white/10 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors h-8"
                     title={`Open ${provider.name} in new tab`}
                   >
                     <ExternalLink size={13} />
@@ -294,21 +299,21 @@ export default function Surveys() {
         <section>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <div>
-              <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                <Zap size={18} className="text-[#00ff88]" /> Live Surveys & Offerwalls
+              <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
+                <Zap size={18} className="text-primary" /> Live Surveys & Offerwalls
               </h2>
-              <p className="text-xs text-zinc-400">
+              <p className="text-xs text-muted-foreground">
                 Complete live CPX surveys or tap Start to enter the TheoremReach Offerwall.
               </p>
             </div>
-            <div className="flex items-center gap-1.5 bg-[#121212] p-1 rounded-xl border border-white/10 w-fit">
+            <div className="flex items-center gap-1.5 bg-card p-1 rounded-xl border border-border overflow-x-auto no-scrollbar max-w-full">
               <button
                 type="button"
                 onClick={() => setActiveSurveyTab("cpx")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
                   activeSurveyTab === "cpx"
-                    ? "bg-[#00ff88] text-black"
-                    : "text-zinc-400 hover:text-white"
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:text-foreground"
                 }`}
               >
                 CPX Surveys ({surveys.length})
@@ -316,10 +321,10 @@ export default function Surveys() {
               <button
                 type="button"
                 onClick={() => setActiveSurveyTab("theoremreach")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
                   activeSurveyTab === "theoremreach"
-                    ? "bg-[#a855f7] text-white"
-                    : "text-zinc-400 hover:text-white"
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:text-foreground"
                 }`}
               >
                 TheoremReach Offerwall
@@ -328,23 +333,23 @@ export default function Surveys() {
           </div>
 
           {activeSurveyTab === "theoremreach" ? (
-            <div className="rounded-2xl border border-[#a855f7]/35 bg-gradient-to-br from-[#161220] via-[#121212] to-[#0f1411] p-6 sm:p-8 shadow-xl">
+            <div className="pg-card p-6 sm:p-8 border-primary/30 bg-gradient-to-br from-primary/10 via-card to-card">
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
                 <div className="space-y-2.5 max-w-xl">
-                  <div className="inline-flex items-center gap-2 rounded-full bg-[#a855f7]/15 border border-[#a855f7]/30 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#d8b4fe]">
+                  <div className="inline-flex items-center gap-2 rounded-lg bg-primary/15 border border-primary/30 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-primary">
                     <Sparkles size={12} /> TheoremReach &bull; Prime Surveys
                   </div>
-                  <h3 className="text-xl sm:text-2xl font-black text-white">
+                  <h3 className="text-xl sm:text-2xl font-black text-foreground">
                     Tap Start to Enter the TheoremReach Offerwall
                   </h3>
-                  <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+                  <p className="text-xs sm:text-sm text-foreground leading-relaxed">
                     TheoremReach requires a direct offerwall session to display personalized surveys for your profile.
                     Tap the Start button below to enter the offerwall and earn{" "}
-                    <span className="font-bold text-[#00ff88]">$0.50 – $3.00+</span> per completed survey.
+                    <span className="font-bold text-primary">$0.50 – $3.00+</span> per completed survey.
                   </p>
-                  <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] text-zinc-400">
+                  <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] text-muted-foreground">
                     <span className="inline-flex items-center gap-1.5">
-                      <CheckCircle2 size={13} className="text-[#00ff88]" /> Auto-credits wallet
+                      <CheckCircle2 size={13} className="text-primary" /> Auto-credits wallet
                     </span>
                     <span className="inline-flex items-center gap-1.5">
                       <ShieldCheck size={13} className="text-[#a855f7]" /> Respondent ID #{realUserId}
@@ -358,7 +363,7 @@ export default function Surveys() {
                     target={isInsideIframe ? "_blank" : "_self"}
                     rel="noopener noreferrer"
                     data-prevent-ad="true"
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#a855f7] hover:bg-[#9333ea] active:scale-[0.98] text-white px-7 py-3.5 text-sm font-black transition-all cursor-pointer shadow-lg shadow-[#a855f7]/30"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#a855f7] hover:bg-[#9333ea] active:scale-[0.98] text-foreground px-7 py-3.5 text-sm font-black transition-all cursor-pointer shadow-lg shadow-[#a855f7]/30"
                   >
                     <Play size={16} className="fill-current" />
                     Start Offerwall
@@ -369,7 +374,7 @@ export default function Surveys() {
                     target="_blank"
                     rel="noopener noreferrer"
                     data-prevent-ad="true"
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-zinc-200 px-5 py-2.5 text-xs font-bold transition-colors"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-foreground px-5 py-2.5 text-xs font-bold transition-colors"
                   >
                     Open in New Tab <ExternalLink size={13} />
                   </a>
@@ -377,16 +382,16 @@ export default function Surveys() {
               </div>
             </div>
           ) : loading ? (
-            <div className="rounded-2xl border border-white/10 bg-[#141414] p-12 text-center">
-              <RefreshCw size={28} className="animate-spin text-[#00ff88] mx-auto mb-3" />
-              <p className="text-sm text-zinc-300 font-semibold">Fetching live surveys from CPX Research...</p>
-              <p className="text-xs text-zinc-500 mt-1">Contacting verified market research providers</p>
+            <div className="rounded-2xl border border-border bg-card p-12 text-center">
+              <RefreshCw size={28} className="animate-spin text-primary mx-auto mb-3" />
+              <p className="text-sm text-foreground font-semibold">Fetching live surveys from CPX Research...</p>
+              <p className="text-xs text-muted-foreground mt-1">Contacting verified market research providers</p>
             </div>
           ) : surveys.length === 0 ? (
-            <div className="rounded-2xl border border-white/10 bg-[#141414] p-10 text-center space-y-4">
+            <div className="rounded-2xl border border-border bg-card p-10 text-center space-y-4">
               <div>
-                <p className="text-base font-bold text-white">No single surveys matching your region right now</p>
-                <p className="text-xs text-zinc-400 mt-1">
+                <p className="text-base font-bold text-foreground">No single surveys matching your region right now</p>
+                <p className="text-xs text-muted-foreground mt-1">
                   Tap Start below to enter the TheoremReach or CPX Research offerwall directly.
                 </p>
               </div>
@@ -405,7 +410,7 @@ export default function Surveys() {
                   target={isInsideIframe ? "_blank" : "_self"}
                   rel="noopener noreferrer"
                   data-prevent-ad="true"
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#a855f7] hover:bg-[#9333ea] text-white px-6 py-3 text-xs font-black transition-all cursor-pointer shadow-lg shadow-[#a855f7]/20"
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#a855f7] hover:bg-[#9333ea] text-foreground px-6 py-3 text-xs font-black transition-all cursor-pointer shadow-lg shadow-[#a855f7]/20"
                 >
                   <Play size={13} className="fill-current" /> Start TheoremReach Offerwall
                 </a>
@@ -416,11 +421,11 @@ export default function Surveys() {
               {surveys.map((survey) => (
                 <div
                   key={survey.id}
-                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-white/10 bg-[#141414] p-4 hover:border-white/20 transition"
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-border bg-card p-4 hover:border-white/20 transition"
                 >
                   <div className="flex items-start gap-3">
-                    <div className="h-10 w-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center shrink-0 mt-0.5">
-                      <Award size={18} className="text-[#00ff88]" />
+                    <div className="h-10 w-10 rounded-xl bg-white/5 border border-border flex items-center justify-center shrink-0 mt-0.5">
+                      <Award size={18} className="text-primary" />
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
@@ -433,18 +438,18 @@ export default function Surveys() {
                         >
                           {survey.provider}
                         </span>
-                        <span className="flex items-center gap-1 text-xs text-zinc-400">
+                        <span className="flex items-center gap-1 text-xs text-muted-foreground">
                           <Clock size={12} /> {survey.time}
                         </span>
                       </div>
-                      <h4 className="font-bold text-white text-sm mt-1">{survey.title}</h4>
+                      <h4 className="font-bold text-foreground text-sm mt-1">{survey.title}</h4>
                     </div>
                   </div>
 
                   <div className="flex items-center justify-between sm:justify-end gap-4 shrink-0">
                     <div className="text-right">
-                      <span className="text-[10px] uppercase font-bold text-zinc-500 block">Reward</span>
-                      <span className="font-black text-[#00ff88] text-base tabular-nums">
+                      <span className="text-[10px] uppercase font-bold text-muted-foreground block">Reward</span>
+                      <span className="font-black text-primary text-base tabular-nums">
                         {survey.reward}
                       </span>
                     </div>
@@ -453,7 +458,7 @@ export default function Surveys() {
                       target="_blank"
                       rel="noopener noreferrer"
                       data-prevent-ad="true"
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 hover:bg-[#00ff88] hover:text-black px-4 py-2 text-xs font-bold text-white transition-all cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 hover:bg-primary hover:text-primary-foreground px-4 py-2 text-xs font-bold text-white transition-all cursor-pointer"
                     >
                       Start Survey <ExternalLink size={13} />
                     </a>
@@ -465,7 +470,7 @@ export default function Surveys() {
         </section>
 
         {/* FOOTER */}
-        <footer className="mt-16 border-t border-white/5 pt-8 text-center text-xs text-zinc-500">
+        <footer className="mt-16 border-t border-border pt-8 text-center text-xs text-muted-foreground">
           <p>© 2026 PayGigs Inc. All rights reserved. Worldwide surveys powered by authorized market research networks.</p>
         </footer>
       </main>
@@ -473,19 +478,19 @@ export default function Surveys() {
       {/* OFFERWALL MODAL / IFRAME */}
       {activeModalProvider && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-2 sm:p-4 animate-in fade-in duration-150">
-          <div className="relative flex h-[92vh] w-full max-w-5xl flex-col rounded-2xl border border-white/15 bg-[#121212] shadow-2xl overflow-hidden">
+          <div className="relative flex h-[92vh] w-full max-w-5xl flex-col rounded-2xl border border-white/15 bg-card shadow-2xl overflow-hidden">
             {/* Modal Header */}
-            <div className="flex items-center justify-between border-b border-white/10 bg-[#181818] px-4 py-3 shrink-0">
+            <div className="flex items-center justify-between border-b border-border bg-muted px-4 py-3 shrink-0">
               <div className="flex items-center gap-3">
                 <div className={`h-8 w-8 rounded-lg flex items-center justify-center font-bold text-xs ${activeModalProvider.iconBg}`}>
                   {activeModalProvider.name.slice(0, 2).toUpperCase()}
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                  <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
                     {activeModalProvider.name} Offerwall
-                    <span className="text-[10px] text-zinc-400 font-normal">(User ID: {realUserId})</span>
+                    <span className="text-[10px] text-muted-foreground font-normal">(User ID: {realUserId})</span>
                   </h3>
-                  <p className="text-[11px] text-[#00ff88]">Rewards credit automatically upon completion</p>
+                  <p className="text-[11px] text-primary">Rewards credit automatically upon completion</p>
                 </div>
               </div>
               <div className="flex items-center gap-2">
@@ -493,7 +498,7 @@ export default function Surveys() {
                   href={modalUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-zinc-200 hover:bg-white/10 transition"
+                  className="inline-flex items-center gap-1 rounded-lg border border-border bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-foreground hover:bg-white/10 transition"
                   title="Open in full browser window"
                 >
                   <ExternalLink size={13} /> New Tab
@@ -501,7 +506,7 @@ export default function Surveys() {
                 <button
                   type="button"
                   onClick={closeModal}
-                  className="rounded-lg border border-white/10 bg-white/5 p-1.5 text-zinc-400 hover:bg-white/10 hover:text-white transition cursor-pointer"
+                  className="rounded-lg border border-border bg-white/5 p-1.5 text-muted-foreground hover:bg-white/10 hover:text-foreground transition cursor-pointer"
                   aria-label="Close offerwall"
                 >
                   <X size={16} />
@@ -510,12 +515,12 @@ export default function Surveys() {
             </div>
 
             {/* Iframe Viewport */}
-            <div className="relative flex-1 w-full bg-[#0a0a0a]">
+            <div className="relative flex-1 w-full bg-background">
               {iframeLoading && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#0a0a0a] z-10">
-                  <RefreshCw size={32} className="animate-spin text-[#00ff88] mb-3" />
-                  <p className="text-sm font-bold text-white">Connecting to {activeModalProvider.name}...</p>
-                  <p className="text-xs text-zinc-400 mt-1">Loading verified offerwall for User ID #{realUserId}</p>
+                <div className="absolute inset-0 flex flex-col items-center justify-center bg-background z-10">
+                  <RefreshCw size={32} className="animate-spin text-primary mb-3" />
+                  <p className="text-sm font-bold text-foreground">Connecting to {activeModalProvider.name}...</p>
+                  <p className="text-xs text-muted-foreground mt-1">Loading verified offerwall for User ID #{realUserId}</p>
                 </div>
               )}
               <iframe

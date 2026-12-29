@@ -34,8 +34,8 @@ export class PageErrorBoundary extends Component<Props, State> {
   public render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#0a0a0a] text-white flex items-center justify-center p-4">
-          <div className="max-w-md w-full bg-[#141414] border border-[#262626] rounded-2xl p-6 text-center shadow-xl space-y-4">
+        <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-4">
+          <div className="max-w-md w-full bg-card border border-border rounded-2xl p-6 text-center shadow-xl space-y-4">
             <div className="w-12 h-12 rounded-full bg-red-500/10 border border-red-500/20 text-red-400 flex items-center justify-center mx-auto">
               <AlertCircle size={24} />
             </div>
@@ -52,14 +52,14 @@ export class PageErrorBoundary extends Component<Props, State> {
                 onClick={this.handleReset}
                 variant="outline"
                 size="sm"
-                className="gap-2 border-[#262626] text-white hover:bg-white/10 cursor-pointer"
+                className="gap-2 border-border text-white hover:bg-white/10 cursor-pointer"
               >
                 <RefreshCw size={14} /> Reload Page
               </Button>
               <Button
                 onClick={() => { window.location.href = "/dashboard"; }}
                 size="sm"
-                className="gap-2 bg-[#00ff88] text-black hover:bg-[#00dd77] font-bold cursor-pointer"
+                className="gap-2 bg-primary hover:bg-sky-600 text-primary-foreground hover:bg-sky-600 font-bold cursor-pointer"
               >
                 <Home size={14} /> Dashboard
               </Button>

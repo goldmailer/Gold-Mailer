@@ -230,7 +230,7 @@ export default function KycUpload() {
             <div className="w-10 h-10 rounded-full bg-primary/15 border border-primary/30 flex items-center justify-center">
               <ShieldCheck size={20} className="text-primary" />
             </div>
-            <span className="text-white font-black text-xl tracking-wide">Task <span className="text-primary">Nest</span></span>
+            <span className="text-foreground font-black text-xl tracking-wide">Pay<span className="text-primary">Gigs</span></span>
           </div>
           <h1 className="text-2xl font-black mb-1">Identity Verification</h1>
           <p className="text-muted-foreground text-sm">Complete KYC to unlock full access + $20 bonus</p>
@@ -353,8 +353,8 @@ export default function KycUpload() {
                     <img src={preview} alt="ID preview" className="max-h-full max-w-full object-contain p-2 rounded-lg" />
                     <div className="absolute inset-0 bg-black/40 opacity-0 hover:opacity-100 flex items-center justify-center transition-opacity rounded-xl">
                       <div className="bg-white/10 backdrop-blur-sm rounded-xl px-4 py-2 flex items-center gap-2">
-                        <Camera size={16} className="text-white" />
-                        <span className="text-sm font-bold text-white">Change photo</span>
+                        <Camera size={16} className="text-foreground" />
+                        <span className="text-sm font-bold text-foreground">Change photo</span>
                       </div>
                     </div>
                   </>

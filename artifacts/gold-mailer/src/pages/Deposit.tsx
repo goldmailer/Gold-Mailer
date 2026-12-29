@@ -7,6 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { formatLocalValue, useLiveCurrency } from "@/lib/currency";
+import { DiamondIcon } from "@/components/PayGigsLogo";
+import { CountrySelect } from "@/components/CountrySelect";
+import { formatDiamonds } from "@/lib/paygigs-api";
 import {
   Check,
   ShieldCheck,
@@ -426,7 +429,7 @@ export default function Deposit() {
     return (
       <div className="min-h-screen bg-background text-foreground">
         <Sidebar />
-        <main className="mx-auto flex min-h-[70vh] max-w-xl items-center justify-center px-4 pt-16 lg:pl-72">
+        <main className="mx-auto flex min-h-[70vh] max-w-xl items-center justify-center px-4 pt-20 pb-24">
           <div className="rounded-3xl border border-border bg-card p-10 text-center w-full">
             <Loader2 size={36} className="mx-auto mb-4 animate-spin text-primary" />
             <h2 className="text-xl font-black">Verifying Paystack Payment...</h2>
@@ -443,7 +446,7 @@ export default function Deposit() {
     return (
       <div className="min-h-screen bg-background text-foreground">
         <Sidebar />
-        <main className="mx-auto flex min-h-[70vh] max-w-xl items-center justify-center px-4 pt-16 lg:pl-72">
+        <main className="mx-auto flex min-h-[70vh] max-w-xl items-center justify-center px-4 pt-20 pb-24">
           <div className="rounded-3xl border border-emerald-500/30 bg-card p-10 text-center w-full">
             <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500/15">
               <Check size={32} className="text-emerald-400" />
@@ -473,7 +476,7 @@ export default function Deposit() {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <Sidebar />
-      <main className="mx-auto max-w-4xl px-4 py-8 pt-16 sm:px-6 lg:py-12 lg:pl-72">
+      <main className="mx-auto max-w-4xl px-4 py-8 pt-22 pb-28 sm:px-6 lg:pb-12">
         <header className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">Wallet funding</p>
@@ -484,38 +487,62 @@ export default function Deposit() {
                 : `Fund your wallet using NOWPayments Crypto (min ${cryptoMinFormatted} ${localCurrency}) or Paystack Card Checkout (min ${minLocalFormatted} ${localCurrency}).`}
             </p>
           </div>
-          <div className="flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-2 text-xs font-semibold text-emerald-300">
+          <div className="flex items-center gap-2 rounded-lg border border-primary/25 bg-primary/10 px-3 py-2 text-xs font-semibold text-primary shrink-0">
             <ShieldCheck size={14} /> Instant Gateway Credit
           </div>
         </header>
 
         {/* Advertising Wallet Destination Banner */}
-        <div className="mb-6 rounded-3xl border border-primary/30 bg-primary/10 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-primary/20 flex items-center justify-center text-primary shrink-0">
-              <Wallet size={22} />
+        <div className="mb-6 pg-card border-primary/30 bg-primary/5 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-xl bg-primary/15 flex items-center justify-center text-primary shrink-0">
+              <DiamondIcon className="h-5 w-5" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-black uppercase tracking-wider text-primary">
                   Destination: Advertising Wallet
-                </span>
-                <span className="rounded-full bg-emerald-400/20 text-emerald-300 text-[10px] font-bold px-2 py-0.5">
-                  Automated Credit
                 </span>
               </div>
               <p className="text-xs text-muted-foreground mt-0.5">
                 Every confirmed deposit is credited automatically to your{" "}
-                <strong className="text-foreground">Advertising Wallet</strong> to post tasks and launch promotions.
+                <strong className="text-foreground">Advertising Wallet</strong> to post tasks and promote your brand.
               </p>
+              <div className="mt-2.5 max-w-xs">
+                <CountrySelect
+                  value={config?.countryCode || user?.country || "US"}
+                  onChange={async (code, info) => {
+                    try {
+                      const res = await fetch("/api/user/profile", {
+                        method: "PUT",
+                        headers: { "Content-Type": "application/json" },
+                        credentials: "include",
+                        body: JSON.stringify({ country: code, preferredCurrency: info.currencyCode }),
+                      });
+                      if (res.ok) {
+                        await refreshUser();
+                        queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
+                        toast({ title: "Country updated", description: `Switched to ${info.name} (${info.currencyCode}).` });
+                      } else {
+                        toast({ title: "Update failed", description: "Could not update country.", variant: "destructive" });
+                      }
+                    } catch {}
+                  }}
+                  placeholder="Select country"
+                />
+              </div>
             </div>
           </div>
-          <div className="rounded-2xl border border-primary/20 bg-background/60 px-4 py-2.5 sm:text-right shrink-0">
+          <div className="rounded-xl border border-primary/20 bg-card px-4 py-2.5 sm:text-right shrink-0">
             <p className="text-[10px] uppercase font-bold text-muted-foreground">
-              Advertising Balance ({advWalletConv.currencyCode})
+              Advertising Balance
             </p>
-            <p className="text-xl font-black text-[#00ff88] tabular-nums">
-              {advWalletConv.symbol}{advWalletConv.formatted} {advWalletConv.currencyCode}
+            <p className="text-xl font-black text-foreground tabular-nums flex items-center sm:justify-end gap-1.5">
+              <DiamondIcon className="h-4 w-4 shrink-0" />
+              {formatDiamonds(Math.round(Number(user?.advertisingWallet || 0) * 1000))}
+            </p>
+            <p className="text-[11px] font-semibold text-primary tabular-nums">
+              ≈ {advWalletConv.symbol}{advWalletConv.formatted} {advWalletConv.currencyCode}
             </p>
           </div>
         </div>
@@ -660,7 +687,7 @@ export default function Deposit() {
                             {formatLocalValue(totalToPayDisplay, symbol, localCurrency, localPerUsd)} {localCurrency}
                           </span>
                         </div>
-                        <div className="flex justify-between border-t border-border/40 pt-2 text-xs font-bold text-[#00ff88]">
+                        <div className="flex justify-between border-t border-border/40 pt-2 text-xs font-bold text-primary">
                           <span>Credited to Advertising Wallet</span>
                           <span className="font-mono">
                             {formatLocalValue(numericInput, symbol, localCurrency, localPerUsd)} {localCurrency}
@@ -797,7 +824,7 @@ export default function Deposit() {
                             {formatLocalValue(cryptoTotalToPay, symbol, localCurrency, localPerUsd)} {localCurrency}
                           </span>
                         </div>
-                        <div className="flex justify-between border-t border-border/40 pt-2 text-xs font-bold text-[#00ff88]">
+                        <div className="flex justify-between border-t border-border/40 pt-2 text-xs font-bold text-primary">
                           <span>Credited to Advertising Wallet</span>
                           <span className="font-mono">
                             {formatLocalValue(numericCryptoInput, symbol, localCurrency, localPerUsd)} {localCurrency}

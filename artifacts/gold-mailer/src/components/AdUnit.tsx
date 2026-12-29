@@ -165,7 +165,7 @@ export function AdUnit({ placement, zoneId, label = "Sponsored", size = "fluid" 
       data-ad-slot="true"
       data-designated-ad="true"
       data-placement={placement}
-      className={`monetag-ad-unit min-w-0 w-full max-w-full ${sizeClass} rounded-2xl border border-white/5 bg-white/[0.02] flex items-center justify-center overflow-hidden`}
+      className={`monetag-ad-unit min-w-0 w-full max-w-full ${sizeClass} rounded-2xl border border-border bg-white/[0.02] flex items-center justify-center overflow-hidden`}
       aria-label={label}
     >
       <span className="text-[10px] uppercase tracking-[0.24em] text-muted-foreground/50">

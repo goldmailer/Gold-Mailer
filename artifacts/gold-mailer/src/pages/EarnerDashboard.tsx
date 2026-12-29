@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "wouter";
-import { ArrowUpFromLine, Briefcase, CheckSquare, Clock, XCircle } from "lucide-react";
+import { ArrowUpFromLine, Briefcase, CheckSquare, ClipboardList, Clock, FileCheck, XCircle } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { DiamondIcon } from "@/components/PayGigsLogo";
 import { useAuth } from "@/contexts/AuthContext";
@@ -83,24 +83,47 @@ export default function EarnerDashboard() {
       </div>
 
       {/* Quick Actions */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-6">
-        <Link href="/tasks" className="pg-card p-3 flex items-center gap-2.5 hover:border-primary/50 transition-colors">
-          <CheckSquare className="h-4.5 w-4.5 text-primary shrink-0" />
-          <span className="text-xs font-bold">Social Tasks</span>
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 mb-6">
+        <Link href="/tasks" className="pg-card p-3 flex items-center gap-2 hover:border-primary/50 transition-colors">
+          <CheckSquare className="h-4 w-4 text-primary shrink-0" />
+          <span className="text-xs font-bold truncate">Social Tasks</span>
         </Link>
-        <Link href="/jobs" className="pg-card p-3 flex items-center gap-2.5 hover:border-primary/50 transition-colors">
-          <Briefcase className="h-4.5 w-4.5 text-primary shrink-0" />
-          <span className="text-xs font-bold">Freelance Jobs</span>
+        <Link href="/surveys" className="pg-card p-3 flex items-center gap-2 hover:border-primary/50 transition-colors">
+          <ClipboardList className="h-4 w-4 text-primary shrink-0" />
+          <span className="text-xs font-bold truncate">Surveys & Offers</span>
         </Link>
-        <Link href="/withdraw" className="pg-card p-3 flex items-center gap-2.5 hover:border-primary/50 transition-colors">
-          <ArrowUpFromLine className="h-4.5 w-4.5 text-primary shrink-0" />
-          <span className="text-xs font-bold">Withdraw</span>
+        <Link href="/jobs" className="pg-card p-3 flex items-center gap-2 hover:border-primary/50 transition-colors">
+          <Briefcase className="h-4 w-4 text-primary shrink-0" />
+          <span className="text-xs font-bold truncate">Freelance Jobs</span>
         </Link>
-        <Link href="/register-freelancer" className="pg-card p-3 flex items-center gap-2.5 hover:border-primary/50 transition-colors">
-          <Briefcase className="h-4.5 w-4.5 text-primary shrink-0" />
-          <span className="text-xs font-bold">
-            {user?.hasFreelancerProfile ? "Freelancer Profile" : "Become Freelancer"}
-          </span>
+        <Link href="/submissions" className="pg-card p-3 flex items-center gap-2 hover:border-primary/50 transition-colors">
+          <FileCheck className="h-4 w-4 text-primary shrink-0" />
+          <span className="text-xs font-bold truncate">My Submissions</span>
+        </Link>
+        <Link href="/withdraw" className="pg-card p-3 flex items-center gap-2 hover:border-primary/50 transition-colors">
+          <ArrowUpFromLine className="h-4 w-4 text-primary shrink-0" />
+          <span className="text-xs font-bold truncate">Withdraw</span>
+        </Link>
+      </div>
+
+      {/* Freelancer Profile CTA */}
+      <div className="pg-card p-3.5 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="min-w-0">
+          <div className="text-xs font-bold text-foreground">
+            {user?.hasFreelancerProfile ? "Manage your Freelancer Profile" : "Offer your skills as a Freelancer"}
+          </div>
+          <div className="text-[11px] text-muted-foreground">
+            {user?.hasFreelancerProfile
+              ? "Update your skills, portfolio, rates, and availability."
+              : "Create a linked freelancer profile to get hired directly on PayGigs."}
+          </div>
+        </div>
+        <Link
+          href="/freelancer/setup"
+          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 shrink-0"
+        >
+          <Briefcase className="h-3.5 w-3.5" />
+          {user?.hasFreelancerProfile ? "Edit Freelancer Profile" : "Create Freelancer Profile"}
         </Link>
       </div>
 
@@ -137,6 +160,7 @@ export default function EarnerDashboard() {
         <section className="pg-card p-4">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-sm font-bold">Recent Proof Submissions</h2>
+            <Link href="/submissions" className="text-xs font-semibold text-primary hover:underline">See all</Link>
           </div>
           {loading ? (
             <div className="h-24 animate-pulse rounded-lg bg-muted/60" />

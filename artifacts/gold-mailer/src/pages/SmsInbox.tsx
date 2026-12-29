@@ -81,7 +81,7 @@ export default function SmsInbox() {
   return (
     <div className="min-h-screen bg-background">
       <Sidebar />
-      <main className="pt-16 max-w-2xl mx-auto px-4 sm:pl-16 py-8">
+      <main className="pt-20 pb-28 max-w-2xl mx-auto px-4 ">
 
         {/* Header */}
         <div className="flex items-center gap-3 mb-6">

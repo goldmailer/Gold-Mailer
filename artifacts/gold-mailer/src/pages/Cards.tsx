@@ -45,10 +45,10 @@ function CardDetailModal({ cardId, onClose }: { cardId: number; onClose: () => v
         ) : card ? (
           <div className="p-6 space-y-4">
             {/* Card visual */}
-            <div className="virtual-card h-44 p-5 flex flex-col justify-between text-white">
+            <div className="virtual-card h-44 p-5 flex flex-col justify-between text-foreground">
               <div className="flex justify-between">
                 <CreditCard size={24} className="text-yellow-400" />
-                <span className="text-[#00ff88] font-bold text-xs tracking-widest">TASK NEST</span>
+                <span className="text-primary font-bold text-xs tracking-widest">TASK NEST</span>
               </div>
               <div>
                 <p className="font-mono tracking-widest text-base mb-2">
@@ -107,7 +107,7 @@ export default function Cards() {
   return (
     <div className="min-h-screen bg-background">
       <Sidebar />
-      <main className="pt-16 max-w-5xl mx-auto px-4 sm:pl-16 py-8">
+      <main className="pt-20 pb-28 max-w-5xl mx-auto px-4 ">
         <div className="flex items-center justify-between mb-8">
           <div>
             <h1 className="text-2xl font-black">Virtual Cards</h1>
@@ -139,30 +139,30 @@ export default function Cards() {
         ) : (
           <div className="grid md:grid-cols-2 gap-6">
             {cards.map((card: any) => (
-              <div key={card.id} data-testid={`card-virtual-${card.id}`} className="virtual-card h-52 p-6 flex flex-col justify-between text-white relative group">
+              <div key={card.id} data-testid={`card-virtual-${card.id}`} className="virtual-card h-52 p-6 flex flex-col justify-between text-foreground relative group">
                 <div className="flex justify-between items-start">
                   <CreditCard size={26} className="text-yellow-400" />
-                  <span className="text-[#00ff88] font-bold text-xs tracking-widest">TASK NEST</span>
+                  <span className="text-primary font-bold text-xs tracking-widest">TASK NEST</span>
                 </div>
                 <div>
                   <p className="font-mono tracking-widest text-lg mb-3">{maskCard(card.lastFour.padStart(16, "0"))}</p>
                   <div className="flex justify-between items-end">
                     <div>
-                      <p className="text-xs text-white/50 uppercase mb-1">Cardholder</p>
+                      <p className="text-xs text-foreground/50 uppercase mb-1">Cardholder</p>
                       <p className="font-semibold uppercase text-sm">{card.cardholderName}</p>
                     </div>
                     <div className="text-right">
-                      <p className="text-xs text-white/50 uppercase mb-1">Expires</p>
+                      <p className="text-xs text-foreground/50 uppercase mb-1">Expires</p>
                       <p className="font-semibold text-sm">{card.expiryDate}</p>
                     </div>
                   </div>
                   <div className="flex items-center justify-between mt-3">
-                    <span className="text-xs text-white/50">{card.billingCity}, {card.billingCountry}</span>
+                    <span className="text-xs text-foreground/50">{card.billingCity}, {card.billingCountry}</span>
                     <Button
                       size="sm"
                       onClick={() => setSelectedCardId(card.id)}
                       data-testid={`button-view-card-${card.id}`}
-                      className="bg-white/20 hover:bg-white/30 text-white text-xs border-0 backdrop-blur-sm"
+                      className="bg-white/20 hover:bg-white/30 text-foreground text-xs border-0 backdrop-blur-sm"
                     >
                       <Eye size={12} className="mr-1" /> View Details
                     </Button>

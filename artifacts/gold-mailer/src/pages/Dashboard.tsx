@@ -562,33 +562,33 @@ export default function Dashboard() {
   }, [myPromotedPosts, chartTimeframe]);
 
   return (
-    <div className="min-h-screen bg-[#0a0a0a] text-white flex flex-col font-sans selection:bg-[#00ff88] selection:text-black">
+    <div className="min-h-screen bg-background text-foreground flex flex-col font-sans selection:bg-primary selection:text-primary-foreground">
       {/* Desktop / Tablet Sidebar */}
       <Sidebar />
 
       {/* Main Content Area */}
-      <main className="flex-1 pb-24 md:pb-12 pt-6 px-4 sm:px-6 lg:pl-72 lg:pr-8 max-w-7xl mx-auto w-full">
+      <main className="flex-1 pb-24 md:pb-12 pt-20 px-4 sm:px-6 max-w-7xl mx-auto w-full">
         {/* Create Post Modal */}
         <CreatePostModal isOpen={isCreateModalOpen} onClose={() => setIsCreateModalOpen(false)} />
 
         {/* Top Header with Account Mode Switcher (Earning vs Advertising) */}
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8 pb-6 border-b border-[#222222]">
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8 pb-6 border-b border-border">
           <div>
             <div className="flex items-center gap-2 mb-1.5">
               <span className={`text-xs uppercase tracking-widest font-black px-2.5 py-0.5 rounded-full border flex items-center gap-1.5 ${
                 dashboardMode === "advertising"
                   ? "bg-amber-400/10 border-amber-400/30 text-amber-300"
-                  : "bg-[#00ff88]/10 border-[#00ff88]/20 text-[#00ff88]"
+                  : "bg-primary/10 border-primary/20 text-primary"
               }`}>
                 <Sparkles size={12} />
                 {dashboardMode === "advertising" ? "ADVERTISER PORTAL" : "EARNER DASHBOARD"}
               </span>
-              <span className="text-xs text-[#888888] font-medium">Real-Time Hub</span>
+              <span className="text-xs text-muted-foreground font-medium">Real-Time Hub</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
               {dashboardMode === "advertising" ? "Advertising Hub" : `Welcome back, ${user?.firstName || "Worker"} 👋`}
             </h1>
-            <p className="text-xs sm:text-sm text-[#888888] mt-1">
+            <p className="text-xs sm:text-sm text-muted-foreground mt-1">
               {dashboardMode === "advertising"
                 ? "Manage campaigns, fund your advertising balance, launch tasks & microjobs, and monitor worker submissions."
                 : "Live earning balance, paid surveys, fast tasks, daily rewards, and instant cash out."}
@@ -597,7 +597,7 @@ export default function Dashboard() {
 
           <div className="flex flex-wrap items-center gap-3">
             {/* Account Switcher Toggle */}
-            <div className="flex items-center p-1 bg-[#141414] border border-[#27272a] rounded-2xl shadow-inner">
+            <div className="flex items-center p-1 bg-card border border-[#27272a] rounded-2xl shadow-inner">
               <button
                 type="button"
                 onClick={() => {
@@ -607,8 +607,8 @@ export default function Dashboard() {
                 }}
                 className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
                   dashboardMode === "earning"
-                    ? "bg-[#00ff88] text-black shadow-md shadow-[#00ff88]/20"
-                    : "text-[#888888] hover:text-white"
+                    ? "bg-primary hover:bg-sky-600 text-primary-foreground shadow-md shadow-primary/20"
+                    : "text-muted-foreground hover:text-foreground"
                 }`}
               >
                 <Briefcase size={13} />
@@ -624,7 +624,7 @@ export default function Dashboard() {
                 className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
                   dashboardMode === "advertising"
                     ? "bg-amber-400 text-black shadow-md shadow-amber-400/20"
-                    : "text-[#888888] hover:text-white"
+                    : "text-muted-foreground hover:text-foreground"
                 }`}
               >
                 <Megaphone size={13} />
@@ -636,7 +636,7 @@ export default function Dashboard() {
             <Link
               href={dashboardMode === "advertising" ? "/deposit" : "/transactions"}
               data-testid="header-balance"
-              className="inline-flex items-center gap-2 rounded-xl bg-[#141414] border border-[#262626] hover:border-[#00ff88]/50 px-3.5 py-2 text-sm font-black text-white transition-colors"
+              className="inline-flex items-center gap-2 rounded-xl bg-card border border-border hover:border-primary/50 px-3.5 py-2 text-sm font-black text-foreground transition-colors"
               title={dashboardMode === "advertising" ? "Advertising Balance" : "Wallet & Transaction History"}
             >
               {dashboardMode === "advertising" ? (
@@ -648,7 +648,7 @@ export default function Dashboard() {
                 </>
               ) : (
                 <>
-                  <Wallet size={15} className="text-[#00ff88]" />
+                  <Wallet size={15} className="text-primary" />
                   <span className="tabular-nums">${liveBalance.toFixed(2)}</span>
                 </>
               )}
@@ -666,7 +666,7 @@ export default function Dashboard() {
             ) : (
               <Link
                 href="/tasks"
-                className="inline-flex items-center justify-center gap-2 bg-[#00ff88] hover:bg-[#00dd77] text-black font-extrabold text-sm px-5 py-2.5 rounded-xl transition-all shadow-lg shadow-[#00ff88]/20 hover:scale-[1.02] active:scale-[0.98]"
+                className="inline-flex items-center justify-center gap-2 bg-primary hover:bg-sky-600 text-primary-foreground font-extrabold text-sm px-5 py-2.5 rounded-xl transition-all shadow-lg shadow-primary/20 hover:scale-[1.02] active:scale-[0.98]"
               >
                 Browse Tasks
                 <ArrowUpRight size={17} className="stroke-[2.5]" />
@@ -692,14 +692,14 @@ export default function Dashboard() {
                     </div>
                   </div>
                   <div className="mt-3 flex items-baseline gap-2">
-                    <p className="text-3xl font-black text-white tracking-tight tabular-nums">
+                    <p className="text-3xl font-black text-foreground tracking-tight tabular-nums">
                       ${Number((user as any)?.advertisingWallet || (user as any)?.advertising_wallet || 0).toFixed(2)}
                     </p>
                   </div>
-                  <p className="text-[11px] text-zinc-400 mt-1">Available to fund tasks & microjobs</p>
+                  <p className="text-[11px] text-muted-foreground mt-1">Available to fund tasks & microjobs</p>
                 </div>
                 <div className="mt-4 pt-3 border-t border-amber-400/20 flex items-center justify-between text-xs">
-                  <span className="text-zinc-400">
+                  <span className="text-muted-foreground">
                     Locked: ${advertiserCampaigns.reduce((sum, c) => sum + Number(c.lockedBudget || c.totalCost || 0), 0).toFixed(2)}
                   </span>
                   <Link href="/deposit" className="text-amber-400 hover:text-amber-300 font-bold inline-flex items-center gap-0.5">
@@ -709,23 +709,23 @@ export default function Dashboard() {
               </div>
 
               {/* Card 2: Active Campaigns */}
-              <div className="relative overflow-hidden rounded-2xl bg-[#141414] border border-[#262626] p-5 shadow-lg flex flex-col justify-between">
+              <div className="relative overflow-hidden rounded-2xl bg-card border border-border p-5 shadow-lg flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-zinc-400 uppercase tracking-wider">Active Campaigns</span>
+                    <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Active Campaigns</span>
                     <div className="w-9 h-9 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary">
                       <Briefcase size={18} />
                     </div>
                   </div>
                   <div className="mt-3">
-                    <p className="text-3xl font-black text-white tracking-tight tabular-nums">
+                    <p className="text-3xl font-black text-foreground tracking-tight tabular-nums">
                       {advertiserCampaigns.filter((c) => c.status === "approved" || c.status === "active").length}
                     </p>
                   </div>
-                  <p className="text-[11px] text-zinc-400 mt-1">Running across Tasks & Microjobs</p>
+                  <p className="text-[11px] text-muted-foreground mt-1">Running across Tasks & Microjobs</p>
                 </div>
-                <div className="mt-4 pt-3 border-t border-[#222222] flex items-center justify-between text-xs">
-                  <span className="text-zinc-400">{advertiserCampaigns.length} total created</span>
+                <div className="mt-4 pt-3 border-t border-border flex items-center justify-between text-xs">
+                  <span className="text-muted-foreground">{advertiserCampaigns.length} total created</span>
                   <Link href="/my-tasks" className="text-primary hover:underline font-bold">
                     View All &rarr;
                   </Link>
@@ -733,23 +733,23 @@ export default function Dashboard() {
               </div>
 
               {/* Card 3: Total Submissions Received */}
-              <div className="relative overflow-hidden rounded-2xl bg-[#141414] border border-[#262626] p-5 shadow-lg flex flex-col justify-between">
+              <div className="relative overflow-hidden rounded-2xl bg-card border border-border p-5 shadow-lg flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-zinc-400 uppercase tracking-wider">Worker Submissions</span>
+                    <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Worker Submissions</span>
                     <div className="w-9 h-9 rounded-xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-400">
                       <Users size={18} />
                     </div>
                   </div>
                   <div className="mt-3">
-                    <p className="text-3xl font-black text-white tracking-tight tabular-nums">
+                    <p className="text-3xl font-black text-foreground tracking-tight tabular-nums">
                       {advertiserCampaigns.reduce((sum, c) => sum + (c.submissions?.length || 0), 0)}
                     </p>
                   </div>
-                  <p className="text-[11px] text-zinc-400 mt-1">Submitted proofs from earners</p>
+                  <p className="text-[11px] text-muted-foreground mt-1">Submitted proofs from earners</p>
                 </div>
-                <div className="mt-4 pt-3 border-t border-[#222222] flex items-center justify-between text-xs">
-                  <span className="text-zinc-400">Manage submissions</span>
+                <div className="mt-4 pt-3 border-t border-border flex items-center justify-between text-xs">
+                  <span className="text-muted-foreground">Manage submissions</span>
                   <Link href="/submissions" className="text-cyan-400 hover:underline font-bold">
                     Review Proofs &rarr;
                   </Link>
@@ -757,38 +757,38 @@ export default function Dashboard() {
               </div>
 
               {/* Card 4: Total Ad Spend */}
-              <div className="relative overflow-hidden rounded-2xl bg-[#141414] border border-[#262626] p-5 shadow-lg flex flex-col justify-between">
+              <div className="relative overflow-hidden rounded-2xl bg-card border border-border p-5 shadow-lg flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-zinc-400 uppercase tracking-wider">Total Ad Spend</span>
+                    <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Total Ad Spend</span>
                     <div className="w-9 h-9 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400">
                       <Coins size={18} />
                     </div>
                   </div>
                   <div className="mt-3">
-                    <p className="text-3xl font-black text-white tracking-tight tabular-nums">
+                    <p className="text-3xl font-black text-foreground tracking-tight tabular-nums">
                       ${advertiserCampaigns.reduce((sum, c) => sum + Number(c.totalCost || 0), 0).toFixed(2)}
                     </p>
                   </div>
-                  <p className="text-[11px] text-zinc-400 mt-1">Invested in community growth</p>
+                  <p className="text-[11px] text-muted-foreground mt-1">Invested in community growth</p>
                 </div>
-                <div className="mt-4 pt-3 border-t border-[#222222] flex items-center justify-between text-xs">
-                  <span className="text-zinc-400">100% verified workers</span>
+                <div className="mt-4 pt-3 border-t border-border flex items-center justify-between text-xs">
+                  <span className="text-muted-foreground">100% verified workers</span>
                   <span className="text-purple-400 font-bold">High ROI</span>
                 </div>
               </div>
             </div>
 
             {/* Quick Actions Panel */}
-            <div className="rounded-2xl border border-[#262626] bg-[#141414] p-5">
+            <div className="rounded-2xl border border-border bg-card p-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                  <h3 className="font-bold text-white text-base">Quick Campaign Actions</h3>
-                  <p className="text-xs text-zinc-400 mt-0.5">Launch new tasks or review worker activity</p>
+                  <h3 className="font-bold text-foreground text-base">Quick Campaign Actions</h3>
+                  <p className="text-xs text-muted-foreground mt-0.5">Launch new tasks or review worker activity</p>
                 </div>
                 <div className="flex flex-wrap gap-2.5">
                   <Link href="/post-task">
-                    <Button className="bg-primary hover:bg-[#00dd77] text-black font-extrabold text-xs h-10 px-4 rounded-xl gap-1.5 cursor-pointer">
+                    <Button className="bg-primary hover:bg-sky-600 text-primary-foreground font-extrabold text-xs h-10 px-4 rounded-xl gap-1.5 cursor-pointer">
                       <Briefcase size={14} /> Post a Task
                     </Button>
                   </Link>
@@ -798,12 +798,12 @@ export default function Dashboard() {
                     </Button>
                   </Link>
                   <Link href="/submissions">
-                    <Button variant="outline" className="border-[#262626] bg-[#1a1a1a] text-white hover:bg-white/5 text-xs h-10 px-4 rounded-xl gap-1.5">
+                    <Button variant="outline" className="border-border bg-muted text-foreground hover:bg-white/5 text-xs h-10 px-4 rounded-xl gap-1.5">
                       <CheckCircle2 size={14} className="text-primary" /> Review Submissions
                     </Button>
                   </Link>
                   <Link href="/deposit">
-                    <Button variant="outline" className="border-[#262626] bg-[#1a1a1a] text-amber-300 hover:bg-amber-400/10 text-xs h-10 px-4 rounded-xl gap-1.5">
+                    <Button variant="outline" className="border-border bg-muted text-amber-300 hover:bg-amber-400/10 text-xs h-10 px-4 rounded-xl gap-1.5">
                       <Wallet size={14} /> Fund Ad Wallet
                     </Button>
                   </Link>
@@ -812,19 +812,19 @@ export default function Dashboard() {
             </div>
 
             {/* Campaign Manager Table */}
-            <div className="rounded-2xl border border-[#262626] bg-[#141414] p-5 sm:p-6 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#262626]">
+            <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border">
                 <div>
-                  <h3 className="font-extrabold text-lg text-white">Your Campaigns</h3>
-                  <p className="text-xs text-zinc-400">Real-time status of your created tasks and microjobs</p>
+                  <h3 className="font-extrabold text-lg text-foreground">Your Campaigns</h3>
+                  <p className="text-xs text-muted-foreground">Real-time status of your created tasks and microjobs</p>
                 </div>
 
-                <div className="flex gap-1.5 bg-[#0a0a0a] p-1 rounded-xl border border-[#262626]">
+                <div className="flex gap-1.5 bg-background p-1 rounded-xl border border-border">
                   <button
                     type="button"
                     onClick={() => setAdCampaignsFilter("all")}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                      adCampaignsFilter === "all" ? "bg-white/15 text-white" : "text-zinc-500 hover:text-white"
+                      adCampaignsFilter === "all" ? "bg-white/15 text-foreground" : "text-muted-foreground hover:text-foreground"
                     }`}
                   >
                     All ({advertiserCampaigns.length})
@@ -833,7 +833,7 @@ export default function Dashboard() {
                     type="button"
                     onClick={() => setAdCampaignsFilter("task")}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                      adCampaignsFilter === "task" ? "bg-primary text-black" : "text-zinc-500 hover:text-white"
+                      adCampaignsFilter === "task" ? "bg-primary text-primary-foreground" : "text-zinc-500 hover:text-foreground"
                     }`}
                   >
                     Tasks ({advertiserCampaigns.filter((c) => (c.itemType || c.item_type || "task") === "task").length})
@@ -842,7 +842,7 @@ export default function Dashboard() {
                     type="button"
                     onClick={() => setAdCampaignsFilter("microjob")}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                      adCampaignsFilter === "microjob" ? "bg-amber-400 text-black" : "text-zinc-500 hover:text-white"
+                      adCampaignsFilter === "microjob" ? "bg-amber-400 text-black" : "text-zinc-500 hover:text-foreground"
                     }`}
                   >
                     Microjobs ({advertiserCampaigns.filter((c) => (c.itemType || c.item_type) === "microjob").length})
@@ -851,14 +851,14 @@ export default function Dashboard() {
               </div>
 
               {advertiserLoading ? (
-                <div className="py-12 text-center text-zinc-500 text-xs">Loading campaigns...</div>
+                <div className="py-12 text-center text-muted-foreground text-xs">Loading campaigns...</div>
               ) : advertiserCampaigns.length === 0 ? (
                 <div className="text-center py-12 space-y-3">
                   <div className="w-14 h-14 rounded-2xl bg-amber-400/10 text-amber-400 flex items-center justify-center mx-auto border border-amber-400/20">
                     <Megaphone size={28} />
                   </div>
-                  <h4 className="text-base font-bold text-white">No campaigns created yet</h4>
-                  <p className="text-xs text-zinc-400 max-w-sm mx-auto">
+                  <h4 className="text-base font-bold text-foreground">No campaigns created yet</h4>
+                  <p className="text-xs text-muted-foreground max-w-sm mx-auto">
                     Start promoting your website, social media, or app. Thousands of verified workers are ready!
                   </p>
                   <div className="pt-2 flex justify-center gap-2">
@@ -895,18 +895,18 @@ export default function Dashboard() {
                               >
                                 {isMj ? "⚡ Microjob" : "📋 Task"}
                               </span>
-                              <span className="text-[10px] uppercase font-bold text-zinc-400 bg-white/5 px-2 py-0.5 rounded-full">
+                              <span className="text-[10px] uppercase font-bold text-muted-foreground bg-white/5 px-2 py-0.5 rounded-full">
                                 {campaign.taskType}
                               </span>
                               <span className="text-[10px] uppercase font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full">
                                 {campaign.status || "active"}
                               </span>
                             </div>
-                            <h4 className="font-bold text-white text-sm truncate">{campaign.title}</h4>
-                            <div className="flex items-center gap-4 text-xs text-zinc-400">
-                              <span>Pay: <strong className="text-white">${Number(campaign.payPerTask || 0).toFixed(2)}</strong></span>
-                              <span>Total Budget: <strong className="text-white">${Number(campaign.totalCost || 0).toFixed(2)}</strong></span>
-                              <span>Completed: <strong className="text-white">{campaign.workersCompleted || 0} / {campaign.workersNeeded}</strong></span>
+                            <h4 className="font-bold text-foreground text-sm truncate">{campaign.title}</h4>
+                            <div className="flex items-center gap-4 text-xs text-muted-foreground">
+                              <span>Pay: <strong className="text-foreground">${Number(campaign.payPerTask || 0).toFixed(2)}</strong></span>
+                              <span>Total Budget: <strong className="text-foreground">${Number(campaign.totalCost || 0).toFixed(2)}</strong></span>
+                              <span>Completed: <strong className="text-foreground">{campaign.workersCompleted || 0} / {campaign.workersNeeded}</strong></span>
                             </div>
                             <div className="w-full bg-[#27272a] rounded-full h-1.5 overflow-hidden mt-1">
                               <div
@@ -918,12 +918,12 @@ export default function Dashboard() {
 
                           <div className="flex items-center gap-2 shrink-0">
                             <Link href="/submissions">
-                              <Button size="sm" variant="outline" className="border-[#27272a] bg-[#141414] text-xs h-9">
+                              <Button size="sm" variant="outline" className="border-[#27272a] bg-card text-xs h-9">
                                 Submissions ({campaign.submissions?.length || 0})
                               </Button>
                             </Link>
                             <Link href={isMj ? "/microjobs" : "/tasks"}>
-                              <Button size="sm" className="bg-[#27272a] hover:bg-[#383838] text-white text-xs h-9">
+                              <Button size="sm" className="bg-[#27272a] hover:bg-[#383838] text-foreground text-xs h-9">
                                 View Feed &rarr;
                               </Button>
                             </Link>
@@ -945,7 +945,7 @@ export default function Dashboard() {
               </div>
               <div>
                 <h3 className="text-sm sm:text-base font-bold text-amber-300">Account Verification Required</h3>
-                <p className="text-xs text-zinc-300 mt-0.5">
+                <p className="text-xs text-foreground mt-0.5">
                   Complete your email verification to unlock all paid tasks, bonus rewards, and instant withdrawals. Check the bell icon above or click below.
                 </p>
               </div>
@@ -967,17 +967,17 @@ export default function Dashboard() {
         {/* TOP 4 EASY METRICS CARDS (Total Deposit, Available Balance, Total Withdrawal, Advertising Balance) */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-7">
           {/* Card 1: Total Deposit */}
-          <div className="relative overflow-hidden rounded-2xl bg-[#141414] border border-[#262626] p-5 shadow-lg hover:border-emerald-500/40 transition-all duration-200 group flex flex-col justify-between">
+          <div className="relative overflow-hidden rounded-2xl bg-card border border-border p-5 shadow-lg hover:border-emerald-500/40 transition-all duration-200 group flex flex-col justify-between">
             <div className="absolute top-0 right-0 w-24 h-24 bg-emerald-500/5 rounded-full blur-2xl pointer-events-none group-hover:bg-emerald-500/10 transition-colors" />
             <div>
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-[#888888] uppercase tracking-wider">Total Deposit</span>
+                <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Total Deposit</span>
                 <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 group-hover:scale-105 transition-transform">
                   <ArrowDownCircle size={18} />
                 </div>
               </div>
               <div className="mt-3 flex items-baseline gap-2">
-                <p className="text-3xl font-black text-white tracking-tight tabular-nums">
+                <p className="text-3xl font-black text-foreground tracking-tight tabular-nums">
                   {convertCurrency(Number(dashboardStats.totalDeposited)).symbol}{convertCurrency(Number(dashboardStats.totalDeposited)).formatted}
                 </p>
                 <span className="text-[11px] font-bold text-emerald-400">
@@ -985,12 +985,12 @@ export default function Dashboard() {
                 </span>
               </div>
             </div>
-            <div className="mt-4 pt-3 border-t border-[#222222] flex items-center justify-between text-xs">
-              <span className="text-[#888888]">
+            <div className="mt-4 pt-3 border-t border-border flex items-center justify-between text-xs">
+              <span className="text-muted-foreground">
                 {dashboardStats.pendingDeposits > 0 ? (
                   <span className="text-amber-400 font-bold">{dashboardStats.pendingDeposits} pending</span>
                 ) : (
-                  <span className="text-zinc-400">Instant gateway</span>
+                  <span className="text-muted-foreground">Instant gateway</span>
                 )}
               </span>
               <Link href="/deposit" className="text-emerald-400 hover:text-emerald-300 font-bold inline-flex items-center gap-0.5">
@@ -1000,56 +1000,56 @@ export default function Dashboard() {
           </div>
 
           {/* Card 2: Available Balance */}
-          <div className="relative overflow-hidden rounded-2xl bg-gradient-to-b from-[#18231c] to-[#141414] border border-[#00ff88]/30 p-5 shadow-lg shadow-[#00ff88]/5 hover:border-[#00ff88]/60 transition-all duration-200 group flex flex-col justify-between">
-            <div className="absolute top-0 right-0 w-24 h-24 bg-[#00ff88]/10 rounded-full blur-2xl pointer-events-none group-hover:bg-[#00ff88]/20 transition-colors" />
+          <div className="relative overflow-hidden rounded-2xl bg-gradient-to-b from-[#18231c] to-[#141414] border border-primary/30 p-5 shadow-lg shadow-primary/5 hover:border-primary/60 transition-all duration-200 group flex flex-col justify-between">
+            <div className="absolute top-0 right-0 w-24 h-24 bg-primary/10 rounded-full blur-2xl pointer-events-none group-hover:bg-primary/20 transition-colors" />
             <div>
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-[#00ff88] uppercase tracking-wider flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-[#00ff88] animate-pulse" />
+                <span className="text-xs font-bold text-primary uppercase tracking-wider flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
                   Available Balance
                 </span>
-                <div className="w-9 h-9 rounded-xl bg-[#00ff88]/15 border border-[#00ff88]/30 flex items-center justify-center text-[#00ff88] group-hover:scale-105 transition-transform">
+                <div className="w-9 h-9 rounded-xl bg-primary/15 border border-primary/30 flex items-center justify-center text-primary group-hover:scale-105 transition-transform">
                   <Wallet size={18} />
                 </div>
               </div>
               <div className="mt-3 flex items-baseline gap-2">
-                <p data-testid="top-balance-card" className="text-3xl font-black text-white tracking-tight tabular-nums">
+                <p data-testid="top-balance-card" className="text-3xl font-black text-foreground tracking-tight tabular-nums">
                   {convertCurrency(liveBalance).symbol}{convertCurrency(liveBalance).formatted}
                 </p>
-                <span className="text-[11px] font-bold text-[#00ff88]">
+                <span className="text-[11px] font-bold text-primary">
                   {convertCurrency(liveBalance).currencyCode}
                 </span>
               </div>
-              <div className="mt-1 flex items-center gap-2 text-[11px] text-zinc-400">
-                <span className="inline-flex items-center gap-1 text-[#00ff88] font-semibold">
+              <div className="mt-1 flex items-center gap-2 text-[11px] text-muted-foreground">
+                <span className="inline-flex items-center gap-1 text-primary font-semibold">
                   <Sparkles size={11} /> {Number(user?.coins || 0).toLocaleString()} Coins
                 </span>
                 <span>•</span>
                 <span>Ready to cash out</span>
               </div>
             </div>
-            <div className="mt-4 pt-3 border-t border-[#00ff88]/20 flex items-center justify-between text-xs">
-              <Link href="/withdraw" className="text-[#00ff88] hover:text-[#00dd77] font-extrabold inline-flex items-center gap-1">
+            <div className="mt-4 pt-3 border-t border-primary/20 flex items-center justify-between text-xs">
+              <Link href="/withdraw" className="text-primary hover:text-[#0284c7] font-extrabold inline-flex items-center gap-1">
                 Withdraw Now <ArrowUpRight size={12} />
               </Link>
-              <Link href="/surveys" className="text-zinc-400 hover:text-white font-medium">
+              <Link href="/surveys" className="text-muted-foreground hover:text-foreground font-medium">
                 Earn More &rarr;
               </Link>
             </div>
           </div>
 
           {/* Card 3: Total Withdrawal */}
-          <div className="relative overflow-hidden rounded-2xl bg-[#141414] border border-[#262626] p-5 shadow-lg hover:border-cyan-500/40 transition-all duration-200 group flex flex-col justify-between">
+          <div className="relative overflow-hidden rounded-2xl bg-card border border-border p-5 shadow-lg hover:border-cyan-500/40 transition-all duration-200 group flex flex-col justify-between">
             <div className="absolute top-0 right-0 w-24 h-24 bg-cyan-500/5 rounded-full blur-2xl pointer-events-none group-hover:bg-cyan-500/10 transition-colors" />
             <div>
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-[#888888] uppercase tracking-wider">Total Withdrawal</span>
+                <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Total Withdrawal</span>
                 <div className="w-9 h-9 rounded-xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-400 group-hover:scale-105 transition-transform">
                   <ArrowUpCircle size={18} />
                 </div>
               </div>
               <div className="mt-3 flex items-baseline gap-2">
-                <p className="text-3xl font-black text-white tracking-tight tabular-nums">
+                <p className="text-3xl font-black text-foreground tracking-tight tabular-nums">
                   {convertCurrency(Number(dashboardStats.totalWithdrawn)).symbol}{convertCurrency(Number(dashboardStats.totalWithdrawn)).formatted}
                 </p>
                 <span className="text-[11px] font-bold text-cyan-400">
@@ -1057,12 +1057,12 @@ export default function Dashboard() {
                 </span>
               </div>
             </div>
-            <div className="mt-4 pt-3 border-t border-[#222222] flex items-center justify-between text-xs">
-              <span className="text-[#888888]">
+            <div className="mt-4 pt-3 border-t border-border flex items-center justify-between text-xs">
+              <span className="text-muted-foreground">
                 {dashboardStats.pendingWithdrawals > 0 ? (
                   <span className="text-amber-400 font-bold">{dashboardStats.pendingWithdrawals} processing</span>
                 ) : (
-                  <span className="text-zinc-400">Payouts direct</span>
+                  <span className="text-muted-foreground">Payouts direct</span>
                 )}
               </span>
               <Link href="/withdraw" className="text-cyan-400 hover:text-cyan-300 font-bold inline-flex items-center gap-0.5">
@@ -1072,17 +1072,17 @@ export default function Dashboard() {
           </div>
 
           {/* Card 4: Advertising Balance */}
-          <div className="relative overflow-hidden rounded-2xl bg-[#141414] border border-[#262626] p-5 shadow-lg hover:border-purple-500/40 transition-all duration-200 group flex flex-col justify-between">
+          <div className="relative overflow-hidden rounded-2xl bg-card border border-border p-5 shadow-lg hover:border-purple-500/40 transition-all duration-200 group flex flex-col justify-between">
             <div className="absolute top-0 right-0 w-24 h-24 bg-purple-500/5 rounded-full blur-2xl pointer-events-none group-hover:bg-purple-500/10 transition-colors" />
             <div>
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-[#888888] uppercase tracking-wider">Advertising Balance</span>
+                <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Advertising Balance</span>
                 <div className="w-9 h-9 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 group-hover:scale-105 transition-transform">
                   <Megaphone size={18} />
                 </div>
               </div>
               <div className="mt-3 flex items-baseline gap-2">
-                <p className="text-3xl font-black text-white tracking-tight tabular-nums">
+                <p className="text-3xl font-black text-foreground tracking-tight tabular-nums">
                   {convertCurrency(Number(dashboardStats.advertisingWallet ?? (user as any)?.advertisingWallet ?? 0)).symbol}{convertCurrency(Number(dashboardStats.advertisingWallet ?? (user as any)?.advertisingWallet ?? 0)).formatted}
                 </p>
                 <span className="text-[11px] font-bold text-purple-400">
@@ -1090,8 +1090,8 @@ export default function Dashboard() {
                 </span>
               </div>
             </div>
-            <div className="mt-4 pt-3 border-t border-[#222222] flex items-center justify-between text-xs">
-              <span className="text-zinc-400">
+            <div className="mt-4 pt-3 border-t border-border flex items-center justify-between text-xs">
+              <span className="text-muted-foreground">
                 For ads & link posts
               </span>
               <Link href="/discover" className="text-purple-400 hover:text-purple-300 font-bold inline-flex items-center gap-0.5">
@@ -1102,31 +1102,31 @@ export default function Dashboard() {
         </div>
 
         {/* ANALYTICS CHARTS AND BAR GRAPHS (Posts & Deposits Trends) */}
-        <section className="mb-8 rounded-2xl bg-[#141414] border border-[#262626] p-5 shadow-lg">
+        <section className="mb-8 rounded-2xl bg-card border border-border p-5 shadow-lg">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
             <div>
               <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-lg bg-[#00ff88]/10 border border-[#00ff88]/20 flex items-center justify-center text-[#00ff88]">
+                <div className="w-7 h-7 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center text-primary">
                   <BarChart3 size={15} />
                 </div>
-                <h2 className="text-lg font-black text-white">Performance & Activity Analytics</h2>
-                <span className="text-[10px] font-bold uppercase tracking-wider bg-white/5 border border-white/10 text-zinc-300 px-2 py-0.5 rounded-full">
+                <h2 className="text-lg font-black text-foreground">Performance & Activity Analytics</h2>
+                <span className="text-[10px] font-bold uppercase tracking-wider bg-white/5 border border-border text-foreground px-2 py-0.5 rounded-full">
                   Live Insights
                 </span>
               </div>
-              <p className="text-xs text-[#888888] mt-1">
+              <p className="text-xs text-muted-foreground mt-1">
                 Visual analytics and bar graphs for your promoted posts, views, and deposit volume over time.
               </p>
             </div>
 
             {/* Timeframe & Filter Controls */}
             <div className="flex items-center gap-2 self-start sm:self-auto">
-              <div className="inline-flex rounded-xl bg-[#0a0a0a] border border-[#262626] p-1 text-xs">
+              <div className="inline-flex rounded-xl bg-background border border-border p-1 text-xs">
                 <button
                   type="button"
                   onClick={() => setChartMetric("all")}
                   className={`px-3 py-1 rounded-lg font-bold transition-colors cursor-pointer ${
-                    chartMetric === "all" ? "bg-[#00ff88] text-black" : "text-[#888888] hover:text-white"
+                    chartMetric === "all" ? "bg-primary hover:bg-sky-600 text-primary-foreground" : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   All
@@ -1135,7 +1135,7 @@ export default function Dashboard() {
                   type="button"
                   onClick={() => setChartMetric("deposits")}
                   className={`px-3 py-1 rounded-lg font-bold transition-colors cursor-pointer ${
-                    chartMetric === "deposits" ? "bg-[#00ff88] text-black" : "text-[#888888] hover:text-white"
+                    chartMetric === "deposits" ? "bg-primary hover:bg-sky-600 text-primary-foreground" : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   Deposits
@@ -1144,19 +1144,19 @@ export default function Dashboard() {
                   type="button"
                   onClick={() => setChartMetric("posts")}
                   className={`px-3 py-1 rounded-lg font-bold transition-colors cursor-pointer ${
-                    chartMetric === "posts" ? "bg-[#00ff88] text-black" : "text-[#888888] hover:text-white"
+                    chartMetric === "posts" ? "bg-primary hover:bg-sky-600 text-primary-foreground" : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   Posts & Views
                 </button>
               </div>
 
-              <div className="inline-flex rounded-xl bg-[#0a0a0a] border border-[#262626] p-1 text-xs">
+              <div className="inline-flex rounded-xl bg-background border border-border p-1 text-xs">
                 <button
                   type="button"
                   onClick={() => setChartTimeframe("7d")}
                   className={`px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer ${
-                    chartTimeframe === "7d" ? "bg-white/15 text-white" : "text-[#888888] hover:text-white"
+                    chartTimeframe === "7d" ? "bg-white/15 text-foreground" : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   7D
@@ -1165,7 +1165,7 @@ export default function Dashboard() {
                   type="button"
                   onClick={() => setChartTimeframe("30d")}
                   className={`px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer ${
-                    chartTimeframe === "30d" ? "bg-white/15 text-white" : "text-[#888888] hover:text-white"
+                    chartTimeframe === "30d" ? "bg-white/15 text-foreground" : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   30D
@@ -1178,33 +1178,33 @@ export default function Dashboard() {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             {/* Chart 1: Deposit Volume Trend (Real Database Data Only) */}
             {(chartMetric === "all" || chartMetric === "deposits") && (
-              <div className="rounded-xl border border-[#262626] bg-[#0c0c0c] p-4 flex flex-col justify-between">
+              <div className="rounded-xl border border-border bg-background p-4 flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between mb-2">
                     <div className="flex items-center gap-2">
                       <span className="w-2.5 h-2.5 rounded-sm bg-emerald-400" />
-                      <h3 className="font-bold text-white text-sm">Deposit Volume Activity</h3>
+                      <h3 className="font-bold text-foreground text-sm">Deposit Volume Activity</h3>
                     </div>
                     <span className="text-xs font-bold text-emerald-400 tabular-nums">
                       ${totalRealDeposited.toFixed(2)} Total
                     </span>
                   </div>
-                  <p className="text-[11px] text-[#888888] mb-4">
+                  <p className="text-[11px] text-muted-foreground mb-4">
                     Daily deposit inflows and verified funding history from database
                   </p>
 
                   {totalRealDeposited === 0 || depositChartData.every((d) => d.val === 0) ? (
-                    <div className="h-44 w-full flex flex-col items-center justify-center rounded-xl bg-[#141414] border border-[#222222] p-4 text-center">
-                      <div className="w-10 h-10 rounded-full bg-[#1a1a1a] border border-[#262626] flex items-center justify-center text-zinc-500 mb-2">
+                    <div className="h-44 w-full flex flex-col items-center justify-center rounded-xl bg-card border border-border p-4 text-center">
+                      <div className="w-10 h-10 rounded-full bg-muted border border-border flex items-center justify-center text-muted-foreground mb-2">
                         <ArrowDownCircle size={18} />
                       </div>
-                      <p className="text-xs font-bold text-white">No activity yet</p>
-                      <p className="text-[11px] text-[#888888] mt-0.5 max-w-[220px]">
+                      <p className="text-xs font-bold text-foreground">No activity yet</p>
+                      <p className="text-[11px] text-muted-foreground mt-0.5 max-w-[220px]">
                         Deposit volume is $0.00. Fund your wallet to view real funding trends.
                       </p>
                       <Link
                         href="/deposit"
-                        className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-bold text-[#00ff88] hover:underline"
+                        className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-bold text-primary hover:underline"
                       >
                         Make First Deposit &rarr;
                       </Link>
@@ -1268,9 +1268,9 @@ export default function Dashboard() {
                     </div>
                   )}
                 </div>
-                <div className="pt-3 border-t border-[#1f1f1f] flex items-center justify-between text-xs">
+                <div className="pt-3 border-t border-border flex items-center justify-between text-xs">
                   <div className="flex items-center gap-2">
-                    <span className="text-[#888888] font-medium">
+                    <span className="text-muted-foreground font-medium">
                       {totalRealDeposited > 0 ? "Real database volume" : "0 deposits recorded"}
                     </span>
                   </div>
@@ -1283,33 +1283,33 @@ export default function Dashboard() {
 
             {/* Chart 2: Posts & Views Engagement (Real Database Data Only) */}
             {(chartMetric === "all" || chartMetric === "posts") && (
-              <div className="rounded-xl border border-[#262626] bg-[#0c0c0c] p-4 flex flex-col justify-between">
+              <div className="rounded-xl border border-border bg-background p-4 flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between mb-2">
                     <div className="flex items-center gap-2">
                       <span className="w-2.5 h-2.5 rounded-sm bg-purple-400" />
-                      <h3 className="font-bold text-white text-sm">Promoted Posts & View Traffic</h3>
+                      <h3 className="font-bold text-foreground text-sm">Promoted Posts & View Traffic</h3>
                     </div>
                     <div className="flex items-center gap-3 text-xs">
                       <span className="flex items-center gap-1 text-purple-400 font-bold tabular-nums">
                         <span className="w-2 h-2 rounded-full bg-purple-400" /> {totalPromotedCount} Posts
                       </span>
-                      <span className="flex items-center gap-1 text-[#00ff88] font-bold tabular-nums">
-                        <span className="w-2 h-2 rounded-full bg-[#00ff88]" /> {totalPromotedViews} Views
+                      <span className="flex items-center gap-1 text-primary font-bold tabular-nums">
+                        <span className="w-2 h-2 rounded-full bg-primary" /> {totalPromotedViews} Views
                       </span>
                     </div>
                   </div>
-                  <p className="text-[11px] text-[#888888] mb-4">
+                  <p className="text-[11px] text-muted-foreground mb-4">
                     Real campaign posts and verified interactions from database
                   </p>
 
                   {totalPromotedCount === 0 && totalPromotedViews === 0 ? (
-                    <div className="h-44 w-full flex flex-col items-center justify-center rounded-xl bg-[#141414] border border-[#222222] p-4 text-center">
-                      <div className="w-10 h-10 rounded-full bg-[#1a1a1a] border border-[#262626] flex items-center justify-center text-zinc-500 mb-2">
+                    <div className="h-44 w-full flex flex-col items-center justify-center rounded-xl bg-card border border-border p-4 text-center">
+                      <div className="w-10 h-10 rounded-full bg-muted border border-border flex items-center justify-center text-muted-foreground mb-2">
                         <Eye size={18} />
                       </div>
-                      <p className="text-xs font-bold text-white">No activity yet</p>
-                      <p className="text-[11px] text-[#888888] mt-0.5 max-w-[240px]">
+                      <p className="text-xs font-bold text-foreground">No activity yet</p>
+                      <p className="text-[11px] text-muted-foreground mt-0.5 max-w-[240px]">
                         0 views and 0 promoted posts recorded. Promote a link to track real traffic.
                       </p>
                       <Link
@@ -1351,7 +1351,7 @@ export default function Dashboard() {
                                 className="transition-all duration-200 hover:brightness-125"
                               />
                               {item.views > 0 && (
-                                <circle cx={x} cy={viewsY} r="3" fill="#00ff88" />
+                                <circle cx={x} cy={viewsY} r="3" fill="#0ea5e9" />
                               )}
                               <text
                                 x={x}
@@ -1370,12 +1370,12 @@ export default function Dashboard() {
                     </div>
                   )}
                 </div>
-                <div className="pt-3 border-t border-[#1f1f1f] flex items-center justify-between text-xs">
+                <div className="pt-3 border-t border-border flex items-center justify-between text-xs">
                   <div className="flex items-center gap-2">
                     <span className="inline-flex items-center gap-1 text-purple-400 font-bold tabular-nums">
                       <Eye size={13} /> {totalPromotedViews} Views
                     </span>
-                    <span className="text-[#888888]">• {totalPromotedCount} Promoted Posts</span>
+                    <span className="text-muted-foreground">• {totalPromotedCount} Promoted Posts</span>
                   </div>
                   <Link href="/discover" className="text-purple-400 hover:underline font-bold text-xs">
                     Promote More Links &rarr;
@@ -1387,23 +1387,23 @@ export default function Dashboard() {
         </section>
 
         {/* AVAILABLE SURVEYS SECTION (Mobile Small App-Sized Grid + Desktop Layout) */}
-        <section className="mb-8 rounded-2xl bg-[#1a1a1a] border border-[#262626] p-4 sm:p-5 shadow-lg">
+        <section className="mb-8 rounded-2xl bg-muted border border-border p-4 sm:p-5 shadow-lg">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <div>
               <div className="flex items-center gap-2">
-                <Layers size={18} className="text-[#00ff88]" />
-                <h2 className="text-lg sm:text-xl font-black text-white">Available Surveys</h2>
-                <span className="text-[10px] font-bold bg-[#00ff88]/10 text-[#00ff88] border border-[#00ff88]/30 px-2 py-0.5 rounded-full">
+                <Layers size={18} className="text-primary" />
+                <h2 className="text-lg sm:text-xl font-black text-foreground">Available Surveys</h2>
+                <span className="text-[10px] font-bold bg-primary/10 text-primary border border-primary/30 px-2 py-0.5 rounded-full">
                   {surveyProviders.length} Active Providers
                 </span>
               </div>
-              <p className="text-xs text-[#888888] mt-0.5">
+              <p className="text-xs text-muted-foreground mt-0.5">
                 Complete research studies and surveys for automatic balance payouts.
               </p>
             </div>
             <Link
               href="/surveys"
-              className="text-xs text-[#00ff88] hover:text-[#00dd77] font-bold inline-flex items-center gap-1 transition-colors self-start sm:self-auto"
+              className="text-xs text-primary hover:text-[#0284c7] font-bold inline-flex items-center gap-1 transition-colors self-start sm:self-auto"
             >
               View Full Survey Catalog &rarr;
             </Link>
@@ -1419,7 +1419,7 @@ export default function Dashboard() {
                   target={isInsideIframe ? "_blank" : "_self"}
                   rel="noopener noreferrer"
                   data-prevent-ad="true"
-                  className="group flex flex-col items-center justify-center p-3 rounded-2xl bg-[#141414] border border-[#a855f7]/35 hover:border-[#a855f7] active:scale-95 transition-all text-center relative overflow-hidden"
+                  className="group flex flex-col items-center justify-center p-3 rounded-2xl bg-card border border-[#a855f7]/35 hover:border-[#a855f7] active:scale-95 transition-all text-center relative overflow-hidden"
                 >
                   <span className="text-[8px] font-black uppercase text-[#d8b4fe] bg-[#a855f7]/15 border border-[#a855f7]/30 px-1.5 py-0.5 rounded-full mb-1.5 line-clamp-1">
                     {provider.badge}
@@ -1429,13 +1429,13 @@ export default function Dashboard() {
                   >
                     TR
                   </div>
-                  <span className="font-extrabold text-white text-[11px] leading-tight truncate w-full">
+                  <span className="font-extrabold text-foreground text-[11px] leading-tight truncate w-full">
                     {provider.name}
                   </span>
-                  <span className="text-[10px] font-black text-[#00ff88] mt-0.5 tabular-nums">
+                  <span className="text-[10px] font-black text-primary mt-0.5 tabular-nums">
                     {provider.rewardRange}
                   </span>
-                  <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-[#a855f7] px-2.5 py-0.5 text-[9px] font-black text-white">
+                  <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-[#a855f7] px-2.5 py-0.5 text-[9px] font-black text-foreground">
                     <Play size={8} className="fill-current" /> Tap Start
                   </span>
                 </a>
@@ -1444,10 +1444,10 @@ export default function Dashboard() {
                   key={provider.id}
                   type="button"
                   onClick={() => handleStartProviderSurvey(provider)}
-                  className="group flex flex-col items-center justify-center p-3 rounded-2xl bg-[#141414] border border-[#262626] hover:border-[#00ff88]/50 active:scale-95 transition-all text-center relative overflow-hidden"
+                  className="group flex flex-col items-center justify-center p-3 rounded-2xl bg-card border border-border hover:border-primary/50 active:scale-95 transition-all text-center relative overflow-hidden"
                 >
                   {/* Mini badge */}
-                  <span className="text-[8px] font-black uppercase text-[#00ff88] bg-[#00ff88]/10 border border-[#00ff88]/20 px-1.5 py-0.5 rounded-full mb-1.5 line-clamp-1">
+                  <span className="text-[8px] font-black uppercase text-primary bg-primary/10 border border-primary/20 px-1.5 py-0.5 rounded-full mb-1.5 line-clamp-1">
                     {provider.badge}
                   </span>
                   {/* App icon */}
@@ -1457,14 +1457,14 @@ export default function Dashboard() {
                     {provider.name.slice(0, 2).toUpperCase()}
                   </div>
                   {/* Name */}
-                  <span className="font-extrabold text-white text-[11px] leading-tight truncate w-full">
+                  <span className="font-extrabold text-foreground text-[11px] leading-tight truncate w-full">
                     {provider.name}
                   </span>
                   {/* Reward */}
-                  <span className="text-[10px] font-black text-[#00ff88] mt-0.5 tabular-nums">
+                  <span className="text-[10px] font-black text-primary mt-0.5 tabular-nums">
                     {provider.rewardRange.split(" - ")[1] || provider.rewardRange}
                   </span>
-                  <span className="text-[8px] text-[#888888]">{provider.avgTime}</span>
+                  <span className="text-[8px] text-muted-foreground">{provider.avgTime}</span>
                 </button>
               )
             )}
@@ -1475,7 +1475,7 @@ export default function Dashboard() {
             {surveyProviders.map((provider) => (
               <div
                 key={provider.id}
-                className="group rounded-xl border border-[#262626] bg-[#141414] p-3.5 hover:border-[#00ff88]/40 transition-all duration-200 flex flex-col justify-between shadow-sm"
+                className="group rounded-xl border border-border bg-card p-3.5 hover:border-primary/40 transition-all duration-200 flex flex-col justify-between shadow-sm"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2 mb-2">
@@ -1486,31 +1486,31 @@ export default function Dashboard() {
                         {provider.name.slice(0, 2).toUpperCase()}
                       </div>
                       <div className="min-w-0">
-                        <h3 className="font-bold text-white text-xs sm:text-sm truncate group-hover:text-[#00ff88] transition-colors">
+                        <h3 className="font-bold text-foreground text-xs sm:text-sm truncate group-hover:text-primary transition-colors">
                           {provider.name}
                         </h3>
-                        <span className="text-[10px] text-[#888888] font-medium block">
+                        <span className="text-[10px] text-muted-foreground font-medium block">
                           {provider.availableCount}
                         </span>
                       </div>
                     </div>
-                    <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[9px] font-bold text-zinc-300 shrink-0">
+                    <span className="rounded-full border border-border bg-white/5 px-2 py-0.5 text-[9px] font-bold text-foreground shrink-0">
                       {provider.badge}
                     </span>
                   </div>
-                  <p className="text-[11px] text-[#888888] mb-2.5 line-clamp-1 leading-snug">
+                  <p className="text-[11px] text-muted-foreground mb-2.5 line-clamp-1 leading-snug">
                     {provider.description}
                   </p>
-                  <div className="flex items-center justify-between text-[11px] border-t border-[#222222] pt-2 mb-2.5">
+                  <div className="flex items-center justify-between text-[11px] border-t border-border pt-2 mb-2.5">
                     <div>
-                      <span className="text-[9px] uppercase font-bold text-[#666666] block">Payout</span>
-                      <span className="font-extrabold text-[#00ff88] text-xs tabular-nums">
+                      <span className="text-[9px] uppercase font-bold text-muted-foreground block">Payout</span>
+                      <span className="font-extrabold text-primary text-xs tabular-nums">
                         {provider.rewardRange}
                       </span>
                     </div>
                     <div className="text-right">
-                      <span className="text-[9px] uppercase font-bold text-[#666666] block">Time</span>
-                      <span className="text-zinc-300 font-semibold text-xs">
+                      <span className="text-[9px] uppercase font-bold text-muted-foreground block">Time</span>
+                      <span className="text-foreground font-semibold text-xs">
                         {provider.avgTime}
                       </span>
                     </div>
@@ -1523,7 +1523,7 @@ export default function Dashboard() {
                       target={isInsideIframe ? "_blank" : "_self"}
                       rel="noopener noreferrer"
                       data-prevent-ad="true"
-                      className="col-span-3 inline-flex items-center justify-center gap-1.5 bg-[#a855f7] hover:bg-[#9333ea] text-white font-bold rounded-lg text-xs h-8 cursor-pointer shadow-sm transition-colors"
+                      className="col-span-3 inline-flex items-center justify-center gap-1.5 bg-[#a855f7] hover:bg-[#9333ea] text-foreground font-bold rounded-lg text-xs h-8 cursor-pointer shadow-sm transition-colors"
                     >
                       <Play size={11} className="fill-current" /> Start Offerwall
                     </a>
@@ -1531,7 +1531,7 @@ export default function Dashboard() {
                     <Button
                       size="sm"
                       onClick={() => handleStartProviderSurvey(provider)}
-                      className="col-span-3 bg-[#00ff88] text-black hover:bg-[#00dd77] font-bold rounded-lg text-xs h-8 cursor-pointer shadow-sm"
+                      className="col-span-3 bg-primary hover:bg-sky-600 text-primary-foreground hover:bg-sky-600 font-bold rounded-lg text-xs h-8 cursor-pointer shadow-sm"
                     >
                       Start Survey
                     </Button>
@@ -1541,7 +1541,7 @@ export default function Dashboard() {
                     target="_blank"
                     rel="noopener noreferrer"
                     data-prevent-ad="true"
-                    className="col-span-1 border border-white/10 bg-white/5 hover:bg-white/10 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white transition-colors h-8"
+                    className="col-span-1 border border-border bg-white/5 hover:bg-white/10 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors h-8"
                     title={`Open ${provider.name} in new tab`}
                   >
                     <ExternalLink size={13} />
@@ -1552,22 +1552,22 @@ export default function Dashboard() {
           </div>
 
           {/* Tabbed individual live survey feeds */}
-          <div className="pt-3 border-t border-[#262626]">
+          <div className="pt-3 border-t border-border">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-bold text-white uppercase tracking-wider">
+                <span className="text-xs font-bold text-foreground uppercase tracking-wider">
                   Direct Survey Opportunities
                 </span>
               </div>
               {/* Provider Filter Pills */}
-              <div className="flex items-center gap-1.5 bg-[#141414] p-1 rounded-xl border border-[#262626] w-fit">
+              <div className="flex items-center gap-1.5 bg-card p-1 rounded-xl border border-border w-fit">
                 <button
                   type="button"
                   onClick={() => setSurveyTab("cpx")}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                     surveyTab === "cpx"
-                      ? "bg-[#00ff88] text-black"
-                      : "text-[#888888] hover:text-white"
+                      ? "bg-primary hover:bg-sky-600 text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   CPX ({cpxSurveys.length})
@@ -1577,8 +1577,8 @@ export default function Dashboard() {
                   onClick={() => setSurveyTab("prime")}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                     surveyTab === "prime"
-                      ? "bg-[#a855f7] text-white"
-                      : "text-[#888888] hover:text-white"
+                      ? "bg-[#a855f7] text-foreground"
+                      : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   TheoremReach
@@ -1592,22 +1592,22 @@ export default function Dashboard() {
                 {surveysLoading ? (
                   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     {[1, 2, 3].map((i) => (
-                      <div key={i} className="h-28 rounded-2xl bg-[#141414] border border-[#262626] animate-pulse" />
+                      <div key={i} className="h-28 rounded-2xl bg-card border border-border animate-pulse" />
                     ))}
                   </div>
                 ) : cpxSurveys.length === 0 ? (
-                  <div className="rounded-2xl bg-[#141414] border border-[#262626] p-6 text-center space-y-3">
-                    <p className="text-sm font-bold text-white">
+                  <div className="rounded-2xl bg-card border border-border p-6 text-center space-y-3">
+                    <p className="text-sm font-bold text-foreground">
                       No matched single surveys right now
                     </p>
-                    <p className="text-xs text-[#888888] max-w-md mx-auto">
+                    <p className="text-xs text-muted-foreground max-w-md mx-auto">
                       Launch the CPX Research offerwall directly or tap Start to enter the TheoremReach Offerwall.
                     </p>
                     <div className="flex flex-wrap items-center justify-center gap-2.5">
                       <Button
                         size="sm"
                         onClick={() => handleStartProviderSurvey(cpxProvider)}
-                        className="px-4 py-2 rounded-xl bg-[#00ff88] text-black font-extrabold text-xs hover:bg-[#00dd77] transition-all cursor-pointer h-8 shadow-sm"
+                        className="px-4 py-2 rounded-xl bg-primary hover:bg-sky-600 text-primary-foreground font-extrabold text-xs hover:bg-sky-600 transition-all cursor-pointer h-8 shadow-sm"
                       >
                         Open CPX Research
                       </Button>
@@ -1616,7 +1616,7 @@ export default function Dashboard() {
                         target={isInsideIframe ? "_blank" : "_self"}
                         rel="noopener noreferrer"
                         data-prevent-ad="true"
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#a855f7] hover:bg-[#9333ea] text-white font-extrabold text-xs transition-all cursor-pointer h-8 shadow-sm"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#a855f7] hover:bg-[#9333ea] text-foreground font-extrabold text-xs transition-all cursor-pointer h-8 shadow-sm"
                       >
                         <Play size={11} className="fill-current" /> Start TheoremReach
                       </a>
@@ -1627,11 +1627,11 @@ export default function Dashboard() {
                     {cpxSurveys.map((survey) => (
                       <div
                         key={survey.id}
-                        className="bg-[#141414] border border-[#262626] rounded-xl p-3 flex flex-col justify-between gap-2 hover:border-[#00ff88]/40 transition-colors"
+                        className="bg-card border border-border rounded-xl p-3 flex flex-col justify-between gap-2 hover:border-primary/40 transition-colors"
                       >
                         <div>
                           <div className="flex items-center justify-between gap-2 mb-1">
-                            <span className="text-[10px] font-bold text-[#888888] uppercase tracking-wider truncate">
+                            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider truncate">
                               {survey.category}
                             </span>
                             <span className="inline-flex items-center gap-1 text-[11px] text-amber-400 font-semibold shrink-0">
@@ -1639,19 +1639,19 @@ export default function Dashboard() {
                               {(survey.rating || 4.8).toFixed(1)}
                             </span>
                           </div>
-                          <p className="font-bold text-white text-xs line-clamp-1">{survey.title}</p>
-                          <p className="text-[11px] text-[#888888] mt-0.5 flex items-center gap-1">
-                            <Clock size={11} className="text-[#00ff88]" /> {survey.durationMinutes} mins
+                          <p className="font-bold text-foreground text-xs line-clamp-1">{survey.title}</p>
+                          <p className="text-[11px] text-muted-foreground mt-0.5 flex items-center gap-1">
+                            <Clock size={11} className="text-primary" /> {survey.durationMinutes} mins
                           </p>
                         </div>
-                        <div className="pt-2 border-t border-[#222222] flex items-center justify-between gap-2">
-                          <span className="text-sm font-black text-[#00ff88]">
+                        <div className="pt-2 border-t border-border flex items-center justify-between gap-2">
+                          <span className="text-sm font-black text-primary">
                             +${Number(survey.payoutUsd).toFixed(2)}
                           </span>
                           <Button
                             size="sm"
                             onClick={() => handleOpenSurvey(survey.href)}
-                            className="h-7 px-3 text-[11px] bg-[#00ff88] text-black font-black hover:bg-[#00dd77] rounded-lg"
+                            className="h-7 px-3 text-[11px] bg-primary hover:bg-sky-600 text-primary-foreground font-black hover:bg-sky-600 rounded-lg"
                           >
                             Take Survey <ExternalLink size={11} className="ml-1" />
                           </Button>
@@ -1672,18 +1672,18 @@ export default function Dashboard() {
                       <span className="rounded-full bg-[#a855f7]/15 border border-[#a855f7]/30 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#d8b4fe]">
                         TheoremReach &bull; Prime Surveys
                       </span>
-                      <span className="text-[11px] font-bold text-[#00ff88]">$0.50 – $3.00+</span>
+                      <span className="text-[11px] font-bold text-primary">$0.50 – $3.00+</span>
                     </div>
-                    <h3 className="text-base sm:text-lg font-black text-white">
+                    <h3 className="text-base sm:text-lg font-black text-foreground">
                       Tap Start to Enter the TheoremReach Offerwall
                     </h3>
-                    <p className="text-xs text-zinc-400 leading-relaxed">
+                    <p className="text-xs text-muted-foreground leading-relaxed">
                       TheoremReach opens in its dedicated offerwall session so your profile matches and survey walls display reliably.
                       Rewards credit automatically to your wallet.
                     </p>
-                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-zinc-400 pt-0.5">
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground pt-0.5">
                       <span className="inline-flex items-center gap-1">
-                        <CheckCircle2 size={12} className="text-[#00ff88]" /> Instant Payouts
+                        <CheckCircle2 size={12} className="text-primary" /> Instant Payouts
                       </span>
                       <span className="inline-flex items-center gap-1">
                         <ShieldCheck size={12} className="text-[#a855f7]" /> Respondent ID #{resolvedSurveyUserId}
@@ -1696,7 +1696,7 @@ export default function Dashboard() {
                       target={isInsideIframe ? "_blank" : "_self"}
                       rel="noopener noreferrer"
                       data-prevent-ad="true"
-                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#a855f7] hover:bg-[#9333ea] active:scale-[0.98] text-white px-6 py-3 text-xs sm:text-sm font-black transition-all cursor-pointer shadow-lg shadow-[#a855f7]/25"
+                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#a855f7] hover:bg-[#9333ea] active:scale-[0.98] text-foreground px-6 py-3 text-xs sm:text-sm font-black transition-all cursor-pointer shadow-lg shadow-[#a855f7]/25"
                     >
                       <Play size={14} className="fill-current" />
                       Start Offerwall
@@ -1707,7 +1707,7 @@ export default function Dashboard() {
                       target="_blank"
                       rel="noopener noreferrer"
                       data-prevent-ad="true"
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-zinc-300 px-4 py-2 text-[11px] font-bold transition-colors"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-foreground px-4 py-2 text-[11px] font-bold transition-colors"
                     >
                       Open in New Tab <ExternalLink size={12} />
                     </a>
@@ -1719,7 +1719,7 @@ export default function Dashboard() {
         </section>
 
         {/* Navigation Tabs */}
-        <div className="flex gap-2 mb-6 border-b border-[#262626] pb-3">
+        <div className="flex gap-2 mb-6 border-b border-border pb-3">
           {[
             { key: "overview", label: "Overview & Submissions" },
             { key: "transactions", label: `Transactions (${transactions.length})` },
@@ -1730,8 +1730,8 @@ export default function Dashboard() {
               onClick={() => setActiveTab(tab.key as any)}
               className={`px-4 py-2 rounded-xl text-sm font-bold transition-all cursor-pointer ${
                 activeTab === tab.key
-                  ? "bg-[#00ff88] text-black"
-                  : "text-[#888888] hover:text-white hover:bg-[#1a1a1a]"
+                  ? "bg-primary hover:bg-sky-600 text-primary-foreground"
+                  : "text-muted-foreground hover:text-foreground hover:bg-muted"
               }`}
             >
               {tab.label}
@@ -1743,60 +1743,60 @@ export default function Dashboard() {
         {activeTab === "overview" && (
           <div className="space-y-6">
             {/* Quick Actions Bar */}
-            <div className="rounded-2xl bg-[#1a1a1a] border border-[#262626] p-5 flex flex-wrap items-center justify-between gap-4">
+            <div className="rounded-2xl bg-muted border border-border p-5 flex flex-wrap items-center justify-between gap-4">
               <div>
-                <h3 className="font-bold text-white text-base">Ready to earn more today?</h3>
-                <p className="text-xs text-[#888888] mt-0.5">
+                <h3 className="font-bold text-foreground text-base">Ready to earn more today?</h3>
+                <p className="text-xs text-muted-foreground mt-0.5">
                   Browse available tasks, submit your proof, or invite friends with your referral link.
                 </p>
               </div>
               <div className="flex flex-wrap gap-2.5">
                 <Link
                   href="/discover"
-                  className="inline-flex items-center gap-1.5 bg-gradient-to-r from-emerald-400 to-[#00ff88] hover:from-emerald-300 hover:to-[#00dd77] text-black font-black text-xs px-4 py-2.5 rounded-xl transition-all shadow-md shadow-[#00ff88]/20"
+                  className="inline-flex items-center gap-1.5 bg-gradient-to-r from-emerald-400 to-sky-600 hover:from-emerald-300 hover:to-[#0284c7] text-black font-black text-xs px-4 py-2.5 rounded-xl transition-all shadow-md shadow-primary/20"
                 >
                   <Compass size={14} /> Discover Links (Earn Coins)
                 </Link>
                 <Link
                   href="/tasks"
-                  className="inline-flex items-center gap-1.5 bg-[#262626] hover:bg-[#333333] text-white font-bold text-xs px-4 py-2.5 rounded-xl transition-all"
+                  className="inline-flex items-center gap-1.5 bg-[#262626] hover:bg-[#333333] text-foreground font-bold text-xs px-4 py-2.5 rounded-xl transition-all"
                 >
                   <ClipboardList size={14} /> Available Tasks
                 </Link>
                 <Link
                   href="/deposit"
-                  className="inline-flex items-center gap-1.5 bg-[#262626] hover:bg-[#333333] text-white font-bold text-xs px-4 py-2.5 rounded-xl transition-all"
+                  className="inline-flex items-center gap-1.5 bg-[#262626] hover:bg-[#333333] text-foreground font-bold text-xs px-4 py-2.5 rounded-xl transition-all"
                 >
-                  <ArrowDownCircle size={14} className="text-[#00ff88]" /> Deposit
+                  <ArrowDownCircle size={14} className="text-primary" /> Deposit
                 </Link>
                 <Link
                   href="/withdraw"
-                  className="inline-flex items-center gap-1.5 bg-[#262626] hover:bg-[#333333] text-white font-bold text-xs px-4 py-2.5 rounded-xl transition-all"
+                  className="inline-flex items-center gap-1.5 bg-[#262626] hover:bg-[#333333] text-foreground font-bold text-xs px-4 py-2.5 rounded-xl transition-all"
                 >
-                  <ArrowUpCircle size={14} className="text-[#00ff88]" /> Withdraw
+                  <ArrowUpCircle size={14} className="text-primary" /> Withdraw
                 </Link>
               </div>
             </div>
 
             {/* Recent Task Submissions */}
-            <div className="rounded-2xl bg-[#1a1a1a] border border-[#262626] overflow-hidden">
-              <div className="p-5 border-b border-[#262626] flex items-center justify-between">
+            <div className="rounded-2xl bg-muted border border-border overflow-hidden">
+              <div className="p-5 border-b border-border flex items-center justify-between">
                 <div>
-                  <h3 className="font-bold text-white text-base">Recent Task Submissions</h3>
-                  <p className="text-xs text-[#888888] mt-0.5">Track your proof approvals and task rewards</p>
+                  <h3 className="font-bold text-foreground text-base">Recent Task Submissions</h3>
+                  <p className="text-xs text-muted-foreground mt-0.5">Track your proof approvals and task rewards</p>
                 </div>
-                <Link href="/tasks" className="text-xs font-bold text-[#00ff88] hover:underline">
+                <Link href="/tasks" className="text-xs font-bold text-primary hover:underline">
                   View All &rarr;
                 </Link>
               </div>
 
               {loading ? (
-                <div className="p-8 text-center text-xs text-[#888888]">Loading your activity...</div>
+                <div className="p-8 text-center text-xs text-muted-foreground">Loading your activity...</div>
               ) : submissions.length === 0 ? (
                 <div className="p-10 text-center">
-                  <CheckCircle2 size={36} className="text-[#00ff88]/50 mx-auto mb-3" />
-                  <p className="text-sm font-semibold text-white">No task submissions yet</p>
-                  <p className="text-xs text-[#888888] mt-1 max-w-sm mx-auto">
+                  <CheckCircle2 size={36} className="text-primary/50 mx-auto mb-3" />
+                  <p className="text-sm font-semibold text-foreground">No task submissions yet</p>
+                  <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
                     Head over to the tasks marketplace to complete your first task and submit proof.
                   </p>
                 </div>
@@ -1805,18 +1805,18 @@ export default function Dashboard() {
                   {submissions.slice(0, 8).map((sub) => (
                     <div key={sub.id} className="p-4 sm:px-5 flex items-center justify-between gap-4">
                       <div className="min-w-0">
-                        <p className="text-sm font-bold text-white truncate">{sub.websiteName}</p>
-                        <p className="text-xs text-[#888888] truncate mt-0.5">{sub.proofText}</p>
+                        <p className="text-sm font-bold text-foreground truncate">{sub.websiteName}</p>
+                        <p className="text-xs text-muted-foreground truncate mt-0.5">{sub.proofText}</p>
                       </div>
                       <div className="text-right shrink-0">
-                        <p className="text-sm font-black text-[#00ff88]">+${Number(sub.earnedAmount).toFixed(2)}</p>
+                        <p className="text-sm font-black text-primary">+${Number(sub.earnedAmount).toFixed(2)}</p>
                         <span
                           className={`inline-block text-[10px] font-bold uppercase px-2 py-0.5 rounded-full mt-1 ${
                             sub.status === "approved"
-                              ? "bg-[#00ff88]/10 text-[#00ff88] border border-[#00ff88]/30"
+                              ? "bg-primary/10 text-primary border border-primary/30"
                               : sub.status === "rejected"
                               ? "bg-red-500/10 text-red-400 border border-red-500/30"
-                              : "bg-zinc-800 text-zinc-400 border border-zinc-700"
+                              : "bg-zinc-800 text-muted-foreground border border-zinc-700"
                           }`}
                         >
                           {sub.status}
@@ -1832,22 +1832,22 @@ export default function Dashboard() {
 
         {/* Tab 2: Real Transactions */}
         {activeTab === "transactions" && (
-          <div className="rounded-2xl bg-[#1a1a1a] border border-[#262626] overflow-hidden">
-            <div className="p-5 border-b border-[#262626] flex items-center justify-between">
+          <div className="rounded-2xl bg-muted border border-border overflow-hidden">
+            <div className="p-5 border-b border-border flex items-center justify-between">
               <div>
-                <h3 className="font-bold text-white text-base">Transactions History</h3>
-                <p className="text-xs text-[#888888] mt-0.5">Survey credits, deposits, and withdrawals</p>
+                <h3 className="font-bold text-foreground text-base">Transactions History</h3>
+                <p className="text-xs text-muted-foreground mt-0.5">Survey credits, deposits, and withdrawals</p>
               </div>
               <div className="flex gap-2">
                 <Link
                   href="/deposit"
-                  className="bg-[#00ff88] text-black font-extrabold text-xs px-3.5 py-1.5 rounded-lg hover:bg-[#00dd77] transition-colors"
+                  className="bg-primary hover:bg-sky-600 text-primary-foreground font-extrabold text-xs px-3.5 py-1.5 rounded-lg hover:bg-sky-600 transition-colors"
                 >
                   Deposit
                 </Link>
                 <Link
                   href="/withdraw"
-                  className="bg-[#262626] text-white font-bold text-xs px-3.5 py-1.5 rounded-lg hover:bg-[#333333] transition-colors"
+                  className="bg-[#262626] text-foreground font-bold text-xs px-3.5 py-1.5 rounded-lg hover:bg-[#333333] transition-colors"
                 >
                   Withdraw
                 </Link>
@@ -1856,16 +1856,16 @@ export default function Dashboard() {
 
             {transactions.length === 0 ? (
               <div className="p-12 text-center">
-                <Clock size={36} className="text-[#888888] mx-auto mb-3" />
-                <p className="text-sm font-semibold text-white">No transactions recorded yet</p>
-                <p className="text-xs text-[#888888] mt-1 max-w-sm mx-auto">
+                <Clock size={36} className="text-muted-foreground mx-auto mb-3" />
+                <p className="text-sm font-semibold text-foreground">No transactions recorded yet</p>
+                <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
                   Your survey earnings, deposits, and withdrawals will appear here automatically.
                 </p>
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                  <thead className="bg-[#141414] text-[#888888] text-xs uppercase tracking-wider">
+                  <thead className="bg-card text-muted-foreground text-xs uppercase tracking-wider">
                     <tr>
                       <th className="py-3 px-5">Date</th>
                       <th className="py-3 px-5">Type</th>
@@ -1873,7 +1873,7 @@ export default function Dashboard() {
                       <th className="py-3 px-5 text-right">Amount</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#262626] text-white">
+                  <tbody className="divide-y divide-[#262626] text-foreground">
                     {transactions.map((tx) => {
                       const isCredit =
                         tx.type === "deposit" ||
@@ -1886,21 +1886,21 @@ export default function Dashboard() {
                           : tx.type;
                       return (
                         <tr key={tx.id} className="hover:bg-white/[0.02] transition-colors">
-                          <td className="py-3.5 px-5 font-medium text-xs text-[#888888]">
+                          <td className="py-3.5 px-5 font-medium text-xs text-muted-foreground">
                             {tx.createdAt ? new Date(tx.createdAt).toLocaleDateString() : tx.date || "Recent"}
                           </td>
-                          <td className="py-3.5 px-5 font-semibold text-white capitalize">
+                          <td className="py-3.5 px-5 font-semibold text-foreground capitalize">
                             {typeLabel}
-                            {tx.notes && <span className="block text-xs text-[#888888] font-normal">{tx.notes}</span>}
+                            {tx.notes && <span className="block text-xs text-muted-foreground font-normal">{tx.notes}</span>}
                           </td>
                           <td className="py-3.5 px-5">
                             <span
                               className={`text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full ${
                                 tx.status === "approved" || tx.status === "completed"
-                                  ? "text-[#00ff88] bg-[#00ff88]/10 border border-[#00ff88]/30"
+                                  ? "text-primary bg-primary/10 border border-primary/30"
                                   : tx.status === "rejected" || tx.status === "declined"
                                   ? "text-red-400 bg-red-500/10 border border-red-500/30"
-                                  : "text-zinc-400 bg-zinc-800 border border-zinc-700"
+                                  : "text-muted-foreground bg-zinc-800 border border-zinc-700"
                               }`}
                             >
                               {tx.status}
@@ -1908,7 +1908,7 @@ export default function Dashboard() {
                           </td>
                           <td
                             className={`py-3.5 px-5 text-right font-black ${
-                              isCredit ? "text-[#00ff88]" : "text-white"
+                              isCredit ? "text-primary" : "text-foreground"
                             }`}
                           >
                             {isCredit ? "+" : "-"}${Number(tx.amount || 0).toFixed(2)}
@@ -1926,28 +1926,28 @@ export default function Dashboard() {
         {/* Tab 3: Referrals Section */}
         {activeTab === "referrals" && (
           <div className="space-y-6">
-            <div className="rounded-2xl bg-[#1a1a1a] border border-[#262626] p-6 sm:p-8">
+            <div className="rounded-2xl bg-muted border border-border p-6 sm:p-8">
               <div className="max-w-2xl">
-                <span className="text-xs font-black uppercase tracking-wider text-[#00ff88] bg-[#00ff88]/10 px-3 py-1 rounded-full border border-[#00ff88]/20">
+                <span className="text-xs font-black uppercase tracking-wider text-primary bg-primary/10 px-3 py-1 rounded-full border border-primary/20">
                   Referral Network
                 </span>
-                <h2 className="text-2xl sm:text-3xl font-black text-white mt-3">
+                <h2 className="text-2xl sm:text-3xl font-black text-foreground mt-3">
                   Invite Workers & Advertisers
                 </h2>
-                <p className="text-sm text-[#888888] mt-2 leading-relaxed">
+                <p className="text-sm text-muted-foreground mt-2 leading-relaxed">
                   Share your unique referral link. Earn $0.0015 referral bonus for every friend who registers with your link!
                 </p>
 
                 {/* Referral Link Copy Box */}
                 <div className="mt-6 flex flex-col sm:flex-row gap-3">
-                  <div className="flex-1 bg-[#0a0a0a] border border-[#262626] rounded-2xl px-4 py-3 flex items-center justify-between text-sm text-zinc-300 font-mono overflow-hidden">
+                  <div className="flex-1 bg-background border border-border rounded-2xl px-4 py-3 flex items-center justify-between text-sm text-foreground font-mono overflow-hidden">
                     <span className="truncate">{referralLink}</span>
                   </div>
                   <button
                     onClick={copyReferralLink}
-                    className="inline-flex items-center justify-center gap-2 bg-[#262626] hover:bg-[#333333] text-white font-bold px-6 py-3 rounded-2xl border border-white/10 transition-all shrink-0 cursor-pointer"
+                    className="inline-flex items-center justify-center gap-2 bg-[#262626] hover:bg-[#333333] text-foreground font-bold px-6 py-3 rounded-2xl border border-border transition-all shrink-0 cursor-pointer"
                   >
-                    {copied ? <Check size={18} className="text-[#00ff88]" /> : <Copy size={18} />}
+                    {copied ? <Check size={18} className="text-primary" /> : <Copy size={18} />}
                     {copied ? "Copied!" : "Copy Link"}
                   </button>
                 </div>
@@ -1956,7 +1956,7 @@ export default function Dashboard() {
                 <div className="mt-4 flex flex-wrap gap-3">
                   <button
                     onClick={shareOnWhatsApp}
-                    className="inline-flex items-center justify-center gap-2 bg-[#00ff88] hover:bg-[#00dd77] text-black font-extrabold px-7 py-3.5 rounded-2xl transition-all shadow-lg shadow-[#00ff88]/25 hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+                    className="inline-flex items-center justify-center gap-2 bg-primary hover:bg-sky-600 text-primary-foreground font-extrabold px-7 py-3.5 rounded-2xl transition-all shadow-lg shadow-primary/25 hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
                   >
                     <Share2 size={18} className="stroke-[2.5]" />
                     Share on WhatsApp
@@ -1967,20 +1967,20 @@ export default function Dashboard() {
 
             {/* Referrals Stats Summary */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="rounded-2xl bg-[#1a1a1a] border border-[#262626] p-5 text-center">
-                <p className="text-xs uppercase tracking-wider text-[#888888] font-semibold">Total Referrals</p>
-                <p className="text-3xl font-black text-white mt-2">{referralStats.totalReferrals}</p>
-                <p className="text-xs text-[#888888] mt-1">Friends joined</p>
+              <div className="rounded-2xl bg-muted border border-border p-5 text-center">
+                <p className="text-xs uppercase tracking-wider text-muted-foreground font-semibold">Total Referrals</p>
+                <p className="text-3xl font-black text-foreground mt-2">{referralStats.totalReferrals}</p>
+                <p className="text-xs text-muted-foreground mt-1">Friends joined</p>
               </div>
-              <div className="rounded-2xl bg-[#1a1a1a] border border-emerald-500/30 p-5 text-center bg-emerald-500/5">
+              <div className="rounded-2xl bg-muted border border-emerald-500/30 p-5 text-center bg-emerald-500/5">
                 <p className="text-xs uppercase tracking-wider text-emerald-400 font-semibold">Bonus / Referral</p>
-                <p className="text-3xl font-black text-[#00ff88] mt-2">$0.0015</p>
-                <p className="text-xs text-zinc-400 mt-1">Earned: ${(referralStats.totalReferrals * 0.0015).toFixed(4)}</p>
+                <p className="text-3xl font-black text-primary mt-2">$0.0015</p>
+                <p className="text-xs text-muted-foreground mt-1">Earned: ${(referralStats.totalReferrals * 0.0015).toFixed(4)}</p>
               </div>
-              <div className="rounded-2xl bg-[#1a1a1a] border border-[#262626] p-5 text-center">
-                <p className="text-xs uppercase tracking-wider text-[#888888] font-semibold">Referral Code</p>
-                <p className="text-3xl font-mono font-black text-[#00ff88] mt-2">{referralCode}</p>
-                <p className="text-xs text-[#888888] mt-1">Active identifier</p>
+              <div className="rounded-2xl bg-muted border border-border p-5 text-center">
+                <p className="text-xs uppercase tracking-wider text-muted-foreground font-semibold">Referral Code</p>
+                <p className="text-3xl font-mono font-black text-primary mt-2">{referralCode}</p>
+                <p className="text-xs text-muted-foreground mt-1">Active identifier</p>
               </div>
             </div>
           </div>

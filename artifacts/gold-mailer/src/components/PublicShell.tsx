@@ -22,7 +22,7 @@ export function PublicHeader() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-border pg-glass">
-      <div className="mx-auto flex h-15 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
         <Link href="/" className="shrink-0" aria-label="PayGigs Home">
           <PayGigsLogo size="md" />
         </Link>
@@ -148,7 +148,7 @@ export function PublicFooter() {
             <ul className="space-y-2 text-xs text-muted-foreground">
               <li><Link href="/register" className="hover:text-primary">Create Account</Link></li>
               <li><Link href="/login" className="hover:text-primary">Sign In</Link></li>
-              <li><Link href="/register-freelancer" className="hover:text-primary">Become a Freelancer</Link></li>
+              <li><Link href="/freelancer/setup" className="hover:text-primary">Become a Freelancer</Link></li>
               <li><Link href="/support" className="hover:text-primary">Support Center</Link></li>
             </ul>
           </div>

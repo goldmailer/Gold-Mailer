@@ -26,7 +26,7 @@ export default function About() {
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-background text-foreground">
-      <header className="border-b border-white/5">
+      <header className="border-b border-border">
         <nav className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-5 lg:px-8">
           <Link href="/" className="flex items-center gap-2">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary font-black text-primary-foreground">G</span>
@@ -40,7 +40,7 @@ export default function About() {
       </header>
 
       <main>
-        <section className="relative border-b border-white/5 px-5 py-20 sm:py-28 lg:px-8">
+        <section className="relative border-b border-border px-5 py-20 sm:py-28 lg:px-8">
           <div className="pointer-events-none absolute -left-32 -top-24 h-80 w-80 rounded-full bg-primary/15 blur-[110px]" />
           <div className="relative mx-auto max-w-4xl text-center">
             <div className="mx-auto inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-3 py-1.5 text-xs font-bold uppercase tracking-[0.16em] text-primary"><Sparkles size={14} /> About PayGigs</div>
@@ -58,7 +58,7 @@ export default function About() {
         <section className="bg-card/30 px-5 py-20 lg:px-8">
           <div className="mx-auto max-w-7xl">
             <div className="max-w-2xl"><p className="text-sm font-bold uppercase tracking-[0.18em] text-primary">Why people trust us</p><h2 className="mt-3 text-3xl font-black sm:text-4xl">Designed around clarity and accountability.</h2><p className="mt-4 leading-relaxed text-muted-foreground">Trust is earned through consistent details: honest task descriptions, visible statuses, secure account access, and support when something needs attention.</p></div>
-            <div className="mt-10 grid gap-4 md:grid-cols-3">{principles.map(({ icon: Icon, title, copy }) => <article key={title} className="rounded-2xl border border-white/5 bg-card p-6"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/15 text-primary"><Icon size={20} /></span><h3 className="mt-5 font-bold">{title}</h3><p className="mt-2 text-sm leading-relaxed text-muted-foreground">{copy}</p></article>)}</div>
+            <div className="mt-10 grid gap-4 md:grid-cols-3">{principles.map(({ icon: Icon, title, copy }) => <article key={title} className="rounded-2xl border border-border bg-card p-6"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/15 text-primary"><Icon size={20} /></span><h3 className="mt-5 font-bold">{title}</h3><p className="mt-2 text-sm leading-relaxed text-muted-foreground">{copy}</p></article>)}</div>
             <div className="mt-8 space-y-4">
               <TrustpilotCarousel />
               <ReviewCollector />

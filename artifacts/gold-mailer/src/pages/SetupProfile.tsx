@@ -4,6 +4,7 @@ import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { PublicShell } from "@/components/PublicShell";
 import { COMMON_CURRENCIES, FREELANCE_CATEGORIES, pgFetch } from "@/lib/paygigs-api";
+import { CountrySelect } from "@/components/CountrySelect";
 
 export default function SetupProfile() {
   const { user, updateUser } = useAuth();
@@ -147,12 +148,14 @@ export default function SetupProfile() {
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Country code</label>
-                  <input
+                  <label className="block text-xs font-semibold mb-1">Country</label>
+                  <CountrySelect
                     value={country}
-                    onChange={(e) => setCountry(e.target.value.toUpperCase().slice(0, 2))}
-                    placeholder="US"
-                    className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus:border-primary"
+                    onChange={(code, info) => {
+                      setCountry(code);
+                      if (info?.currencyCode) setPreferredCurrency(info.currencyCode);
+                    }}
+                    placeholder="Select your country"
                   />
                 </div>
                 <div>
@@ -160,8 +163,11 @@ export default function SetupProfile() {
                   <select
                     value={preferredCurrency}
                     onChange={(e) => setPreferredCurrency(e.target.value)}
-                    className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus:border-primary"
+                    className="w-full rounded-lg border border-input bg-background px-3 py-2.5 text-sm outline-none focus:border-primary"
                   >
+                    {!COMMON_CURRENCIES.some((c) => c.code === preferredCurrency) && (
+                      <option value={preferredCurrency}>{preferredCurrency}</option>
+                    )}
                     {COMMON_CURRENCIES.map((c) => (
                       <option key={c.code} value={c.code}>{c.label}</option>
                     ))}

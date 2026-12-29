@@ -1,6 +1,7 @@
 import { Router } from "express";
+import { randomUUID } from "node:crypto";
 import { pool } from "@workspace/db";
-import { requireAdmin, requireAuth, extractUserIdFromReq } from "../lib/auth-middleware";
+import { requireAdmin, requireAuth, requireAdvertiser, requireEarner, extractUserIdFromReq } from "../lib/auth-middleware";
 import { fetchLiveExchangeRates } from "../lib/exchange-rates";
 import { getCurrencyForCountry } from "../lib/country-currencies";
 
@@ -99,6 +100,14 @@ export async function ensurePayGigsSchema() {
       ALTER TABLE "marketplace_tasks" ADD COLUMN IF NOT EXISTS "diamond_reward" integer;
       ALTER TABLE "marketplace_submissions" ADD COLUMN IF NOT EXISTS "rejection_reason" text;
       ALTER TABLE "marketplace_submissions" ADD COLUMN IF NOT EXISTS "diamond_reward" integer;
+
+      CREATE TABLE IF NOT EXISTS "uploaded_images" (
+        "id" text PRIMARY KEY,
+        "user_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+        "mime_type" text NOT NULL,
+        "data_base64" text NOT NULL,
+        "created_at" timestamptz NOT NULL DEFAULT now()
+      );
 
       CREATE TABLE IF NOT EXISTS "freelancer_profiles" (
         "id" serial PRIMARY KEY,
@@ -861,7 +870,66 @@ router.get("/jobs/:id", async (req, res) => {
   }
 });
 
-router.post("/jobs", requireAuth, async (req, res) => {
+// ============================================================================
+// 0. VALIDATED IMAGE UPLOAD (FREELANCER AVATARS & PORTFOLIO — NO SVG/XSS)
+// ============================================================================
+const ALLOWED_IMAGE_MIMES = new Set(["image/png", "image/jpeg", "image/jpg", "image/webp", "image/gif"]);
+
+router.post("/uploads/image", requireAuth, async (req, res) => {
+  try {
+    const userId = req.session.userId!;
+    const dataUrl = String(req.body?.dataUrl || "").trim();
+    const match = dataUrl.match(/^data:(image\/(?:png|jpeg|jpg|webp|gif));base64,([A-Za-z0-9+/=]+)$/i);
+    if (!match) {
+      res.status(400).json({ error: "Please upload a valid PNG, JPG, WebP, or GIF image." });
+      return;
+    }
+    const rawMime = match[1].toLowerCase();
+    const mimeType = rawMime === "image/jpg" ? "image/jpeg" : rawMime;
+    if (!ALLOWED_IMAGE_MIMES.has(mimeType)) {
+      res.status(400).json({ error: "Unsupported image format." });
+      return;
+    }
+    const base64Data = match[2];
+    const approxBytes = Math.floor((base64Data.length * 3) / 4);
+    if (approxBytes <= 0 || approxBytes > 2.5 * 1024 * 1024) {
+      res.status(400).json({ error: "Image must be 2.5MB or smaller." });
+      return;
+    }
+    const id = randomUUID().replace(/-/g, "");
+    await pool.query(
+      `INSERT INTO uploaded_images (id, user_id, mime_type, data_base64) VALUES ($1, $2, $3, $4)`,
+      [id, userId, mimeType, base64Data]
+    );
+    res.status(201).json({ success: true, url: `/api/uploads/${id}`, id });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Image upload failed" });
+  }
+});
+
+router.get("/uploads/:id", async (req, res) => {
+  try {
+    const id = String(req.params.id || "").trim();
+    if (!/^[a-f0-9]{16,64}$/i.test(id)) {
+      res.status(400).json({ error: "Invalid image id" });
+      return;
+    }
+    const r = await pool.query(`SELECT mime_type, data_base64 FROM uploaded_images WHERE id = $1 LIMIT 1`, [id]);
+    if (!r.rows[0]) {
+      res.status(404).end();
+      return;
+    }
+    const buf = Buffer.from(r.rows[0].data_base64, "base64");
+    res.setHeader("Content-Type", r.rows[0].mime_type);
+    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.send(buf);
+  } catch {
+    res.status(500).end();
+  }
+});
+
+router.post("/jobs", requireAdvertiser, async (req, res) => {
   try {
     const userId = req.session.userId!;
     const b = req.body || {};
@@ -898,7 +966,7 @@ router.post("/jobs", requireAuth, async (req, res) => {
   }
 });
 
-router.get("/my-jobs", requireAuth, async (req, res) => {
+router.get("/my-jobs", requireAdvertiser, async (req, res) => {
   try {
     const userId = req.session.userId!;
     const r = await pool.query(
@@ -926,7 +994,7 @@ router.get("/my-jobs", requireAuth, async (req, res) => {
   }
 });
 
-router.delete("/jobs/:id", requireAuth, async (req, res) => {
+router.delete("/jobs/:id", requireAdvertiser, async (req, res) => {
   try {
     const userId = req.session.userId!;
     const id = Number(req.params.id);
@@ -949,7 +1017,7 @@ router.delete("/jobs/:id", requireAuth, async (req, res) => {
 // ============================================================================
 // 4. HIRING CONTRACTS (CLIENT <-> FREELANCER, NORMAL CURRENCY — NO DIAMONDS)
 // ============================================================================
-router.post("/contracts", requireAuth, async (req, res) => {
+router.post("/contracts", requireAdvertiser, async (req, res) => {
   try {
     const clientId = req.session.userId!;
     const b = req.body || {};
@@ -1635,7 +1703,7 @@ router.post("/wallet/diamonds/quote", requireAuth, async (req, res) => {
   }
 });
 
-router.post("/wallet/diamonds/withdraw", requireAuth, async (req, res) => {
+router.post("/wallet/diamonds/withdraw", requireEarner, async (req, res) => {
   const client = await pool.connect();
   try {
     const userId = req.session.userId!;
@@ -1696,6 +1764,7 @@ router.get("/tasks/public", async (req, res) => {
   try {
     const search = String(req.query.search || "").trim().toLowerCase();
     const platform = String(req.query.platform || "").trim().toLowerCase();
+    const taskType = String(req.query.taskType || "").trim().toLowerCase();
     const params: any[] = [];
     const where: string[] = ["mt.status IN ('approved', 'active')", "COALESCE(mt.workers_completed, 0) < mt.workers_needed"];
 
@@ -1707,6 +1776,10 @@ router.get("/tasks/public", async (req, res) => {
     if (platform && platform !== "all") {
       params.push(platform);
       where.push(`(LOWER(COALESCE(mt.platform, mt.social_platform, '')) = $${params.length})`);
+    }
+    if (taskType && taskType !== "all") {
+      params.push(taskType);
+      where.push(`LOWER(COALESCE(mt.task_type, '')) = $${params.length}`);
     }
 
     const r = await pool.query(

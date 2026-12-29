@@ -48,7 +48,7 @@ export default function AdminLogin() {
   return (
     <main className="min-h-screen bg-background px-5 py-10 text-foreground">
       <div className="mx-auto flex min-h-[calc(100vh-5rem)] max-w-5xl items-center justify-center">
-        <div className="grid w-full overflow-hidden rounded-[2rem] border border-white/10 bg-card shadow-2xl shadow-black/30 lg:grid-cols-[1fr_0.9fr]">
+        <div className="grid w-full overflow-hidden rounded-[2rem] border border-border bg-card shadow-2xl shadow-black/30 lg:grid-cols-[1fr_0.9fr]">
           <section className="hidden bg-gradient-to-br from-primary/20 via-card to-blue-500/10 p-10 lg:flex lg:flex-col lg:justify-between">
             <div>
               <Link href="/" className="inline-flex items-center gap-3">

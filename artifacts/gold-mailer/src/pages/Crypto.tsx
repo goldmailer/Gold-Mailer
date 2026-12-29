@@ -69,7 +69,7 @@ export default function Crypto() {
   return (
     <div className="min-h-screen bg-background">
       <Sidebar />
-      <main className="pt-0 max-w-5xl mx-auto px-4 sm:pl-16 py-8">
+      <main className="pt-20 pb-28 max-w-5xl mx-auto px-4 ">
         {/* Header */}
         <div className="mb-6 pt-10">
           <div className="flex items-center gap-3 mb-1">
@@ -105,7 +105,7 @@ export default function Crypto() {
             placeholder="Search Bitcoin, Ethereum, Solana..."
             value={search}
             onChange={e => setSearch(e.target.value)}
-            className="pl-9 glass-card border-white/10"
+            className="pl-9 glass-card border-border"
           />
         </div>
 
@@ -149,7 +149,7 @@ export default function Crypto() {
         ) : (
           <div className="glass-card rounded-2xl overflow-hidden">
             {/* Table header */}
-            <div className="grid grid-cols-[auto_1fr_auto_auto_auto] gap-3 px-4 py-2.5 border-b border-white/5 text-xs text-muted-foreground font-medium">
+            <div className="grid grid-cols-[auto_1fr_auto_auto_auto] gap-3 px-4 py-2.5 border-b border-border text-xs text-muted-foreground font-medium">
               <span className="w-6 text-center">#</span>
               <span>Coin</span>
               <span className="text-right w-28">Price</span>

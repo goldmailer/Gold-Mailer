@@ -89,7 +89,7 @@
 
   html,
   body {
-    overflow-x: hidden;
+    overflow-x: clip;
     background-color: var(--background);
     color: var(--foreground);
     font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
@@ -99,9 +99,8 @@
 
   .dark body {
     background-image:
-      radial-gradient(ellipse 70% 50% at 15% 0%, rgba(14, 165, 233, 0.16), transparent 60%),
-      radial-gradient(ellipse 55% 45% at 90% 10%, rgba(56, 189, 248, 0.11), transparent 60%);
-    background-attachment: fixed;
+      radial-gradient(ellipse 70% 50% at 15% 0%, rgba(14, 165, 233, 0.14), transparent 60%),
+      radial-gradient(ellipse 55% 45% at 90% 10%, rgba(56, 189, 248, 0.09), transparent 60%);
   }
 
   h1, h2, h3, h4, h5, h6 {

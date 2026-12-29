@@ -10,7 +10,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
-import { ProtectedRoute, AdminRoute } from "@/components/ProtectedRoute";
+import { ProtectedRoute, AdvertiserRoute, EarnerRoute, AdminRoute } from "@/components/ProtectedRoute";
 import { PageErrorBoundary } from "@/components/PageErrorBoundary";
 import { setAuthTokenGetter } from "@workspace/api-client-react";
 
@@ -68,10 +68,11 @@ import AdvertiserDashboard from "@/pages/AdvertiserDashboard";
 import EarnerDashboard from "@/pages/EarnerDashboard";
 import Freelancers from "@/pages/Freelancers";
 import FreelancerProfile from "@/pages/FreelancerProfile";
-import RegisterFreelancer from "@/pages/RegisterFreelancer";
+import FreelancerSetup from "@/pages/FreelancerSetup";
 import Jobs from "@/pages/Jobs";
 import JobDetails from "@/pages/JobDetails";
 import PostJob from "@/pages/PostJob";
+import MyJobs from "@/pages/MyJobs";
 import PublicTasks from "@/pages/PublicTasks";
 import TaskDetails from "@/pages/TaskDetails";
 import Messages from "@/pages/Messages";
@@ -79,6 +80,14 @@ import FollowersList from "@/pages/FollowersList";
 import ReviewsPage from "@/pages/ReviewsPage";
 import WalletDiamonds from "@/pages/WalletDiamonds";
 import SupportPage from "@/pages/SupportPage";
+
+function FreelancerSetupRedirect() {
+  const [, setLocation] = useLocation();
+  useEffect(() => {
+    setLocation("/freelancer/setup", { replace: true });
+  }, [setLocation]);
+  return null;
+}
 
 function DashboardRedirect() {
   const { user } = useAuth();
@@ -230,37 +239,37 @@ function Router() {
         <ProtectedRoute><Discover /></ProtectedRoute>
       </Route>
       <Route path="/advertiser-dashboard">
-        <ProtectedRoute><AdvertiserDashboard /></ProtectedRoute>
+        <AdvertiserRoute><AdvertiserDashboard /></AdvertiserRoute>
       </Route>
       <Route path="/earner-dashboard">
-        <ProtectedRoute><EarnerDashboard /></ProtectedRoute>
+        <EarnerRoute><EarnerDashboard /></EarnerRoute>
       </Route>
       <Route path="/dashboard">
         <ProtectedRoute><DashboardRedirect /></ProtectedRoute>
       </Route>
       <Route path="/dashboard/legacy">
-        <ProtectedRoute><Dashboard /></ProtectedRoute>
+        <ProtectedRoute><DashboardRedirect /></ProtectedRoute>
       </Route>
       <Route path="/dashboard/surveys">
-        <ProtectedRoute><Surveys /></ProtectedRoute>
+        <EarnerRoute><Surveys /></EarnerRoute>
       </Route>
       <Route path="/surveys">
-        <ProtectedRoute><Surveys /></ProtectedRoute>
+        <EarnerRoute><Surveys /></EarnerRoute>
       </Route>
       <Route path="/dashboard/bitlabs">
-        <ProtectedRoute><Surveys /></ProtectedRoute>
+        <EarnerRoute><Surveys /></EarnerRoute>
       </Route>
       <Route path="/bitlabs">
-        <ProtectedRoute><Surveys /></ProtectedRoute>
+        <EarnerRoute><Surveys /></EarnerRoute>
       </Route>
       <Route path="/deposit">
-        <ProtectedRoute><Deposit /></ProtectedRoute>
+        <AdvertiserRoute><Deposit /></AdvertiserRoute>
       </Route>
       <Route path="/withdraw">
-        <ProtectedRoute><Withdraw /></ProtectedRoute>
+        <EarnerRoute><Withdraw /></EarnerRoute>
       </Route>
       <Route path="/app/withdraw">
-        <ProtectedRoute><Withdraw /></ProtectedRoute>
+        <EarnerRoute><Withdraw /></EarnerRoute>
       </Route>
       <Route path="/transactions">
         <ProtectedRoute><Transactions /></ProtectedRoute>
@@ -293,36 +302,42 @@ function Router() {
 
       <Route path="/freelancers" component={Freelancers} />
       <Route path="/freelancers/:id" component={FreelancerProfile} />
+      <Route path="/freelancer/setup">
+        <ProtectedRoute><FreelancerSetup /></ProtectedRoute>
+      </Route>
       <Route path="/register-freelancer">
-        <ProtectedRoute><RegisterFreelancer /></ProtectedRoute>
+        <ProtectedRoute><FreelancerSetupRedirect /></ProtectedRoute>
       </Route>
       <Route path="/jobs" component={Jobs} />
       <Route path="/jobs/:id" component={JobDetails} />
       <Route path="/post-job">
-        <ProtectedRoute><PostJob /></ProtectedRoute>
+        <AdvertiserRoute><PostJob /></AdvertiserRoute>
+      </Route>
+      <Route path="/my-jobs">
+        <AdvertiserRoute><MyJobs /></AdvertiserRoute>
       </Route>
       <Route path="/tasks" component={PublicTasks} />
       <Route path="/tasks/:id" component={TaskDetails} />
       <Route path="/marketplace">
-        <ProtectedRoute><Marketplace feedType="task" /></ProtectedRoute>
+        <EarnerRoute><Marketplace feedType="task" /></EarnerRoute>
       </Route>
       <Route path="/microjobs">
-        <ProtectedRoute><Marketplace feedType="microjob" /></ProtectedRoute>
+        <EarnerRoute><Marketplace feedType="microjob" /></EarnerRoute>
       </Route>
       <Route path="/post-task">
-        <ProtectedRoute><PostTask initialItemType="task" /></ProtectedRoute>
+        <AdvertiserRoute><PostTask initialItemType="task" /></AdvertiserRoute>
       </Route>
       <Route path="/post-microjob">
-        <ProtectedRoute><PostTask initialItemType="microjob" /></ProtectedRoute>
+        <AdvertiserRoute><PostTask initialItemType="microjob" /></AdvertiserRoute>
       </Route>
       <Route path="/my-tasks">
-        <ProtectedRoute><MyTasks /></ProtectedRoute>
+        <AdvertiserRoute><MyTasks /></AdvertiserRoute>
       </Route>
       <Route path="/analysis">
-        <ProtectedRoute><Analysis /></ProtectedRoute>
+        <AdvertiserRoute><Analysis /></AdvertiserRoute>
       </Route>
       <Route path="/submissions">
-        <ProtectedRoute><Submissions /></ProtectedRoute>
+        <EarnerRoute><Submissions /></EarnerRoute>
       </Route>
       <Route path="/inbox">
         <ProtectedRoute><Inbox /></ProtectedRoute>

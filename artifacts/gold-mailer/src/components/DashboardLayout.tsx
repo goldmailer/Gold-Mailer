@@ -1,9 +1,13 @@
 import React, { useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  Bell,
   Briefcase,
   CheckSquare,
-  CreditCard,
+  ClipboardList,
+  FileCheck,
   Headphones,
   LayoutDashboard,
   ListChecks,
@@ -11,22 +15,22 @@ import {
   Menu,
   MessageSquare,
   PlusCircle,
+  Receipt,
   Settings,
   Shield,
   Star,
   User as UserIcon,
+  UserCheck,
   UserPlus,
   Users,
   Wallet,
   X,
-  ArrowDownToLine,
-  ArrowUpFromLine,
-  Receipt,
-  Bell,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { PayGigsLogo, DiamondIcon } from "@/components/PayGigsLogo";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { formatCurrency } from "@/lib/paygigs-api";
+import { getCountryInfo } from "@/lib/countries";
 
 interface NavItem {
   label: string;
@@ -52,52 +56,59 @@ export function DashboardLayout({
   // STRICTLY SEPARATED MENUS — Advertiser / Hire vs Earner
   const navItems: NavItem[] = isAdvertiser
     ? [
-        { label: "Advertiser Dashboard", href: "/advertiser-dashboard", icon: LayoutDashboard },
-        { label: "Post a Job", href: "/post-job", icon: Briefcase },
-        { label: "Post a Task", href: "/post-task", icon: PlusCircle },
-        { label: "My Posted Tasks", href: "/my-tasks", icon: ListChecks },
+        { label: "Dashboard", href: "/advertiser-dashboard", icon: LayoutDashboard },
+        { label: "Post Task", href: "/post-task", icon: PlusCircle },
+        { label: "My Tasks", href: "/my-tasks", icon: ListChecks },
+        { label: "Post Job", href: "/post-job", icon: Briefcase },
+        { label: "My Jobs", href: "/my-jobs", icon: ClipboardList },
         { label: "Browse Freelancers", href: "/freelancers", icon: Users },
+        { label: "Proof Submissions", href: "/my-tasks", icon: FileCheck },
         { label: "Messages", href: "/messages", icon: MessageSquare },
         { label: "Wallet / Diamonds", href: "/wallet", icon: Wallet },
         { label: "Deposit", href: "/deposit", icon: ArrowDownToLine },
         { label: "Transactions", href: "/transactions", icon: Receipt },
         { label: "Reviews", href: "/reviews", icon: Star },
+        { label: "Followers", href: "/followers", icon: UserPlus },
+        { label: "Following", href: "/following", icon: UserCheck },
         { label: "Notifications", href: "/inbox", icon: Bell },
         { label: "Profile", href: "/profile", icon: UserIcon },
         { label: "Settings", href: "/settings", icon: Settings },
-        { label: "Support Center", href: "/support", icon: Headphones },
+        { label: "Support", href: "/support", icon: Headphones },
       ]
     : [
-        { label: "Earner Dashboard", href: "/earner-dashboard", icon: LayoutDashboard },
+        { label: "Dashboard", href: "/earner-dashboard", icon: LayoutDashboard },
         { label: "Social Tasks", href: "/tasks", icon: CheckSquare },
-        { label: "Freelance Jobs", href: "/jobs", icon: Briefcase },
-        { label: "Browse Freelancers", href: "/freelancers", icon: Users },
+        { label: "Jobs", href: "/jobs", icon: Briefcase },
+        { label: "Surveys & Offers", href: "/surveys", icon: ClipboardList },
+        { label: "My Submissions", href: "/submissions", icon: FileCheck },
+        { label: "Freelancers", href: "/freelancers", icon: Users },
         { label: "Wallet / Diamonds", href: "/wallet", icon: Wallet },
         { label: "Withdraw", href: "/withdraw", icon: ArrowUpFromLine },
         { label: "Transactions", href: "/transactions", icon: Receipt },
         { label: "Reviews", href: "/reviews", icon: Star },
         { label: "Followers", href: "/followers", icon: UserPlus },
+        { label: "Following", href: "/following", icon: UserCheck },
         { label: "Notifications", href: "/inbox", icon: Bell },
         { label: "Profile", href: "/profile", icon: UserIcon },
         { label: "Settings", href: "/settings", icon: Settings },
-        { label: "Support Center", href: "/support", icon: Headphones },
+        { label: "Support", href: "/support", icon: Headphones },
       ];
 
-  // Mobile bottom nav strictly separated by account type, Home/Dashboard in middle
+  // Mobile bottom nav strictly separated by account type — short labels, Home centered
   const mobileBottom: NavItem[] = isAdvertiser
     ? [
-        { label: "Profile", href: "/profile", icon: UserIcon },
+        { label: "Deposit", href: "/deposit", icon: ArrowDownToLine },
         { label: "My Tasks", href: "/my-tasks", icon: ListChecks },
         { label: "Home", href: "/advertiser-dashboard", icon: LayoutDashboard },
-        { label: "Deposit", href: "/deposit", icon: CreditCard },
-        { label: "History", href: "/transactions", icon: Receipt },
+        { label: "Jobs", href: "/my-jobs", icon: Briefcase },
+        { label: "Profile", href: "/profile", icon: UserIcon },
       ]
     : [
         { label: "Withdraw", href: "/withdraw", icon: ArrowUpFromLine },
-        { label: "Profile", href: "/profile", icon: UserIcon },
-        { label: "Home", href: "/earner-dashboard", icon: LayoutDashboard },
         { label: "Tasks", href: "/tasks", icon: CheckSquare },
-        { label: "Jobs", href: "/jobs", icon: Briefcase },
+        { label: "Home", href: "/earner-dashboard", icon: LayoutDashboard },
+        { label: "Surveys", href: "/surveys", icon: ClipboardList },
+        { label: "Profile", href: "/profile", icon: UserIcon },
       ];
 
   const handleLogout = async () => {
@@ -105,6 +116,15 @@ export function DashboardLayout({
     logout();
     setLocation("/login");
   };
+
+  const walletUsd = isAdvertiser
+    ? Number(user?.advertisingWallet || 0)
+    : Number(user?.balance || 0);
+  const diamondsCount = Math.max(0, Math.round(walletUsd * 1000));
+  const countryInfo = getCountryInfo(user?.country || "US");
+  const localCurrency = user?.preferredCurrency || countryInfo.currencyCode || "USD";
+  const localRate = localCurrency === countryInfo.currencyCode ? countryInfo.exchangeRate : 1;
+  const approxLocal = walletUsd * (localRate || 1);
 
   const sidebarContent = (
     <div className="flex h-full flex-col">
@@ -128,12 +148,10 @@ export function DashboardLayout({
         </div>
         <div className="mt-1 flex items-center gap-1.5 text-sm font-bold tabular-nums text-foreground">
           <DiamondIcon className="h-4 w-4 shrink-0" />
-          <span>
-            {isAdvertiser
-              ? Math.round((Number(user?.advertisingWallet || 0)) * 1000).toLocaleString()
-              : Math.round((Number(user?.balance || 0)) * 1000).toLocaleString()}{" "}
-            Diamonds
-          </span>
+          <span>{diamondsCount.toLocaleString()} Diamonds</span>
+        </div>
+        <div className="text-[11px] font-medium text-muted-foreground tabular-nums">
+          ≈ {formatCurrency(approxLocal, localCurrency)}
         </div>
       </div>
 
@@ -143,7 +161,7 @@ export function DashboardLayout({
           const active = location === item.href || (item.href !== "/" && location.startsWith(item.href + "/"));
           return (
             <Link
-              key={item.href}
+              key={`${item.label}-${item.href}`}
               href={item.href}
               onClick={() => setDrawerOpen(false)}
               className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors ${
@@ -160,17 +178,17 @@ export function DashboardLayout({
 
         <div className="pt-2 mt-2 border-t border-border">
           <Link
-            href="/register-freelancer"
+            href="/freelancer/setup"
             onClick={() => setDrawerOpen(false)}
             className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors ${
-              location === "/register-freelancer"
+              location === "/freelancer/setup"
                 ? "bg-primary text-primary-foreground"
                 : "bg-secondary text-secondary-foreground hover:opacity-90"
             }`}
           >
             <Briefcase className="h-4 w-4 shrink-0" />
             <span className="truncate">
-              {user?.hasFreelancerProfile ? "Freelancer Profile" : "Register Freelancer"}
+              {user?.hasFreelancerProfile ? "Freelancer Profile" : "Register Freelancer Profile"}
             </span>
           </Link>
 
@@ -216,7 +234,7 @@ export function DashboardLayout({
   );
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex">
+    <div className="min-h-screen bg-background text-foreground flex overflow-x-clip">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex w-60 shrink-0 flex-col border-r border-border pg-glass sticky top-0 h-screen">
         {sidebarContent}
@@ -226,7 +244,7 @@ export function DashboardLayout({
       {drawerOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div className="fixed inset-0 bg-black/50 backdrop-blur-xs" onClick={() => setDrawerOpen(false)} />
-          <aside className="relative z-10 w-68 max-w-[82vw] h-full bg-card border-r border-border">
+          <aside className="relative z-10 w-72 max-w-[82vw] h-full bg-card border-r border-border shadow-xl">
             {sidebarContent}
           </aside>
         </div>
@@ -234,12 +252,12 @@ export function DashboardLayout({
 
       {/* Main Content */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-30 h-14 border-b border-border pg-glass px-4 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <header className="sticky top-0 z-30 h-14 border-b border-border pg-glass px-3 sm:px-4 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              className="lg:hidden rounded-lg border border-border p-1.5 text-foreground"
+              className="lg:hidden rounded-lg border border-border p-1.5 text-foreground shrink-0"
               aria-label="Open menu"
             >
               <Menu className="h-4 w-4" />
@@ -271,7 +289,7 @@ export function DashboardLayout({
           </div>
         </header>
 
-        <main className="flex-1 px-4 py-5 sm:px-6 pb-24 lg:pb-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 px-3 sm:px-6 py-5 pb-28 lg:pb-10 max-w-7xl w-full mx-auto min-w-0">
           {children}
         </main>
 
@@ -280,20 +298,20 @@ export function DashboardLayout({
           className="fixed bottom-0 left-0 right-0 z-30 border-t border-border pg-glass lg:hidden safe-bottom"
           aria-label="Mobile navigation"
         >
-          <div className="grid grid-cols-5 h-15">
+          <div className="grid grid-cols-5 h-[62px]">
             {mobileBottom.map((item) => {
               const Icon = item.icon;
-              const active = location === item.href;
+              const active = location === item.href || (item.href !== "/" && location.startsWith(item.href + "/"));
               return (
                 <Link
-                  key={item.href}
+                  key={`${item.label}-${item.href}`}
                   href={item.href}
-                  className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors ${
+                  className={`flex flex-col items-center justify-center gap-0.5 px-1 text-[10px] font-semibold transition-colors min-w-0 ${
                     active ? "text-primary" : "text-muted-foreground"
                   }`}
                 >
-                  <Icon className={`h-4.5 w-4.5 ${active ? "text-primary" : ""}`} />
-                  <span className="truncate">{item.label}</span>
+                  <Icon className={`h-[18px] w-[18px] shrink-0 ${active ? "text-primary" : ""}`} />
+                  <span className="truncate max-w-full leading-tight">{item.label}</span>
                 </Link>
               );
             })}

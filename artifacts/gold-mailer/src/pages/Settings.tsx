@@ -10,6 +10,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useLanguage } from "@/i18n/LanguageContext";
 import { SUPPORTED_LANGUAGES, LANGUAGE_NAMES } from "@/i18n/LanguageContext";
 import { ALL_COUNTRIES } from "@/lib/countries";
+import { CountrySelect } from "@/components/CountrySelect";
 import { User, Mail, Lock, Globe, Eye, EyeOff, ShieldCheck, CheckCircle2, Clock, AlertTriangle, MessageSquare, LogOut, Share2, ExternalLink, UserX, Loader2, RefreshCw, Bell, BellRing, Send } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getGetMeQueryKey } from "@workspace/api-client-react";
@@ -427,7 +428,7 @@ export default function Settings() {
   return (
     <div className="min-h-screen bg-background">
       <Sidebar />
-      <main className="pt-20 pb-28 max-w-2xl mx-auto px-4 sm:pl-16">
+      <main className="pt-20 pb-28 max-w-2xl mx-auto px-4 sm:px-6">
         <h1 className="text-2xl font-black mb-1">{t("settings.title") || "Settings"}</h1>
         <p className="text-muted-foreground text-sm mb-6">
           {t("settings.subtitle") || "Manage your account, verification options, security and preferences"}
@@ -594,21 +595,11 @@ export default function Settings() {
 
             <div>
               <label className="text-xs font-semibold mb-1.5 block text-muted-foreground">Country</label>
-              <Select
+              <CountrySelect
                 value={profileForm.country}
-                onValueChange={(val) => setProfileForm({ ...profileForm, country: val })}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select country" />
-                </SelectTrigger>
-                <SelectContent className="max-h-72">
-                  {ALL_COUNTRIES.map((c) => (
-                    <SelectItem key={c.code} value={c.code}>
-                      {c.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                onChange={(code) => setProfileForm({ ...profileForm, country: code })}
+                placeholder="Search and select country"
+              />
             </div>
 
             {/* OTP Verification Method Selector */}
@@ -661,7 +652,7 @@ export default function Settings() {
               )}
 
               <Button
-                className="w-full bg-[#00ff88] text-black hover:bg-[#00dd77] font-black h-11 rounded-xl shadow-lg cursor-pointer"
+                className="w-full bg-primary hover:bg-sky-600 text-primary-foreground hover:bg-sky-600 font-black h-11 rounded-xl shadow-lg cursor-pointer"
                 onClick={handleProfileSave}
                 disabled={savingProfile || !profileOtpSent || profileOtp.length < 6}
               >
@@ -674,7 +665,7 @@ export default function Settings() {
           <div className="bg-card border border-border rounded-2xl p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#00ff88]/15 border border-[#00ff88]/30 flex items-center justify-center text-[#00ff88]">
+                <div className="w-10 h-10 rounded-xl bg-primary/15 border border-primary/30 flex items-center justify-center text-primary">
                   <Share2 size={18} />
                 </div>
                 <div>
@@ -692,7 +683,7 @@ export default function Settings() {
 
               <Link
                 href="/profile"
-                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#00ff88] hover:bg-[#00dd77] text-black font-extrabold text-xs shadow-md transition-all shrink-0 cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-primary hover:bg-sky-600 text-primary-foreground font-extrabold text-xs shadow-md transition-all shrink-0 cursor-pointer"
               >
                 Manage Social Accounts <ExternalLink size={13} />
               </Link>
@@ -703,7 +694,7 @@ export default function Settings() {
           <div className="bg-card border border-border rounded-2xl p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#00ff88]/15 border border-[#00ff88]/30 flex items-center justify-center text-[#00ff88]">
+                <div className="w-10 h-10 rounded-xl bg-primary/15 border border-primary/30 flex items-center justify-center text-primary">
                   <BellRing size={18} />
                 </div>
                 <div>
@@ -745,7 +736,7 @@ export default function Settings() {
                     type="button"
                     disabled={pushBusy || !isWebPushSupported()}
                     onClick={handleEnablePush}
-                    className="bg-[#00ff88] text-black hover:bg-[#00dd77] font-extrabold text-xs h-9 px-5 rounded-xl cursor-pointer gap-1.5"
+                    className="bg-primary hover:bg-sky-600 text-primary-foreground hover:bg-sky-600 font-extrabold text-xs h-9 px-5 rounded-xl cursor-pointer gap-1.5"
                   >
                     <BellRing size={14} /> {pushBusy ? "Enabling..." : "Enable Push Notifications"}
                   </Button>
@@ -755,7 +746,7 @@ export default function Settings() {
                       type="button"
                       disabled={pushTestSending}
                       onClick={handleTestPush}
-                      className="bg-[#00ff88] text-black hover:bg-[#00dd77] font-extrabold text-xs h-9 px-4 rounded-xl cursor-pointer gap-1.5"
+                      className="bg-primary hover:bg-sky-600 text-primary-foreground hover:bg-sky-600 font-extrabold text-xs h-9 px-4 rounded-xl cursor-pointer gap-1.5"
                     >
                       <Send size={13} /> {pushTestSending ? "Sending Test..." : "Send Test Push"}
                     </Button>
@@ -777,7 +768,7 @@ export default function Settings() {
           {/* Email Notifications & Daily Digest Card */}
           <div className="bg-card border border-border rounded-2xl p-6 space-y-4">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-[#00ff88]/15 border border-[#00ff88]/30 flex items-center justify-center text-[#00ff88]">
+              <div className="w-10 h-10 rounded-xl bg-primary/15 border border-primary/30 flex items-center justify-center text-primary">
                 <Bell size={18} />
               </div>
               <div>
@@ -829,7 +820,7 @@ export default function Settings() {
                           dailyUpdate: opt.key === "dailyWorldNews" ? e.target.checked : prev.dailyUpdate,
                         }))
                       }
-                      className="mt-1 h-4 w-4 accent-[#00ff88] cursor-pointer shrink-0"
+                      className="mt-1 h-4 w-4 accent-[#0ea5e9] cursor-pointer shrink-0"
                     />
                   </label>
                 ))}
@@ -839,7 +830,7 @@ export default function Settings() {
                     type="button"
                     disabled={savingEmailPrefs}
                     onClick={saveEmailPrefs}
-                    className="bg-[#00ff88] text-black hover:bg-[#00dd77] font-extrabold text-xs h-9 px-5 rounded-xl cursor-pointer"
+                    className="bg-primary hover:bg-sky-600 text-primary-foreground hover:bg-sky-600 font-extrabold text-xs h-9 px-5 rounded-xl cursor-pointer"
                   >
                     {savingEmailPrefs ? "Saving..." : "Save Email Preferences"}
                   </Button>

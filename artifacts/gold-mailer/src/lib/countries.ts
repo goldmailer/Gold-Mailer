@@ -217,7 +217,19 @@ export const ALL_COUNTRIES: CountryInfo[] = [
 ];
 
 export function getCountryByCode(code: string): CountryInfo | undefined {
-  return ALL_COUNTRIES.find(c => c.code === code);
+  const normalized = String(code || "").trim().toUpperCase();
+  return ALL_COUNTRIES.find((c) => c.code === normalized);
+}
+
+export function getCountryInfo(code?: string | null): CountryInfo {
+  const found = code ? getCountryByCode(code) : undefined;
+  return found || ALL_COUNTRIES[0];
+}
+
+export function getCountryFlag(code?: string | null): string {
+  const clean = String(code || "").trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(clean)) return "🌐";
+  return clean.replace(/./g, (ch) => String.fromCodePoint(127397 + ch.charCodeAt(0)));
 }
 
 export function getLocalCurrency(country?: string | null): { symbol: string; rate: number; name: string } | null {
@@ -226,3 +238,4 @@ export function getLocalCurrency(country?: string | null): { symbol: string; rat
   if (!info || info.currencyCode === "USD") return null;
   return { symbol: info.currencySymbol, rate: info.exchangeRate, name: info.currencyCode };
 }
+

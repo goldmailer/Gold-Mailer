@@ -2,7 +2,7 @@ import { runTaskNestSocialAI, aiVerifySocialJob } from "../lib/social-verifier";
 import { Router } from "express";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { pool } from "@workspace/db";
-import { requireAdmin, requireAuth } from "../lib/auth-middleware";
+import { requireAdmin, requireAdvertiser, requireAuth, requireEarner } from "../lib/auth-middleware";
 import { sendNewTaskBroadcastEmail } from "../lib/email";
 import { sendWebPushToAll } from "../lib/web-push";
 import { getUserEmailPreferences, updateUserEmailPreferences } from "../lib/email-preferences";
@@ -780,14 +780,14 @@ const handleAiAutoPostMultiTasks = async (req: any, res: any) => {
   }
 };
 
-router.post("/marketplace/ai-auto-post-multi", requireAuth, handleAiAutoPostMultiTasks);
-router.post("/admin/tasks/ai-auto-post-multi", requireAuth, handleAiAutoPostMultiTasks);
-router.post("/marketplace/tasks", requireAuth, handleCreateTask);
-router.post("/marketplace/microjobs", requireAuth, handleCreateTask);
-router.post("/custom-tasks", requireAuth, handleCreateTask);
-router.post("/microjobs", requireAuth, handleCreateTask);
+router.post("/marketplace/ai-auto-post-multi", requireAdvertiser, handleAiAutoPostMultiTasks);
+router.post("/admin/tasks/ai-auto-post-multi", requireAdmin, handleAiAutoPostMultiTasks);
+router.post("/marketplace/tasks", requireAdvertiser, handleCreateTask);
+router.post("/marketplace/microjobs", requireAdvertiser, handleCreateTask);
+router.post("/custom-tasks", requireAdvertiser, handleCreateTask);
+router.post("/microjobs", requireAdvertiser, handleCreateTask);
 
-router.get("/marketplace/submissions", requireAuth, async (req, res) => {
+router.get("/marketplace/submissions", requireEarner, async (req, res) => {
   const result = await pool.query(
     `SELECT s.*, t.title, t.task_type, t.approval_type
      FROM marketplace_submissions s JOIN marketplace_tasks t ON t.id = s.task_id
@@ -816,7 +816,7 @@ router.get("/marketplace/submissions", requireAuth, async (req, res) => {
   })));
 });
 
-router.post("/marketplace/tasks/:id/submit", requireAuth, async (req, res) => {
+router.post("/marketplace/tasks/:id/submit", requireEarner, async (req, res) => {
   const taskId = Number(req.params.id);
   const rawProofs: any[] = Array.isArray(req.body?.proofs) ? req.body.proofs : [];
   const submittedProofs = rawProofs.map((p: any) => ({
@@ -1199,8 +1199,8 @@ const handleGetMyTasks = async (req: any, res: any) => {
   );
 };
 
-router.get("/marketplace/my-tasks", requireAuth, handleGetMyTasks);
-router.get("/my-tasks", requireAuth, handleGetMyTasks);
+router.get("/marketplace/my-tasks", requireAdvertiser, handleGetMyTasks);
+router.get("/my-tasks", requireAdvertiser, handleGetMyTasks);
 
 // POST /marketplace/my-tasks/submissions/:id/:decision — poster clicks Approve/Reject in /my-tasks
 const handlePosterReviewSubmission = async (req: any, res: any) => {
@@ -1318,8 +1318,8 @@ const handlePosterReviewSubmission = async (req: any, res: any) => {
   }
 };
 
-router.post("/marketplace/my-tasks/submissions/:id/:decision", requireAuth, handlePosterReviewSubmission);
-router.post("/my-tasks/submissions/:id/:decision", requireAuth, handlePosterReviewSubmission);
+router.post("/marketplace/my-tasks/submissions/:id/:decision", requireAdvertiser, handlePosterReviewSubmission);
+router.post("/my-tasks/submissions/:id/:decision", requireAdvertiser, handlePosterReviewSubmission);
 
 // POST /marketplace/my-tasks/:id/pause — Pause an active task
 const handlePauseTask = async (req: any, res: any) => {
@@ -1375,8 +1375,8 @@ const handlePauseTask = async (req: any, res: any) => {
   }
 };
 
-router.post("/marketplace/my-tasks/:id/pause", requireAuth, handlePauseTask);
-router.post("/my-tasks/:id/pause", requireAuth, handlePauseTask);
+router.post("/marketplace/my-tasks/:id/pause", requireAdvertiser, handlePauseTask);
+router.post("/my-tasks/:id/pause", requireAdvertiser, handlePauseTask);
 
 // POST /marketplace/my-tasks/:id/resume — Resume a paused task
 const handleResumeTask = async (req: any, res: any) => {
@@ -1432,8 +1432,8 @@ const handleResumeTask = async (req: any, res: any) => {
   }
 };
 
-router.post("/marketplace/my-tasks/:id/resume", requireAuth, handleResumeTask);
-router.post("/my-tasks/:id/resume", requireAuth, handleResumeTask);
+router.post("/marketplace/my-tasks/:id/resume", requireAdvertiser, handleResumeTask);
+router.post("/my-tasks/:id/resume", requireAdvertiser, handleResumeTask);
 
 // POST /marketplace/my-tasks/:id/cancel — Cancel task & refund remaining budget to advertising wallet
 const handleCancelTask = async (req: any, res: any) => {
@@ -1504,10 +1504,10 @@ const handleCancelTask = async (req: any, res: any) => {
   }
 };
 
-router.post("/marketplace/my-tasks/:id/cancel", requireAuth, handleCancelTask);
-router.post("/my-tasks/:id/cancel", requireAuth, handleCancelTask);
+router.post("/marketplace/my-tasks/:id/cancel", requireAdvertiser, handleCancelTask);
+router.post("/my-tasks/:id/cancel", requireAdvertiser, handleCancelTask);
 
-router.post("/payments/nowpayments/deposit", requireAuth, async (req, res) => {
+router.post("/payments/nowpayments/deposit", requireAdvertiser, async (req, res) => {
   const rawAmount = getNumber(req.body?.amount);
   const currency = normalizeNowpaymentsCoin(req.body?.currency);
   const apiKey = process.env.NOWPAYMENTS_API_KEY;

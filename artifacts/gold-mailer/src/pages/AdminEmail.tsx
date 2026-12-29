@@ -420,20 +420,20 @@ export default function AdminEmail() {
   const exhausted = settings?.exhaustedProviders || [];
 
   return (
-    <div className="min-h-screen bg-[#0a0a0a] text-white">
+    <div className="min-h-screen bg-background text-foreground">
       {/* Top Header */}
-      <header className="border-b border-[#262626] bg-[#121212]/90 backdrop-blur sticky top-0 z-40">
+      <header className="border-b border-border bg-card/90 backdrop-blur sticky top-0 z-40">
         <div className="max-w-6xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <Link href="/admin">
-              <button className="p-2 rounded-xl bg-[#1c1c1c] text-zinc-400 hover:text-white border border-[#2e2e2e] transition">
+              <button className="p-2 rounded-xl bg-muted text-zinc-400 hover:text-foreground border border-[#2e2e2e] transition">
                 <ArrowLeft size={17} />
               </button>
             </Link>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-xl font-black text-white">Email & SMTP Failover Manager</h1>
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#00ff88]/15 px-2.5 py-0.5 text-xs font-bold text-[#00ff88] border border-[#00ff88]/30">
+                <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-bold text-primary border border-primary/30">
                   <ShieldCheck size={12} /> 3-Step Auto-Switch Active
                 </span>
               </div>
@@ -449,7 +449,7 @@ export default function AdminEmail() {
               size="sm"
               onClick={() => resetQuotaMutation.mutate()}
               disabled={resetQuotaMutation.isPending}
-              className="border-[#2e2e2e] bg-[#181818] text-xs font-semibold hover:border-amber-500/50"
+              className="border-[#2e2e2e] bg-muted text-xs font-semibold hover:border-amber-500/50"
             >
               <RotateCcw size={13} className="mr-1" /> Reset Quotas
             </Button>
@@ -457,12 +457,12 @@ export default function AdminEmail() {
               variant="outline"
               size="sm"
               onClick={() => refetch()}
-              className="border-[#2e2e2e] bg-[#181818] text-xs font-semibold hover:border-[#00ff88]/50"
+              className="border-[#2e2e2e] bg-muted text-xs font-semibold hover:border-primary/50"
             >
               <RefreshCw size={13} className={isLoading ? "animate-spin" : ""} /> Refresh
             </Button>
             <Link href="/admin">
-              <Button size="sm" className="bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77]">
+              <Button size="sm" className="bg-primary hover:bg-sky-600 text-primary-foreground font-extrabold hover:bg-sky-600">
                 Back to Admin Panel
               </Button>
             </Link>
@@ -472,12 +472,12 @@ export default function AdminEmail() {
 
       <main className="max-w-6xl mx-auto px-4 py-8 space-y-8">
         {/* Active Provider Status Banner */}
-        <section className="relative overflow-hidden rounded-3xl border border-[#262626] bg-gradient-to-r from-[#141414] via-[#161616] to-[#121212] p-6 shadow-2xl">
+        <section className="relative overflow-hidden rounded-3xl border border-border bg-gradient-to-r from-[#141414] via-[#161616] to-[#121212] p-6 shadow-2xl">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative z-10">
             <div className="space-y-2">
               <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#00ff88] animate-ping" />
-                <span className="text-xs font-bold uppercase tracking-wider text-[#00ff88]">
+                <span className="w-2.5 h-2.5 rounded-full bg-primary animate-ping" />
+                <span className="text-xs font-bold uppercase tracking-wider text-primary">
                   Currently Active Verification Provider
                 </span>
               </div>
@@ -485,7 +485,7 @@ export default function AdminEmail() {
                 <h2 className="text-3xl font-black text-white">
                   {isBrevoActive ? "Brevo (Provider 1)" : isResendActive ? "Resend (Provider 2)" : "Custom SMTP (Provider 3)"}
                 </h2>
-                <span className="px-3 py-1 rounded-xl bg-[#00ff88]/20 text-[#00ff88] border border-[#00ff88]/40 text-xs font-black uppercase">
+                <span className="px-3 py-1 rounded-xl bg-primary/20 text-primary border border-primary/40 text-xs font-black uppercase">
                   {sentToday[activeProvider]} / {limits[activeProvider]} sent today
                 </span>
               </div>
@@ -510,8 +510,8 @@ export default function AdminEmail() {
                     onClick={() => toggleMutation.mutate(pid)}
                     className={`font-black px-4 py-2 rounded-xl transition text-xs ${
                       isAct
-                        ? "bg-[#00ff88] text-black hover:bg-[#00dd77] cursor-default"
-                        : "bg-[#1f1f1f] text-zinc-300 hover:text-white hover:border-[#00ff88]/50 border border-[#333]"
+                        ? "bg-primary hover:bg-sky-600 text-primary-foreground hover:bg-sky-600 cursor-default"
+                        : "bg-[#1f1f1f] text-zinc-300 hover:text-foreground hover:border-primary/50 border border-[#333]"
                     }`}
                   >
                     {isAct && <Check size={14} className="mr-1" />}
@@ -529,8 +529,8 @@ export default function AdminEmail() {
           <div
             className={`rounded-3xl p-6 border transition-all flex flex-col justify-between ${
               isBrevoActive
-                ? "bg-[#141414] border-[#00ff88]/50 shadow-[0_0_30px_rgba(0,255,136,0.1)] ring-1 ring-[#00ff88]/30"
-                : "bg-[#121212] border-[#262626] hover:border-[#383838]"
+                ? "bg-card border-primary/50 shadow-[0_0_30px_rgba(0,255,136,0.1)] ring-1 ring-primary/30"
+                : "bg-card border-border hover:border-[#383838]"
             }`}
           >
             <div className="space-y-4">
@@ -552,12 +552,12 @@ export default function AdminEmail() {
                   {exhausted.includes("brevo") ? (
                     <p className="text-[10px] text-amber-400 font-bold mt-1">Quota Finished</p>
                   ) : isBrevoActive ? (
-                    <p className="text-[10px] text-[#00ff88] font-bold mt-1">● Active Primary</p>
+                    <p className="text-[10px] text-primary font-bold mt-1">● Active Primary</p>
                   ) : null}
                 </div>
               </div>
 
-              <div className="rounded-2xl bg-[#0a0a0a] border border-[#222] p-3.5 space-y-2 text-xs">
+              <div className="rounded-2xl bg-background border border-[#222] p-3.5 space-y-2 text-xs">
                 <div className="flex justify-between py-1 border-b border-[#1c1c1c]">
                   <span className="text-zinc-500">Sender:</span>
                   <span className="font-mono text-zinc-200">noreply@paygigs.online</span>
@@ -586,9 +586,9 @@ export default function AdminEmail() {
                       <span className="truncate">v=spf1 include:spf.brevo.com ~all</span>
                       <button
                         onClick={() => copyToClipboard("v=spf1 include:spf.brevo.com ~all", "spf")}
-                        className="text-zinc-400 hover:text-white ml-2"
+                        className="text-zinc-400 hover:text-foreground ml-2"
                       >
-                        {copiedKey === "spf" ? <Check size={12} className="text-[#00ff88]" /> : <Copy size={12} />}
+                        {copiedKey === "spf" ? <Check size={12} className="text-primary" /> : <Copy size={12} />}
                       </button>
                     </div>
                   </div>
@@ -602,8 +602,8 @@ export default function AdminEmail() {
                 onClick={() => toggleMutation.mutate("brevo")}
                 className={`flex-1 font-black rounded-xl h-10 text-xs ${
                   isBrevoActive
-                    ? "bg-[#00ff88] text-black hover:bg-[#00dd77] cursor-default"
-                    : "bg-[#1c1c1c] text-white hover:border-[#00ff88]/50 border border-[#333]"
+                    ? "bg-primary hover:bg-sky-600 text-primary-foreground hover:bg-sky-600 cursor-default"
+                    : "bg-muted text-white hover:border-primary/50 border border-[#333]"
                 }`}
               >
                 {isBrevoActive ? "✓ Active" : "Activate Brevo"}
@@ -616,7 +616,7 @@ export default function AdminEmail() {
                   testMutation.mutate("brevo");
                 }}
                 disabled={testMutation.isPending}
-                className="border-[#2e2e2e] bg-[#141414] hover:border-blue-500/50 text-xs px-3 h-10"
+                className="border-[#2e2e2e] bg-card hover:border-blue-500/50 text-xs px-3 h-10"
               >
                 Test
               </Button>
@@ -627,35 +627,35 @@ export default function AdminEmail() {
           <div
             className={`rounded-3xl p-6 border transition-all flex flex-col justify-between ${
               isResendActive
-                ? "bg-[#141414] border-[#00ff88]/50 shadow-[0_0_30px_rgba(0,255,136,0.1)] ring-1 ring-[#00ff88]/30"
-                : "bg-[#121212] border-[#262626] hover:border-[#383838]"
+                ? "bg-card border-primary/50 shadow-[0_0_30px_rgba(0,255,136,0.1)] ring-1 ring-primary/30"
+                : "bg-card border-border hover:border-[#383838]"
             }`}
           >
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="w-11 h-11 rounded-2xl bg-emerald-500/10 text-[#00ff88] border border-[#00ff88]/20 flex items-center justify-center">
+                  <div className="w-11 h-11 rounded-2xl bg-emerald-500/10 text-primary border border-primary/20 flex items-center justify-center">
                     <Zap size={22} />
                   </div>
                   <div>
-                    <span className="text-[10px] font-bold uppercase text-[#00ff88]">Provider 2</span>
+                    <span className="text-[10px] font-bold uppercase text-primary">Provider 2</span>
                     <h3 className="text-lg font-black text-white">Resend</h3>
                   </div>
                 </div>
 
                 <div className="text-right">
-                  <span className="inline-block px-2.5 py-1 rounded-full text-xs font-black bg-emerald-500/15 text-[#00ff88] border border-[#00ff88]/30">
+                  <span className="inline-block px-2.5 py-1 rounded-full text-xs font-black bg-emerald-500/15 text-primary border border-primary/30">
                     {sentToday.resend} / {limits.resend}
                   </span>
                   {exhausted.includes("resend") ? (
                     <p className="text-[10px] text-amber-400 font-bold mt-1">Quota Finished</p>
                   ) : isResendActive ? (
-                    <p className="text-[10px] text-[#00ff88] font-bold mt-1">● Active Primary</p>
+                    <p className="text-[10px] text-primary font-bold mt-1">● Active Primary</p>
                   ) : null}
                 </div>
               </div>
 
-              <div className="rounded-2xl bg-[#0a0a0a] border border-[#222] p-3.5 space-y-2 text-xs">
+              <div className="rounded-2xl bg-background border border-[#222] p-3.5 space-y-2 text-xs">
                 <div className="flex justify-between py-1 border-b border-[#1c1c1c]">
                   <span className="text-zinc-500">Sender:</span>
                   <span className="font-mono text-zinc-200">noreply@paygigs.online</span>
@@ -668,7 +668,7 @@ export default function AdminEmail() {
 
               <div className="rounded-2xl bg-zinc-900/60 border border-zinc-800 p-3 space-y-1 text-xs">
                 <p className="font-bold text-zinc-300 flex items-center gap-1.5">
-                  <ShieldCheck size={14} className="text-[#00ff88]" /> Mid-Tier Failover
+                  <ShieldCheck size={14} className="text-primary" /> Mid-Tier Failover
                 </p>
                 <p className="text-[11px] text-zinc-400 leading-relaxed">
                   Automatically takes over when Brevo reaches its 300/day limit, and auto-switches to SMTP when Resend hits 100/day.
@@ -682,8 +682,8 @@ export default function AdminEmail() {
                 onClick={() => toggleMutation.mutate("resend")}
                 className={`flex-1 font-black rounded-xl h-10 text-xs ${
                   isResendActive
-                    ? "bg-[#00ff88] text-black hover:bg-[#00dd77] cursor-default"
-                    : "bg-[#1c1c1c] text-white hover:border-[#00ff88]/50 border border-[#333]"
+                    ? "bg-primary hover:bg-sky-600 text-primary-foreground hover:bg-sky-600 cursor-default"
+                    : "bg-muted text-white hover:border-primary/50 border border-[#333]"
                 }`}
               >
                 {isResendActive ? "✓ Active" : "Activate Resend"}
@@ -696,7 +696,7 @@ export default function AdminEmail() {
                   testMutation.mutate("resend");
                 }}
                 disabled={testMutation.isPending}
-                className="border-[#2e2e2e] bg-[#141414] hover:border-[#00ff88]/50 text-xs px-3 h-10"
+                className="border-[#2e2e2e] bg-card hover:border-primary/50 text-xs px-3 h-10"
               >
                 Test
               </Button>
@@ -707,8 +707,8 @@ export default function AdminEmail() {
           <div
             className={`rounded-3xl p-6 border transition-all flex flex-col justify-between ${
               isSmtpActive
-                ? "bg-[#141414] border-[#00ff88]/50 shadow-[0_0_30px_rgba(0,255,136,0.1)] ring-1 ring-[#00ff88]/30"
-                : "bg-[#121212] border-[#262626] hover:border-[#383838]"
+                ? "bg-card border-primary/50 shadow-[0_0_30px_rgba(0,255,136,0.1)] ring-1 ring-primary/30"
+                : "bg-card border-border hover:border-[#383838]"
             }`}
           >
             <div className="space-y-4">
@@ -728,14 +728,14 @@ export default function AdminEmail() {
                     {sentToday.smtp} / {limits.smtp}
                   </span>
                   {settings?.providers?.smtp?.configured ? (
-                    <p className="text-[10px] text-[#00ff88] font-bold mt-1">● Configured</p>
+                    <p className="text-[10px] text-primary font-bold mt-1">● Configured</p>
                   ) : (
                     <p className="text-[10px] text-amber-400 font-bold mt-1">Setup Needed</p>
                   )}
                 </div>
               </div>
 
-              <div className="rounded-2xl bg-[#0a0a0a] border border-[#222] p-3.5 space-y-2 text-xs">
+              <div className="rounded-2xl bg-background border border-[#222] p-3.5 space-y-2 text-xs">
                 <div className="flex justify-between py-1 border-b border-[#1c1c1c]">
                   <span className="text-zinc-500">SMTP Host:</span>
                   <span className="font-mono text-zinc-200 truncate max-w-[160px]">
@@ -766,8 +766,8 @@ export default function AdminEmail() {
                 onClick={() => toggleMutation.mutate("smtp")}
                 className={`flex-1 font-black rounded-xl h-10 text-xs ${
                   isSmtpActive
-                    ? "bg-[#00ff88] text-black hover:bg-[#00dd77] cursor-default"
-                    : "bg-[#1c1c1c] text-white hover:border-[#00ff88]/50 border border-[#333]"
+                    ? "bg-primary hover:bg-sky-600 text-primary-foreground hover:bg-sky-600 cursor-default"
+                    : "bg-muted text-white hover:border-primary/50 border border-[#333]"
                 }`}
               >
                 {isSmtpActive ? "✓ Active" : "Activate SMTP"}
@@ -780,7 +780,7 @@ export default function AdminEmail() {
                   testMutation.mutate("smtp");
                 }}
                 disabled={testMutation.isPending || !settings?.providers?.smtp?.configured}
-                className="border-[#2e2e2e] bg-[#141414] hover:border-purple-500/50 text-xs px-3 h-10"
+                className="border-[#2e2e2e] bg-card hover:border-purple-500/50 text-xs px-3 h-10"
               >
                 Test
               </Button>
@@ -789,7 +789,7 @@ export default function AdminEmail() {
         </div>
 
         {/* SMTP Credentials Configuration Form */}
-        <section className="rounded-3xl border border-[#262626] bg-[#141414] p-6 space-y-5">
+        <section className="rounded-3xl border border-border bg-card p-6 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#222] pb-4">
             <div>
               <h3 className="text-lg font-black text-white flex items-center gap-2">
@@ -800,7 +800,7 @@ export default function AdminEmail() {
               </p>
             </div>
             {smtpForm.passConfigured && (
-              <span className="text-xs font-bold text-[#00ff88] bg-[#00ff88]/10 border border-[#00ff88]/30 px-3 py-1 rounded-full">
+              <span className="text-xs font-bold text-primary bg-primary/10 border border-primary/30 px-3 py-1 rounded-full">
                 Password Saved Securely
               </span>
             )}
@@ -813,7 +813,7 @@ export default function AdminEmail() {
                 value={smtpForm.host}
                 onChange={(e) => setSmtpForm((p) => ({ ...p, host: e.target.value }))}
                 placeholder="smtp.gmail.com"
-                className="bg-[#0a0a0a] border-[#2e2e2e] text-white text-sm h-10 rounded-xl"
+                className="bg-background border-[#2e2e2e] text-white text-sm h-10 rounded-xl"
               />
             </div>
 
@@ -827,7 +827,7 @@ export default function AdminEmail() {
                   setSmtpForm((p) => ({ ...p, port: portVal, secure: portVal === 465 ? true : p.secure }));
                 }}
                 placeholder="587"
-                className="bg-[#0a0a0a] border-[#2e2e2e] text-white text-sm h-10 rounded-xl"
+                className="bg-background border-[#2e2e2e] text-white text-sm h-10 rounded-xl"
               />
             </div>
 
@@ -836,7 +836,7 @@ export default function AdminEmail() {
               <select
                 value={smtpForm.secure ? "ssl" : "starttls"}
                 onChange={(e) => setSmtpForm((p) => ({ ...p, secure: e.target.value === "ssl" }))}
-                className="w-full h-10 bg-[#0a0a0a] border border-[#2e2e2e] text-white text-xs font-medium rounded-xl px-3"
+                className="w-full h-10 bg-background border border-[#2e2e2e] text-white text-xs font-medium rounded-xl px-3"
               >
                 <option value="starttls">STARTTLS (Port 587 - Recommended)</option>
                 <option value="ssl">SSL / TLS (Port 465)</option>
@@ -849,7 +849,7 @@ export default function AdminEmail() {
                 value={smtpForm.user}
                 onChange={(e) => setSmtpForm((p) => ({ ...p, user: e.target.value }))}
                 placeholder="youraccount@gmail.com"
-                className="bg-[#0a0a0a] border-[#2e2e2e] text-white text-sm h-10 rounded-xl"
+                className="bg-background border-[#2e2e2e] text-white text-sm h-10 rounded-xl"
               />
             </div>
 
@@ -862,7 +862,7 @@ export default function AdminEmail() {
                 value={smtpForm.pass}
                 onChange={(e) => setSmtpForm((p) => ({ ...p, pass: e.target.value }))}
                 placeholder={smtpForm.passConfigured ? "•••••••••••• (leave blank to keep)" : "Enter SMTP password"}
-                className="bg-[#0a0a0a] border-[#2e2e2e] text-white text-sm h-10 rounded-xl"
+                className="bg-background border-[#2e2e2e] text-white text-sm h-10 rounded-xl"
               />
             </div>
 
@@ -872,7 +872,7 @@ export default function AdminEmail() {
                 value={smtpForm.fromEmail}
                 onChange={(e) => setSmtpForm((p) => ({ ...p, fromEmail: e.target.value }))}
                 placeholder="noreply@paygigs.online"
-                className="bg-[#0a0a0a] border-[#2e2e2e] text-white text-sm h-10 rounded-xl"
+                className="bg-background border-[#2e2e2e] text-white text-sm h-10 rounded-xl"
               />
             </div>
           </div>
@@ -889,11 +889,11 @@ export default function AdminEmail() {
         </section>
 
         {/* Live Test Email Dispatcher Console */}
-        <section className="rounded-3xl border border-[#262626] bg-[#141414] p-6 space-y-4">
+        <section className="rounded-3xl border border-border bg-card p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#222] pb-4">
             <div>
               <div className="flex items-center gap-2">
-                <Sparkles size={16} className="text-[#00ff88]" />
+                <Sparkles size={16} className="text-primary" />
                 <h3 className="text-lg font-black text-white">Live Email Dispatch Test</h3>
               </div>
               <p className="text-xs text-zinc-400 mt-0.5">
@@ -909,7 +909,7 @@ export default function AdminEmail() {
                 value={testRecipient}
                 onChange={(e) => setTestRecipient(e.target.value)}
                 placeholder="name@example.com"
-                className="bg-[#0a0a0a] border-[#2e2e2e] text-white text-sm h-11 rounded-xl focus:border-[#00ff88]"
+                className="bg-background border-[#2e2e2e] text-white text-sm h-11 rounded-xl focus:border-primary"
               />
             </div>
 
@@ -918,7 +918,7 @@ export default function AdminEmail() {
               <select
                 value={testProviderChoice}
                 onChange={(e) => setTestProviderChoice(e.target.value as any)}
-                className="w-full h-11 bg-[#0a0a0a] border border-[#2e2e2e] text-white text-xs font-medium rounded-xl px-3 outline-none focus:border-[#00ff88]"
+                className="w-full h-11 bg-background border border-[#2e2e2e] text-white text-xs font-medium rounded-xl px-3 outline-none focus:border-primary"
               >
                 <option value="auto">Auto (Provider 1 → 2 → 3 Failover)</option>
                 <option value="brevo">Direct Brevo Only</option>
@@ -932,7 +932,7 @@ export default function AdminEmail() {
             <Button
               disabled={testMutation.isPending || !testRecipient.trim()}
               onClick={() => testMutation.mutate(undefined)}
-              className="bg-[#00ff88] text-black font-extrabold hover:bg-[#00dd77] h-11 px-6 rounded-xl gap-2"
+              className="bg-primary hover:bg-sky-600 text-primary-foreground font-extrabold hover:bg-sky-600 h-11 px-6 rounded-xl gap-2"
             >
               <Send size={15} className={testMutation.isPending ? "animate-pulse" : ""} />
               {testMutation.isPending ? "Dispatching Test Email..." : "Send Test Email"}
@@ -943,13 +943,13 @@ export default function AdminEmail() {
             <div
               className={`mt-4 rounded-2xl p-4 border text-xs font-mono space-y-1.5 ${
                 testResult.success
-                  ? "bg-[#00ff88]/5 border-[#00ff88]/30 text-zinc-200"
+                  ? "bg-primary/5 border-primary/30 text-zinc-200"
                   : "bg-red-500/5 border-red-500/30 text-red-300"
               }`}
             >
               <div className="flex items-center gap-2 font-bold text-sm">
                 {testResult.success ? (
-                  <CheckCircle2 size={16} className="text-[#00ff88]" />
+                  <CheckCircle2 size={16} className="text-primary" />
                 ) : (
                   <AlertCircle size={16} className="text-red-400" />
                 )}
@@ -963,7 +963,7 @@ export default function AdminEmail() {
                   </p>
                   {testResult.details.messageId && (
                     <p>
-                      Message ID: <span className="text-[#00ff88]">{testResult.details.messageId}</span>
+                      Message ID: <span className="text-primary">{testResult.details.messageId}</span>
                     </p>
                   )}
                   {testResult.details.fallbackUsed && (
@@ -978,11 +978,11 @@ export default function AdminEmail() {
         </section>
 
         {/* Automated Email Broadcasts & Daily Random Worldwide News */}
-        <section className="rounded-3xl border border-[#262626] bg-[#141414] p-6 space-y-5">
+        <section className="rounded-3xl border border-border bg-card p-6 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#222] pb-4">
             <div>
               <div className="flex items-center gap-2">
-                <Globe size={18} className="text-[#00ff88]" />
+                <Globe size={18} className="text-primary" />
                 <h3 className="text-lg font-black text-white">
                   Surveys, Tasks &amp; Jobs, and Daily Random World News Emails
                 </h3>
@@ -996,18 +996,18 @@ export default function AdminEmail() {
               size="sm"
               onClick={() => refetchNotifStatus()}
               disabled={loadingNotifStatus}
-              className="border-[#2e2e2e] bg-[#181818] text-xs font-semibold"
+              className="border-[#2e2e2e] bg-muted text-xs font-semibold"
             >
               <RefreshCw size={13} className={loadingNotifStatus ? "animate-spin mr-1" : "mr-1"} /> Refresh Stats
             </Button>
           </div>
 
           <div className="grid md:grid-cols-3 gap-4">
-            <div className="rounded-2xl border border-[#262626] bg-[#0f0f11] p-4 flex flex-col justify-between gap-3">
+            <div className="rounded-2xl border border-border bg-[#0f0f11] p-4 flex flex-col justify-between gap-3">
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-bold text-[#00ff88] uppercase">Survey Alerts</span>
-                  <ClipboardList size={16} className="text-[#00ff88]" />
+                  <span className="text-xs font-bold text-primary uppercase">Survey Alerts</span>
+                  <ClipboardList size={16} className="text-primary" />
                 </div>
                 <p className="text-2xl font-black text-white">{notifStatus?.subscribers?.surveys ?? "—"}</p>
                 <p className="text-[11px] text-zinc-400">Subscribed verified users · Auto-runs every 12h</p>
@@ -1016,13 +1016,13 @@ export default function AdminEmail() {
                 size="sm"
                 disabled={broadcastMutation.isPending}
                 onClick={() => broadcastMutation.mutate("surveys")}
-                className="w-full bg-[#00ff88] text-black hover:bg-[#00dd77] font-extrabold text-xs rounded-xl h-9"
+                className="w-full bg-primary hover:bg-sky-600 text-primary-foreground hover:bg-sky-600 font-extrabold text-xs rounded-xl h-9"
               >
                 Send Survey Alert Now
               </Button>
             </div>
 
-            <div className="rounded-2xl border border-[#262626] bg-[#0f0f11] p-4 flex flex-col justify-between gap-3">
+            <div className="rounded-2xl border border-border bg-[#0f0f11] p-4 flex flex-col justify-between gap-3">
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-bold text-blue-400 uppercase">Tasks &amp; Microjobs</span>
@@ -1041,7 +1041,7 @@ export default function AdminEmail() {
               </Button>
             </div>
 
-            <div className="rounded-2xl border border-[#262626] bg-[#0f0f11] p-4 flex flex-col justify-between gap-3">
+            <div className="rounded-2xl border border-border bg-[#0f0f11] p-4 flex flex-col justify-between gap-3">
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-bold text-amber-400 uppercase">Daily World News</span>
@@ -1062,7 +1062,7 @@ export default function AdminEmail() {
           </div>
 
           {notifStatus?.previewWorldNews && notifStatus.previewWorldNews.length > 0 && (
-            <div className="rounded-2xl border border-[#222] bg-[#0a0a0a] p-4 space-y-2.5">
+            <div className="rounded-2xl border border-[#222] bg-background p-4 space-y-2.5">
               <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">
                 Live Random Worldwide News Preview
               </p>
@@ -1070,7 +1070,7 @@ export default function AdminEmail() {
                 {notifStatus.previewWorldNews.slice(0, 4).map((art, i) => (
                   <div key={i} className="flex items-start justify-between gap-3 text-xs border-b border-[#1c1c1c] last:border-0 pb-2 last:pb-0">
                     <div>
-                      <span className="text-[10px] font-bold uppercase text-[#00ff88]">{art.source}</span>
+                      <span className="text-[10px] font-bold uppercase text-primary">{art.source}</span>
                       <p className="text-zinc-200 font-semibold leading-snug">{art.title}</p>
                     </div>
                   </div>
@@ -1080,13 +1080,13 @@ export default function AdminEmail() {
           )}
 
           {notifStatus?.recentLogs && notifStatus.recentLogs.length > 0 && (
-            <div className="rounded-2xl border border-[#222] bg-[#0a0a0a] p-4 space-y-2">
+            <div className="rounded-2xl border border-[#222] bg-background p-4 space-y-2">
               <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">Recent Email Broadcasts</p>
               <div className="space-y-1.5 text-xs">
                 {notifStatus.recentLogs.slice(0, 6).map((log) => (
                   <div key={log.id} className="flex items-center justify-between gap-2 py-1 border-b border-[#1a1a1a] last:border-0">
                     <span className="text-zinc-200 truncate">{log.title}</span>
-                    <span className="text-[#00ff88] font-bold shrink-0">{log.recipientCount} sent</span>
+                    <span className="text-primary font-bold shrink-0">{log.recipientCount} sent</span>
                   </div>
                 ))}
               </div>
@@ -1095,13 +1095,13 @@ export default function AdminEmail() {
         </section>
 
         {/* PayGigs Web Push Notifications Broadcast */}
-        <section className="rounded-3xl border border-[#262626] bg-[#141414] p-6 space-y-4">
+        <section className="rounded-3xl border border-border bg-card p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#222] pb-4">
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <BellRing size={18} className="text-[#00ff88]" />
+                <BellRing size={18} className="text-primary" />
                 <h3 className="text-lg font-black text-white">PayGigs Push Notifications</h3>
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#00ff88]/15 text-[#00ff88] border border-[#00ff88]/30">
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-primary/15 text-primary border border-primary/30">
                   {pushStats?.totalSubscriptions ?? 0} Registered Devices
                 </span>
               </div>
@@ -1113,7 +1113,7 @@ export default function AdminEmail() {
               variant="outline"
               size="sm"
               onClick={() => refetchPushStats()}
-              className="border-[#2e2e2e] bg-[#181818] text-xs font-semibold"
+              className="border-[#2e2e2e] bg-muted text-xs font-semibold"
             >
               <RefreshCw size={13} className="mr-1" /> Refresh Devices
             </Button>
@@ -1124,12 +1124,12 @@ export default function AdminEmail() {
               value={pushTitle}
               onChange={(e) => setPushTitle(e.target.value)}
               placeholder="Push notification title..."
-              className="md:col-span-2 bg-[#0a0a0a] border-[#2e2e2e] text-white text-sm h-10 rounded-xl"
+              className="md:col-span-2 bg-background border-[#2e2e2e] text-white text-sm h-10 rounded-xl"
             />
             <select
               value={pushUrl}
               onChange={(e) => setPushUrl(e.target.value)}
-              className="h-10 bg-[#0a0a0a] border border-[#2e2e2e] text-white text-xs font-medium rounded-xl px-3"
+              className="h-10 bg-background border border-[#2e2e2e] text-white text-xs font-medium rounded-xl px-3"
             >
               <option value="/tasks">Open Tasks (/tasks)</option>
               <option value="/microjobs">Open Microjobs (/microjobs)</option>
@@ -1143,13 +1143,13 @@ export default function AdminEmail() {
             value={pushBody}
             onChange={(e) => setPushBody(e.target.value)}
             placeholder="Push notification message..."
-            className="w-full rounded-xl bg-[#0a0a0a] border border-[#2e2e2e] text-white text-sm p-3 focus:outline-none focus:border-[#00ff88]"
+            className="w-full rounded-xl bg-background border border-[#2e2e2e] text-white text-sm p-3 focus:outline-none focus:border-primary"
           />
           <div className="flex justify-end">
             <Button
               disabled={sendPushMutation.isPending || !pushTitle.trim() || !pushBody.trim()}
               onClick={() => sendPushMutation.mutate()}
-              className="bg-[#00ff88] text-black hover:bg-[#00dd77] font-extrabold rounded-xl h-10 px-6 text-xs gap-1.5"
+              className="bg-primary hover:bg-sky-600 text-primary-foreground hover:bg-sky-600 font-extrabold rounded-xl h-10 px-6 text-xs gap-1.5"
             >
               <BellRing size={14} /> {sendPushMutation.isPending ? "Sending Push..." : "Broadcast Push Now"}
             </Button>

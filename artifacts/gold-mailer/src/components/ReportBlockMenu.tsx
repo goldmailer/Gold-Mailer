@@ -297,7 +297,7 @@ export function ReportBlockMenu({
           e.stopPropagation();
           setIsOpen(!isOpen);
         }}
-        className={`p-1 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition-colors focus:outline-none cursor-pointer ${buttonClassName}`}
+        className={`p-1 rounded-full text-muted-foreground hover:text-foreground hover:bg-white/10 transition-colors focus:outline-none cursor-pointer ${buttonClassName}`}
         aria-label="More options"
         title="More options"
       >
@@ -318,9 +318,9 @@ export function ReportBlockMenu({
                 setIsOpen(false);
                 onViewDetails();
               }}
-              className="w-full flex items-center gap-2 px-3 py-2 text-xs text-zinc-200 hover:text-white hover:bg-white/5 transition-colors font-medium text-left cursor-pointer"
+              className="w-full flex items-center gap-2 px-3 py-2 text-xs text-foreground hover:text-foreground hover:bg-white/5 transition-colors font-medium text-left cursor-pointer"
             >
-              <Info size={13} className="text-[#00ff88]" />
+              <Info size={13} className="text-primary" />
               View Details
             </button>
           )}
@@ -331,16 +331,16 @@ export function ReportBlockMenu({
               type="button"
               disabled={followLoading}
               onClick={handleToggleFollow}
-              className="w-full flex items-center gap-2 px-3 py-2 text-xs text-zinc-200 hover:text-white hover:bg-white/5 transition-colors font-medium text-left cursor-pointer"
+              className="w-full flex items-center gap-2 px-3 py-2 text-xs text-foreground hover:text-foreground hover:bg-white/5 transition-colors font-medium text-left cursor-pointer"
             >
               {isFollowing ? (
                 <>
-                  <UserCheck size={13} className="text-[#00ff88]" />
+                  <UserCheck size={13} className="text-primary" />
                   <span>Following</span>
                 </>
               ) : (
                 <>
-                  <UserPlus size={13} className="text-zinc-400" />
+                  <UserPlus size={13} className="text-muted-foreground" />
                   <span>Follow @{targetUsername || "User"}</span>
                 </>
               )}
@@ -352,16 +352,16 @@ export function ReportBlockMenu({
             <button
               type="button"
               onClick={handleToggleSave}
-              className="w-full flex items-center gap-2 px-3 py-2 text-xs text-zinc-200 hover:text-white hover:bg-white/5 transition-colors font-medium text-left cursor-pointer"
+              className="w-full flex items-center gap-2 px-3 py-2 text-xs text-foreground hover:text-foreground hover:bg-white/5 transition-colors font-medium text-left cursor-pointer"
             >
               {isSaved ? (
                 <>
-                  <BookmarkCheck size={13} className="text-[#00ff88]" />
+                  <BookmarkCheck size={13} className="text-primary" />
                   <span>Saved</span>
                 </>
               ) : (
                 <>
-                  <Bookmark size={13} className="text-zinc-400" />
+                  <Bookmark size={13} className="text-muted-foreground" />
                   <span>Save</span>
                 </>
               )}
@@ -373,7 +373,7 @@ export function ReportBlockMenu({
             <button
               type="button"
               onClick={handleShare}
-              className="w-full flex items-center gap-2 px-3 py-2 text-xs text-zinc-200 hover:text-white hover:bg-white/5 transition-colors font-medium text-left cursor-pointer"
+              className="w-full flex items-center gap-2 px-3 py-2 text-xs text-foreground hover:text-foreground hover:bg-white/5 transition-colors font-medium text-left cursor-pointer"
             >
               <Share2 size={13} className="text-cyan-400" />
               Share
@@ -385,7 +385,7 @@ export function ReportBlockMenu({
             <button
               type="button"
               onClick={handleCopyLink}
-              className="w-full flex items-center gap-2 px-3 py-2 text-xs text-zinc-200 hover:text-white hover:bg-white/5 transition-colors font-medium text-left cursor-pointer"
+              className="w-full flex items-center gap-2 px-3 py-2 text-xs text-foreground hover:text-foreground hover:bg-white/5 transition-colors font-medium text-left cursor-pointer"
             >
               <Copy size={13} className="text-purple-400" />
               Copy Link
@@ -439,17 +439,17 @@ export function ReportBlockMenu({
           }}
         >
           <div
-            className="w-full max-w-sm rounded-2xl bg-[#141414] border border-[#262626] p-5 shadow-2xl text-center space-y-3"
+            className="w-full max-w-sm rounded-2xl bg-card border border-border p-5 shadow-2xl text-center space-y-3"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="w-10 h-10 rounded-full bg-red-500/10 text-red-400 flex items-center justify-center mx-auto border border-red-500/20">
               <UserX size={20} />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-white">
+              <h3 className="text-sm font-bold text-foreground">
                 Block @{targetUsername || "User"}?
               </h3>
-              <p className="text-xs text-zinc-400 mt-1.5 leading-relaxed">
+              <p className="text-xs text-muted-foreground mt-1.5 leading-relaxed">
                 They will not be able to see your tasks, microjobs, or profile.
               </p>
             </div>
@@ -458,7 +458,7 @@ export function ReportBlockMenu({
                 type="button"
                 onClick={() => setShowBlockConfirm(false)}
                 disabled={loading}
-                className="flex-1 py-2 px-3 rounded-xl text-xs font-semibold bg-[#222222] text-zinc-300 hover:bg-[#2a2a2a] transition-colors cursor-pointer"
+                className="flex-1 py-2 px-3 rounded-xl text-xs font-semibold bg-[#222222] text-foreground hover:bg-[#2a2a2a] transition-colors cursor-pointer"
               >
                 Cancel
               </button>
@@ -485,18 +485,18 @@ export function ReportBlockMenu({
           }}
         >
           <div
-            className="w-full max-w-md rounded-2xl bg-[#141414] border border-[#262626] p-5 shadow-2xl space-y-3.5"
+            className="w-full max-w-md rounded-2xl bg-card border border-border p-5 shadow-2xl space-y-3.5"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center gap-3 border-b border-[#262626] pb-3">
+            <div className="flex items-center gap-3 border-b border-border pb-3">
               <div className="w-9 h-9 rounded-xl bg-amber-400/10 text-amber-400 flex items-center justify-center shrink-0 border border-amber-400/20">
                 <Flag size={18} />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-white">
+                <h3 className="text-sm font-bold text-foreground">
                   {reportType === "post" ? "Report Post" : `Report @${targetUsername || "User"}`}
                 </h3>
-                <p className="text-xs text-zinc-400 mt-0.5 line-clamp-1">
+                <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">
                   {reportType === "post" && targetPostTitle ? `"${targetPostTitle}"` : "Help keep our community safe."}
                 </p>
               </div>
@@ -504,7 +504,7 @@ export function ReportBlockMenu({
 
             {/* Reason Radio Group */}
             <div className="space-y-1.5">
-              <label className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+              <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                 Reason
               </label>
               <div className="space-y-1 max-h-40 overflow-y-auto pr-1">
@@ -515,12 +515,12 @@ export function ReportBlockMenu({
                     onClick={() => setSelectedReason(r)}
                     className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition-all flex items-center justify-between border cursor-pointer ${
                       selectedReason === r
-                        ? "bg-[#00ff88]/10 border-[#00ff88]/40 text-[#00ff88]"
-                        : "bg-[#1c1c1c] border-[#2a2a2a] text-zinc-300 hover:border-[#383838]"
+                        ? "bg-primary/10 border-primary/40 text-primary"
+                        : "bg-muted border-border text-foreground hover:border-[#383838]"
                     }`}
                   >
                     <span>{r}</span>
-                    {selectedReason === r && <Check size={13} className="text-[#00ff88]" />}
+                    {selectedReason === r && <Check size={13} className="text-primary" />}
                   </button>
                 ))}
               </div>
@@ -528,7 +528,7 @@ export function ReportBlockMenu({
 
             {/* Additional details */}
             <div className="space-y-1">
-              <label className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+              <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                 Details (Optional)
               </label>
               <textarea
@@ -537,22 +537,22 @@ export function ReportBlockMenu({
                 placeholder="Additional details..."
                 rows={2}
                 maxLength={500}
-                className="w-full rounded-xl bg-[#1a1a1a] border border-[#2a2a2a] p-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400 resize-none"
+                className="w-full rounded-xl bg-muted border border-border p-2.5 text-xs text-foreground placeholder-zinc-500 focus:outline-none focus:border-amber-400 resize-none"
               />
             </div>
 
             {/* Hide posts option */}
             {targetUserId && (
-              <label className="flex items-start gap-2 p-2.5 rounded-xl bg-[#1a1a1a] border border-[#2a2a2a] cursor-pointer hover:border-zinc-700 transition-colors">
+              <label className="flex items-start gap-2 p-2.5 rounded-xl bg-muted border border-border cursor-pointer hover:border-zinc-700 transition-colors">
                 <input
                   type="checkbox"
                   checked={hidePosts}
                   onChange={(e) => setHidePosts(e.target.checked)}
-                  className="mt-0.5 rounded border-zinc-700 text-[#00ff88] focus:ring-0 bg-black cursor-pointer"
+                  className="mt-0.5 rounded border-zinc-700 text-primary focus:ring-0 bg-black cursor-pointer"
                 />
                 <div className="text-xs">
-                  <span className="font-semibold text-zinc-200 flex items-center gap-1">
-                    <EyeOff size={11} className="text-zinc-400" />
+                  <span className="font-semibold text-foreground flex items-center gap-1">
+                    <EyeOff size={11} className="text-muted-foreground" />
                     Hide posts from this user
                   </span>
                 </div>
@@ -564,7 +564,7 @@ export function ReportBlockMenu({
                 type="button"
                 onClick={() => setShowReportModal(false)}
                 disabled={loading}
-                className="flex-1 py-2 px-3 rounded-xl text-xs font-semibold bg-[#222222] text-zinc-300 hover:bg-[#2a2a2a] transition-colors cursor-pointer"
+                className="flex-1 py-2 px-3 rounded-xl text-xs font-semibold bg-[#222222] text-foreground hover:bg-[#2a2a2a] transition-colors cursor-pointer"
               >
                 Cancel
               </button>

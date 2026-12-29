@@ -158,8 +158,8 @@ export default function VerifyEmail() {
           <Link href="/">
             <div className="flex items-center justify-center gap-2 cursor-pointer">
               <img src="/favicon.svg" alt="PayGigs" className="w-8 h-8 rounded-lg" />
-              <span className="text-white font-black text-2xl tracking-wide">
-                Task <span className="text-primary">Nest</span>
+              <span className="text-foreground font-black text-2xl tracking-wide">
+                Pay<span className="text-primary">Gigs</span>
               </span>
             </div>
           </Link>

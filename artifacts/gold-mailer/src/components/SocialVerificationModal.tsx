@@ -133,25 +133,25 @@ export function SocialVerificationModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
-      <div className="relative w-full max-w-lg rounded-3xl border border-[#262626] bg-[#121212] p-6 sm:p-8 text-white shadow-2xl">
+      <div className="relative w-full max-w-lg rounded-3xl border border-border bg-card p-6 sm:p-8 text-foreground shadow-2xl">
         {/* Close Button */}
         <button
           onClick={onClose}
-          className="absolute right-4 top-4 rounded-full p-2 text-zinc-400 hover:bg-zinc-800 hover:text-white transition-colors"
+          className="absolute right-4 top-4 rounded-full p-2 text-muted-foreground hover:bg-zinc-800 hover:text-foreground transition-colors"
         >
           <X size={20} />
         </button>
 
         {/* Modal Header */}
         <div className="flex items-center gap-3 mb-5">
-          <div className="w-12 h-12 rounded-2xl bg-[#00ff88]/15 border border-[#00ff88]/30 flex items-center justify-center text-[#00ff88]">
+          <div className="w-12 h-12 rounded-2xl bg-primary/15 border border-primary/30 flex items-center justify-center text-primary">
             <ShieldCheck size={26} />
           </div>
           <div>
-            <h3 className="text-xl font-black text-white">
+            <h3 className="text-xl font-black text-foreground">
               Verify {platformName} Account
             </h3>
-            <p className="text-xs text-zinc-400 font-mono">
+            <p className="text-xs text-muted-foreground font-mono">
               @{username.replace(/^@/, "")}
             </p>
           </div>
@@ -219,25 +219,25 @@ export function SocialVerificationModal({
           <>
             {/* Step instructions */}
             <div className="space-y-4 mb-6">
-              <p className="text-sm font-semibold text-zinc-200">
-                To verify you own <span className="text-[#00ff88]">{platformName}</span> @{username.replace(/^@/, "")}:
+              <p className="text-sm font-semibold text-foreground">
+                To verify you own <span className="text-primary">{platformName}</span> @{username.replace(/^@/, "")}:
               </p>
 
-              <ol className="space-y-2.5 text-xs text-zinc-300 pl-1">
+              <ol className="space-y-2.5 text-xs text-foreground pl-1">
                 <li className="flex items-start gap-2.5">
-                  <span className="w-5 h-5 rounded-full bg-zinc-800 text-zinc-300 flex items-center justify-center text-[11px] font-bold shrink-0 mt-0.5">
+                  <span className="w-5 h-5 rounded-full bg-zinc-800 text-foreground flex items-center justify-center text-[11px] font-bold shrink-0 mt-0.5">
                     1
                   </span>
                   <span>Open your <strong>{platformName}</strong> app or website</span>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <span className="w-5 h-5 rounded-full bg-zinc-800 text-zinc-300 flex items-center justify-center text-[11px] font-bold shrink-0 mt-0.5">
+                  <span className="w-5 h-5 rounded-full bg-zinc-800 text-foreground flex items-center justify-center text-[11px] font-bold shrink-0 mt-0.5">
                     2
                   </span>
                   <span>Go to <strong>Edit Profile</strong></span>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <span className="w-5 h-5 rounded-full bg-zinc-800 text-zinc-300 flex items-center justify-center text-[11px] font-bold shrink-0 mt-0.5">
+                  <span className="w-5 h-5 rounded-full bg-zinc-800 text-foreground flex items-center justify-center text-[11px] font-bold shrink-0 mt-0.5">
                     3
                   </span>
                   <span>
@@ -249,8 +249,8 @@ export function SocialVerificationModal({
               {/* Code Box with Copy */}
               <div className="flex items-center justify-between p-3.5 rounded-2xl bg-black border border-emerald-500/40 shadow-inner">
                 <div className="flex items-center gap-2">
-                  <Sparkles size={16} className="text-[#00ff88]" />
-                  <span className="font-mono text-base font-black tracking-wider text-[#00ff88] select-all">
+                  <Sparkles size={16} className="text-primary" />
+                  <span className="font-mono text-base font-black tracking-wider text-primary select-all">
                     {code}
                   </span>
                 </div>
@@ -260,20 +260,20 @@ export function SocialVerificationModal({
                   onClick={handleCopy}
                   className="h-8 gap-1.5 border-zinc-700 bg-zinc-900 text-xs font-bold text-white hover:bg-zinc-800"
                 >
-                  {copied ? <Check size={14} className="text-[#00ff88]" /> : <Copy size={14} />}
+                  {copied ? <Check size={14} className="text-primary" /> : <Copy size={14} />}
                   {copied ? "Copied!" : "Copy"}
                 </Button>
               </div>
 
-              <ol start={4} className="space-y-2.5 text-xs text-zinc-300 pl-1">
+              <ol start={4} className="space-y-2.5 text-xs text-foreground pl-1">
                 <li className="flex items-start gap-2.5">
-                  <span className="w-5 h-5 rounded-full bg-zinc-800 text-zinc-300 flex items-center justify-center text-[11px] font-bold shrink-0 mt-0.5">
+                  <span className="w-5 h-5 rounded-full bg-zinc-800 text-foreground flex items-center justify-center text-[11px] font-bold shrink-0 mt-0.5">
                     4
                   </span>
                   <span><strong>Save</strong> your profile changes</span>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <span className="w-5 h-5 rounded-full bg-zinc-800 text-zinc-300 flex items-center justify-center text-[11px] font-bold shrink-0 mt-0.5">
+                  <span className="w-5 h-5 rounded-full bg-zinc-800 text-foreground flex items-center justify-center text-[11px] font-bold shrink-0 mt-0.5">
                     5
                   </span>
                   <span>Come back to PayGigs and tap <strong>CONFIRM</strong></span>
@@ -281,7 +281,7 @@ export function SocialVerificationModal({
               </ol>
 
               <div className="flex items-center justify-between pt-1">
-                <div className="flex items-center gap-1.5 text-[11px] text-zinc-400">
+                <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                   <Clock size={13} className="text-yellow-400" />
                   <span>Code expires in 24 hours</span>
                 </div>
@@ -290,7 +290,7 @@ export function SocialVerificationModal({
                     href={profileUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-[11px] text-[#00ff88] hover:underline"
+                    className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"
                   >
                     Open {platformName} <ExternalLink size={11} />
                   </a>
@@ -303,14 +303,14 @@ export function SocialVerificationModal({
               <Button
                 variant="outline"
                 onClick={onClose}
-                className="flex-1 border-zinc-800 bg-zinc-900 text-zinc-300 hover:text-white font-bold h-11 rounded-xl"
+                className="flex-1 border-zinc-800 bg-zinc-900 text-zinc-300 hover:text-foreground font-bold h-11 rounded-xl"
               >
                 Close
               </Button>
               <Button
                 onClick={handleConfirm}
                 disabled={isVerifying}
-                className="flex-2 bg-[#00ff88] hover:bg-[#00dd77] text-black font-extrabold h-11 rounded-xl gap-2 cursor-pointer shadow-lg shadow-[#00ff88]/20"
+                className="flex-2 bg-primary hover:bg-sky-600 text-primary-foreground font-extrabold h-11 rounded-xl gap-2 cursor-pointer shadow-lg shadow-primary/20"
               >
                 {isVerifying ? (
                   <>

@@ -47,7 +47,7 @@ export default function Submissions() {
   return (
     <div className="min-h-screen bg-background">
       <Sidebar />
-      <main className="px-4 pb-16 pt-20 sm:ml-16 sm:px-8">
+      <main className="px-4 pb-28 pt-20 sm:px-8">
         <div className="mx-auto max-w-4xl">
           <Link href="/tasks" className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
             <ArrowLeft size={15} /> Browse tasks
@@ -60,10 +60,10 @@ export default function Submissions() {
           <div className="mt-8 space-y-3">
             {isLoading ? (
               [1, 2, 3].map((item) => (
-                <div key={item} className="h-28 animate-pulse rounded-2xl border border-white/5 bg-card" />
+                <div key={item} className="h-28 animate-pulse rounded-2xl border border-border bg-card" />
               ))
             ) : data.length === 0 ? (
-              <div className="rounded-3xl border border-white/5 bg-card p-12 text-center">
+              <div className="rounded-3xl border border-border bg-card p-12 text-center">
                 <p className="font-bold">No submissions yet</p>
                 <p className="mt-2 text-sm text-muted-foreground">Complete a task to see your proof history here.</p>
                 <Link href="/tasks" className="mt-5 inline-flex text-sm font-bold text-primary">
@@ -76,7 +76,7 @@ export default function Submissions() {
                 const retriesLeft = Math.max(0, 2 - retriesUsed);
 
                 return (
-                  <article key={submission.id} className="rounded-2xl border border-white/5 bg-card p-5">
+                  <article key={submission.id} className="rounded-2xl border border-border bg-card p-5">
                     <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
                       <div>
                         <p className="text-xs font-bold uppercase tracking-wide text-primary">{submission.taskType}</p>
@@ -101,14 +101,14 @@ export default function Submissions() {
                     </div>
 
                     {submission.status === "rejected" && (
-                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/5">
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border">
                         <span className="text-xs font-semibold text-muted-foreground">
                           {retriesLeft === 0 ? "No retries remaining (all 2 used)" : `${retriesLeft} of 2 retries remaining`}
                         </span>
                         {retriesLeft > 0 && (
                           <Link
                             href="/tasks"
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3 py-1.5 text-xs font-bold text-black hover:opacity-90"
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground hover:opacity-90"
                           >
                             <RotateCcw size={13} /> Retry on Tasks page ({retriesLeft} left)
                           </Link>

@@ -359,7 +359,7 @@ export default function AddCard() {
 
         {/* Header */}
         <div className="text-center mb-6">
-          <Link href="/"><div className="flex items-center justify-center gap-2 cursor-pointer"><img src="/favicon.svg" alt="PayGigs" className="w-8 h-8 rounded-lg" /><span className="text-white font-black text-2xl tracking-wide">Pay<span className="text-primary">Gigs</span></span></div></Link>
+          <Link href="/"><div className="flex items-center justify-center gap-2 cursor-pointer"><img src="/favicon.svg" alt="PayGigs" className="w-8 h-8 rounded-lg" /><span className="text-foreground font-black text-2xl tracking-wide">Pay<span className="text-primary">Gigs</span></span></div></Link>
           <h1 className="text-2xl font-bold mt-4 mb-2">Add Your Card</h1>
           <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 border border-primary/30 text-primary text-sm">
             <Gift size={14} />
@@ -385,7 +385,7 @@ export default function AddCard() {
         <div className="bg-card border border-border rounded-2xl p-6 sm:p-8 shadow-xl">
 
           {/* Virtual card preview */}
-          <div className="virtual-card h-44 mb-8 p-5 flex flex-col justify-between text-white relative overflow-hidden">
+          <div className="virtual-card h-44 mb-8 p-5 flex flex-col justify-between text-foreground relative overflow-hidden">
             <div className="flex justify-between items-start">
               <CreditCard size={24} className="text-yellow-400" />
               <div className="flex items-center gap-2">
@@ -394,7 +394,7 @@ export default function AddCard() {
                     {brandConfig.label}
                   </span>
                 )}
-                <span className="text-[#00ff88] font-bold text-sm tracking-widest">TASK NEST</span>
+                <span className="text-primary font-bold text-sm tracking-widest">TASK NEST</span>
               </div>
             </div>
             <div>
@@ -403,13 +403,13 @@ export default function AddCard() {
               </p>
               <div className="flex justify-between items-end">
                 <div>
-                  <p className="text-[10px] text-white/50 uppercase">Cardholder</p>
+                  <p className="text-[10px] text-foreground/50 uppercase">Cardholder</p>
                   <p className="font-medium uppercase text-sm truncate max-w-[200px]">
                     {watchedName || "YOUR NAME"}
                   </p>
                 </div>
                 <div className="text-right">
-                  <p className="text-[10px] text-white/50 uppercase">Expires</p>
+                  <p className="text-[10px] text-foreground/50 uppercase">Expires</p>
                   <p className={`font-medium text-sm ${expiryStatus === "expired" ? "text-red-400" : ""}`}>
                     {watchedExpiry || "MM/YY"}
                   </p>

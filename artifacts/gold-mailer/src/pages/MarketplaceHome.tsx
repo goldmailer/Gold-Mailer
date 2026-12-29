@@ -192,7 +192,7 @@ export default function MarketplaceHome() {
               <p className="text-sm font-semibold text-foreground">No freelancers yet</p>
               <p className="mt-1 text-xs text-muted-foreground">Be the first professional to create a public freelancer profile on PayGigs.</p>
               <Link
-                href="/register-freelancer"
+                href="/freelancer/setup"
                 className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground hover:opacity-90"
               >
                 Register Freelancer Profile
