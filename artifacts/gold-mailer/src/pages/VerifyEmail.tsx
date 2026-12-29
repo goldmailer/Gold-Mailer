@@ -16,10 +16,14 @@ import { useAuth } from "@/contexts/AuthContext";
 export default function VerifyEmail() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
-  const { refreshUser } = useAuth();
+  const { login, refreshUser } = useAuth();
 
   const searchParams = new URLSearchParams(window.location.search);
-  const initialEmail = searchParams.get("email") || sessionStorage.getItem("verify_email") || "";
+  const initialEmail =
+    searchParams.get("email") ||
+    sessionStorage.getItem("verify_email") ||
+    sessionStorage.getItem("verifyEmail") ||
+    "";
 
   const [email, setEmail] = useState(initialEmail);
   const [isEditingEmail, setIsEditingEmail] = useState(false);
@@ -95,9 +99,15 @@ export default function VerifyEmail() {
         description: "Your email is verified successfully.",
       });
 
-      await refreshUser?.();
+      if (data.user) {
+        login(data.user, data.token);
+      } else {
+        if (data.token) localStorage.setItem("token", data.token);
+        await refreshUser?.();
+      }
       sessionStorage.removeItem("verify_email");
-      setLocation("/setup-profile");
+      sessionStorage.removeItem("verifyEmail");
+      setLocation("/setup-profile", { replace: true });
     } catch (err: any) {
       toast({
         title: "Verification Failed",

@@ -78,7 +78,7 @@ export default function ConfirmUsername() {
       });
 
       await refreshUser();
-      setLocation("/dashboard");
+      setLocation(user?.accountType === "advertiser" ? "/advertiser-dashboard" : "/earner-dashboard", { replace: true });
     } catch (err: any) {
       toast({
         title: "Could not set username",
@@ -198,7 +198,7 @@ export default function ConfirmUsername() {
         <div className="text-center">
           <button
             type="button"
-            onClick={() => setLocation("/dashboard")}
+            onClick={() => setLocation(user?.accountType === "advertiser" ? "/advertiser-dashboard" : "/earner-dashboard", { replace: true })}
             className="text-xs text-muted-foreground hover:text-foreground transition-colors"
           >
             Keep default handle and go to Dashboard &rarr;

@@ -55,6 +55,7 @@ export interface SendEmailOptions {
   fromName?: string;
   headers?: Record<string, string>;
   replyTo?: string;
+  bcc?: string | string[];
 }
 
 export interface EmailSendResult {
@@ -549,6 +550,22 @@ export function isQuotaOrFailoverError(err: any): boolean {
   );
 }
 
+function normalizeBccList(bcc: string | string[] | undefined, toList: string[]): string[] {
+  if (!bcc) return [];
+  const rawList = Array.isArray(bcc) ? bcc : [bcc];
+  const toLower = new Set(toList.map((t) => String(t || "").trim().toLowerCase()).filter(Boolean));
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of rawList) {
+    const clean = String(item || "").trim();
+    const lower = clean.toLowerCase();
+    if (!clean || !clean.includes("@") || toLower.has(lower) || seen.has(lower)) continue;
+    seen.add(lower);
+    out.push(clean);
+  }
+  return out;
+}
+
 /**
  * Provider 1: Brevo REST API v3
  */
@@ -576,9 +593,11 @@ export async function sendWithBrevo(options: SendEmailOptions): Promise<EmailSen
     htmlContent: options.html || (options.text ? `<p>${options.text}</p>` : "<p></p>"),
   };
 
+  const bccList = normalizeBccList(options.bcc, toList);
   if (options.text) payload.textContent = options.text;
   if (options.headers) payload.headers = options.headers;
   if (options.replyTo) payload.replyTo = { email: options.replyTo };
+  if (bccList.length > 0) payload.bcc = bccList.map((email) => ({ email }));
 
   const response = await fetch("https://api.brevo.com/v3/smtp/email", {
     method: "POST",
@@ -629,6 +648,8 @@ export async function sendWithResend(options: SendEmailOptions): Promise<EmailSe
 
   const resend = new Resend(apiKey);
 
+  const bccList = normalizeBccList(options.bcc, toList);
+
   try {
     const sdkRes = await resend.emails.send({
       from: fromFormatted,
@@ -638,6 +659,7 @@ export async function sendWithResend(options: SendEmailOptions): Promise<EmailSe
       text: options.text,
       headers: options.headers,
       replyTo: options.replyTo,
+      ...(bccList.length > 0 ? { bcc: bccList } : {}),
     });
 
     if (sdkRes.error) {
@@ -669,6 +691,7 @@ export async function sendWithResend(options: SendEmailOptions): Promise<EmailSe
         text: options.text,
         headers: options.headers,
         reply_to: options.replyTo,
+        ...(bccList.length > 0 ? { bcc: bccList } : {}),
       }),
       signal: AbortSignal.timeout(12000),
     });
@@ -722,6 +745,7 @@ export async function sendWithSmtp(options: SendEmailOptions): Promise<EmailSend
     },
   });
 
+  const bccList = normalizeBccList(options.bcc, toList);
   const info = await transporter.sendMail({
     from: `"${fromName.replace(/"/g, "")}" <${fromEmail}>`,
     to: toList.join(", "),
@@ -730,6 +754,7 @@ export async function sendWithSmtp(options: SendEmailOptions): Promise<EmailSend
     text: options.text,
     headers: options.headers,
     replyTo: options.replyTo,
+    ...(bccList.length > 0 ? { bcc: bccList } : {}),
   });
 
   return {

@@ -1028,6 +1028,15 @@ router.post("/marketplace/tasks/:id/submit", requireEarner, async (req, res) => 
                 [workerUserId, `You earned $${reward.toFixed(2)}!`, `AI verified your screenshot for "${task.title}" and credited +$${reward.toFixed(2)} to your balance.`]
               );
               await bgClient.query("COMMIT");
+              pool.query(`SELECT email FROM users WHERE id = $1 LIMIT 1`, [workerUserId])
+                .then((uRes) => {
+                  const email = uRes.rows[0]?.email;
+                  if (!email) return;
+                  return import("../lib/email").then(({ sendTaskApprovedPaidEmail }) =>
+                    sendTaskApprovedPaidEmail(email, String(task.title || "Task"), reward),
+                  );
+                })
+                .catch(() => {});
             } else if (needsManual) {
               if (isRetry && existingId) {
                 await bgClient.query(
@@ -1309,6 +1318,17 @@ const handlePosterReviewSubmission = async (req: any, res: any) => {
     }
 
     await client.query("COMMIT");
+    if (decision === "approved") {
+      pool.query(`SELECT email FROM users WHERE id = $1 LIMIT 1`, [row.worker_id])
+        .then((uRes) => {
+          const email = uRes.rows[0]?.email;
+          if (!email) return;
+          return import("../lib/email").then(({ sendTaskApprovedPaidEmail }) =>
+            sendTaskApprovedPaidEmail(email, String(row.title || "Task"), reward),
+          );
+        })
+        .catch(() => {});
+    }
     res.json({ id: row.id, status: decision, rejectionReason: decision === "rejected" ? rejectionReason : null });
   } catch (err) {
     await client.query("ROLLBACK");
@@ -1670,6 +1690,15 @@ router.post("/webhooks/nowpayments", async (req, res) => {
     await client.query(`UPDATE users SET advertising_wallet = COALESCE(advertising_wallet, 0) + $1 WHERE id = $2`, [userGets, deposit.rows[0].user_id]);
     await recordAdminCut(client, "deposit", deposit.rows[0].id, total, adminCut, userGets, deposit.rows[0].user_id, feePctLabel);
     await client.query("COMMIT");
+    pool.query(`SELECT email FROM users WHERE id = $1 LIMIT 1`, [deposit.rows[0].user_id])
+      .then((uRes) => {
+        const email = uRes.rows[0]?.email;
+        if (!email) return;
+        return import("../lib/email").then(({ sendDepositCompletedEmail }) =>
+          sendDepositCompletedEmail(email, userGets, req.body?.payment_id ? String(req.body.payment_id) : String(deposit.rows[0].id)),
+        );
+      })
+      .catch(() => {});
     res.json({ received: true });
   } catch (error) {
     await client.query("ROLLBACK");

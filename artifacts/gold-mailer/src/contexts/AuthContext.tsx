@@ -64,8 +64,8 @@ export interface User {
 interface AuthContextType {
   user: User | null;
   loading: boolean;
-  login: (user: User) => void;
-  logout: () => void;
+  login: (user: User, token?: string) => void;
+  logout: () => Promise<void>;
   updateUser: (user: User) => void;
   refreshUser: () => Promise<void>;
 }
@@ -74,7 +74,7 @@ const AuthContext = createContext<AuthContextType>({
   user: null,
   loading: true,
   login: () => {},
-  logout: () => {},
+  logout: async () => {},
   updateUser: () => {},
   refreshUser: async () => {},
 });
@@ -106,6 +106,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (r.ok) {
         const data = await r.json();
         if (data && data.id) setUser(data);
+      } else if (r.status === 401) {
+        // Explicit unauthorized from server: clear user state so stale UI doesn't stay shown
+        setUser(null);
       }
     } catch {}
   }, []);
@@ -136,18 +139,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [user?.id, refreshUser]);
 
-  const login = (u: User) => setUser(u);
-  const logout = () => {
+  const login = (u: User, token?: string) => {
+    if (typeof window !== "undefined" && token) {
+      localStorage.setItem("token", token);
+    }
+    setUser(u);
+    queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
+  };
+
+  const logout = async () => {
+    try {
+      await fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "include",
+      });
+    } catch {}
     if (typeof window !== "undefined") {
       localStorage.removeItem("token");
       localStorage.removeItem("adminToken");
       localStorage.removeItem("authToken");
       localStorage.removeItem("access_token");
+      localStorage.removeItem("session");
       sessionStorage.removeItem("token");
+      sessionStorage.removeItem("pendingAccountType");
     }
     setUser(null);
-    queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
+    queryClient.clear();
   };
+
   const updateUser = (u: User) => setUser(u);
 
   return (

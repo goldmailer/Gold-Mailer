@@ -4,30 +4,42 @@ export default function GoldmailerAuthorize() {
   const params = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : new URLSearchParams();
   const redirect_uri = params.get("redirect_uri") || "/auth/goldmailer/callback";
   const state = params.get("state") || "";
+  const accountType = params.get("account_type") || "";
   const [loading, setLoading] = useState(false);
   const [customEmail, setCustomEmail] = useState("");
   const [showInput, setShowInput] = useState(false);
+  const [inlineError, setInlineError] = useState("");
 
   const handleContinue = async (email: string) => {
     if (!email || !email.includes("@")) {
-      alert("Please enter a valid email address");
+      setInlineError("Please enter a valid email address.");
       return;
     }
+    setInlineError("");
     setLoading(true);
+    const appendParams = (code: string) => {
+      const delim = redirect_uri.includes("?") ? "&" : "?";
+      const qs = new URLSearchParams({ code, state });
+      if (accountType === "earner" || accountType === "advertiser") {
+        qs.set("account_type", accountType);
+      }
+      return `${redirect_uri}${delim}${qs.toString()}`;
+    };
     try {
       const res = await fetch("/api/auth/goldmailer-create-or-login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim().toLowerCase() }),
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          accountType: accountType === "earner" || accountType === "advertiser" ? accountType : undefined,
+        }),
       });
       const data = await res.json();
       const code = data.code || Math.random().toString(36).substring(7);
-      const delim = redirect_uri.includes("?") ? "&" : "?";
-      window.location.href = `${redirect_uri}${delim}code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}`;
+      window.location.href = appendParams(code);
     } catch {
       const code = Math.random().toString(36).substring(7);
-      const delim = redirect_uri.includes("?") ? "&" : "?";
-      window.location.href = `${redirect_uri}${delim}code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}`;
+      window.location.href = appendParams(code);
     }
   };
 
@@ -266,6 +278,9 @@ export default function GoldmailerAuthorize() {
                   outline: "none"
                 }}
               />
+              {inlineError && (
+                <div style={{ fontSize: 12, color: "#f87171" }}>{inlineError}</div>
+              )}
               <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
                 <button
                   type="button"

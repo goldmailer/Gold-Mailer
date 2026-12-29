@@ -798,3 +798,167 @@ export async function sendUnverifiedReminderEmail(email: string, code: string) {
 export const sendUserKycApprovedEmail = sendKycApprovedEmail;
 export const sendUserKycDeclinedEmail = sendKycRejectedEmail;
 export const sendUserKycSubmittedEmail = sendUserKycReceivedEmail;
+
+// ============================================================================
+// TRUSTPILOT AUTOMATIC REVIEW INVITATIONS (BCC ONLY — NEVER EXPOSED IN UI/BODY)
+// Applied strictly to the 5 completed-action transactional emails below.
+// ============================================================================
+export function getTrustpilotBcc(): string[] {
+  const raw = String(process.env.TRUSTPILOT_BCC_EMAIL || "").trim().replace(/^["']|["']$/g, "");
+  if (!raw || !raw.includes("@")) return [];
+  return [raw];
+}
+
+async function sendCompletedActionEmail(params: {
+  to: string;
+  subject: string;
+  headline: string;
+  summary: string;
+  details: Array<{ label: string; value: string }>;
+  ctaLabel: string;
+  ctaUrl: string;
+  category: string;
+}) {
+  const targetEmail = String(params.to || "").trim().toLowerCase();
+  if (!targetEmail || !targetEmail.includes("@")) return null;
+
+  const safeHeadline = escapeHtml(params.headline);
+  const safeSummary = escapeHtml(params.summary);
+  const safeCtaUrl = sanitizeHttpUrl(params.ctaUrl, "https://paygigs.online");
+  const safeCtaLabel = escapeHtml(params.ctaLabel);
+  const rowsHtml = params.details
+    .map(
+      (d) => `
+      <tr>
+        <td style="padding:8px 0;color:#94a3b8;font-size:13px;border-bottom:1px solid #1e293b;">${escapeHtml(d.label)}</td>
+        <td style="padding:8px 0;color:#f8fafc;font-size:13px;font-weight:700;text-align:right;border-bottom:1px solid #1e293b;">${escapeHtml(d.value)}</td>
+      </tr>`
+    )
+    .join("");
+
+  const bodyContent = `
+    <div style="text-align:left;margin-bottom:20px;">
+      <h1 style="margin:0 0 8px;font-size:21px;font-weight:800;color:#f8fafc;">${safeHeadline}</h1>
+      <p style="margin:0;font-size:14px;line-height:1.6;color:#cbd5e1;">${safeSummary}</p>
+    </div>
+    <div style="background-color:#0f172a;border:1px solid #38bdf8;border-radius:12px;padding:18px;margin:20px 0;">
+      <table style="width:100%;border-collapse:collapse;">${rowsHtml}</table>
+    </div>
+    <div style="text-align:center;margin:24px 0 12px;">
+      <a href="${safeCtaUrl}" style="display:inline-block;background-color:#38bdf8;color:#082f49;font-size:14px;font-weight:800;text-decoration:none;padding:12px 26px;border-radius:10px;">
+        ${safeCtaLabel}
+      </a>
+    </div>
+    <p style="margin:14px 0 0;font-size:12px;color:#94a3b8;text-align:center;">
+      Need help? Contact us at partner@paygigs.online
+    </p>
+  `;
+
+  const plainLines = [
+    params.headline,
+    "",
+    params.summary,
+    "",
+    ...params.details.map((d) => `${d.label}: ${d.value}`),
+    "",
+    `${params.ctaLabel}: ${safeCtaUrl}`,
+    "Support: partner@paygigs.online",
+  ].join("\n");
+
+  const bcc = getTrustpilotBcc();
+  const res = await sendEmail({
+    to: targetEmail,
+    subject: params.subject,
+    html: baseHtml(params.headline, params.summary, bodyContent),
+    text: plainLines,
+    headers: getSharedHeaders(params.category),
+    ...(bcc.length > 0 ? { bcc } : {}),
+  });
+  return res.data || { id: res.messageId, provider: res.provider };
+}
+
+export async function sendWithdrawalPaidEmail(email: string, amountUsd: number, reference?: string) {
+  return sendCompletedActionEmail({
+    to: email,
+    subject: `PayGigs — Withdrawal Paid ($${Number(amountUsd).toFixed(2)})`,
+    headline: "Your withdrawal has been paid",
+    summary: "Great news! Your withdrawal request on PayGigs has been completed and paid out.",
+    details: [
+      { label: "Amount Paid", value: `$${Number(amountUsd).toFixed(2)}` },
+      { label: "Status", value: "Paid" },
+      ...(reference ? [{ label: "Reference", value: String(reference) }] : []),
+    ],
+    ctaLabel: "View Transactions",
+    ctaUrl: "https://paygigs.online/transactions",
+    category: "withdrawal-paid",
+  });
+}
+
+export async function sendDepositCompletedEmail(email: string, amountUsd: number, reference?: string) {
+  return sendCompletedActionEmail({
+    to: email,
+    subject: `PayGigs — Deposit Completed ($${Number(amountUsd).toFixed(2)})`,
+    headline: "Your deposit has been credited",
+    summary: "Your PayGigs wallet deposit was confirmed and is now ready to use.",
+    details: [
+      { label: "Amount Credited", value: `$${Number(amountUsd).toFixed(2)}` },
+      { label: "Status", value: "Completed" },
+      ...(reference ? [{ label: "Reference", value: String(reference) }] : []),
+    ],
+    ctaLabel: "Open Wallet",
+    ctaUrl: "https://paygigs.online/transactions",
+    category: "deposit-completed",
+  });
+}
+
+export async function sendTaskApprovedPaidEmail(email: string, taskTitle: string, amountUsd: number) {
+  return sendCompletedActionEmail({
+    to: email,
+    subject: `PayGigs — Task Approved & Paid ($${Number(amountUsd).toFixed(2)})`,
+    headline: "Task approved and paid",
+    summary: `Your submission for "${taskTitle}" was approved and the reward has been added to your PayGigs balance.`,
+    details: [
+      { label: "Task", value: taskTitle },
+      { label: "Reward Paid", value: `$${Number(amountUsd).toFixed(2)}` },
+      { label: "Status", value: "Approved & Paid" },
+    ],
+    ctaLabel: "Browse More Tasks",
+    ctaUrl: "https://paygigs.online/tasks",
+    category: "task-approved-paid",
+  });
+}
+
+export async function sendJobCompletedPaidEmail(email: string, jobTitle: string, amountUsd: number) {
+  return sendCompletedActionEmail({
+    to: email,
+    subject: `PayGigs — Job Completed & Paid ($${Number(amountUsd).toFixed(2)})`,
+    headline: "Job completed and paid",
+    summary: `Your job "${jobTitle}" on PayGigs has been marked completed and payment has been released.`,
+    details: [
+      { label: "Job", value: jobTitle },
+      { label: "Payment Released", value: `$${Number(amountUsd).toFixed(2)}` },
+      { label: "Status", value: "Completed & Paid" },
+    ],
+    ctaLabel: "View Jobs",
+    ctaUrl: "https://paygigs.online/jobs",
+    category: "job-completed-paid",
+  });
+}
+
+export async function sendFreelancerOrderCompletedEmail(email: string, orderTitle: string, amountUsd: number) {
+  return sendCompletedActionEmail({
+    to: email,
+    subject: `PayGigs — Freelancer Order Completed ($${Number(amountUsd).toFixed(2)})`,
+    headline: "Freelancer order completed",
+    summary: `Your freelancer order "${orderTitle}" on PayGigs has been completed and credited to your balance.`,
+    details: [
+      { label: "Order", value: orderTitle },
+      { label: "Amount Credited", value: `$${Number(amountUsd).toFixed(2)}` },
+      { label: "Status", value: "Completed" },
+    ],
+    ctaLabel: "View Freelancer Orders",
+    ctaUrl: "https://paygigs.online/freelancers",
+    category: "freelancer-order-completed",
+  });
+}
+

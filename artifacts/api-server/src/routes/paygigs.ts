@@ -1190,6 +1190,23 @@ router.post("/contracts/:id/action", requireAuth, async (req, res) => {
        RETURNING *`,
       [nextStatus, deliveryNote, revisionNote, disputeReason, contractId]
     );
+    if (action === "complete" && nextStatus === "completed") {
+      const { rates } = await fetchLiveExchangeRates().catch(() => ({ rates: {} as Record<string, number> }));
+      const rate = c.currency === "USD" ? 1 : Number(rates[c.currency] || 1);
+      const usdEq = rate > 0 ? Number((Number(c.budget) / rate).toFixed(2)) : Number(c.budget);
+      pool.query(`SELECT email FROM users WHERE id = $1 LIMIT 1`, [c.freelancer_user_id])
+        .then((uRes) => {
+          const email = uRes.rows[0]?.email;
+          if (!email) return;
+          return import("../lib/email").then(async ({ sendFreelancerOrderCompletedEmail, sendJobCompletedPaidEmail }) => {
+            await sendFreelancerOrderCompletedEmail(email, String(c.title || "Freelancer Order"), usdEq);
+            if (c.job_id) {
+              await sendJobCompletedPaidEmail(email, String(c.title || "Job"), usdEq);
+            }
+          });
+        })
+        .catch(() => {});
+    }
     res.json({ success: true, contract: updated.rows[0] });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || "Failed to update contract" });
@@ -1995,6 +2012,17 @@ router.post("/admin/diamond-withdrawals/:id/status", requireAdmin, async (req, r
       [nextStatus, note, id]
     );
     await client.query("COMMIT");
+    if (nextStatus === "paid") {
+      pool.query(`SELECT email FROM users WHERE id = $1 LIMIT 1`, [tx.user_id])
+        .then((uRes) => {
+          const email = uRes.rows[0]?.email;
+          if (!email) return;
+          return import("../lib/email").then(({ sendWithdrawalPaidEmail }) =>
+            sendWithdrawalPaidEmail(email, Number(tx.usd_value || 0), tx.reference || String(id)),
+          );
+        })
+        .catch(() => {});
+    }
     res.json({ success: true });
   } catch (err: any) {
     await client.query("ROLLBACK").catch(() => {});

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Link, useLocation } from "wouter";
-import { Briefcase, CheckCircle2, Coins, ArrowLeft, ArrowRight, Eye, EyeOff } from "lucide-react";
+import { Briefcase, CheckCircle2, Coins, ArrowLeft, ArrowRight, Eye, EyeOff, Mail } from "lucide-react";
 import { PublicShell } from "@/components/PublicShell";
 import { PayGigsMark } from "@/components/PayGigsLogo";
 import { useAuth } from "@/contexts/AuthContext";
@@ -25,9 +25,24 @@ export default function Register() {
 
   useEffect(() => {
     if (user) {
-      setLocation(user.accountType === "advertiser" ? "/advertiser-dashboard" : "/earner-dashboard");
+      setLocation(user.accountType === "advertiser" ? "/advertiser-dashboard" : "/earner-dashboard", { replace: true });
     }
   }, [user, setLocation]);
+
+  const handleGoldmailerSignup = () => {
+    const redirectUri = `${window.location.origin}/auth/goldmailer/callback`;
+    const params = new URLSearchParams({
+      redirect_uri: redirectUri,
+      state: "register",
+    });
+    if (accountType) {
+      params.set("account_type", accountType);
+      sessionStorage.setItem("pendingAccountType", accountType);
+    } else {
+      sessionStorage.removeItem("pendingAccountType");
+    }
+    window.location.href = `/auth/goldmailer/authorize?${params.toString()}`;
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -55,7 +70,7 @@ export default function Register() {
         setError(data?.error || "Registration failed. Please check your details.");
         return;
       }
-      sessionStorage.setItem("verifyEmail", email.trim().toLowerCase());
+      sessionStorage.setItem("verify_email", email.trim().toLowerCase());
       sessionStorage.setItem("pendingAccountType", accountType);
       setLocation(`/verify-email?email=${encodeURIComponent(email.trim().toLowerCase())}`);
     } catch {
@@ -144,6 +159,22 @@ export default function Register() {
                 Continue
                 <ArrowRight className="h-4 w-4" />
               </button>
+
+              <div className="relative pt-2 flex items-center">
+                <div className="flex-1 border-t border-border" />
+                <span className="px-3 text-[11px] font-medium text-muted-foreground">or</span>
+                <div className="flex-1 border-t border-border" />
+              </div>
+
+              <button
+                type="button"
+                onClick={handleGoldmailerSignup}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-sm font-bold text-amber-500 transition-colors hover:bg-amber-500/20"
+                data-testid="button-goldmailer-register-step1"
+              >
+                <Mail className="h-4 w-4" />
+                Continue with Gold-Mailer
+              </button>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
@@ -154,6 +185,22 @@ export default function Register() {
               >
                 <ArrowLeft className="h-3.5 w-3.5" /> Change account type
               </button>
+
+              <button
+                type="button"
+                onClick={handleGoldmailerSignup}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-sm font-bold text-amber-500 transition-colors hover:bg-amber-500/20"
+                data-testid="button-goldmailer-register-step2"
+              >
+                <Mail className="h-4 w-4" />
+                Continue with Gold-Mailer
+              </button>
+
+              <div className="relative flex items-center">
+                <div className="flex-1 border-t border-border" />
+                <span className="px-3 text-[11px] font-medium text-muted-foreground">or sign up with email</span>
+                <div className="flex-1 border-t border-border" />
+              </div>
 
               {error && (
                 <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">

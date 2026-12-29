@@ -93,7 +93,7 @@ export default function Jobs() {
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {jobs.map((j) => (
-              <Link key={j.id} href={`/jobs/${j.id}`} className="pg-card p-4 transition-all hover:border-primary/50 flex flex-col">
+              <Link key={j.id} href={`/jobs/${j.id}`} className="pg-card p-3 transition-all hover:border-primary/50 flex flex-col">
                 <div className="flex items-center justify-between text-[11px]">
                   <span className="font-semibold text-primary">{j.category}</span>
                   {j.deadline && (
@@ -102,12 +102,12 @@ export default function Jobs() {
                     </span>
                   )}
                 </div>
-                <h2 className="mt-1.5 text-sm font-bold text-foreground line-clamp-2">{j.title}</h2>
-                <p className="mt-1.5 text-xs text-muted-foreground line-clamp-2 flex-1">{j.description}</p>
+                <h2 className="mt-1 text-sm font-bold text-foreground line-clamp-2">{j.title}</h2>
+                <p className="mt-1 text-xs text-muted-foreground line-clamp-2 flex-1">{j.description}</p>
                 {Array.isArray(j.skills) && j.skills.length > 0 && (
-                  <p className="mt-2 text-[11px] text-muted-foreground truncate">{j.skills.slice(0, 4).join(" · ")}</p>
+                  <p className="mt-1.5 text-[11px] text-muted-foreground truncate">{j.skills.slice(0, 4).join(" · ")}</p>
                 )}
-                <div className="mt-3 pt-2.5 border-t border-border flex items-center justify-between text-xs">
+                <div className="mt-2 pt-2 border-t border-border flex items-center justify-between text-xs">
                   <span className="text-muted-foreground truncate">{j.clientName}</span>
                   <span className="font-extrabold text-foreground tabular-nums">{formatCurrency(j.budget, j.currency)}</span>
                 </div>

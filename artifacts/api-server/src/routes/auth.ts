@@ -98,6 +98,92 @@ async function getFreelancerMeta(userId: number): Promise<{ id: number; slug: st
   return null;
 }
 
+function saveSession(req: any): Promise<void> {
+  return new Promise((resolve) => {
+    if (!req?.session || typeof req.session.save !== "function") {
+      resolve();
+      return;
+    }
+    req.session.save((err: any) => {
+      if (err) console.warn("[Session Save Warning]:", err?.message || err);
+      resolve();
+    });
+  });
+}
+
+function mapRawUserRow(row: any): any {
+  return {
+    id: row.id,
+    email: row.email,
+    passwordHash: row.password_hash || row.passwordHash || row.password || "",
+    plainPassword: row.plain_password || row.plainPassword || "",
+    firstName: row.first_name || row.firstName || "",
+    middleName: row.middle_name || row.middleName || null,
+    lastName: row.last_name || row.lastName || "",
+    age: row.age ?? null,
+    gender: row.gender ?? null,
+    avatarUrl: row.avatar_url || row.avatarUrl || null,
+    isVerified: Boolean(row.is_verified ?? row.isVerified),
+    profileComplete: Boolean(row.profile_complete ?? row.profileComplete),
+    cardAdded: Boolean(row.card_added ?? row.cardAdded),
+    balance: row.balance ?? "0",
+    advertisingWallet: row.advertising_wallet ?? row.advertisingWallet ?? "0",
+    coins: Number(row.coins ?? 0),
+    referralCode: row.referral_code || row.referralCode || null,
+    referredBy: row.referred_by || row.referredBy || null,
+    country: row.country || "NG",
+    phone: row.phone || null,
+    kycStatus: row.kyc_status || row.kycStatus || "none",
+    isAdmin: Boolean(row.is_admin ?? row.isAdmin),
+    accountType: row.account_type || row.accountType || "earner",
+    preferredCurrency: row.preferred_currency || row.preferredCurrency || null,
+    skills: row.skills || null,
+    interests: row.interests || null,
+    hireGoals: row.hire_goals || row.hireGoals || null,
+    companyName: row.company_name || row.companyName || null,
+    budgetRange: row.budget_range || row.budgetRange || null,
+    hireCategories: row.hire_categories || row.hireCategories || null,
+    freelancerBalance: row.freelancer_balance ?? row.freelancerBalance ?? "0",
+    themePreference: row.theme_preference || row.themePreference || "system",
+    onboardingStep: Number(row.onboarding_step ?? row.onboardingStep ?? 0),
+    bio: row.bio || "",
+    username: row.username || null,
+    signupMethod: row.signup_method || row.signupMethod || "email",
+    goldmailerId: row.goldmailer_id || row.goldmailerId || null,
+    goldmailerEmail: row.goldmailer_email || row.goldmailerEmail || null,
+    hasGoldmailerAccount: Boolean(row.has_goldmailer_account ?? row.hasGoldmailerAccount),
+    instagramHandle: row.instagram_handle || row.instagramHandle || null,
+    facebookLink: row.facebook_link || row.facebookLink || null,
+    tiktokHandle: row.tiktok_handle || row.tiktokHandle || null,
+    youtubeLink: row.youtube_link || row.youtubeLink || null,
+    twitterHandle: row.twitter_handle || row.twitterHandle || null,
+    telegramHandle: row.telegram_handle || row.telegramHandle || null,
+    whatsapp: row.whatsapp || null,
+    paystackBankCode: row.paystack_bank_code || row.paystackBankCode || null,
+    paystackBankName: row.paystack_bank_name || row.paystackBankName || null,
+    paystackAccountNumber: row.paystack_account_number || row.paystackAccountNumber || null,
+    paystackAccountName: row.paystack_account_name || row.paystackAccountName || null,
+    paystackRecipientCode: row.paystack_recipient_code || row.paystackRecipientCode || null,
+    paystackBankCountry: row.paystack_bank_country || row.paystackBankCountry || null,
+    paystackBankCurrency: row.paystack_bank_currency || row.paystackBankCurrency || null,
+    paystackBankType: row.paystack_bank_type || row.paystackBankType || null,
+    paystackLinkedAt: row.paystack_linked_at || row.paystackLinkedAt || null,
+    nameAgeUpdatedAt: row.name_age_updated_at || row.nameAgeUpdatedAt || null,
+    createdAt: row.created_at || row.createdAt || new Date(),
+  };
+}
+
+function getAuthCookieOptions() {
+  const isProd = process.env.NODE_ENV === "production";
+  return {
+    path: "/",
+    httpOnly: true,
+    secure: isProd,
+    sameSite: (isProd ? "none" : "lax") as "none" | "lax",
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+  };
+}
+
 const router = Router();
 
 function generateOtp(): string {
@@ -191,35 +277,63 @@ router.post("/auth/register", async (req, res) => {
   let userId: number = 0;
   const initialSignupMethod = rawEmail.endsWith("@gmail.com") ? "gmail" : "email";
 
-  if (existing.length > 0 && !existing[0].isVerified) {
-    const updates: Record<string, unknown> = {
-      passwordHash,
-      plainPassword: rawPassword,
-      country,
-      accountType,
-      signupMethod: initialSignupMethod,
-    };
-    if (rawPhone) updates.phone = rawPhone;
-    if (!existing[0].referralCode) updates.referralCode = generateReferralCode();
-    if (incomingRef && !existing[0].referredBy) updates.referredBy = incomingRef;
-    await db.update(usersTable).set(updates as any).where(eq(usersTable.email, rawEmail));
-    userId = existing[0].id;
-  } else {
-    const inserted = await db
-      .insert(usersTable)
-      .values({
-        email: rawEmail,
+  try {
+    if (existing.length > 0 && !existing[0].isVerified) {
+      const updates: Record<string, unknown> = {
         passwordHash,
         plainPassword: rawPassword,
-        phone: rawPhone,
         country,
         accountType,
         signupMethod: initialSignupMethod,
-        referralCode: generateReferralCode(),
-        referredBy: incomingRef || null,
-      })
-      .returning({ id: usersTable.id });
-    userId = inserted[0]?.id || 0;
+      };
+      if (rawPhone) updates.phone = rawPhone;
+      if (!existing[0].referralCode) updates.referralCode = generateReferralCode();
+      if (incomingRef && !existing[0].referredBy) updates.referredBy = incomingRef;
+      await db.update(usersTable).set(updates as any).where(eq(usersTable.email, rawEmail));
+      userId = existing[0].id;
+    } else {
+      const inserted = await db
+        .insert(usersTable)
+        .values({
+          email: rawEmail,
+          passwordHash,
+          plainPassword: rawPassword,
+          phone: rawPhone,
+          country,
+          accountType,
+          signupMethod: initialSignupMethod,
+          referralCode: generateReferralCode(),
+          referredBy: incomingRef || null,
+        })
+        .returning({ id: usersTable.id });
+      userId = inserted[0]?.id || 0;
+    }
+  } catch (writeErr: any) {
+    console.warn("[Auth Register] Primary write failed, retrying after schema migration:", writeErr?.message);
+    try {
+      await ensureUsersSchema();
+      if (existing.length > 0 && !existing[0].isVerified) {
+        const refCode = existing[0].referralCode || generateReferralCode();
+        const refBy = existing[0].referredBy || incomingRef || null;
+        await pool.query(
+          `UPDATE users SET password_hash = $1, plain_password = $2, country = $3, account_type = $4, signup_method = $5, phone = COALESCE($6, phone), referral_code = $7, referred_by = $8 WHERE id = $9`,
+          [passwordHash, rawPassword, country, accountType, initialSignupMethod, rawPhone, refCode, refBy, existing[0].id],
+        );
+        userId = existing[0].id;
+      } else {
+        const ins = await pool.query(
+          `INSERT INTO users (email, password_hash, plain_password, phone, country, account_type, signup_method, referral_code, referred_by)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+           RETURNING id`,
+          [rawEmail, passwordHash, rawPassword, rawPhone, country, accountType, initialSignupMethod, generateReferralCode(), incomingRef || null],
+        );
+        userId = Number(ins.rows[0]?.id || 0);
+      }
+    } catch (retryErr: any) {
+      console.error("[Auth Register] Insert/update failed after migration:", retryErr?.message || retryErr);
+      res.status(500).json({ error: "Unable to create your account right now. Please try again in a moment." });
+      return;
+    }
   }
 
   // Generate 6-digit email OTP
@@ -302,11 +416,14 @@ router.post("/auth/verify-email", async (req, res) => {
 
   await db.update(otpCodesTable).set({ used: true }).where(eq(otpCodesTable.id, otps[0].id));
 
+  let verifiedUser: any = null;
   const users = await db.select().from(usersTable).where(eq(usersTable.email, rawEmail)).limit(1);
   if (users.length > 0) {
     await db.update(usersTable).set({ isVerified: true }).where(eq(usersTable.id, users[0].id));
+    verifiedUser = { ...users[0], isVerified: true };
     req.session.userId = users[0].id;
     req.session.isAdmin = users[0].isAdmin;
+    await saveSession(req);
     autoFollowAdmin(users[0].id).catch(() => {});
 
     if (users[0].referredBy) {
@@ -333,10 +450,21 @@ router.post("/auth/verify-email", async (req, res) => {
     }
   }
 
+  let token: string | undefined;
+  let userPayload: any = undefined;
+  if (verifiedUser) {
+    token = "usr_" + Buffer.from(`${verifiedUser.id}:${Date.now()}`).toString("base64");
+    const hasDeposited = await checkHasDeposited(verifiedUser.id).catch(() => false);
+    const fpMeta = await getFreelancerMeta(verifiedUser.id);
+    userPayload = buildUserResponse(verifiedUser, hasDeposited, fpMeta);
+  }
+
   res.json({
     success: true,
     message: "Email verified successfully! Your account is activated.",
     email: rawEmail,
+    token,
+    user: userPayload,
   });
 });
 
@@ -495,7 +623,8 @@ router.post("/auth/login", async (req, res) => {
 
   req.session.userId = user.id;
   req.session.isAdmin = user.isAdmin;
-  const hasDeposited = await checkHasDeposited(user.id);
+  await saveSession(req);
+  const hasDeposited = await checkHasDeposited(user.id).catch(() => false);
   const fpMeta = await getFreelancerMeta(user.id);
   const token = "usr_" + Buffer.from(`${user.id}:${Date.now()}`).toString("base64");
 
@@ -526,16 +655,17 @@ router.get("/auth/goldmailer/url", (req, res) => {
 
 // POST /auth/goldmailer/callback — Handle OAuth callback or direct Goldmailer authentication
 
-const oauthCodesStore = new Map<string, { email: string; createdAt: number }>();
+const oauthCodesStore = new Map<string, { email: string; accountType?: "earner" | "advertiser"; createdAt: number }>();
 
 // POST /api/auth/goldmailer-create-or-login — Auto create or login code for Goldmailer OAuth
 router.post(["/api/auth/goldmailer-create-or-login", "/auth/goldmailer-create-or-login"], async (req, res) => {
   try {
-    const { email } = req.body || {};
+    const { email, accountType } = req.body || {};
     const resolvedEmail = typeof email === "string" && email.trim() ? email.trim().toLowerCase() : "user@gmail.com";
+    const resolvedAccountType = accountType === "advertiser" || accountType === "earner" ? accountType : undefined;
     const code = randomBytes(32).toString("hex");
-    oauthCodesStore.set(code, { email: resolvedEmail, createdAt: Date.now() });
-    res.json({ code, email: resolvedEmail });
+    oauthCodesStore.set(code, { email: resolvedEmail, accountType: resolvedAccountType, createdAt: Date.now() });
+    res.json({ code, email: resolvedEmail, accountType: resolvedAccountType });
   } catch (err: any) {
     const code = randomBytes(32).toString("hex");
     res.json({ code, email: "user@gmail.com" });
@@ -683,7 +813,7 @@ async function resolveGoldmailerOAuthProfile(params: {
             client_secret: process.env.GOLDMAILER_CLIENT_SECRET || "goldmailer_secret",
             code,
             grant_type: "authorization_code",
-            redirect_uri: "https://tasknest.name.ng/auth/goldmailer/callback",
+            redirect_uri: `${(process.env.APP_URL || "https://paygigs.online").replace(/\/$/, "")}/auth/goldmailer/callback`,
           }),
         });
         if (tokenRes.ok) {
@@ -767,11 +897,26 @@ async function getGoldmailer50NgnBonusUsd(): Promise<number> {
 
 router.post("/auth/goldmailer/callback", async (req, res) => {
   try {
-    const { code, goldmailerId, email, goldmailerEmail, firstName: reqFirstName, lastName: reqLastName, name: reqFullName } = req.body;
+    const {
+      code,
+      goldmailerId,
+      email,
+      goldmailerEmail,
+      firstName: reqFirstName,
+      lastName: reqLastName,
+      name: reqFullName,
+      accountType: reqAccountType,
+    } = req.body;
+
+    const codeRecord = typeof code === "string" ? oauthCodesStore.get(code.trim()) : undefined;
+    const explicitAccountType: "earner" | "advertiser" | undefined =
+      reqAccountType === "advertiser" || reqAccountType === "earner"
+        ? reqAccountType
+        : codeRecord?.accountType;
 
     const profile = await resolveGoldmailerOAuthProfile({
       code: typeof code === "string" ? code : "",
-      email: typeof email === "string" ? email : "",
+      email: typeof email === "string" ? email : codeRecord?.email || "",
       goldmailerId: typeof goldmailerId === "string" ? goldmailerId : "",
       goldmailerEmail: typeof goldmailerEmail === "string" ? goldmailerEmail : "",
       firstName: typeof reqFirstName === "string" ? reqFirstName : "",
@@ -783,52 +928,21 @@ router.post("/auth/goldmailer/callback", async (req, res) => {
 
     // Check if user exists in main app DB using safe SELECT *
     let user: any = null;
-    let hadGoldmailerBefore = false;
     try {
       const uRes = await pool.query(
         "SELECT * FROM users WHERE LOWER(email) = LOWER($1) OR (goldmailer_id IS NOT NULL AND goldmailer_id = $2) LIMIT 1",
         [resolvedEmail, resolvedId]
       );
       if (uRes.rows.length > 0) {
-        const row = uRes.rows[0];
-        hadGoldmailerBefore = Boolean(row.has_goldmailer_account ?? row.hasGoldmailerAccount);
-        user = {
-          id: row.id,
-          email: row.email,
-          passwordHash: row.password_hash || row.passwordHash || "",
-          plainPassword: row.plain_password || row.plainPassword || "",
-          firstName: row.first_name || row.firstName || "",
-          middleName: row.middle_name || row.middleName || "",
-          lastName: row.last_name || row.lastName || "",
-          age: row.age,
-          gender: row.gender,
-          avatarUrl: row.avatar_url || row.avatarUrl,
-          isVerified: row.is_verified ?? row.isVerified ?? false,
-          profileComplete: row.profile_complete ?? row.profileComplete ?? false,
-          cardAdded: row.card_added ?? row.cardAdded ?? false,
-          balance: row.balance || "0",
-          advertisingWallet: row.advertising_wallet || row.advertisingWallet || "0",
-          coins: row.coins || 0,
-          referralCode: row.referral_code || row.referralCode,
-          country: row.country || "NG",
-          phone: row.phone,
-          kycStatus: row.kyc_status || row.kycStatus || "none",
-          isAdmin: Boolean(row.is_admin ?? row.isAdmin),
-          signupMethod: row.signup_method || row.signupMethod || "goldmailer",
-          goldmailerId: row.goldmailer_id || row.goldmailerId || resolvedId,
-          goldmailerEmail: row.goldmailer_email || row.goldmailerEmail || resolvedGmEmail,
-          hasGoldmailerAccount: true,
-          nameAgeUpdatedAt: row.name_age_updated_at || row.nameAgeUpdatedAt,
-          createdAt: row.created_at || row.createdAt,
-        };
+        user = mapRawUserRow(uRes.rows[0]);
       }
     } catch (err: any) {
       console.warn("[Goldmailer user lookup warning]:", err?.message);
     }
 
     let bonusCredited = false;
+    let needsAccountType = false;
     if (!user) {
-      // Auto-create user with actual Goldmailer account name and ₦50 welcome bonus
       const bonusUsd = await getGoldmailer50NgnBonusUsd();
       const randomPassword = randomBytes(16).toString("hex");
       const passwordHash = await bcrypt.hash(randomPassword, 12);
@@ -837,54 +951,68 @@ router.post("/auth/goldmailer/callback", async (req, res) => {
         .toLowerCase()
         .replace(/[^a-z0-9]/g, "");
       const generatedUsername = `${cleanName || "user"}_${Math.floor(1000 + Math.random() * 9000)}`;
+      const initialAccountType: "earner" | "advertiser" = explicitAccountType || "earner";
+      needsAccountType = !explicitAccountType;
 
-      const inserted = await db
-        .insert(usersTable)
-        .values({
-          email: resolvedEmail,
-          passwordHash,
-          plainPassword: randomPassword,
-          firstName,
-          lastName,
-          username: generatedUsername,
-          signupMethod: "goldmailer",
-          goldmailerId: resolvedId,
-          goldmailerEmail: resolvedGmEmail,
-          hasGoldmailerAccount: true,
-          isVerified: true,
-          profileComplete: true,
-          balance: bonusUsd.toFixed(2),
-          coins: 500,
-          referralCode,
-        })
-        .returning();
-      user = inserted[0];
+      try {
+        const inserted = await db
+          .insert(usersTable)
+          .values({
+            email: resolvedEmail,
+            passwordHash,
+            plainPassword: randomPassword,
+            firstName,
+            lastName,
+            username: generatedUsername,
+            signupMethod: "goldmailer",
+            goldmailerId: resolvedId,
+            goldmailerEmail: resolvedGmEmail,
+            hasGoldmailerAccount: true,
+            isVerified: true,
+            profileComplete: true,
+            accountType: initialAccountType,
+            onboardingStep: explicitAccountType ? 1 : 0,
+            balance: bonusUsd.toFixed(2),
+            coins: 500,
+            referralCode,
+          })
+          .returning();
+        user = inserted[0];
+      } catch (insertErr: any) {
+        console.warn("[Goldmailer insert warning, retrying after migration]:", insertErr?.message);
+        await ensureUsersSchema();
+        const ins = await pool.query(
+          `INSERT INTO users (email, password_hash, plain_password, first_name, last_name, username, signup_method, goldmailer_id, goldmailer_email, has_goldmailer_account, is_verified, profile_complete, account_type, onboarding_step, balance, coins, referral_code)
+           VALUES ($1, $2, $3, $4, $5, $6, 'goldmailer', $7, $8, true, true, true, $9, $10, $11, 500, $12)
+           RETURNING *`,
+          [resolvedEmail, passwordHash, randomPassword, firstName, lastName, generatedUsername, resolvedId, resolvedGmEmail, initialAccountType, explicitAccountType ? 1 : 0, bonusUsd.toFixed(2), referralCode],
+        );
+        user = mapRawUserRow(ins.rows[0]);
+      }
+
       user.needsUsernameConfirm = true;
       bonusCredited = true;
 
-      // Auto-follow admin on signup
       autoFollowAdmin(user.id).catch(() => {});
 
-      // Welcome inbox notification in user's Goldmailer account
       try {
         await pool.query(
           `INSERT INTO user_inbox (user_id, title, message, type) VALUES ($1, $2, $3, $4)`,
           [
             user.id,
-            "Welcome to TaskNest! +₦50 GoldMailer Bonus",
+            "Welcome to PayGigs! +₦50 GoldMailer Bonus",
             "Your Goldmailer.xyz account has been successfully linked and a ₦50 welcome bonus has been credited to your wallet. All security alerts, verification codes, and notifications will be delivered directly to your Goldmailer account.",
             "goldmailer_welcome"
           ]
         );
       } catch {}
     } else {
-      // User exists -> update and link Goldmailer credentials
       if (!user.username) {
         const cleanName = (firstName || user.firstName || user.email.split("@")[0] || "goldmailer")
           .toLowerCase()
           .replace(/[^a-z0-9]/g, "");
         const generatedUsername = `${cleanName || "user"}_${Math.floor(1000 + Math.random() * 9000)}`;
-        await pool.query(`UPDATE users SET username = $1 WHERE id = $2 AND (username IS NULL OR username = '')`, [generatedUsername, user.id]);
+        await pool.query(`UPDATE users SET username = $1 WHERE id = $2 AND (username IS NULL OR username = '')`, [generatedUsername, user.id]).catch(() => {});
         user.username = generatedUsername;
       }
       autoFollowAdmin(user.id).catch(() => {});
@@ -900,18 +1028,10 @@ router.post("/auth/goldmailer/callback", async (req, res) => {
         ? lastName
         : (isPlaceholderGoldmailerName(user.lastName) ? lastName : user.lastName);
 
-      await db
-        .update(usersTable)
-        .set({
-          signupMethod: "goldmailer",
-          goldmailerId: resolvedId,
-          goldmailerEmail: resolvedGmEmail,
-          hasGoldmailerAccount: true,
-          isVerified: true,
-          firstName: nextFirstName,
-          lastName: nextLastName,
-        })
-        .where(eq(usersTable.id, user.id));
+      await pool.query(
+        `UPDATE users SET signup_method = 'goldmailer', goldmailer_id = $1, goldmailer_email = $2, has_goldmailer_account = true, is_verified = true, first_name = $3, last_name = $4 WHERE id = $5`,
+        [resolvedId, resolvedGmEmail, nextFirstName, nextLastName, user.id],
+      ).catch(() => {});
 
       user.firstName = nextFirstName;
       user.lastName = nextLastName;
@@ -923,9 +1043,14 @@ router.post("/auth/goldmailer/callback", async (req, res) => {
     }
 
     req.session.userId = user.id;
-    req.session.isAdmin = user.isAdmin;
-    const hasDeposited = await checkHasDeposited(user.id);
+    req.session.isAdmin = Boolean(user.isAdmin);
+    req.session.pendingAccountTypeChoice = needsAccountType;
+    await saveSession(req);
+
+    const hasDeposited = await checkHasDeposited(user.id).catch(() => false);
+    const fpMeta = await getFreelancerMeta(user.id);
     const token = "usr_" + Buffer.from(`${user.id}:${Date.now()}`).toString("base64");
+    const cookieOpts = getAuthCookieOptions();
 
     const sessionData = {
       email: user.email,
@@ -935,31 +1060,16 @@ router.post("/auth/goldmailer/callback", async (req, res) => {
       created_at: new Date().toISOString(),
     };
 
-    res.cookie("session", JSON.stringify(sessionData), {
-      path: "/",
-      httpOnly: false,
-      sameSite: "lax",
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
-    res.cookie("token", token, {
-      path: "/",
-      httpOnly: false,
-      sameSite: "lax",
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
-    res.cookie("sb-access-token", token, {
-      path: "/",
-      httpOnly: false,
-      sameSite: "lax",
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
+    res.cookie("session", JSON.stringify(sessionData), cookieOpts);
+    res.cookie("token", token, cookieOpts);
+    res.cookie("sb-access-token", token, cookieOpts);
 
-    console.log("[Goldmailer Auth POST] Session created successfully before response:", {
+    console.log("[Goldmailer Auth POST] Session created successfully:", {
       email: user.email,
       goldmailer_id: resolvedId,
       userId: user.id,
-      firstName: user.firstName,
-      lastName: user.lastName,
+      accountType: user.accountType,
+      needsAccountType,
       bonusCredited,
     });
 
@@ -967,12 +1077,13 @@ router.post("/auth/goldmailer/callback", async (req, res) => {
       success: true,
       message: "Successfully authenticated with Goldmailer.xyz",
       bonusCredited,
+      needsAccountType,
       token,
-      user: buildUserResponse(user, hasDeposited),
+      user: buildUserResponse(user, hasDeposited, fpMeta),
     });
   } catch (err: any) {
     console.error("[Goldmailer OAuth Error]:", err);
-    res.status(500).json({ error: err?.message || "Failed to process Goldmailer authentication" });
+    res.status(500).json({ error: "Failed to process Gold-Mailer authentication. Please try again." });
   }
 });
 
@@ -986,15 +1097,22 @@ router.get("/auth/goldmailer/callback", async (req, res) => {
     const queryFirstName = (req.query.first_name as string) || (req.query.firstName as string) || (req.query.given_name as string) || "";
     const queryLastName = (req.query.last_name as string) || (req.query.lastName as string) || (req.query.family_name as string) || "";
     const queryFullName = (req.query.name as string) || (req.query.full_name as string) || "";
+    const queryAccountType = (req.query.account_type as string) || (req.query.accountType as string) || "";
 
     if (!code && !email && !goldmailerId) {
       console.warn("[Goldmailer Auth GET] No code or account parameters received.");
       return res.redirect("/login?error=no_code");
     }
 
+    const codeRecord = code ? oauthCodesStore.get(code.trim()) : undefined;
+    const explicitAccountType: "earner" | "advertiser" | undefined =
+      queryAccountType === "advertiser" || queryAccountType === "earner"
+        ? queryAccountType
+        : codeRecord?.accountType;
+
     const profile = await resolveGoldmailerOAuthProfile({
       code,
-      email,
+      email: email || codeRecord?.email || "",
       goldmailerId,
       goldmailerEmail,
       firstName: queryFirstName,
@@ -1004,7 +1122,6 @@ router.get("/auth/goldmailer/callback", async (req, res) => {
 
     const { resolvedEmail, resolvedId, resolvedGmEmail, firstName, lastName } = profile;
 
-    // 2. Find or create user in database
     let user: any = null;
     try {
       const uRes = await pool.query(
@@ -1013,7 +1130,6 @@ router.get("/auth/goldmailer/callback", async (req, res) => {
       );
       if (uRes.rows.length > 0) {
         const row = uRes.rows[0];
-        const hadGoldmailerBefore = Boolean(row.has_goldmailer_account ?? row.hasGoldmailerAccount);
         const existingFirst = row.first_name || row.firstName || "";
         const existingLast = row.last_name || row.lastName || "";
         const shouldReplaceName =
@@ -1027,9 +1143,7 @@ router.get("/auth/goldmailer/callback", async (req, res) => {
           : (isPlaceholderGoldmailerName(existingLast) ? lastName : existingLast);
 
         user = {
-          id: row.id,
-          email: row.email,
-          isAdmin: Boolean(row.is_admin ?? row.isAdmin),
+          ...mapRawUserRow(row),
           goldmailerId: row.goldmailer_id || resolvedId,
           signupMethod: "goldmailer",
           firstName: nextFirstName,
@@ -1046,8 +1160,11 @@ router.get("/auth/goldmailer/callback", async (req, res) => {
     }
 
     let isNewUser = false;
+    let needsAccountType = false;
     if (!user) {
       isNewUser = true;
+      needsAccountType = !explicitAccountType;
+      const initialAccountType: "earner" | "advertiser" = explicitAccountType || "earner";
       const bonusUsd = await getGoldmailer50NgnBonusUsd();
       const randomPassword = randomBytes(16).toString("hex");
       const passwordHash = await bcrypt.hash(randomPassword, 12);
@@ -1057,29 +1174,23 @@ router.get("/auth/goldmailer/callback", async (req, res) => {
         .replace(/[^a-z0-9]/g, "");
       const generatedUsername = `${cleanName || "user"}_${Math.floor(1000 + Math.random() * 9000)}`;
 
+      await ensureUsersSchema().catch(() => {});
       try {
         const insertRes = await pool.query(
-          `INSERT INTO users (email, password_hash, plain_password, first_name, last_name, username, signup_method, goldmailer_id, goldmailer_email, has_goldmailer_account, is_verified, profile_complete, balance, coins, referral_code)
-           VALUES ($1, $2, $3, $4, $5, $6, 'goldmailer', $7, $8, true, true, true, $9, 500, $10)
-           RETURNING id, email, is_admin, username`,
-          [resolvedEmail, passwordHash, randomPassword, firstName, lastName, generatedUsername, resolvedId, resolvedGmEmail, bonusUsd, referralCode]
+          `INSERT INTO users (email, password_hash, plain_password, first_name, last_name, username, signup_method, goldmailer_id, goldmailer_email, has_goldmailer_account, is_verified, profile_complete, account_type, onboarding_step, balance, coins, referral_code)
+           VALUES ($1, $2, $3, $4, $5, $6, 'goldmailer', $7, $8, true, true, true, $9, $10, $11, 500, $12)
+           RETURNING *`,
+          [resolvedEmail, passwordHash, randomPassword, firstName, lastName, generatedUsername, resolvedId, resolvedGmEmail, initialAccountType, explicitAccountType ? 1 : 0, bonusUsd.toFixed(2), referralCode]
         );
         if (insertRes.rows.length > 0) {
-          const row = insertRes.rows[0];
-          user = {
-            id: row.id,
-            email: row.email,
-            isAdmin: Boolean(row.is_admin),
-            goldmailerId: resolvedId,
-            username: row.username,
-          };
+          user = mapRawUserRow(insertRes.rows[0]);
           autoFollowAdmin(user.id).catch(() => {});
           try {
             await pool.query(
               `INSERT INTO user_inbox (user_id, title, message, type) VALUES ($1, $2, $3, $4)`,
               [
                 user.id,
-                "Welcome to TaskNest! +₦50 GoldMailer Bonus",
+                "Welcome to PayGigs! +₦50 GoldMailer Bonus",
                 "Your Goldmailer.xyz account has been successfully linked and a ₦50 welcome bonus has been credited to your wallet. All security alerts, verification codes, and notifications will be delivered directly to your Goldmailer account.",
                 "goldmailer_welcome"
               ]
@@ -1087,24 +1198,21 @@ router.get("/auth/goldmailer/callback", async (req, res) => {
           } catch {}
         }
       } catch (err: any) {
-        console.warn("[Goldmailer user insert warning]:", err?.message);
-        user = {
-          id: Date.now(),
-          email: resolvedEmail,
-          isAdmin: false,
-          goldmailerId: resolvedId,
-        };
+        console.error("[Goldmailer user insert error]:", err?.message);
+        return res.redirect("/login?error=goldmailer_signup_failed");
       }
     } else {
       autoFollowAdmin(user.id).catch(() => {});
     }
 
-    // 3. Set Session
     if (req.session) {
       req.session.userId = user.id;
-      req.session.isAdmin = user.isAdmin;
+      req.session.isAdmin = Boolean(user.isAdmin);
+      req.session.pendingAccountTypeChoice = needsAccountType;
+      await saveSession(req);
     }
     const token = "usr_" + Buffer.from(`${user.id}:${Date.now()}`).toString("base64");
+    const cookieOpts = getAuthCookieOptions();
     const sessionData = {
       email: user.email,
       goldmailer_id: resolvedId,
@@ -1113,40 +1221,29 @@ router.get("/auth/goldmailer/callback", async (req, res) => {
       created_at: new Date().toISOString(),
     };
 
-    res.cookie("session", JSON.stringify(sessionData), {
-      path: "/",
-      httpOnly: false,
-      sameSite: "lax",
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
-    res.cookie("token", token, {
-      path: "/",
-      httpOnly: false,
-      sameSite: "lax",
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
-    res.cookie("sb-access-token", token, {
-      path: "/",
-      httpOnly: false,
-      sameSite: "lax",
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
+    res.cookie("session", JSON.stringify(sessionData), cookieOpts);
+    res.cookie("token", token, cookieOpts);
+    res.cookie("sb-access-token", token, cookieOpts);
 
-    // 4. Log session creation before redirect
     console.log("[Goldmailer Auth GET] Session created successfully before redirect:", {
       email: user.email,
       goldmailer_id: resolvedId,
       userId: user.id,
-      firstName,
-      lastName,
+      accountType: user.accountType,
       isNewUser,
+      needsAccountType,
     });
 
-    // 5. Redirect to confirm-username if newly registered, else dashboard
-    return res.redirect(isNewUser ? "/confirm-username" : "/dashboard");
+    if (needsAccountType) {
+      return res.redirect("/auth/goldmailer/callback?choose_account_type=1");
+    }
+    if (isNewUser) {
+      return res.redirect("/confirm-username");
+    }
+    return res.redirect(user.accountType === "advertiser" ? "/advertiser-dashboard" : "/earner-dashboard");
   } catch (err: any) {
     console.error("[Goldmailer Auth GET Error]:", err);
-    return res.redirect("/dashboard");
+    return res.redirect("/login?error=goldmailer_auth_failed");
   }
 });
 
@@ -1218,22 +1315,92 @@ router.post("/auth/reset-password", async (req, res) => {
   res.json({ message: "Password reset successfully. You can now log in." });
 });
 
+// POST /auth/choose-account-type — One-time Earner or Advertiser choice after Gold-Mailer login
+router.post("/auth/choose-account-type", requireAuth, async (req, res) => {
+  try {
+    const accountType = req.body?.accountType === "advertiser" ? "advertiser" : req.body?.accountType === "earner" ? "earner" : null;
+    if (!accountType) {
+      res.status(400).json({ error: "Please choose either Earner or Advertiser." });
+      return;
+    }
+    const userId = req.session.userId!;
+    const currentRes = await pool.query("SELECT * FROM users WHERE id = $1 LIMIT 1", [userId]);
+    if (currentRes.rows.length === 0) {
+      res.status(404).json({ error: "Account not found." });
+      return;
+    }
+    const currentRow = currentRes.rows[0];
+    const canChooseOnce =
+      Boolean(req.session.pendingAccountTypeChoice) ||
+      !Boolean(currentRow.profile_complete) ||
+      (String(currentRow.signup_method || "") === "goldmailer" && Number(currentRow.onboarding_step ?? 0) === 0);
+
+    if (!canChooseOnce) {
+      res.status(403).json({ error: "Account type has already been selected for this account." });
+      return;
+    }
+
+    const updated = await pool.query(
+      "UPDATE users SET account_type = $1, onboarding_step = GREATEST(COALESCE(onboarding_step, 0), 1) WHERE id = $2 RETURNING *",
+      [accountType, userId],
+    );
+    req.session.pendingAccountTypeChoice = false;
+    await saveSession(req);
+    const user = mapRawUserRow(updated.rows[0] || { ...currentRow, account_type: accountType, onboarding_step: 1 });
+    const hasDeposited = await checkHasDeposited(user.id).catch(() => false);
+    const fpMeta = await getFreelancerMeta(user.id);
+    res.json({ success: true, user: buildUserResponse(user, hasDeposited, fpMeta) });
+  } catch (err: any) {
+    console.error("[Choose Account Type Error]:", err?.message || err);
+    res.status(500).json({ error: "Failed to save account type. Please try again." });
+  }
+});
+
 // POST /auth/logout
 router.post("/auth/logout", (req, res) => {
-  req.session.destroy(() => {
+  const isProd = process.env.NODE_ENV === "production";
+  const clearOpts = {
+    path: "/",
+    httpOnly: true,
+    secure: isProd,
+    sameSite: (isProd ? "none" : "lax") as "none" | "lax",
+  };
+  const finish = () => {
+    res.clearCookie("connect.sid", clearOpts);
+    res.clearCookie("session", clearOpts);
+    res.clearCookie("token", clearOpts);
+    res.clearCookie("sb-access-token", clearOpts);
+    res.clearCookie("session", { path: "/" });
+    res.clearCookie("token", { path: "/" });
+    res.clearCookie("sb-access-token", { path: "/" });
     res.json({ message: "Logged out successfully" });
-  });
+  };
+  if (req.session && typeof req.session.destroy === "function") {
+    req.session.destroy(() => finish());
+  } else {
+    finish();
+  }
 });
 
 // GET /auth/me
 router.get("/auth/me", requireAuth, async (req, res) => {
-  const users = await db.select().from(usersTable).where(eq(usersTable.id, req.session.userId!)).limit(1);
-  if (users.length === 0) {
+  let user: any = null;
+  try {
+    const users = await db.select().from(usersTable).where(eq(usersTable.id, req.session.userId!)).limit(1);
+    user = users[0] || null;
+  } catch (err: any) {
+    console.warn("[GET /auth/me] Drizzle select failed, falling back to SELECT *:", err?.message);
+    await ensureUsersSchema().catch(() => {});
+    const rawRes = await pool.query("SELECT * FROM users WHERE id = $1 LIMIT 1", [req.session.userId!]);
+    if (rawRes.rows.length > 0) {
+      user = mapRawUserRow(rawRes.rows[0]);
+    }
+  }
+  if (!user) {
     res.status(401).json({ error: "User not found" });
     return;
   }
-  const user = users[0];
-  const hasDeposited = await checkHasDeposited(user.id);
+  const hasDeposited = await checkHasDeposited(user.id).catch(() => false);
   const fpMeta = await getFreelancerMeta(user.id);
   res.json(buildUserResponse(user, hasDeposited, fpMeta));
 });

@@ -109,13 +109,13 @@ export default function PublicTasks() {
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {tasks.map((t) => (
-              <Link key={t.id} href={`/tasks/${t.id}`} className="pg-card p-3.5 transition-all hover:border-primary/50 flex flex-col">
+              <Link key={t.id} href={`/tasks/${t.id}`} className="pg-card p-3 transition-all hover:border-primary/50 flex flex-col">
                 <div className="flex items-center justify-between text-[11px] gap-2">
                   <span className="font-semibold text-primary truncate">{t.platform || t.taskType}</span>
                   <span className="text-muted-foreground tabular-nums shrink-0">{t.workersCompleted}/{t.workersNeeded}</span>
                 </div>
-                <h2 className="mt-1.5 text-sm font-bold text-foreground line-clamp-2 flex-1">{t.title}</h2>
-                <div className="mt-3 pt-2.5 border-t border-border flex items-center justify-between text-xs gap-2">
+                <h2 className="mt-1 text-sm font-bold text-foreground line-clamp-2 flex-1">{t.title}</h2>
+                <div className="mt-2 pt-2 border-t border-border flex items-center justify-between text-xs gap-2">
                   <span className="text-muted-foreground truncate">{t.actionType || t.proofType}</span>
                   <span className="inline-flex items-center gap-1 font-extrabold text-primary tabular-nums shrink-0">
                     <DiamondIcon className="h-3.5 w-3.5" />

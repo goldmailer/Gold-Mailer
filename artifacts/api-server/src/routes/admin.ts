@@ -379,7 +379,7 @@ router.post("/admin/transactions/:id/approve", requireAdmin, async (req, res) =>
         title: t.type === "deposit" ? "Deposit Approved!" : "Withdrawal Approved!",
         body:
           t.type === "deposit"
-            ? `Your deposit of $${txAmount.toFixed(2)} has been credited to your TaskNest wallet.`
+            ? `Your deposit of $${txAmount.toFixed(2)} has been credited to your PayGigs wallet.`
             : `Your withdrawal of $${txNet.toFixed(2)} has been approved and processed.`,
         url: "/transactions",
         category: "account",
@@ -387,6 +387,20 @@ router.post("/admin/transactions/:id/approve", requireAdmin, async (req, res) =>
       })
     )
     .catch(() => {});
+
+  if (t.type === "deposit" || t.type === "withdrawal") {
+    pool.query(`SELECT email FROM users WHERE id = $1 LIMIT 1`, [t.user_id])
+      .then((uRes) => {
+        const email = uRes.rows[0]?.email;
+        if (!email) return;
+        return import("../lib/email").then(({ sendDepositCompletedEmail, sendWithdrawalPaidEmail }) =>
+          t.type === "deposit"
+            ? sendDepositCompletedEmail(email, txAmount, t.transaction_id || String(t.id))
+            : sendWithdrawalPaidEmail(email, txNet, t.transaction_id || String(t.id)),
+        );
+      })
+      .catch(() => {});
+  }
 
   
   res.json({
@@ -1229,6 +1243,19 @@ router.post("/admin/approve-payout/:id", requireAdmin, async (req, res) => {
         ? String(row.notes)
         : `User payout: $${userAmount.toFixed(2)} after ${ratePct}% administrator commission ($${commission.toFixed(2)} fee). [COMMISSION_RATE:${ratePct}%][ADMIN_FEE:${commission.toFixed(2)}]`;
     await pool.query(`UPDATE transactions SET status = 'approved', notes = $1 WHERE id = $2`, [approvedNote, id]);
+    if (row.type === "deposit" || row.type === "withdrawal") {
+      pool.query(`SELECT email FROM users WHERE id = $1 LIMIT 1`, [row.user_id])
+        .then((uRes) => {
+          const email = uRes.rows[0]?.email;
+          if (!email) return;
+          return import("../lib/email").then(({ sendDepositCompletedEmail, sendWithdrawalPaidEmail }) =>
+            row.type === "deposit"
+              ? sendDepositCompletedEmail(email, userAmount, row.transaction_id || String(id))
+              : sendWithdrawalPaidEmail(email, userAmount, row.transaction_id || String(id)),
+          );
+        })
+        .catch(() => {});
+    }
     res.json({ success: true, amount: userAmount });
     return;
   }

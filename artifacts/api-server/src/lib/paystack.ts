@@ -340,6 +340,15 @@ export async function settlePaystackDeposit(reference: string, gatewayData?: any
     }
 
     await client.query("COMMIT");
+    pool.query(`SELECT email FROM users WHERE id = $1 LIMIT 1`, [ptx.user_id])
+      .then((uRes) => {
+        const email = uRes.rows[0]?.email;
+        if (!email) return;
+        return import("./email").then(({ sendDepositCompletedEmail }) =>
+          sendDepositCompletedEmail(email, usdNet, reference),
+        );
+      })
+      .catch(() => {});
     return { settled: true, alreadySettled: false, usdNet, usdGross, usdFee };
   } catch (err) {
     await client.query("ROLLBACK");
@@ -379,6 +388,15 @@ export async function settlePaystackWithdrawalSuccess(reference: string, gateway
       [reference],
     );
     await client.query("COMMIT");
+    pool.query(`SELECT email FROM users WHERE id = $1 LIMIT 1`, [ptx.user_id])
+      .then((uRes) => {
+        const email = uRes.rows[0]?.email;
+        if (!email) return;
+        return import("./email").then(({ sendWithdrawalPaidEmail }) =>
+          sendWithdrawalPaidEmail(email, Number(ptx.usd_net || ptx.usd_gross || 0), reference),
+        );
+      })
+      .catch(() => {});
     return { updated: true };
   } catch (err) {
     await client.query("ROLLBACK");

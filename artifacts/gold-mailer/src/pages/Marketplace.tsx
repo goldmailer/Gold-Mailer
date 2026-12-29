@@ -978,25 +978,24 @@ export default function Marketplace({ feedType: propFeedType }: { feedType?: "ta
                         </div>
 
                         {/* Title */}
-                        <h3
-                          onClick={() => setDetailsTask(task)}
-                          className="text-xs sm:text-sm font-bold text-foreground line-clamp-1 hover:text-primary cursor-pointer transition-colors"
+                        <Link
+                          href={`/tasks/${task.id}`}
+                          className="block text-xs sm:text-sm font-bold text-foreground line-clamp-1 hover:text-primary cursor-pointer transition-colors"
                           title={task.title}
                         >
                           {task.title}
-                        </h3>
+                        </Link>
 
-                        {/* Description: show only 2 lines with "...more" */}
+                        {/* Description: show only 2 lines with "...more" linking to full details */}
                         <p className="mt-1 text-[11px] text-muted-foreground leading-snug line-clamp-2">
                           {task.description}
                           {task.description && task.description.length > 50 && (
-                            <button
-                              type="button"
-                              onClick={() => setDetailsTask(task)}
+                            <Link
+                              href={`/tasks/${task.id}`}
                               className="text-muted-foreground hover:text-primary font-bold ml-1 inline cursor-pointer"
                             >
                               ...more
-                            </button>
+                            </Link>
                           )}
                         </p>
                       </div>

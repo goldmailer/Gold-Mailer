@@ -1,9 +1,15 @@
 import React, { useState, useEffect } from "react";
 import { Link, useLocation } from "wouter";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, Mail } from "lucide-react";
 import { PublicShell } from "@/components/PublicShell";
 import { PayGigsMark } from "@/components/PayGigsLogo";
 import { useAuth } from "@/contexts/AuthContext";
+
+const QUERY_ERRORS: Record<string, string> = {
+  no_code: "No authorization code was received from Gold-Mailer. Please try again.",
+  goldmailer_auth_failed: "Gold-Mailer sign in failed. Please try again.",
+  goldmailer_signup_failed: "Could not create your account via Gold-Mailer. Please try again.",
+};
 
 export default function Login() {
   const { user, login } = useAuth();
@@ -12,13 +18,22 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(() => {
+    if (typeof window === "undefined") return "";
+    const errParam = new URLSearchParams(window.location.search).get("error") || "";
+    return QUERY_ERRORS[errParam] || "";
+  });
 
   useEffect(() => {
     if (user) {
-      setLocation(user.accountType === "advertiser" ? "/advertiser-dashboard" : "/earner-dashboard");
+      setLocation(user.accountType === "advertiser" ? "/advertiser-dashboard" : "/earner-dashboard", { replace: true });
     }
   }, [user, setLocation]);
+
+  const handleGoldmailerLogin = () => {
+    const redirectUri = `${window.location.origin}/auth/goldmailer/callback`;
+    window.location.href = `/auth/goldmailer/authorize?redirect_uri=${encodeURIComponent(redirectUri)}&state=login`;
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -36,16 +51,9 @@ export default function Login() {
         setError(data?.error || "Invalid email or password.");
         return;
       }
-      if (data.token) {
-        localStorage.setItem("token", data.token);
-      }
       if (data.user) {
-        login(data.user);
-        if (!data.user.profileComplete) {
-          setLocation("/setup-profile");
-        } else {
-          setLocation(data.user.accountType === "advertiser" ? "/advertiser-dashboard" : "/earner-dashboard");
-        }
+        login(data.user, data.token);
+        setLocation(data.user.accountType === "advertiser" ? "/advertiser-dashboard" : "/earner-dashboard", { replace: true });
       }
     } catch {
       setError("Network error. Please try again.");
@@ -69,6 +77,22 @@ export default function Login() {
               {error}
             </div>
           )}
+
+          <button
+            type="button"
+            onClick={handleGoldmailerLogin}
+            className="mb-4 flex w-full items-center justify-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-sm font-bold text-amber-500 transition-colors hover:bg-amber-500/20"
+            data-testid="button-goldmailer-login"
+          >
+            <Mail className="h-4 w-4" />
+            Continue with Gold-Mailer
+          </button>
+
+          <div className="relative mb-4 flex items-center">
+            <div className="flex-1 border-t border-border" />
+            <span className="px-3 text-[11px] font-medium text-muted-foreground">or sign in with email</span>
+            <div className="flex-1 border-t border-border" />
+          </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
