@@ -2,15 +2,14 @@
   RewriteEngine On
   RewriteBase /
 
-  # Explicitly route /admin and /admin-login to index.php SPA
-  RewriteRule ^admin(/.*)?$ index.php [L,QSA]
-  RewriteRule ^admin-login(/.*)?$ index.php [L,QSA]
-
-  # Allow existing files and folders (static js, css, images, favicon)
-  RewriteCond %{REQUEST_FILENAME} -f
+  # Serve existing files and folders directly (assets, robots.txt, sitemap.xml, google*.html)
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d
   RewriteRule ^ - [L]
 
-  # Route all other SPA routes to index.php
-  RewriteCond %{REQUEST_FILENAME} !-f
-  RewriteRule . index.php [L]
+  # Do not rewrite API paths to index.html
+  RewriteRule ^api(/.*)?$ - [L]
+
+  # Route all other SPA routes to index.html
+  RewriteRule . /index.html [L]
 </IfModule>

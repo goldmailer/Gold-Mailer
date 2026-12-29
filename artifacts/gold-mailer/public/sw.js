@@ -1,6 +1,19 @@
-self.options = {
-    "domain": "5gvci.com",
-    "zoneId": 11894953
-}
-self.lary = ""
-importScripts('https://5gvci.com/act/files/service-worker.min.js?r=sw')
+self.addEventListener("install", () => {
+  self.skipWaiting();
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    self.registration
+      .unregister()
+      .then(() => self.clients.matchAll({ type: "window" }))
+      .then((clients) => {
+        clients.forEach((client) => {
+          if ("navigate" in client) {
+            client.navigate(client.url);
+          }
+        });
+      })
+      .catch(() => {}),
+  );
+});

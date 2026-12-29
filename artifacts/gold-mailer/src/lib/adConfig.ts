@@ -34,17 +34,57 @@ export function isAdminPath(pathOrUrl?: string): boolean {
 }
 
 /**
- * Returns true if the page is one of the 4 pages where ALL ads and popunders are completely blocked:
- * 1. Survey page
- * 2. Tasks page
- * 3. Link Social Account page
- * 4. Complete Survey page
- * (Also excludes /admin pages for platform safety)
+ * Returns true when running inside a search engine crawler / preview bot.
+ */
+export function isSearchCrawler(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent || "";
+  return /bot|crawl|spider|slurp|googlebot|bingbot|yandex|baiduspider|duckduckbot|facebookexternalhit|twitterbot|linkedinbot|whatsapp|telegrambot|lighthouse|pagespeed|headlesschrome/i.test(
+    ua
+  );
+}
+
+const PUBLIC_SEO_EXACT_PATHS = new Set([
+  "/",
+  "/freelancers",
+  "/jobs",
+  "/tasks",
+  "/advertise",
+  "/hire-workers",
+  "/post-jobs",
+  "/about",
+  "/support",
+  "/support-center",
+  "/terms",
+  "/privacy",
+  "/register",
+  "/signup",
+  "/login",
+]);
+
+/**
+ * Returns true for core public SEO landing, legal, and auth pages where intrusive
+ * popunders/interstitials harm search engine indexing and Core Web Vitals.
+ */
+export function isPublicSeoPage(pathOrUrl?: string): boolean {
+  const raw = normalizePath(pathOrUrl).split("?")[0].split("#")[0];
+  const clean = raw.replace(/\/+$/, "") || "/";
+  if (PUBLIC_SEO_EXACT_PATHS.has(clean)) return true;
+  if (/^\/(freelancers|jobs|tasks)\/[^/]+$/.test(clean)) return true;
+  return false;
+}
+
+/**
+ * Returns true if the page is one where ALL ads and popunders are completely blocked:
+ * - Search engine crawlers
+ * - Core public SEO landing pages (prevents Google intrusive-interstitial / deceptive-ad penalties)
+ * - Admin pages
+ * - Survey page, Tasks page, Link Social Account page, Complete Survey page
  */
 export function isAdBlockedPage(pathOrUrl?: string): boolean {
   const p = normalizePath(pathOrUrl);
 
-  if (isAdminPath(p)) {
+  if (isSearchCrawler() || isPublicSeoPage(p) || isAdminPath(p)) {
     return true;
   }
 

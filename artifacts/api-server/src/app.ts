@@ -810,36 +810,148 @@ for (const pvDir of promoVideosCandidates) {
   }
 }
 
-// Direct GET & POST handlers for /index.html for direct frontend reading and writing
+// Redirect /index.html to / to avoid duplicate-content URLs in search engines
 app.get("/index.html", (_req, res) => {
-  const p = path.resolve(process.cwd(), "artifacts/gold-mailer/dist/public/index.html");
-  if (fs.existsSync(p)) {
-    return res.sendFile(p);
-  }
-  const p2 = path.resolve(process.cwd(), "artifacts/gold-mailer/index.html");
-  if (fs.existsSync(p2)) {
-    return res.sendFile(p2);
-  }
-  res.sendFile(path.resolve(process.cwd(), "index.html"));
+  res.redirect(301, "/");
 });
 
-app.post("/index.html", (req, res) => {
-  const content = typeof req.body === "string" ? req.body : req.body?.html || req.body?.content;
-  if (content && typeof content === "string") {
-    const paths = [
-      path.resolve(process.cwd(), "artifacts/gold-mailer/dist/public/index.html"),
-      path.resolve(process.cwd(), "artifacts/gold-mailer/index.html"),
-      path.resolve(process.cwd(), "index.html"),
-    ];
-    for (const p of paths) {
-      try {
-        fs.writeFileSync(p, content, "utf-8");
-      } catch (e) {}
+// Helper: escape text for safe injection into HTML text/attribute contexts
+function escapeHtml(value: string): string {
+  return String(value || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+// Helper: escape text for safe injection into XML elements
+function escapeXml(value: string): string {
+  return String(value || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+// Helper: safely serialize JSON-LD without closing script tags
+function safeJsonLd(data: Record<string, any>): string {
+  return JSON.stringify(data).replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
+}
+
+function truncateSeo(text: string, maxLen = 158): string {
+  const clean = String(text || "").replace(/\s+/g, " ").trim();
+  if (clean.length <= maxLen) return clean;
+  return `${clean.slice(0, maxLen - 1).trimEnd()}…`;
+}
+
+// Explicit robots.txt route so crawlers always get 200 text/plain
+app.get("/robots.txt", (_req, res) => {
+  res.setHeader("Cache-Control", "public, max-age=3600");
+  res
+    .type("text/plain; charset=utf-8")
+    .send(
+      [
+        "User-agent: *",
+        "Allow: /",
+        "Disallow: /admin",
+        "Disallow: /api/",
+        "",
+        "Sitemap: https://paygigs.online/sitemap.xml",
+        "",
+      ].join("\n"),
+    );
+});
+
+// Dynamic sitemap.xml including core public pages + live freelancers, open jobs, and active tasks
+app.get("/sitemap.xml", async (_req, res) => {
+  const today = new Date().toISOString().slice(0, 10);
+  const baseUrl = "https://paygigs.online";
+  const urls: Array<{ loc: string; lastmod: string; changefreq: string; priority: string }> = [
+    { loc: `${baseUrl}/`, lastmod: today, changefreq: "daily", priority: "1.0" },
+    { loc: `${baseUrl}/freelancers`, lastmod: today, changefreq: "daily", priority: "0.9" },
+    { loc: `${baseUrl}/jobs`, lastmod: today, changefreq: "daily", priority: "0.9" },
+    { loc: `${baseUrl}/tasks`, lastmod: today, changefreq: "daily", priority: "0.9" },
+    { loc: `${baseUrl}/advertise`, lastmod: today, changefreq: "weekly", priority: "0.8" },
+    { loc: `${baseUrl}/register`, lastmod: today, changefreq: "monthly", priority: "0.7" },
+    { loc: `${baseUrl}/support`, lastmod: today, changefreq: "monthly", priority: "0.6" },
+    { loc: `${baseUrl}/about`, lastmod: today, changefreq: "monthly", priority: "0.6" },
+    { loc: `${baseUrl}/terms`, lastmod: today, changefreq: "yearly", priority: "0.3" },
+    { loc: `${baseUrl}/privacy`, lastmod: today, changefreq: "yearly", priority: "0.3" },
+  ];
+
+  const toDate = (val: any): string => {
+    try {
+      if (!val) return today;
+      const d = new Date(val);
+      return Number.isNaN(d.getTime()) ? today : d.toISOString().slice(0, 10);
+    } catch {
+      return today;
     }
-    res.json({ success: true, message: "index.html updated successfully" });
-    return;
+  };
+
+  try {
+    const fpRes = await pool.query(
+      `SELECT slug, updated_at FROM freelancer_profiles WHERE is_active = true AND slug IS NOT NULL AND slug <> '' ORDER BY updated_at DESC LIMIT 2000`,
+    );
+    for (const row of fpRes.rows) {
+      urls.push({
+        loc: `${baseUrl}/freelancers/${encodeURIComponent(String(row.slug))}`,
+        lastmod: toDate(row.updated_at),
+        changefreq: "weekly",
+        priority: "0.8",
+      });
+    }
+  } catch (err) {
+    logger.warn({ err }, "Sitemap freelancer_profiles query skipped");
   }
-  res.status(400).json({ error: "Missing html content" });
+
+  try {
+    const jobsRes = await pool.query(
+      `SELECT id, updated_at FROM freelance_jobs WHERE status = 'open' ORDER BY updated_at DESC LIMIT 2000`,
+    );
+    for (const row of jobsRes.rows) {
+      urls.push({
+        loc: `${baseUrl}/jobs/${encodeURIComponent(String(row.id))}`,
+        lastmod: toDate(row.updated_at),
+        changefreq: "weekly",
+        priority: "0.8",
+      });
+    }
+  } catch (err) {
+    logger.warn({ err }, "Sitemap freelance_jobs query skipped");
+  }
+
+  try {
+    const tasksRes = await pool.query(
+      `SELECT id, created_at FROM marketplace_tasks WHERE status IN ('approved', 'active') AND COALESCE(workers_completed, 0) < workers_needed ORDER BY created_at DESC LIMIT 2000`,
+    );
+    for (const row of tasksRes.rows) {
+      urls.push({
+        loc: `${baseUrl}/tasks/${encodeURIComponent(String(row.id))}`,
+        lastmod: toDate(row.created_at),
+        changefreq: "daily",
+        priority: "0.7",
+      });
+    }
+  } catch (err) {
+    logger.warn({ err }, "Sitemap marketplace_tasks query skipped");
+  }
+
+  const xml = [
+    `<?xml version="1.0" encoding="UTF-8"?>`,
+    `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`,
+    ...urls.map(
+      (u) =>
+        `  <url>\n    <loc>${escapeXml(u.loc)}</loc>\n    <lastmod>${escapeXml(u.lastmod)}</lastmod>\n    <changefreq>${u.changefreq}</changefreq>\n    <priority>${u.priority}</priority>\n  </url>`,
+    ),
+    `</urlset>`,
+    ``,
+  ].join("\n");
+
+  res.setHeader("Cache-Control", "public, max-age=1800");
+  res.type("application/xml; charset=utf-8").send(xml);
 });
 
 // Serve the compiled React frontend in production.
@@ -848,11 +960,21 @@ app.post("/index.html", (req, res) => {
 const __serverDir = path.dirname(fileURLToPath(import.meta.url));
 const frontendDistPath = path.resolve(__serverDir, "../../gold-mailer/dist/public");
 
-const ROUTE_HEAD_SEO: Record<string, { title: string; description: string; canonicalPath: string }> = {
+interface RouteHeadSeo {
+  title: string;
+  description: string;
+  canonicalPath: string;
+  robots?: string;
+  ogType?: string;
+  ogImage?: string;
+  jsonLd?: Record<string, any>;
+}
+
+const ROUTE_HEAD_SEO: Record<string, RouteHeadSeo> = {
   "/": {
-    title: "PayGigs – Freelancing, Hire Freelancers, Post Jobs &amp; Earn from Tasks",
+    title: "PayGigs – Hire Freelancers, Post Jobs & Earn from Tasks",
     description:
-      "PayGigs is the freelancing marketplace where clients hire freelancers online, post jobs and social media tasks, and earners earn money online completing tasks.",
+      "PayGigs is a global freelancing marketplace where clients hire freelancers online, post jobs and social media tasks, and earners earn money completing tasks.",
     canonicalPath: "/",
   },
   "/freelancers": {
@@ -873,103 +995,500 @@ const ROUTE_HEAD_SEO: Record<string, { title: string; description: string; canon
       "Complete real social media tasks on PayGigs including follows, likes, comments, shares, and subscriptions to earn Diamonds convertible to your local currency.",
     canonicalPath: "/tasks",
   },
+  "/advertise": {
+    title: "Post a Job or Social Media Task | PayGigs",
+    description:
+      "Hire freelancers online or post social media tasks and micro-jobs to reach real workers worldwide on PayGigs.",
+    canonicalPath: "/advertise",
+  },
+  "/hire-workers": {
+    title: "Hire Freelancers Online | PayGigs",
+    description:
+      "Hire verified freelancers and task workers worldwide on PayGigs.",
+    canonicalPath: "/freelancers",
+  },
+  "/post-jobs": {
+    title: "Post a Job or Social Media Task | PayGigs",
+    description:
+      "Post freelance jobs and social media tasks with clear budgets and timelines on PayGigs.",
+    canonicalPath: "/advertise",
+  },
   "/register": {
     title: "Create Your PayGigs Account – Hire or Earn",
     description:
       "Join PayGigs as an Advertiser / Hire account to post jobs and tasks, or as an Earner account to complete online gigs and social media tasks.",
     canonicalPath: "/register",
   },
-  "/login": {
-    title: "Sign In to PayGigs",
-    description: "Access your PayGigs Advertiser or Earner dashboard, freelancer profile, wallet, and active orders.",
-    canonicalPath: "/login",
+  "/signup": {
+    title: "Create Your PayGigs Account – Hire or Earn",
+    description:
+      "Join PayGigs as an Advertiser / Hire account to post jobs and tasks, or as an Earner account to complete online gigs and social media tasks.",
+    canonicalPath: "/register",
   },
   "/support": {
     title: "PayGigs Support Center | partner@paygigs.online",
-    description: "Contact the PayGigs support team at partner@paygigs.online for help with hiring, tasks, withdrawals, deposits, or account setup.",
+    description:
+      "Contact the PayGigs support team at partner@paygigs.online for help with hiring, tasks, withdrawals, deposits, or account setup.",
+    canonicalPath: "/support",
+  },
+  "/support-center": {
+    title: "PayGigs Support Center | partner@paygigs.online",
+    description:
+      "Contact the PayGigs support team at partner@paygigs.online for help with hiring, tasks, withdrawals, deposits, or account setup.",
     canonicalPath: "/support",
   },
   "/about": {
-    title: "About PayGigs – Freelancing &amp; Online Gigs Marketplace",
-    description: "Learn how PayGigs connects clients, freelancers, advertisers, and earners worldwide with transparent workflows and real payouts.",
+    title: "About PayGigs – Freelancing & Online Gigs Marketplace",
+    description:
+      "Learn how PayGigs connects clients, freelancers, advertisers, and earners worldwide with transparent workflows and real payouts.",
     canonicalPath: "/about",
   },
   "/terms": {
     title: "Terms of Service | PayGigs",
-    description: "Read the Terms of Service governing PayGigs accounts, freelancing contracts, social tasks, and payments.",
+    description:
+      "Read the Terms of Service governing PayGigs accounts, freelancing contracts, social tasks, and payments.",
     canonicalPath: "/terms",
   },
   "/privacy": {
     title: "Privacy Policy | PayGigs",
-    description: "Learn how PayGigs protects your account information and personal data.",
+    description:
+      "Learn how PayGigs protects your account information and personal data.",
     canonicalPath: "/privacy",
   },
 };
 
+// Known private/auth/app SPA paths: return 200 for users, but mark noindex so Google never indexes thin/login screens
+const PRIVATE_APP_EXACT_ROUTES = new Set([
+  "/login",
+  "/auth",
+  "/verify-email",
+  "/forgot-password",
+  "/reset-password",
+  "/setup-profile",
+  "/confirm-username",
+  "/dashboard",
+  "/earner-dashboard",
+  "/advertiser-dashboard",
+  "/discover",
+  "/surveys",
+  "/bitlabs",
+  "/deposit",
+  "/withdraw",
+  "/transactions",
+  "/wallet",
+  "/reviews",
+  "/messages",
+  "/settings",
+  "/referrals",
+  "/exchange",
+  "/crypto",
+  "/followers",
+  "/following",
+  "/freelancer/setup",
+  "/register-freelancer",
+  "/post-job",
+  "/my-jobs",
+  "/marketplace",
+  "/microjobs",
+  "/post-task",
+  "/post-microjob",
+  "/my-tasks",
+  "/analysis",
+  "/submissions",
+  "/inbox",
+  "/ebook",
+  "/unsubscribe",
+  "/admin-login",
+  "/admin",
+]);
+
+const PRIVATE_APP_PREFIXES = [
+  "/auth/",
+  "/oauth/",
+  "/profile",
+  "/u/",
+  "/social",
+  "/my-social",
+  "/mysocial",
+  "/user/socials",
+  "/account/socials",
+  "/onboarding",
+  "/dashboard/",
+  "/app/withdraw",
+  "/admin/",
+];
+
+function isPrivateAppRoute(cleanPath: string): boolean {
+  if (PRIVATE_APP_EXACT_ROUTES.has(cleanPath)) return true;
+  if (PRIVATE_APP_PREFIXES.some((prefix) => cleanPath === prefix || cleanPath.startsWith(prefix))) {
+    return true;
+  }
+  if (/^\/profile\/[^/]+\/(followers|following)$/.test(cleanPath)) return true;
+  return false;
+}
+
+function injectHeadSeo(rawHtml: string, seo: RouteHeadSeo, includeCanonical = true): string {
+  const safeTitle = escapeHtml(seo.title);
+  const safeDesc = escapeHtml(seo.description);
+  const robots = seo.robots || "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1";
+  const canonicalUrl = `https://paygigs.online${seo.canonicalPath}`;
+  const ogImageUrl = seo.ogImage || "https://paygigs.online/opengraph.jpg";
+  const ogType = seo.ogType || "website";
+
+  let html = rawHtml
+    .replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`)
+    .replace(
+      /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="description" content="${safeDesc}" />`,
+    )
+    .replace(
+      /<meta\s+name="robots"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="robots" content="${escapeHtml(robots)}" />`,
+    )
+    .replace(
+      /<meta\s+property="og:type"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:type" content="${escapeHtml(ogType)}" />`,
+    )
+    .replace(
+      /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:url" content="${escapeHtml(canonicalUrl)}" />`,
+    )
+    .replace(
+      /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:title" content="${safeTitle}" />`,
+    )
+    .replace(
+      /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:description" content="${safeDesc}" />`,
+    )
+    .replace(
+      /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:image" content="${escapeHtml(ogImageUrl)}" />`,
+    )
+    .replace(
+      /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="twitter:title" content="${safeTitle}" />`,
+    )
+    .replace(
+      /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="twitter:description" content="${safeDesc}" />`,
+    )
+    .replace(
+      /<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="twitter:image" content="${escapeHtml(ogImageUrl)}" />`,
+    );
+
+  if (includeCanonical) {
+    html = html.replace(
+      /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i,
+      `<link rel="canonical" href="${escapeHtml(canonicalUrl)}" />`,
+    );
+  } else {
+    html = html.replace(/<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>\s*/i, "");
+  }
+
+  if (seo.jsonLd) {
+    const ldScript = `<script type="application/ld+json">${safeJsonLd(seo.jsonLd)}</script>`;
+    html = html.replace("</head>", `  ${ldScript}\n  </head>`);
+  }
+
+  return html;
+}
+
 if (fs.existsSync(frontendDistPath)) {
-  app.use(express.static(frontendDistPath, {
-    setHeaders: (res, filePath) => {
-      // Never cache index.html so code updates are loaded instantly
-      if (filePath.endsWith("index.html")) {
-        res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-        res.setHeader("Pragma", "no-cache");
-        res.setHeader("Expires", "0");
-      }
-    }
-  }));
-  // SPA fallback: send index.html with route-matched SEO tags for any non-API route
-  app.get("/*path", (req, res) => {
-    res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-    res.setHeader("Pragma", "no-cache");
-    res.setHeader("Expires", "0");
+  app.use(
+    express.static(frontendDistPath, {
+      index: false,
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith("index.html")) {
+          res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
+        } else if (filePath.endsWith("robots.txt") || filePath.endsWith("sitemap.xml")) {
+          res.setHeader("Cache-Control", "public, max-age=1800");
+        }
+      },
+    }),
+  );
+
+  // SPA fallback: inject server-side SEO tags, mark private routes noindex, and return real HTTP 404 for unknown routes
+  app.get("/*path", async (req, res) => {
     const indexPath = path.join(frontendDistPath, "index.html");
     const cleanPath = (req.path || "/").replace(/\/+$/, "") || "/";
-    const routeSeo = ROUTE_HEAD_SEO[cleanPath];
-    if (!routeSeo) {
-      return res.sendFile(indexPath);
+
+    // Never turn missing API/static-asset files into soft-404 HTML
+    if (cleanPath.startsWith("/api/") || /\.(js|mjs|css|map|png|jpe?g|gif|svg|ico|webp|woff2?|ttf|json|xml|txt|mp4|webm)$/i.test(cleanPath)) {
+      res.setHeader("X-Robots-Tag", "noindex, nofollow");
+      return res.status(404).type("text/plain").send("Not Found");
     }
-    try {
-      let html = fs.readFileSync(indexPath, "utf-8");
-      const canonicalUrl = `https://paygigs.online${routeSeo.canonicalPath}`;
-      html = html
-        .replace(/<title>[\s\S]*?<\/title>/i, `<title>${routeSeo.title}</title>`)
-        .replace(
-          /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
-          `<meta name="description" content="${routeSeo.description}" />`,
-        )
-        .replace(
-          /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i,
-          `<link rel="canonical" href="${canonicalUrl}" />`,
-        )
-        .replace(
-          /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i,
-          `<meta property="og:url" content="${canonicalUrl}" />`,
-        )
-        .replace(
-          /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i,
-          `<meta property="og:title" content="${routeSeo.title}" />`,
-        )
-        .replace(
-          /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i,
-          `<meta property="og:description" content="${routeSeo.description}" />`,
-        )
-        .replace(
-          /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/i,
-          `<meta name="twitter:title" content="${routeSeo.title}" />`,
-        )
-        .replace(
-          /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/i,
-          `<meta name="twitter:description" content="${routeSeo.description}" />`,
+
+    const readIndex = () => fs.readFileSync(indexPath, "utf-8");
+
+    // 1. Known static public indexable routes
+    const routeSeo = ROUTE_HEAD_SEO[cleanPath];
+    if (routeSeo) {
+      res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
+      try {
+        return res.type("html").send(injectHeadSeo(readIndex(), routeSeo, true));
+      } catch {
+        return res.sendFile(indexPath);
+      }
+    }
+
+    // 2. Dynamic public freelancer profile: /freelancers/:idOrSlug
+    const freelancerMatch = cleanPath.match(/^\/freelancers\/([^/]+)$/);
+    if (freelancerMatch) {
+      const idOrSlug = decodeURIComponent(freelancerMatch[1]);
+      const isNum = /^\d+$/.test(idOrSlug);
+      try {
+        const fpRes = await pool.query(
+          `SELECT fp.slug, fp.display_name, fp.title, fp.bio, fp.category, fp.country, fp.photo_url
+             FROM freelancer_profiles fp
+             WHERE fp.is_active = true AND ${isNum ? "(fp.id = $1 OR fp.user_id = $1)" : "LOWER(fp.slug) = LOWER($1)"}
+             LIMIT 1`,
+          [isNum ? Number(idOrSlug) : idOrSlug],
         );
-      return res.type("html").send(html);
+        if (fpRes.rows.length > 0) {
+          const row = fpRes.rows[0];
+          const displayName = row.display_name || row.slug || "Freelancer";
+          const canonicalPath = `/freelancers/${encodeURIComponent(String(row.slug))}`;
+          const description = truncateSeo(
+            row.bio || `Hire ${displayName}, a ${row.title} (${row.category}) on PayGigs.`,
+          );
+          res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
+          return res.type("html").send(
+            injectHeadSeo(
+              readIndex(),
+              {
+                title: `${displayName} – ${row.title} | PayGigs`,
+                description,
+                canonicalPath,
+                ogType: "profile",
+                ogImage:
+                  row.photo_url && String(row.photo_url).startsWith("http")
+                    ? String(row.photo_url)
+                    : "https://paygigs.online/opengraph.jpg",
+                jsonLd: {
+                  "@context": "https://schema.org",
+                  "@type": "Person",
+                  name: displayName,
+                  jobTitle: row.title,
+                  description,
+                  url: `https://paygigs.online${canonicalPath}`,
+                },
+              },
+              true,
+            ),
+          );
+        }
+      } catch (err) {
+        logger.warn({ err, idOrSlug }, "Dynamic freelancer SEO lookup failed");
+        res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
+        return res.sendFile(indexPath);
+      }
+
+      res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+      res.setHeader("X-Robots-Tag", "noindex, nofollow");
+      try {
+        return res.status(404).type("html").send(
+          injectHeadSeo(
+            readIndex(),
+            {
+              title: "Freelancer Not Found | PayGigs",
+              description: "This freelancer profile does not exist or is no longer active.",
+              canonicalPath: cleanPath,
+              robots: "noindex, nofollow",
+            },
+            false,
+          ),
+        );
+      } catch {
+        return res.status(404).sendFile(indexPath);
+      }
+    }
+
+    // 3. Dynamic public job detail: /jobs/:id
+    const jobMatch = cleanPath.match(/^\/jobs\/(\d+)$/);
+    if (jobMatch) {
+      const jobId = Number(jobMatch[1]);
+      try {
+        const jobRes = await pool.query(
+          `SELECT id, title, description, category, budget, currency, status, created_at
+             FROM freelance_jobs
+             WHERE id = $1
+             LIMIT 1`,
+          [jobId],
+        );
+        if (jobRes.rows.length > 0 && jobRes.rows[0].status === "open") {
+          const row = jobRes.rows[0];
+          const canonicalPath = `/jobs/${row.id}`;
+          const description = truncateSeo(
+            row.description || `Apply for ${row.title} (${row.category}) on PayGigs.`,
+          );
+          res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
+          return res.type("html").send(
+            injectHeadSeo(
+              readIndex(),
+              {
+                title: `${row.title} – Freelance Job | PayGigs`,
+                description,
+                canonicalPath,
+                jsonLd: {
+                  "@context": "https://schema.org",
+                  "@type": "JobPosting",
+                  title: row.title,
+                  description,
+                  datePosted: row.created_at ? new Date(row.created_at).toISOString() : undefined,
+                  employmentType: "CONTRACTOR",
+                  hiringOrganization: {
+                    "@type": "Organization",
+                    name: "PayGigs",
+                    sameAs: "https://paygigs.online",
+                  },
+                  jobLocationType: "TELECOMMUTE",
+                  baseSalary: {
+                    "@type": "MonetaryAmount",
+                    currency: row.currency || "USD",
+                    value: {
+                      "@type": "QuantitativeValue",
+                      value: Number(row.budget || 0),
+                    },
+                  },
+                },
+              },
+              true,
+            ),
+          );
+        }
+      } catch (err) {
+        logger.warn({ err, jobId }, "Dynamic job SEO lookup failed");
+        res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
+        return res.sendFile(indexPath);
+      }
+
+      res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+      res.setHeader("X-Robots-Tag", "noindex, nofollow");
+      try {
+        return res.status(404).type("html").send(
+          injectHeadSeo(
+            readIndex(),
+            {
+              title: "Job Not Found | PayGigs",
+              description: "This freelance job does not exist or is no longer open.",
+              canonicalPath: cleanPath,
+              robots: "noindex, nofollow",
+            },
+            false,
+          ),
+        );
+      } catch {
+        return res.status(404).sendFile(indexPath);
+      }
+    }
+
+    // 4. Dynamic public task detail: /tasks/:id
+    const taskMatch = cleanPath.match(/^\/tasks\/(\d+)$/);
+    if (taskMatch) {
+      const taskId = Number(taskMatch[1]);
+      try {
+        const taskRes = await pool.query(
+          `SELECT id, title, description, task_type, status
+             FROM marketplace_tasks
+             WHERE id = $1
+             LIMIT 1`,
+          [taskId],
+        );
+        if (taskRes.rows.length > 0 && ["approved", "active"].includes(String(taskRes.rows[0].status))) {
+          const row = taskRes.rows[0];
+          const canonicalPath = `/tasks/${row.id}`;
+          const description = truncateSeo(
+            row.description || `Complete ${row.title} (${row.task_type}) on PayGigs to earn Diamonds.`,
+          );
+          res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
+          return res.type("html").send(
+            injectHeadSeo(
+              readIndex(),
+              {
+                title: `${row.title} – Social Task | PayGigs`,
+                description,
+                canonicalPath,
+              },
+              true,
+            ),
+          );
+        }
+      } catch (err) {
+        logger.warn({ err, taskId }, "Dynamic task SEO lookup failed");
+        res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
+        return res.sendFile(indexPath);
+      }
+
+      res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+      res.setHeader("X-Robots-Tag", "noindex, nofollow");
+      try {
+        return res.status(404).type("html").send(
+          injectHeadSeo(
+            readIndex(),
+            {
+              title: "Task Not Found | PayGigs",
+              description: "This task does not exist or is no longer active.",
+              canonicalPath: cleanPath,
+              robots: "noindex, nofollow",
+            },
+            false,
+          ),
+        );
+      } catch {
+        return res.status(404).sendFile(indexPath);
+      }
+    }
+
+    // 5. Known private/auth/dashboard/admin routes: 200 for users, noindex for search engines
+    if (isPrivateAppRoute(cleanPath)) {
+      res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+      res.setHeader("Pragma", "no-cache");
+      res.setHeader("Expires", "0");
+      res.setHeader("X-Robots-Tag", "noindex, follow");
+      try {
+        return res.type("html").send(
+          injectHeadSeo(
+            readIndex(),
+            {
+              title: "PayGigs",
+              description: "Sign in to manage your PayGigs account, dashboard, wallet, and tasks.",
+              canonicalPath: cleanPath,
+              robots: "noindex, follow",
+            },
+            false,
+          ),
+        );
+      } catch {
+        return res.sendFile(indexPath);
+      }
+    }
+
+    // 6. Unknown routes: return genuine HTTP 404 (prevents Google soft-404 indexing failures)
+    res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
+    try {
+      return res.status(404).type("html").send(
+        injectHeadSeo(
+          readIndex(),
+          {
+            title: "Page Not Found | PayGigs",
+            description: "The page you are looking for does not exist on PayGigs.",
+            canonicalPath: cleanPath,
+            robots: "noindex, nofollow",
+          },
+          false,
+        ),
+      );
     } catch {
-      return res.sendFile(indexPath);
+      return res.status(404).sendFile(indexPath);
     }
   });
 } else {
   logger.warn(
     { frontendDistPath },
-    "Frontend build not found — run `npm run build` to generate it"
+    "Frontend build not found — run `npm run build` to generate it",
   );
 }
 

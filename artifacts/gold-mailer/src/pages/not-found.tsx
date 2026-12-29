@@ -9,6 +9,17 @@ export default function NotFound() {
   const [location, setLocation] = useLocation();
 
   useEffect(() => {
+    document.title = "Page Not Found | PayGigs";
+    let robots = document.querySelector('meta[name="robots"]') as HTMLMetaElement | null;
+    if (!robots) {
+      robots = document.createElement("meta");
+      robots.name = "robots";
+      document.head.appendChild(robots);
+    }
+    robots.content = "noindex, nofollow";
+    const canonical = document.querySelector('link[rel="canonical"]');
+    if (canonical) canonical.remove();
+
     const loc = (location || (typeof window !== "undefined" ? window.location.pathname : "")).toLowerCase();
     if (loc.includes("social") || loc.includes("profile")) {
       setLocation("/profile");

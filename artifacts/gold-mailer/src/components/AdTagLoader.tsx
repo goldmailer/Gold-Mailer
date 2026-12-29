@@ -1,4 +1,4 @@
-import { isAdBlockedPage, isPopupBlocked, purgeMonetagElements } from "@/lib/adConfig";
+import { isAdBlockedPage, isPopupBlocked, isSearchCrawler, purgeMonetagElements } from "@/lib/adConfig";
 import { useEffect } from "react";
 import { useLocation } from "wouter";
 
@@ -183,6 +183,7 @@ export function purgeClickjackingOverlays(): void {
 
 export function installMonetagPopupController(): void {
   if (typeof window === "undefined") return;
+  if (isSearchCrawler()) return;
   if (window.__monetagPopupController?.installed) return;
 
   const state: PopupControllerState = {
@@ -639,8 +640,8 @@ export function installMonetagPopupController(): void {
   }, 100);
 }
 
-// Install immediately when module loads on client
-if (typeof window !== "undefined") {
+// Install on client only for non-crawler visitors outside blocked SEO/app pages
+if (typeof window !== "undefined" && !isSearchCrawler() && !isAdBlockedPage(window.location.pathname)) {
   installMonetagPopupController();
 }
 

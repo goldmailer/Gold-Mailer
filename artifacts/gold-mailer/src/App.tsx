@@ -463,11 +463,11 @@ function KeepAliveHeartbeat() {
   return null;
 }
 
-const ROUTE_SEO_META: Record<string, { title: string; description: string; canonicalPath?: string }> = {
+const ROUTE_SEO_META: Record<string, { title: string; description: string; canonicalPath: string }> = {
   "/": {
-    title: "PayGigs – Freelancing, Hire Freelancers, Post Jobs & Earn from Tasks",
+    title: "PayGigs – Hire Freelancers, Post Jobs & Earn from Tasks",
     description:
-      "PayGigs (paygigs.online) is a freelancing marketplace where clients hire freelancers online, post jobs and social media tasks, and earners earn money online completing tasks.",
+      "PayGigs is a global freelancing marketplace where clients hire freelancers online, post jobs and social media tasks, and earners earn money completing tasks.",
     canonicalPath: "/",
   },
   "/freelancers": {
@@ -483,7 +483,7 @@ const ROUTE_SEO_META: Record<string, { title: string; description: string; canon
     canonicalPath: "/jobs",
   },
   "/tasks": {
-    title: "Social Media Tasks – Earn Money Online Completing Tasks | PayGigs",
+    title: "Social Media Tasks – Earn Money Online | PayGigs",
     description:
       "Complete real social media tasks and online gigs on PayGigs to earn Diamonds redeemable in your local currency.",
     canonicalPath: "/tasks",
@@ -491,7 +491,7 @@ const ROUTE_SEO_META: Record<string, { title: string; description: string; canon
   "/advertise": {
     title: "Post a Job or Social Media Task | PayGigs",
     description:
-      "Hire freelancers online or post social media tasks to promote your brand globally on PayGigs.",
+      "Hire freelancers online or post social media tasks and micro-jobs to promote your brand globally on PayGigs.",
     canonicalPath: "/advertise",
   },
   "/hire-workers": {
@@ -501,10 +501,10 @@ const ROUTE_SEO_META: Record<string, { title: string; description: string; canon
     canonicalPath: "/freelancers",
   },
   "/post-jobs": {
-    title: "Post a Job | PayGigs",
+    title: "Post a Job or Social Media Task | PayGigs",
     description:
-      "Post freelance jobs with clear budgets and timelines on PayGigs.",
-    canonicalPath: "/post-job",
+      "Post freelance jobs and social media tasks with clear budgets and timelines on PayGigs.",
+    canonicalPath: "/advertise",
   },
   "/about": {
     title: "About PayGigs – Freelancing & Micro-Tasks Marketplace",
@@ -518,17 +518,23 @@ const ROUTE_SEO_META: Record<string, { title: string; description: string; canon
       "Contact PayGigs support at partner@paygigs.online for help with jobs, tasks, contracts, deposits, and withdrawals.",
     canonicalPath: "/support",
   },
+  "/support-center": {
+    title: "Support Center | PayGigs",
+    description:
+      "Contact PayGigs support at partner@paygigs.online for help with jobs, tasks, contracts, deposits, and withdrawals.",
+    canonicalPath: "/support",
+  },
   "/register": {
     title: "Create Your Free Account | PayGigs",
     description:
       "Join PayGigs as an Advertiser / Hire account or an Earner account. Hire freelancers, post jobs, or earn from tasks.",
     canonicalPath: "/register",
   },
-  "/login": {
-    title: "Sign In | PayGigs",
+  "/signup": {
+    title: "Create Your Free Account | PayGigs",
     description:
-      "Sign in to your PayGigs Advertiser or Earner dashboard at paygigs.online.",
-    canonicalPath: "/login",
+      "Join PayGigs as an Advertiser / Hire account or an Earner account. Hire freelancers, post jobs, or earn from tasks.",
+    canonicalPath: "/register",
   },
   "/terms": {
     title: "Terms of Service | PayGigs",
@@ -552,39 +558,75 @@ function upsertMetaTag(selector: string, attrName: "name" | "property", attrValu
   tag.setAttribute("content", content);
 }
 
+function removeCanonicalTag() {
+  const canonical = document.querySelector('link[rel="canonical"]');
+  if (canonical) canonical.remove();
+}
+
+function setCanonicalTag(url: string) {
+  let canonical = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+  if (!canonical) {
+    canonical = document.createElement("link");
+    canonical.rel = "canonical";
+    document.head.appendChild(canonical);
+  }
+  canonical.href = url;
+}
+
 function RouteSeoManager() {
   const [location] = useLocation();
+  const isFirstRender = useRef(true);
 
   useEffect(() => {
-    const cleanPath = (location || "/").split("?")[0].split("#")[0] || "/";
-    const meta = ROUTE_SEO_META[cleanPath] || {
-      title: "PayGigs – Freelancing, Hire Freelancers & Earn from Tasks",
-      description:
-        "Hire freelancers online, post jobs and social media tasks, or earn money online completing tasks on PayGigs (paygigs.online).",
-      canonicalPath: cleanPath,
-    };
-
-    document.title = meta.title;
+    const rawPath = (location || "/").split("?")[0].split("#")[0] || "/";
+    const cleanPath = rawPath.replace(/\/+$/, "") || "/";
     const canonicalBase = "https://paygigs.online";
-    const canonicalUrl = `${canonicalBase}${meta.canonicalPath || cleanPath}`;
     const ogImageUrl = `${canonicalBase}/opengraph.jpg`;
 
-    upsertMetaTag('meta[name="description"]', "name", "description", meta.description);
-    upsertMetaTag('meta[property="og:title"]', "property", "og:title", meta.title);
-    upsertMetaTag('meta[property="og:description"]', "property", "og:description", meta.description);
-    upsertMetaTag('meta[property="og:url"]', "property", "og:url", canonicalUrl);
-    upsertMetaTag('meta[property="og:image"]', "property", "og:image", ogImageUrl);
-    upsertMetaTag('meta[name="twitter:title"]', "name", "twitter:title", meta.title);
-    upsertMetaTag('meta[name="twitter:description"]', "name", "twitter:description", meta.description);
-    upsertMetaTag('meta[name="twitter:image"]', "name", "twitter:image", ogImageUrl);
-
-    let canonical = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
-    if (!canonical) {
-      canonical = document.createElement("link");
-      canonical.rel = "canonical";
-      document.head.appendChild(canonical);
+    const meta = ROUTE_SEO_META[cleanPath];
+    if (meta) {
+      document.title = meta.title;
+      const canonicalUrl = `${canonicalBase}${meta.canonicalPath}`;
+      upsertMetaTag(
+        'meta[name="robots"]',
+        "name",
+        "robots",
+        "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1",
+      );
+      upsertMetaTag('meta[name="description"]', "name", "description", meta.description);
+      upsertMetaTag('meta[property="og:title"]', "property", "og:title", meta.title);
+      upsertMetaTag('meta[property="og:description"]', "property", "og:description", meta.description);
+      upsertMetaTag('meta[property="og:url"]', "property", "og:url", canonicalUrl);
+      upsertMetaTag('meta[property="og:image"]', "property", "og:image", ogImageUrl);
+      upsertMetaTag('meta[name="twitter:title"]', "name", "twitter:title", meta.title);
+      upsertMetaTag('meta[name="twitter:description"]', "name", "twitter:description", meta.description);
+      upsertMetaTag('meta[name="twitter:image"]', "name", "twitter:image", ogImageUrl);
+      setCanonicalTag(canonicalUrl);
+      isFirstRender.current = false;
+      return;
     }
-    canonical.href = canonicalUrl;
+
+    // Dynamic public detail routes: preserve server-injected title/description/JSON-LD on first load
+    if (/^\/(freelancers|jobs|tasks)\/[^/]+$/.test(cleanPath)) {
+      if (!isFirstRender.current) {
+        const canonicalUrl = `${canonicalBase}${cleanPath}`;
+        upsertMetaTag(
+          'meta[name="robots"]',
+          "name",
+          "robots",
+          "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1",
+        );
+        upsertMetaTag('meta[property="og:url"]', "property", "og:url", canonicalUrl);
+        setCanonicalTag(canonicalUrl);
+      }
+      isFirstRender.current = false;
+      return;
+    }
+
+    // Private/auth/dashboard/admin routes: never index
+    upsertMetaTag('meta[name="robots"]', "name", "robots", "noindex, follow");
+    removeCanonicalTag();
+    isFirstRender.current = false;
   }, [location]);
 
   return null;
