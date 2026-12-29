@@ -68,8 +68,8 @@ export interface EmailSendResult {
   data?: any;
 }
 
-export const SENDER_EMAIL = "noreply@tasknest.name.ng";
-export const SENDER_NAME = "TaskNest";
+export const SENDER_EMAIL = "noreply@paygigs.online";
+export const SENDER_NAME = "PayGigs";
 export const DEFAULT_PROVIDER_ORDER: EmailProvider[] = ["brevo", "resend", "smtp"];
 
 function getUtcToday(): string {

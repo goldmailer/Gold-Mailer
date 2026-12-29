@@ -1,63 +1,53 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://tasknest.name.ng/</loc>
-    <lastmod>2026-12-16</lastmod>
+    <loc>https://paygigs.online/</loc>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://tasknest.name.ng/advertise</loc>
-    <lastmod>2026-12-16</lastmod>
-    <changefreq>weekly</changefreq>
+    <loc>https://paygigs.online/freelancers</loc>
+    <changefreq>daily</changefreq>
     <priority>0.95</priority>
   </url>
   <url>
-    <loc>https://tasknest.name.ng/hire-workers</loc>
-    <lastmod>2026-12-16</lastmod>
+    <loc>https://paygigs.online/jobs</loc>
+    <changefreq>daily</changefreq>
+    <priority>0.95</priority>
+  </url>
+  <url>
+    <loc>https://paygigs.online/tasks</loc>
+    <changefreq>daily</changefreq>
+    <priority>0.95</priority>
+  </url>
+  <url>
+    <loc>https://paygigs.online/register</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://tasknest.name.ng/register</loc>
-    <lastmod>2026-12-16</lastmod>
+    <loc>https://paygigs.online/login</loc>
     <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
+    <priority>0.75</priority>
   </url>
   <url>
-    <loc>https://tasknest.name.ng/about</loc>
-    <lastmod>2026-12-16</lastmod>
+    <loc>https://paygigs.online/support</loc>
     <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.70</priority>
   </url>
   <url>
-    <loc>https://tasknest.name.ng/ebook</loc>
-    <lastmod>2026-12-16</lastmod>
+    <loc>https://paygigs.online/about</loc>
     <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.65</priority>
   </url>
   <url>
-    <loc>https://tasknest.name.ng/support</loc>
-    <lastmod>2026-12-16</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  <url>
-    <loc>https://tasknest.name.ng/login</loc>
-    <lastmod>2026-12-16</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  <url>
-    <loc>https://tasknest.name.ng/privacy</loc>
-    <lastmod>2026-12-16</lastmod>
+    <loc>https://paygigs.online/terms</loc>
     <changefreq>yearly</changefreq>
-    <priority>0.4</priority>
+    <priority>0.40</priority>
   </url>
   <url>
-    <loc>https://tasknest.name.ng/terms</loc>
-    <lastmod>2026-12-16</lastmod>
+    <loc>https://paygigs.online/privacy</loc>
     <changefreq>yearly</changefreq>
-    <priority>0.4</priority>
+    <priority>0.40</priority>
   </url>
 </urlset>

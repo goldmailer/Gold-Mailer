@@ -54,7 +54,7 @@ export default function Unsubscribe() {
         const data = await res.json().catch(() => ({}));
         if (!active) return;
         if (!res.ok) {
-          setError(data.error || "Sign in or open this page from the link in your TaskNest email.");
+          setError(data.error || "Sign in or open this page from the link in your PayGigs email.");
           return;
         }
         if (data.email) setSubscriberEmail(data.email);
@@ -115,7 +115,7 @@ export default function Unsubscribe() {
         newSurveyAlert: false,
         dailyWorldNews: false,
       },
-      "You have unsubscribed from all TaskNest email notifications and daily digests."
+      "You have unsubscribed from all PayGigs email notifications and daily digests."
     );
   };
 
@@ -124,7 +124,7 @@ export default function Unsubscribe() {
       <div className="w-full max-w-lg rounded-3xl border border-[#262626] bg-[#121212] p-6 sm:p-8 shadow-2xl space-y-6">
         <div className="flex items-center justify-between">
           <Link href="/" className="inline-flex items-center gap-1.5 text-xs font-bold text-zinc-400 hover:text-[#00ff88]">
-            <ArrowLeft size={14} /> Back to TaskNest
+            <ArrowLeft size={14} /> Back to PayGigs
           </Link>
           <div className="w-9 h-9 rounded-xl bg-[#00ff88] text-black font-black flex items-center justify-center text-sm">
             TN
@@ -135,7 +135,7 @@ export default function Unsubscribe() {
           <div className="inline-flex items-center gap-2 rounded-full bg-[#00ff88]/10 border border-[#00ff88]/25 px-3 py-1 text-xs font-bold text-[#00ff88] mb-3">
             <Mail size={13} /> Email Preferences
           </div>
-          <h1 className="text-2xl font-black tracking-tight">Manage TaskNest Email Alerts</h1>
+          <h1 className="text-2xl font-black tracking-tight">Manage PayGigs Email Alerts</h1>
           {subscriberEmail && (
             <p className="text-xs text-zinc-400 mt-1">
               Subscriber: <span className="text-white font-semibold">{subscriberEmail}</span>
@@ -165,7 +165,7 @@ export default function Unsubscribe() {
           <>
             {catParam && (
               <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 px-3.5 py-2.5 text-xs text-zinc-300">
-                Quick tip: Adjust the toggles below to pause or keep specific TaskNest emails.
+                Quick tip: Adjust the toggles below to pause or keep specific PayGigs emails.
               </div>
             )}
 

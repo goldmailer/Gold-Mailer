@@ -27,9 +27,11 @@ import chattercomRouter from "./chattercom";
 import analyticsRouter from "./analytics";
 import pushRouter from "./push";
 import videosRouter from "./videos";
+import paygigsRouter from "./paygigs";
 
 const router: IRouter = Router();
 
+router.use(paygigsRouter);
 router.use(healthRouter);
 router.use(authRouter);
 router.use(userRouter);

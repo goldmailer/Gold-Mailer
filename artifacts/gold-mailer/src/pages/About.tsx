@@ -13,8 +13,8 @@ const principles = [
 
 export default function About() {
   useEffect(() => {
-    document.title = "About TaskNest – Global Micro-Job Marketplace";
-    const description = "Learn how TaskNest connects online earners and global advertisers with verified screenshot proof and fast USD, GBP & USDT payouts.";
+    document.title = "About PayGigs – Freelancing & Micro-Tasks Marketplace";
+    const description = "Learn how PayGigs connects clients, freelancers, and online earners on paygigs.online with verified proof and secure payouts.";
     let tag = document.querySelector('meta[name="description"]') as HTMLMetaElement | null;
     if (!tag) {
       tag = document.createElement("meta");
@@ -30,7 +30,7 @@ export default function About() {
         <nav className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-5 lg:px-8">
           <Link href="/" className="flex items-center gap-2">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary font-black text-primary-foreground">G</span>
-            <span className="text-base font-black tracking-tight sm:text-lg">Task Nest<span className="text-primary">Tasks</span></span>
+            <span className="text-base font-black tracking-tight sm:text-lg">Pay<span className="text-primary">Gigs</span></span>
           </Link>
           <div className="flex items-center gap-2">
             <Link href="/login" className="rounded-lg px-3 py-2 text-sm font-semibold text-muted-foreground hover:text-foreground">Sign in</Link>
@@ -43,9 +43,9 @@ export default function About() {
         <section className="relative border-b border-white/5 px-5 py-20 sm:py-28 lg:px-8">
           <div className="pointer-events-none absolute -left-32 -top-24 h-80 w-80 rounded-full bg-primary/15 blur-[110px]" />
           <div className="relative mx-auto max-w-4xl text-center">
-            <div className="mx-auto inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-3 py-1.5 text-xs font-bold uppercase tracking-[0.16em] text-primary"><Sparkles size={14} /> About Task NestTasks</div>
-            <h1 className="mt-6 text-4xl font-black tracking-[-0.04em] sm:text-6xl">A simpler way to turn small actions into opportunity.</h1>
-            <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg">Task NestTasks is a task marketplace that connects people who want to earn with advertisers who need genuine actions completed online.</p>
+            <div className="mx-auto inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-3 py-1.5 text-xs font-bold uppercase tracking-[0.16em] text-primary"><Sparkles size={14} /> About PayGigs</div>
+            <h1 className="mt-6 text-4xl font-black tracking-[-0.04em] sm:text-6xl">Built for global freelancing &amp; online tasks.</h1>
+            <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg">PayGigs is a freelancing and task marketplace connecting clients who hire freelancers and post jobs with people who earn online.</p>
             <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row"><Link href="/register"><Button className="w-full bg-primary px-6 font-bold text-primary-foreground sm:w-auto">Start earning <ArrowRight size={16} /></Button></Link><Link href="/"><Button variant="outline" className="w-full border-primary/30 px-6 text-primary sm:w-auto">Explore the marketplace</Button></Link></div>
           </div>
         </section>
@@ -68,11 +68,11 @@ export default function About() {
 
         <section className="mx-auto grid max-w-7xl gap-8 px-5 py-20 lg:grid-cols-2 lg:px-8">
           <div className="rounded-3xl border border-primary/20 bg-primary/5 p-7 sm:p-9"><p className="text-sm font-bold uppercase tracking-[0.18em] text-primary">Why we show ads</p><h2 className="mt-3 text-3xl font-black">Ads help keep the core experience free.</h2><p className="mt-4 leading-relaxed text-muted-foreground">Running secure accounts, task reviews, payment integrations, and support takes real infrastructure. Carefully placed advertising helps us cover those costs without charging people just to join or browse opportunities.</p><div className="mt-6 space-y-3 text-sm font-semibold"><p className="flex items-center gap-2"><CheckCircle2 size={16} className="text-primary" /> Ads are controlled by placement.</p><p className="flex items-center gap-2"><CheckCircle2 size={16} className="text-primary" /> Ads never appear inside the admin panel.</p><p className="flex items-center gap-2"><CheckCircle2 size={16} className="text-primary" /> You can continue using the marketplace for free.</p></div></div>
-          <div className="rounded-3xl border border-white/5 bg-card p-7 sm:p-9"><p className="text-sm font-bold uppercase tracking-[0.18em] text-primary">Contact us</p><h2 className="mt-3 text-3xl font-black">Questions? We’re here to help.</h2><p className="mt-4 leading-relaxed text-muted-foreground">For account, payment, or partnership questions, contact our support team. Include the email on your account and a clear description so we can help quickly.</p><a href="mailto:1xemailsupportbox@gmail.com" className="mt-7 flex items-center gap-3 rounded-2xl border border-white/10 bg-background p-4 transition hover:border-primary/40"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/15 text-primary"><Mail size={18} /></span><span><span className="block text-xs text-muted-foreground">Email support</span><span className="font-bold">1xemailsupportbox@gmail.com</span></span></a><p className="mt-4 text-xs text-muted-foreground">Support hours: Monday–Friday, 9:00–17:00 WAT.</p></div>
+          <div className="rounded-3xl border border-border bg-card p-7 sm:p-9"><p className="text-sm font-bold uppercase tracking-[0.18em] text-primary">Contact us</p><h2 className="mt-3 text-3xl font-black">Questions? We’re here to help.</h2><p className="mt-4 leading-relaxed text-muted-foreground">For account, payment, hiring, or partnership questions, contact our support team. Include the email on your account and a clear description so we can help quickly.</p><a href="mailto:partner@paygigs.online" className="mt-7 flex items-center gap-3 rounded-2xl border border-border bg-background p-4 transition hover:border-primary/40"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/15 text-primary"><Mail size={18} /></span><span><span className="block text-xs text-muted-foreground">Email support</span><span className="font-bold">partner@paygigs.online</span></span></a><p className="mt-4 text-xs text-muted-foreground">Or submit a request anytime on our <Link href="/support" className="text-primary font-semibold hover:underline">Support Center</Link>.</p></div>
         </section>
       </main>
 
-      <footer className="border-t border-white/5 px-5 py-8 lg:px-8"><div className="mx-auto flex max-w-7xl flex-col gap-3 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between"><span>© 2026 TaskNest Inc. All rights reserved.Tasks</span><div className="flex gap-4"><Link href="/" className="hover:text-foreground">Home</Link><Link href="/privacy" className="hover:text-foreground">Privacy</Link><Link href="/terms" className="hover:text-foreground">Terms</Link></div></div></footer>
+      <footer className="border-t border-border px-5 py-8 lg:px-8"><div className="mx-auto flex max-w-7xl flex-col gap-3 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between"><span>© 2026 PayGigs (paygigs.online). All rights reserved.</span><div className="flex gap-4"><Link href="/" className="hover:text-foreground">Home</Link><Link href="/support" className="hover:text-foreground">Support</Link><Link href="/privacy" className="hover:text-foreground">Privacy</Link><Link href="/terms" className="hover:text-foreground">Terms</Link></div></div></footer>
     </div>
   );
 }

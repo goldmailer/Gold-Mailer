@@ -677,7 +677,7 @@ export default function Marketplace({ feedType: propFeedType }: { feedType?: "ta
       return;
     }
 
-    const targetUrl = task.taskUrl || (task as any).url || "https://tasknest.name.ng";
+    const targetUrl = task.taskUrl || (task as any).url || "https://paygigs.online";
     window.open(targetUrl, "_blank", "noopener,noreferrer");
 
     const prev = userSubmissions.find((s) => s.taskId === task.id) || null;

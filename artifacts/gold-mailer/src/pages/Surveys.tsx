@@ -184,7 +184,7 @@ export default function Surveys() {
               Paid Surveys & Offerwalls
             </h1>
             <p className="text-xs sm:text-sm text-zinc-400 mt-1">
-              Complete verified market research surveys and earn real cash credited directly to your TaskNest wallet.
+              Complete verified market research surveys and earn real cash credited directly to your PayGigs wallet.
             </p>
           </div>
 
@@ -466,7 +466,7 @@ export default function Surveys() {
 
         {/* FOOTER */}
         <footer className="mt-16 border-t border-white/5 pt-8 text-center text-xs text-zinc-500">
-          <p>© 2026 TaskNest Inc. All rights reserved. Worldwide surveys powered by authorized market research networks.</p>
+          <p>© 2026 PayGigs Inc. All rights reserved. Worldwide surveys powered by authorized market research networks.</p>
         </footer>
       </main>
 

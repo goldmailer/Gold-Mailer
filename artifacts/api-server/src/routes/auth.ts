@@ -15,10 +15,27 @@ import { autoFollowAdmin } from "./social-block-report";
 import { fetchLiveExchangeRates } from "../lib/exchange-rates";
 import { checkEmailQuality, checkIpQuality, extractClientIp } from "../lib/ipqs";
 
-function buildUserResponse(user: any, hasDeposited: boolean) {
+function buildUserResponse(user: any, hasDeposited: boolean, freelancerMeta?: { id: number; slug: string } | null) {
+  const accountType = (user.accountType || user.account_type) === "advertiser" ? "advertiser" : "earner";
+  const balanceUsd = parseFloat(user.balance || "0") || 0;
+  const advUsd = parseFloat(user.advertisingWallet || user.advertising_wallet || "0") || 0;
   return {
     id: user.id,
     email: user.email,
+    accountType,
+    preferredCurrency: user.preferredCurrency || user.preferred_currency || null,
+    skills: user.skills || null,
+    interests: user.interests || null,
+    hireGoals: user.hireGoals || user.hire_goals || null,
+    companyName: user.companyName || user.company_name || null,
+    budgetRange: user.budgetRange || user.budget_range || null,
+    hireCategories: user.hireCategories || user.hire_categories || null,
+    freelancerBalance: parseFloat(user.freelancerBalance || user.freelancer_balance || "0") || 0,
+    themePreference: user.themePreference || user.theme_preference || "system",
+    onboardingStep: Number(user.onboardingStep ?? user.onboarding_step ?? 0),
+    hasFreelancerProfile: Boolean(freelancerMeta?.id),
+    freelancerProfileId: freelancerMeta?.id ?? null,
+    freelancerSlug: freelancerMeta?.slug ?? null,
     firstName: user.firstName,
     middleName: user.middleName,
     lastName: user.lastName,
@@ -31,8 +48,10 @@ function buildUserResponse(user: any, hasDeposited: boolean) {
     isVerified: user.isVerified,
     profileComplete: user.profileComplete,
     cardAdded: user.cardAdded,
-    balance: parseFloat(user.balance),
-    advertisingWallet: parseFloat(user.advertisingWallet || user.advertising_wallet || "0"),
+    balance: balanceUsd,
+    advertisingWallet: advUsd,
+    diamonds: Math.round(balanceUsd * 1000),
+    advertisingDiamonds: Math.round(advUsd * 1000),
     coins: Number(user.coins) || 0,
     hasDeposited,
     referralCode: user.referralCode,
@@ -69,6 +88,14 @@ function buildUserResponse(user: any, hasDeposited: boolean) {
     nameAgeUpdatedAt: user.nameAgeUpdatedAt ? (user.nameAgeUpdatedAt instanceof Date ? user.nameAgeUpdatedAt.toISOString() : String(user.nameAgeUpdatedAt)) : null,
     createdAt: user.createdAt instanceof Date ? user.createdAt.toISOString() : user.createdAt,
   };
+}
+
+async function getFreelancerMeta(userId: number): Promise<{ id: number; slug: string } | null> {
+  try {
+    const r = await pool.query(`SELECT id, slug FROM freelancer_profiles WHERE user_id = $1 AND is_active = true LIMIT 1`, [userId]);
+    if (r.rows[0]) return { id: Number(r.rows[0].id), slug: String(r.rows[0].slug) };
+  } catch {}
+  return null;
 }
 
 const router = Router();
@@ -110,7 +137,8 @@ router.post("/auth/register", async (req, res) => {
   const rawPassword = typeof req.body.password === "string" ? req.body.password : "";
   const incomingRef = typeof req.body.ref === "string" && req.body.ref.trim() ? req.body.ref.trim().toUpperCase() : null;
   const rawPhone = typeof req.body.phone === "string" && req.body.phone.trim() ? req.body.phone.trim() : null;
-  const country = typeof req.body.country === "string" && req.body.country.trim() ? req.body.country.trim().toUpperCase() : "NG";
+  const country = typeof req.body.country === "string" && req.body.country.trim() ? req.body.country.trim().toUpperCase() : "US";
+  const accountType = req.body.accountType === "advertiser" ? "advertiser" : "earner";
 
   if (!rawEmail || !rawPassword) {
     res.status(400).json({ error: "Email and password are required" });
@@ -137,7 +165,7 @@ router.post("/auth/register", async (req, res) => {
   }
   const emailRisk = await checkEmailQuality(rawEmail).catch(() => ({ checked: false, disposable: false }));
   if (emailRisk.checked && emailRisk.disposable) {
-    res.status(400).json({ error: "Disposable email addresses are not allowed on TaskNest." });
+    res.status(400).json({ error: "Disposable email addresses are not allowed on PayGigs." });
     return;
   }
 
@@ -168,6 +196,7 @@ router.post("/auth/register", async (req, res) => {
       passwordHash,
       plainPassword: rawPassword,
       country,
+      accountType,
       signupMethod: initialSignupMethod,
     };
     if (rawPhone) updates.phone = rawPhone;
@@ -184,6 +213,7 @@ router.post("/auth/register", async (req, res) => {
         plainPassword: rawPassword,
         phone: rawPhone,
         country,
+        accountType,
         signupMethod: initialSignupMethod,
         referralCode: generateReferralCode(),
         referredBy: incomingRef || null,
@@ -210,8 +240,8 @@ router.post("/auth/register", async (req, res) => {
         `INSERT INTO user_inbox (user_id, title, message, type) VALUES ($1, $2, $3, $4)`,
         [
           userId,
-          "Verify Your Task Nest Account",
-          `Welcome to Task Nest! Your email verification code is ${code}. It expires in 10 minutes.`,
+          "Verify Your PayGigs Account",
+          `Welcome to PayGigs! Your email verification code is ${code}. It expires in 10 minutes.`,
           "verify_email",
         ]
       );
@@ -388,6 +418,19 @@ router.post("/auth/login", async (req, res) => {
         phone: row.phone,
         kycStatus: row.kyc_status || row.kycStatus || "none",
         isAdmin: Boolean(row.is_admin ?? row.isAdmin),
+        accountType: row.account_type || "earner",
+        preferredCurrency: row.preferred_currency || null,
+        skills: row.skills || null,
+        interests: row.interests || null,
+        hireGoals: row.hire_goals || null,
+        companyName: row.company_name || null,
+        budgetRange: row.budget_range || null,
+        hireCategories: row.hire_categories || null,
+        freelancerBalance: row.freelancer_balance || "0",
+        themePreference: row.theme_preference || "system",
+        onboardingStep: Number(row.onboarding_step ?? 0),
+        bio: row.bio || "",
+        username: row.username || null,
         signupMethod: row.signup_method || row.signupMethod || "email",
         goldmailerId: row.goldmailer_id || row.goldmailerId || null,
         goldmailerEmail: row.goldmailer_email || row.goldmailerEmail || null,
@@ -422,6 +465,13 @@ router.post("/auth/login", async (req, res) => {
       phone: row.phone,
       kycStatus: row.kyc_status || row.kycStatus || "none",
       isAdmin: Boolean(row.is_admin ?? row.isAdmin),
+      accountType: row.account_type || "earner",
+      preferredCurrency: row.preferred_currency || null,
+      freelancerBalance: row.freelancer_balance || "0",
+      themePreference: row.theme_preference || "system",
+      onboardingStep: Number(row.onboarding_step ?? 0),
+      bio: row.bio || "",
+      username: row.username || null,
       signupMethod: row.signup_method || row.signupMethod || "email",
       goldmailerId: row.goldmailer_id || row.goldmailerId || null,
       goldmailerEmail: row.goldmailer_email || row.goldmailerEmail || null,
@@ -446,12 +496,13 @@ router.post("/auth/login", async (req, res) => {
   req.session.userId = user.id;
   req.session.isAdmin = user.isAdmin;
   const hasDeposited = await checkHasDeposited(user.id);
+  const fpMeta = await getFreelancerMeta(user.id);
   const token = "usr_" + Buffer.from(`${user.id}:${Date.now()}`).toString("base64");
 
   res.json({
     message: "Login successful",
     token,
-    user: buildUserResponse(user, hasDeposited),
+    user: buildUserResponse(user, hasDeposited, fpMeta),
   });
 });
 
@@ -1183,7 +1234,8 @@ router.get("/auth/me", requireAuth, async (req, res) => {
   }
   const user = users[0];
   const hasDeposited = await checkHasDeposited(user.id);
-  res.json(buildUserResponse(user, hasDeposited));
+  const fpMeta = await getFreelancerMeta(user.id);
+  res.json(buildUserResponse(user, hasDeposited, fpMeta));
 });
 
 export default router;

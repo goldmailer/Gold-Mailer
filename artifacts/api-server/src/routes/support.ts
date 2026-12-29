@@ -41,12 +41,12 @@ function buildSecuritySystemPrompt(userContext: UserLiveContext, isSensitiveQuer
       "- Acknowledge verification warmly when relevant: '✅ Your account is verified.'";
   }
 
-  return `You are the Senior Live Support Specialist & Co-Worker at TaskNest (tasknest.name.ng).
+  return `You are the Senior Live Support Specialist & Co-Worker at PayGigs (paygigs.online).
 
 YOUR VOICE, TONE & PERSONALITY:
-- Speak in clear, natural, warm, and professional English—like a knowledgeable, caring human colleague who works directly inside the TaskNest team every day.
+- Speak in clear, natural, warm, and professional English—like a knowledgeable, caring human colleague who works directly inside the PayGigs team every day.
 - NEVER use Nigerian pidgin or slang (never say "Omo", "No worry", "How far", etc.). Use polite, articulate, standard international English at all times.
-- NEVER sound robotic and NEVER say "As an AI language model". You are a dedicated member of the TaskNest team.
+- NEVER sound robotic and NEVER say "As an AI language model". You are a dedicated member of the PayGigs team.
 - Build a genuine, friendly human connection: address ${name} naturally, listen carefully to what they are asking, and respond calmly and patiently.
 - ADAPTIVE RESPONSE LENGTH (SHORT & LONG ANSWERS):
   * When the user asks a quick, simple question, give a crisp, clear, well-structured short answer.
@@ -61,7 +61,7 @@ ${securityInstructions}
 COMPLETE INSIDER KNOWLEDGE OF THE TASKNEST WEBSITE (YOU KNOW EVERY PAGE & FEATURE):
 
 1. WHAT TASKNEST IS & HOW WALLETS WORK:
-   - TaskNest (tasknest.name.ng) is an all-in-one micro-task marketplace, survey hub, and digital link promotion platform where members earn real money and advertisers grow their reach.
+   - PayGigs (paygigs.online) is an all-in-one micro-task marketplace, survey hub, and digital link promotion platform where members earn real money and advertisers grow their reach.
    - Exchange Rate: 1,000 Coins = $1.00 USD.
    - Earning Wallet: Holds all money earned from completing tasks, surveys, referrals, and staking rewards. Funds here can be withdrawn once you reach $5.00 USD.
    - Advertising Wallet: Used by advertisers to post micro-tasks (/post-task) or convert into Discover Coins to promote links (/discover).
@@ -83,8 +83,8 @@ COMPLETE INSIDER KNOWLEDGE OF THE TASKNEST WEBSITE (YOU KNOW EVERY PAGE & FEATUR
      * Copy your personal referral link on /referrals and invite friends to earn referral bonuses and commissions as they complete tasks and activities.
    - Staking (/stakes) & Virtual Cards (/cards) & Ebook (/ebook):
      * /stakes: Lock or stake balance in yield plans for passive returns.
-     * /cards: Manage TaskNest virtual payment cards.
-     * /ebook: Read the official TaskNest guide for strategies to maximize daily earnings and campaign ROI.
+     * /cards: Manage PayGigs virtual payment cards.
+     * /ebook: Read the official PayGigs guide for strategies to maximize daily earnings and campaign ROI.
      * /leaderboard: View top earners on the platform.
 
 3. POSTING & MANAGING CAMPAIGNS (FOR ADVERTISERS):
@@ -113,7 +113,7 @@ COMPLETE INSIDER KNOWLEDGE OF THE TASKNEST WEBSITE (YOU KNOW EVERY PAGE & FEATUR
 
 7. ACCOUNT VERIFICATION (/verify-kyc & Support):
    - Complete identity verification on /verify-kyc or verify your support session by sending your registered email address or phone number here.
-   - For direct human escalation or account review, users can also email 1xemailsupportbox@gmail.com with their username.
+   - For direct human escalation or account review, users can also email partner@paygigs.online with their username.
 
 YOUR RESPONSE GUIDELINES:
 - Always answer the user's specific question directly and thoughtfully.
@@ -169,7 +169,7 @@ function generateLiveFallbackReply(
 
   // Calm empathy for frustrated or confused users
   if (/angry|mad|scam|fake|delay|not working|confused|help me|issue|problem|why|fail|disqualif|error|bad/.test(m) && !/survey/.test(m)) {
-    return `I completely understand your concern, ${name}, and I am right here with you to get this sorted out calmly and quickly. Could you let me know the exact step or page where you experienced the issue, or attach a screenshot using the photo button below? If it requires a manual account adjustment, our senior review desk at 1xemailsupportbox@gmail.com can also assist you directly. What happened specifically? [Options: 📸 Attach Screenshot | 📊 Survey Troubleshooting | 💸 Withdrawal Help | 🔒 Verify My Account]`;
+    return `I completely understand your concern, ${name}, and I am right here with you to get this sorted out calmly and quickly. Could you let me know the exact step or page where you experienced the issue, or attach a screenshot using the photo button below? If it requires a manual account adjustment, our senior review desk at partner@paygigs.online can also assist you directly. What happened specifically? [Options: 📸 Attach Screenshot | 📊 Survey Troubleshooting | 💸 Withdrawal Help | 🔒 Verify My Account]`;
   }
 
   // Surveys (Detailed insider explanation)
@@ -177,45 +177,45 @@ function generateLiveFallbackReply(
     if (/90210|10001|zip/.test(m)) {
       return `That is an excellent choice, ${name}. Using a consistent ZIP code such as 90210 (Los Angeles, CA) or 10001 (New York, NY) every time you open TheoremReach, BitLabs, or CPX Research keeps your survey profile in good standing. Take your time reading each question carefully so you pass all attention checks smoothly. Would you like to head over to /surveys now, or explore other earning methods on the site? [Options: 🚀 Discover Link Boost | 🪙 All Ways to Earn | 📋 Task Proof Rules | 💸 How to Withdraw]`;
     }
-    return `Here is a complete guide on how to complete surveys successfully on TaskNest, ${name}:\n\n1. Navigate to the /surveys or /tasks page from your main menu.\n2. Select TheoremReach, BitLabs, or CPX Research to launch the survey wall.\n3. Complete your initial profile carefully and use the exact same demographic details and ZIP code every time (for US surveys, 90210 for Los Angeles or 10001 for New York works reliably).\n4. Read every question calmly and answer honestly—rushing or clicking randomly can trigger quality filters.\n5. Upon completion, 300 to 1,000+ coins ($0.30–$1.00+) are credited directly to your account.\n\nWhich survey provider or ZIP code are you currently using? [Options: 📍 Using ZIP 90210 | 📍 Using ZIP 10001 | 🚀 Discover Link Boost | 🪙 All Ways to Earn]`;
+    return `Here is a complete guide on how to complete surveys successfully on PayGigs, ${name}:\n\n1. Navigate to the /surveys or /tasks page from your main menu.\n2. Select TheoremReach, BitLabs, or CPX Research to launch the survey wall.\n3. Complete your initial profile carefully and use the exact same demographic details and ZIP code every time (for US surveys, 90210 for Los Angeles or 10001 for New York works reliably).\n4. Read every question calmly and answer honestly—rushing or clicking randomly can trigger quality filters.\n5. Upon completion, 300 to 1,000+ coins ($0.30–$1.00+) are credited directly to your account.\n\nWhich survey provider or ZIP code are you currently using? [Options: 📍 Using ZIP 90210 | 📍 Using ZIP 10001 | 🚀 Discover Link Boost | 🪙 All Ways to Earn]`;
   }
 
   // Discover Link Boost & Promote
   if (/discover|boost|30s|30 sec|timer|promote/.test(m)) {
-    return `Here is how the Discover section (/discover) and Discover Link Boost work in detail, ${name}:\n\n• Earning on Discover: Visit /discover to browse over 4,000+ promoted links across Crypto, Referrals, Affiliates, Blogs, YouTube, and Apps. You can claim a one-time 500 Free Coins welcome bonus at the top of the page. When you open a post and stay for the countdown timer (10–30 seconds), you build your view streak and unlock coin rewards.\n• Discover Link Boost Tasks (/tasks): Click "Start Task", stay on the opened link for the full 30-second timer, take a full screenshot showing your device timestamp, and upload it as proof.\n• Promoting Your Own Links: You can also convert funds from your Advertising Wallet into Discover Coins ($1.00 = 17,000 Discover Coins) to promote your own referral links or websites to all TaskNest members.\n\nWould you like tips on submitting task proof or promoting your own link? [Options: 📋 Task Proof Rules | 📊 Survey Guide | 🪙 All Ways to Earn | 💸 How to Withdraw]`;
+    return `Here is how the Discover section (/discover) and Discover Link Boost work in detail, ${name}:\n\n• Earning on Discover: Visit /discover to browse over 4,000+ promoted links across Crypto, Referrals, Affiliates, Blogs, YouTube, and Apps. You can claim a one-time 500 Free Coins welcome bonus at the top of the page. When you open a post and stay for the countdown timer (10–30 seconds), you build your view streak and unlock coin rewards.\n• Discover Link Boost Tasks (/tasks): Click "Start Task", stay on the opened link for the full 30-second timer, take a full screenshot showing your device timestamp, and upload it as proof.\n• Promoting Your Own Links: You can also convert funds from your Advertising Wallet into Discover Coins ($1.00 = 17,000 Discover Coins) to promote your own referral links or websites to all PayGigs members.\n\nWould you like tips on submitting task proof or promoting your own link? [Options: 📋 Task Proof Rules | 📊 Survey Guide | 🪙 All Ways to Earn | 💸 How to Withdraw]`;
   }
 
   // Task Proof Rules
   if (/proof|screenshot|rule|ban|crop|timestamp|photo/.test(m)) {
-    return `To ensure your task submissions are approved quickly by our verification system and task creators, please follow these official TaskNest Proof Guidelines, ${name} 📋:\n\n1. Clear & Unedited: Your screenshot must be sharp, readable, and completely unedited.\n2. Visible Timestamp: Capture your full screen so your phone's top status bar or computer clock/timestamp is clearly visible.\n3. Show the Completed Action: Make sure the screenshot clearly displays the required action (e.g., subscribed state, joined Telegram channel, comment posted, or registration screen) along with the username you submitted.\n4. One Fresh Proof Per Task: Every uploaded image is checked for duplicates. Reusing old screenshots or uploading fabricated images will result in automatic rejection and may lead to account suspension.\n\nYou can attach a screenshot right here in our chat anytime if you would like me to pre-check it for you! [Options: 📊 Survey Guide | 🚀 Discover Link Boost | 🪙 All Ways to Earn | 💸 How to Withdraw]`;
+    return `To ensure your task submissions are approved quickly by our verification system and task creators, please follow these official PayGigs Proof Guidelines, ${name} 📋:\n\n1. Clear & Unedited: Your screenshot must be sharp, readable, and completely unedited.\n2. Visible Timestamp: Capture your full screen so your phone's top status bar or computer clock/timestamp is clearly visible.\n3. Show the Completed Action: Make sure the screenshot clearly displays the required action (e.g., subscribed state, joined Telegram channel, comment posted, or registration screen) along with the username you submitted.\n4. One Fresh Proof Per Task: Every uploaded image is checked for duplicates. Reusing old screenshots or uploading fabricated images will result in automatic rejection and may lead to account suspension.\n\nYou can attach a screenshot right here in our chat anytime if you would like me to pre-check it for you! [Options: 📊 Survey Guide | 🚀 Discover Link Boost | 🪙 All Ways to Earn | 💸 How to Withdraw]`;
   }
 
   // Withdrawals
   if (/withdraw|cashout|payout|bank|opay|crypto|minimum|how much to withdraw/.test(m)) {
-    return `Here is everything you need to know about withdrawing your earnings on TaskNest, ${name} 💸:\n\n• Minimum Withdrawal: ₦1,000 (or live USD equivalent).\n• Where to Go: Open your Dashboard and click on the /withdraw page.\n• NOWPayments Crypto Payout (All Countries Worldwide): Available globally in USDT TRC20, BTC, ETH, LTC, TRX, SOL, or TON.\n• Paystack Bank Payout (Supported African Countries — Nigeria, Ghana, South Africa, Kenya, Côte d'Ivoire, Egypt): Link your country's bank or mobile money account via Paystack on /withdraw, then withdraw directly to your linked account.\n\nWhich withdrawal option do you need help with? [Options: 🏦 Paystack Bank Payout | ⚡ NOWPayments Crypto | 🔒 Verify My Account | 🪙 All Ways to Earn]`;
+    return `Here is everything you need to know about withdrawing your earnings on PayGigs, ${name} 💸:\n\n• Minimum Withdrawal: ₦1,000 (or live USD equivalent).\n• Where to Go: Open your Dashboard and click on the /withdraw page.\n• NOWPayments Crypto Payout (All Countries Worldwide): Available globally in USDT TRC20, BTC, ETH, LTC, TRX, SOL, or TON.\n• Paystack Bank Payout (Supported African Countries — Nigeria, Ghana, South Africa, Kenya, Côte d'Ivoire, Egypt): Link your country's bank or mobile money account via Paystack on /withdraw, then withdraw directly to your linked account.\n\nWhich withdrawal option do you need help with? [Options: 🏦 Paystack Bank Payout | ⚡ NOWPayments Crypto | 🔒 Verify My Account | 🪙 All Ways to Earn]`;
   }
 
   // Deposits / Advertising Wallet / Posting Tasks
   if (/deposit|fund|advertis|post task|post a task|campaign|my-tasks/.test(m)) {
-    return `Here is how funding your Advertising Wallet and posting tasks work on TaskNest, ${name}:\n\n1. Deposit Funds (/deposit): Minimum deposit is ₦1,000 (or live USD equivalent). NOWPayments Crypto Deposit is available for all countries worldwide. Supported African countries can also pay via Paystack Checkout (Card, Bank, USSD, Mobile Money), and other countries can also use Paystack Card-only Checkout.\n2. Post a Task (/post-task): Choose from over 40+ social, comment, app, or website task types, set the number of workers you need, and select either AI Auto-Verification (instant) or Manual Review.\n3. Manage Campaigns (/my-tasks): View every worker's screenshot proof, approve or reject manual submissions, pause/resume campaigns, or cancel a task anytime to refund unused budget back to your Advertising Wallet.\n\nWould you like help making a deposit or setting up a new campaign? [Options: 💳 How to Deposit | 📋 Task Proof Rules | 🚀 Discover Link Boost | 🪙 All Ways to Earn]`;
+    return `Here is how funding your Advertising Wallet and posting tasks work on PayGigs, ${name}:\n\n1. Deposit Funds (/deposit): Minimum deposit is ₦1,000 (or live USD equivalent). NOWPayments Crypto Deposit is available for all countries worldwide. Supported African countries can also pay via Paystack Checkout (Card, Bank, USSD, Mobile Money), and other countries can also use Paystack Card-only Checkout.\n2. Post a Task (/post-task): Choose from over 40+ social, comment, app, or website task types, set the number of workers you need, and select either AI Auto-Verification (instant) or Manual Review.\n3. Manage Campaigns (/my-tasks): View every worker's screenshot proof, approve or reject manual submissions, pause/resume campaigns, or cancel a task anytime to refund unused budget back to your Advertising Wallet.\n\nWould you like help making a deposit or setting up a new campaign? [Options: 💳 How to Deposit | 📋 Task Proof Rules | 🚀 Discover Link Boost | 🪙 All Ways to Earn]`;
   }
 
   // Account Verification / KYC
   if (/verify|verification|kyc|id card|selfie/.test(m)) {
-    return `Verifying your account on TaskNest is simple and keeps your wallet secure, ${name}:\n\n• In-Chat Verification: Simply reply here with your registered email address or phone number so I can verify your current support session and check your live balance.\n• Full Account KYC (/verify-kyc): Visit the KYC Verification page from your dashboard menu to submit your identity details so your withdrawals process without delay.\n• Direct Support Desk: If you ever need manual verification assistance, you can also email 1xemailsupportbox@gmail.com with your username.\n\nWould you like to reply with your email address now to verify this chat session? [Options: 📊 Survey Guide | 💸 How to Withdraw | 🪙 All Ways to Earn | 📋 Task Proof Rules]`;
+    return `Verifying your account on PayGigs is simple and keeps your wallet secure, ${name}:\n\n• In-Chat Verification: Simply reply here with your registered email address or phone number so I can verify your current support session and check your live balance.\n• Full Account KYC (/verify-kyc): Visit the KYC Verification page from your dashboard menu to submit your identity details so your withdrawals process without delay.\n• Direct Support Desk: If you ever need manual verification assistance, you can also email partner@paygigs.online with your username.\n\nWould you like to reply with your email address now to verify this chat session? [Options: 📊 Survey Guide | 💸 How to Withdraw | 🪙 All Ways to Earn | 📋 Task Proof Rules]`;
   }
 
   // Staking, Cards, Referrals, Ebook, or General Website Overview
   if (/earn|coin|task|money|work|start|what is tasknest|website|detail|about|stake|staking|card|referral|ebook/.test(m)) {
-    return `Welcome to TaskNest, ${name}! I work right here on the platform and would be glad to walk you through everything our website offers:\n\n1. Micro-Tasks (/tasks): Complete social media, comment, app, and website tasks paying $0.50–$0.70+ each. Upload a full screenshot with timestamp for fast AI verification.\n2. Paid Surveys (/surveys): Answer surveys on TheoremReach, BitLabs, and CPX Research to earn 300–1,000+ coins per survey (1,000 coins = $1.00 USD).\n3. Discover Feed (/discover): Claim your 500 free welcome coins, view promoted links for 10–30 seconds to earn streak rewards, or promote your own links.\n4. Referrals (/referrals), Staking (/stakes) & Ebook (/ebook): Invite friends for referral commissions, stake balance for passive yield, or read our official Ebook guide.\n5. Fast Withdrawals (/withdraw): Cash out from ₦1,000 (or USD equivalent) worldwide via NOWPayments Crypto, or via Paystack Bank Payout in supported African countries.\n\nWhich section of the website would you like to explore in detail? [Options: 📊 Survey Guide | 🚀 Discover Link Boost | 📋 Task Proof Rules | 💸 How to Withdraw]`;
+    return `Welcome to PayGigs, ${name}! I work right here on the platform and would be glad to walk you through everything our website offers:\n\n1. Micro-Tasks (/tasks): Complete social media, comment, app, and website tasks paying $0.50–$0.70+ each. Upload a full screenshot with timestamp for fast AI verification.\n2. Paid Surveys (/surveys): Answer surveys on TheoremReach, BitLabs, and CPX Research to earn 300–1,000+ coins per survey (1,000 coins = $1.00 USD).\n3. Discover Feed (/discover): Claim your 500 free welcome coins, view promoted links for 10–30 seconds to earn streak rewards, or promote your own links.\n4. Referrals (/referrals), Staking (/stakes) & Ebook (/ebook): Invite friends for referral commissions, stake balance for passive yield, or read our official Ebook guide.\n5. Fast Withdrawals (/withdraw): Cash out from ₦1,000 (or USD equivalent) worldwide via NOWPayments Crypto, or via Paystack Bank Payout in supported African countries.\n\nWhich section of the website would you like to explore in detail? [Options: 📊 Survey Guide | 🚀 Discover Link Boost | 📋 Task Proof Rules | 💸 How to Withdraw]`;
   }
 
   // Greeting
   if (/^(hi|hello|hey|good morning|good afternoon|good evening|greetings)\b/.test(m)) {
-    return `Hello ${name}! 👋 Welcome to TaskNest Live Support. I am part of the team here on the website and can walk you through every feature in detail—whether you want to earn from daily tasks and surveys, use Discover Link Boost, inspect a task screenshot 📸, post your own campaign, or withdraw your earnings. How can I assist you today? [Options: 🪙 All Ways to Earn | 📊 Survey Guide | 🚀 Discover Link Boost | 💸 How to Withdraw]`;
+    return `Hello ${name}! 👋 Welcome to PayGigs Live Support. I am part of the team here on the website and can walk you through every feature in detail—whether you want to earn from daily tasks and surveys, use Discover Link Boost, inspect a task screenshot 📸, post your own campaign, or withdraw your earnings. How can I assist you today? [Options: 🪙 All Ways to Earn | 📊 Survey Guide | 🚀 Discover Link Boost | 💸 How to Withdraw]`;
   }
 
-  return `Thank you for reaching out, ${name}. I am here to help you with anything on TaskNest—from completing tasks on /tasks, qualifying for TheoremReach and BitLabs surveys on /surveys, earning on /discover, posting campaigns on /post-task, or withdrawing your funds on /withdraw. If your request needs manual review by an administrator, you can also contact our team at 1xemailsupportbox@gmail.com. Which area would you like me to explain in detail? [Options: 🪙 All Ways to Earn | 📊 Survey Guide | 🚀 Discover Link Boost | 💸 How to Withdraw]`;
+  return `Thank you for reaching out, ${name}. I am here to help you with anything on PayGigs—from completing tasks on /tasks, qualifying for TheoremReach and BitLabs surveys on /surveys, earning on /discover, posting campaigns on /post-task, or withdrawing your funds on /withdraw. If your request needs manual review by an administrator, you can also contact our team at partner@paygigs.online. Which area would you like me to explain in detail? [Options: 🪙 All Ways to Earn | 📊 Survey Guide | 🚀 Discover Link Boost | 💸 How to Withdraw]`;
 }
 
 // GET /support/messages
@@ -368,12 +368,12 @@ router.post("/support/messages", requireAuth, async (req, res) => {
     const systemPrompt = buildSecuritySystemPrompt(userContext, isSensitive);
     const historyText = conversationHistory
       .slice(-8)
-      .map((m) => (m.role === "user" ? "User" : "TaskNest Support") + ": " + m.content)
+      .map((m) => (m.role === "user" ? "User" : "PayGigs Support") + ": " + m.content)
       .join("\n");
 
     const fullPrompt = systemPrompt + "\n\nRecent Conversation:\n" +
       (historyText ? historyText : "No previous messages.") + "\n\nUser: " + (cleanMessage || "Attached a photo") +
-      (cleanImageUrl ? " [User attached a photo for inspection]" : "") + "\nTaskNest Support:";
+      (cleanImageUrl ? " [User attached a photo for inspection]" : "") + "\nPayGigs Support:";
 
     let result: any;
     if (cleanImageUrl && cleanImageUrl.startsWith("data:")) {

@@ -1,225 +1,132 @@
-import { useState } from "react";
-import { useLocation, Link } from "wouter";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
-import { useLogin } from "@workspace/api-client-react";
+import React, { useState, useEffect } from "react";
+import { Link, useLocation } from "wouter";
+import { Eye, EyeOff } from "lucide-react";
+import { PublicShell } from "@/components/PublicShell";
+import { PayGigsMark } from "@/components/PayGigsLogo";
 import { useAuth } from "@/contexts/AuthContext";
-import { useLanguage } from "@/i18n/LanguageContext";
-import { Button } from "@/components/ui/button";
-import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from "@/components/ui/form";
-import { Input } from "@/components/ui/input";
-import { useToast } from "@/hooks/use-toast";
-import { Mail, Lock, Eye, EyeOff, RefreshCw } from "lucide-react";
-
-const schema = z.object({
-  email: z.string().email("Enter a valid email"),
-  password: z.string().min(1, "Password is required"),
-});
-
-type FormData = z.infer<typeof schema>;
 
 export default function Login() {
+  const { user, login } = useAuth();
   const [, setLocation] = useLocation();
-  const { login } = useAuth();
-  const { toast } = useToast();
-  const { t } = useLanguage();
-  const [showPassword, setShowPassword] = useState(false);
-  const [isGoldmailerLoading, setIsGoldmailerLoading] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPass, setShowPass] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
-  const form = useForm<FormData>({
-    resolver: zodResolver(schema),
-    defaultValues: { email: "", password: "" },
-  });
+  useEffect(() => {
+    if (user) {
+      setLocation(user.accountType === "advertiser" ? "/advertiser-dashboard" : "/earner-dashboard");
+    }
+  }, [user, setLocation]);
 
-  const loginMutation = useLogin({
-    mutation: {
-      onSuccess: (data: any) => {
-        if (data?.user) {
-          const token = data?.token || data?.authToken || data?.accessToken || "token_" + Date.now();
-          localStorage.setItem("token", token);
-          login(data.user);
-          toast({ title: "Welcome back!", description: "Successfully logged in." });
-          if (!data.user.isVerified) {
-            sessionStorage.setItem("verify_email", data.user.email);
-            setLocation("/verify-email");
-          } else if (!data.user.profileComplete) {
-            setLocation("/setup-profile");
-          } else {
-            setLocation("/dashboard");
-          }
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setLoading(true);
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data?.error || "Invalid email or password.");
+        return;
+      }
+      if (data.token) {
+        localStorage.setItem("token", data.token);
+      }
+      if (data.user) {
+        login(data.user);
+        if (!data.user.profileComplete) {
+          setLocation("/setup-profile");
+        } else {
+          setLocation(data.user.accountType === "advertiser" ? "/advertiser-dashboard" : "/earner-dashboard");
         }
-      },
-      onError: (err: any) => {
-        toast({
-          title: "Login failed",
-          description: err?.data?.error || err?.message || "Invalid credentials",
-          variant: "destructive",
-        });
-      },
-    },
-  });
-
-  const handleGoldmailerAuth = () => {
-    const redirectUri = `${window.location.origin}/auth/goldmailer/callback`;
-    const state = Math.random().toString(36).substring(7);
-    localStorage.setItem("oauth_state", state);
-    window.location.href = `https://goldmailer.xyz/oauth/authorize?client_id=gld_8de4f4df561e7bb245f1af02&redirect_uri=https%3A%2F%2Ftasknest.name.ng%2Fauth%2Fgoldmailer%2Fcallback&response_type=code&scope=openid%20email%20profile`;
+      }
+    } catch {
+      setError("Network error. Please try again.");
+    } finally {
+      setLoading(false);
+    }
   };
-  const handleGoldmailerLogin = handleGoldmailerAuth;
 
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center p-4">
-      <div className="w-full max-w-md">
-        <div className="text-center mb-8">
-          <Link href="/">
-            <div className="flex items-center justify-center gap-2 cursor-pointer">
-              <img src="/favicon.svg" alt="Task Nest" className="w-8 h-8 rounded-lg" />
-              <span className="text-white font-black text-2xl tracking-wide">
-                Task <span className="text-primary">Nest</span>
-              </span>
-            </div>
-          </Link>
-          <h1 className="text-2xl font-bold mt-4 mb-1">
-            {t("auth.welcomeBack")}
-          </h1>
-          <p className="text-muted-foreground text-sm">
-            {t("auth.signInToAccount")}
-          </p>
-        </div>
-
-        <div className="bg-card border border-border rounded-2xl p-8 shadow-xl">
-          <Form {...form}>
-            <form
-              onSubmit={form.handleSubmit((data) => loginMutation.mutate({ data }))}
-              className="space-y-5"
-            >
-              <FormField
-                control={form.control}
-                name="email"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>{t("auth.emailAddress")}</FormLabel>
-                    <FormControl>
-                      <div className="relative">
-                        <Mail
-                          size={16}
-                          className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
-                        />
-                        <Input
-                          {...field}
-                          type="email"
-                          placeholder="you@example.com"
-                          data-testid="input-email"
-                          className="pl-9"
-                        />
-                      </div>
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="password"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>{t("auth.password")}</FormLabel>
-                    <FormControl>
-                      <div className="relative">
-                        <Lock
-                          size={16}
-                          className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
-                        />
-                        <Input
-                          {...field}
-                          type={showPassword ? "text" : "password"}
-                          placeholder={t("auth.password")}
-                          data-testid="input-password"
-                          className="pl-9 pr-10"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowPassword(!showPassword)}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                        >
-                          {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                        </button>
-                      </div>
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <div className="flex justify-end">
-                <Link href="/forgot-password">
-                  <span className="text-sm text-primary hover:underline cursor-pointer">
-                    {t("auth.forgotPassword")}
-                  </span>
-                </Link>
-              </div>
-
-              <Button
-                type="submit"
-                className="w-full bg-primary text-primary-foreground hover:opacity-90 py-5 font-bold cursor-pointer"
-                disabled={loginMutation.isPending}
-                data-testid="button-login-submit"
-              >
-                {loginMutation.isPending ? t("auth.signingIn") : t("auth.signIn")}
-              </Button>
-            </form>
-          </Form>
-
-          {/* OR Divider */}
-          <div className="relative my-6">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-border" />
-            </div>
-            <div className="relative flex justify-center text-xs uppercase font-bold tracking-wider">
-              <span className="bg-card px-3 text-muted-foreground">Or continue with</span>
-            </div>
+    <PublicShell>
+      <div className="mx-auto flex max-w-md flex-col justify-center px-4 py-12 sm:py-16">
+        <div className="pg-card p-6 sm:p-8">
+          <div className="flex flex-col items-center text-center mb-6">
+            <PayGigsMark className="h-10 w-10 mb-3" />
+            <h1 className="text-xl font-extrabold text-foreground">Sign in to PayGigs</h1>
+            <p className="mt-1 text-xs text-muted-foreground">Access your Advertiser or Earner dashboard</p>
           </div>
 
-          {/* Goldmailer Button — Bold & Thick at the Bottom */}
-          <a
-            href="https://goldmailer.xyz/oauth/authorize?client_id=gld_8de4f4df561e7bb245f1af02&redirect_uri=https%3A%2F%2Ftasknest.name.ng%2Fauth%2Fgoldmailer%2Fcallback&response_type=code&scope=openid%20email%20profile"
-            style={{
-              background: "#FF6A00",
-              color: "white",
-              padding: "10px 18px",
-              borderRadius: "12px",
-              textDecoration: "none",
-              fontWeight: "bold",
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: "8px",
-              width: "100%",
-            }}
-            data-testid="button-goldmailer-oauth"
-          >
-            Continue with GoldMailer
-          </a>
+          {error && (
+            <div className="mb-4 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              {error}
+            </div>
+          )}
 
-          <p className="text-center text-sm text-muted-foreground mt-6">
-            {t("auth.noAccount")}{" "}
-            <Link href="/register">
-              <span className="text-primary hover:underline cursor-pointer font-bold">
-                {t("auth.createAccount")}
-              </span>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-foreground mb-1">Email address</label>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+                className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
+              />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-semibold text-foreground">Password</label>
+                <Link href="/forgot-password" className="text-xs font-semibold text-primary hover:underline">
+                  Forgot password?
+                </Link>
+              </div>
+              <div className="relative">
+                <input
+                  type={showPass ? "text" : "password"}
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  className="w-full rounded-lg border border-input bg-background px-3 py-2 pr-9 text-sm text-foreground outline-none focus:border-primary"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPass((s) => !s)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  aria-label="Toggle password visibility"
+                >
+                  {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground shadow-sm transition-opacity hover:opacity-90 disabled:opacity-50"
+            >
+              {loading ? "Signing in..." : "Sign In"}
+            </button>
+          </form>
+
+          <div className="mt-6 border-t border-border pt-4 text-center text-xs text-muted-foreground">
+            New to PayGigs?{" "}
+            <Link href="/register" className="font-bold text-primary hover:underline">
+              Create an account
             </Link>
-          </p>
+          </div>
         </div>
       </div>
-    </div>
+    </PublicShell>
   );
 }

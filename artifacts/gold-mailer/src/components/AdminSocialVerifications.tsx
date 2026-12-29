@@ -111,7 +111,7 @@ export function AdminSocialVerifications() {
       } else {
         toast({
           title: "Code not found in bio",
-          description: resData.message || "TaskNest code was not found in the public profile bio.",
+          description: resData.message || "PayGigs code was not found in the public profile bio.",
           variant: "destructive",
         });
       }
@@ -170,7 +170,7 @@ export function AdminSocialVerifications() {
             Social Bio Code Verifications
           </h2>
           <p className="text-xs text-muted-foreground mt-1">
-            TaskNest automated & manual account ownership verification review
+            PayGigs automated & manual account ownership verification review
           </p>
         </div>
 

@@ -19,7 +19,7 @@ function escapeHtml(str: string): string {
     .replace(/'/g, "&#x27;");
 }
 
-function sanitizeHttpUrl(rawUrl: string, fallback = "https://tasknest.name.ng"): string {
+function sanitizeHttpUrl(rawUrl: string, fallback = "https://paygigs.online"): string {
   const trimmed = String(rawUrl || "").trim();
   if (!trimmed) return fallback;
   try {
@@ -37,9 +37,9 @@ export function getFromAddress(): string {
     if (configured.includes("<") && configured.includes(">")) {
       return configured;
     }
-    return `Task Nest <${configured}>`;
+    return `PayGigs <${configured}>`;
   }
-  return "Task Nest <noreply@tasknest.name.ng>";
+  return "PayGigs <noreply@paygigs.online>";
 }
 
 export async function sendEmailViaResend(options: {
@@ -63,37 +63,37 @@ export async function sendEmailViaResend(options: {
   };
 }
 
-const FROM = "Task Nest <noreply@tasknest.name.ng>";
-const ADMIN_EMAIL = "1xemailsupportbox@gmail.com";
+const FROM = "PayGigs <noreply@paygigs.online>";
+const ADMIN_EMAIL = "partner@paygigs.online";
 
 function baseHtml(title: string, preheader: string, bodyContent: string, unsubscribeUrl?: string): string {
-  const safeUnsub = sanitizeHttpUrl(unsubscribeUrl || "https://tasknest.name.ng/unsubscribe", "https://tasknest.name.ng/unsubscribe");
+  const safeUnsub = sanitizeHttpUrl(unsubscribeUrl || "https://paygigs.online/unsubscribe", "https://paygigs.online/unsubscribe");
   return `<!DOCTYPE html><html lang="en"><head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtml(title)}</title>
-</head><body style="margin:0;padding:0;background-color:#0a0a0a;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#ffffff;">
-  <span style="display:none;max-height:0;overflow:hidden;opacity:0;font-size:1px;color:#0a0a0a;">${escapeHtml(preheader)}&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;</span>
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#0a0a0a;min-height:100vh;">
+</head><body style="margin:0;padding:0;background-color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
+  <span style="display:none;max-height:0;overflow:hidden;opacity:0;font-size:1px;color:#f1f5f9;">${escapeHtml(preheader)}&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;</span>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f1f5f9;min-height:100vh;">
     <tr>
       <td align="center" style="padding:32px 16px;">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background-color:#121212;border-radius:18px;overflow:hidden;border:1px solid #262626;box-shadow:0 12px 40px rgba(0,0,0,0.6);">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background-color:#ffffff;border-radius:18px;overflow:hidden;border:1px solid #e2e8f0;box-shadow:0 12px 32px rgba(15,23,42,0.08);">
           <!-- Header with Logo and Brand -->
           <tr>
-            <td style="background-color:#171717;border-bottom:1px solid #262626;padding:26px 30px;text-align:center;">
+            <td style="background:linear-gradient(135deg,#0284c7 0%,#0ea5e9 100%);padding:24px 30px;text-align:center;">
               <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto;">
                 <tr>
                   <td style="vertical-align:middle;padding-right:12px;">
-                    <div style="width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg, #00ff88 0%, #00aa55 100%);color:#000000;font-weight:900;font-size:22px;line-height:44px;text-align:center;box-shadow:0 4px 15px rgba(0,255,136,0.35);">
-                      TN
+                    <div style="width:42px;height:42px;border-radius:12px;background:#ffffff;color:#0284c7;font-weight:900;font-size:22px;line-height:42px;text-align:center;">
+                      P
                     </div>
                   </td>
                   <td style="vertical-align:middle;text-align:left;">
-                    <p style="margin:0;font-size:22px;font-weight:900;letter-spacing:1.5px;color:#ffffff;font-family:Arial,sans-serif;">
-                      TASK <span style="color:#00ff88;">NEST</span>
+                    <p style="margin:0;font-size:22px;font-weight:900;letter-spacing:0.5px;color:#ffffff;font-family:Arial,sans-serif;">
+                      PayGigs
                     </p>
-                    <p style="margin:2px 0 0;font-size:11px;color:#00ff88;font-weight:700;letter-spacing:1px;text-transform:uppercase;">
-                      Earn Online By Completing Simple Tasks
+                    <p style="margin:2px 0 0;font-size:11px;color:#e0f2fe;font-weight:600;letter-spacing:0.6px;text-transform:uppercase;">
+                      Freelancing, Jobs &amp; Social Media Tasks
                     </p>
                   </td>
                 </tr>
@@ -102,20 +102,20 @@ function baseHtml(title: string, preheader: string, bodyContent: string, unsubsc
           </tr>
           <!-- Main Body -->
           <tr>
-            <td style="padding:32px 30px;color:#ededed;">
+            <td style="padding:30px;color:#1e293b;">
               ${bodyContent}
             </td>
           </tr>
           <!-- Quick Platform Links -->
           <tr>
-            <td style="background-color:#151515;border-top:1px solid #222222;padding:18px 30px;">
+            <td style="background-color:#f8fafc;border-top:1px solid #e2e8f0;padding:18px 30px;">
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                 <tr>
-                  <td align="center" style="font-size:12px;color:#888888;">
-                    <a href="https://tasknest.name.ng/surveys" style="color:#00ff88;text-decoration:none;font-weight:700;margin:0 8px;">Surveys</a> &bull;
-                    <a href="https://tasknest.name.ng/tasks" style="color:#00ff88;text-decoration:none;font-weight:700;margin:0 8px;">Tasks</a> &bull;
-                    <a href="https://tasknest.name.ng/microjobs" style="color:#ffffff;text-decoration:none;font-weight:600;margin:0 8px;">Microjobs</a> &bull;
-                    <a href="https://tasknest.name.ng/dashboard" style="color:#ffffff;text-decoration:none;font-weight:600;margin:0 8px;">Dashboard</a>
+                  <td align="center" style="font-size:12px;color:#64748b;">
+                    <a href="https://paygigs.online/freelancers" style="color:#0284c7;text-decoration:none;font-weight:700;margin:0 8px;">Freelancers</a> &bull;
+                    <a href="https://paygigs.online/jobs" style="color:#0284c7;text-decoration:none;font-weight:700;margin:0 8px;">Jobs</a> &bull;
+                    <a href="https://paygigs.online/tasks" style="color:#0f172a;text-decoration:none;font-weight:600;margin:0 8px;">Tasks</a> &bull;
+                    <a href="https://paygigs.online/support" style="color:#0f172a;text-decoration:none;font-weight:600;margin:0 8px;">Support</a>
                   </td>
                 </tr>
               </table>

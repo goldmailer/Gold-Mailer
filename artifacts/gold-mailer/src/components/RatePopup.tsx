@@ -17,12 +17,12 @@ export default function RatePopup() {
     <div className="fixed inset-0 bg-black/50 z-[999] flex items-center justify-center p-4">
       <div className="bg-white text-gray-900 rounded-2xl p-6 max-w-sm w-full text-center shadow-2xl">
         <div className="text-3xl mb-2">⭐⭐⭐⭐⭐</div>
-        <h3 className="font-bold text-lg text-gray-900">Enjoying TaskNest?</h3>
+        <h3 className="font-bold text-lg text-gray-900">Enjoying PayGigs?</h3>
         <p className="text-sm text-gray-600 mt-1">
           You’ve spent 2 mins with us. Help others trust us – 30 sec review?
         </p>
         <a
-          href="https://www.trustpilot.com/evaluate/tasknest.name.ng"
+          href="https://www.trustpilot.com/evaluate/paygigs.online"
           target="_blank"
           rel="noopener noreferrer"
           onClick={() => {

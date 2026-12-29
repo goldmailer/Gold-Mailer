@@ -807,8 +807,10 @@ router.get("/marketplace/submissions", requireAuth, async (req, res) => {
     status: row.status,
     aiVerified: row.ai_verified,
     aiReason: row.ai_reason,
+    rejectionReason: row.rejection_reason || row.ai_reason || null,
     retryCount: Number(row.retry_count ?? 0),
     amount: Number(row.amount),
+    diamonds: Number(row.diamond_reward || Math.round(Number(row.amount || 0) * 1000)),
     createdAt: row.created_at,
     reviewedAt: row.reviewed_at,
   })));
@@ -1236,9 +1238,16 @@ const handlePosterReviewSubmission = async (req: any, res: any) => {
       return;
     }
 
+    const rejectionReason = String(req.body?.reason ?? req.body?.rejectionReason ?? "").trim().slice(0, 600);
+    if (decision === "rejected" && !rejectionReason) {
+      await client.query("ROLLBACK");
+      res.status(400).json({ error: "Please provide a reason for rejecting this proof." });
+      return;
+    }
+
     await client.query(
-      `UPDATE marketplace_submissions SET status = $1, reviewed_at = now() WHERE id = $2`,
-      [decision, row.id]
+      `UPDATE marketplace_submissions SET status = $1, rejection_reason = $2, reviewed_at = now() WHERE id = $3`,
+      [decision, decision === "rejected" ? rejectionReason : null, row.id]
     );
     await client.query(
       `UPDATE task_submissions SET status = $1 WHERE task_id = $2 AND user_id = $3 AND status = 'pending'`,
@@ -1247,6 +1256,7 @@ const handlePosterReviewSubmission = async (req: any, res: any) => {
 
     if (decision === "approved") {
       const reward = Number(row.amount);
+      const rewardDiamonds = Math.round(reward * 1000);
       await client.query(`UPDATE users SET balance = balance + $1 WHERE id = $2`, [reward, row.worker_id]);
       await client.query(
         `UPDATE marketplace_tasks
@@ -1269,8 +1279,18 @@ const handlePosterReviewSubmission = async (req: any, res: any) => {
         [row.worker_id, reward, `Approved Task: ${row.title}`]
       );
       await client.query(
+        `INSERT INTO diamond_transactions (user_id, type, diamonds, currency, local_amount, usd_value, status, reference, notes)
+         VALUES ($1, 'task_reward', $2, 'USD', $3, $3, 'completed', $4, $5)`,
+        [row.worker_id, rewardDiamonds, reward, `TASK-${row.task_id}-${row.id}`, `Approved Task: ${row.title}`]
+      ).catch(() => {});
+      await client.query(
+        `INSERT INTO diamond_transactions (user_id, type, diamonds, currency, local_amount, usd_value, status, reference, notes)
+         VALUES ($1, 'task_spend', $2, 'USD', $3, $3, 'completed', $4, $5)`,
+        [row.creator_id, rewardDiamonds, reward, `TASK-${row.task_id}-${row.id}`, `Worker approved: ${row.title}`]
+      ).catch(() => {});
+      await client.query(
         `INSERT INTO user_inbox (user_id, title, message, type) VALUES ($1, $2, $3, 'reward')`,
-        [row.worker_id, `You earned $${reward.toFixed(2)}!`, `Your proof for "${row.title}" was approved by the poster and +$${reward.toFixed(2)} has been added to your balance.`]
+        [row.worker_id, `You earned ${rewardDiamonds.toLocaleString()} Diamonds!`, `Your proof for "${row.title}" was approved and ${rewardDiamonds.toLocaleString()} Diamonds have been credited to your balance.`]
       );
     } else if (decision === "rejected") {
       const retriesLeft = Math.max(0, 2 - Number(row.retry_count ?? 0));
@@ -1279,7 +1299,7 @@ const handlePosterReviewSubmission = async (req: any, res: any) => {
         [
           row.worker_id,
           `Task Submission Rejected: ${row.title}`,
-          `Your proof for "${row.title}" was rejected by the task creator. ${
+          `Your proof for "${row.title}" was rejected. Reason: ${rejectionReason}. ${
             retriesLeft > 0
               ? `You have ${retriesLeft} retry attempt${retriesLeft === 1 ? "" : "s"} remaining.`
               : "You have used all 2 retries for this task."
@@ -1289,7 +1309,7 @@ const handlePosterReviewSubmission = async (req: any, res: any) => {
     }
 
     await client.query("COMMIT");
-    res.json({ id: row.id, status: decision });
+    res.json({ id: row.id, status: decision, rejectionReason: decision === "rejected" ? rejectionReason : null });
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;

@@ -42,7 +42,7 @@ function sanitizeReferrer(raw: unknown, currentHost: string): string | null {
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
     const refHost = parsed.hostname.toLowerCase();
     const hostLower = currentHost.split(":")[0].toLowerCase();
-    if (!refHost || refHost === hostLower || refHost === "tasknest.name.ng" || refHost === "www.tasknest.name.ng") {
+    if (!refHost || refHost === hostLower || refHost === "paygigs.online" || refHost === "www.paygigs.online" || refHost === "tasknest.name.ng" || refHost === "www.tasknest.name.ng") {
       return null;
     }
     return refHost.slice(0, 200);

@@ -171,7 +171,7 @@ export default function Inbox({
           <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3.5">
             <Link href="/" className="flex items-center gap-2.5 text-white">
               <ArrowLeft size={16} className="text-zinc-400" />
-              <img src="/favicon.svg" alt="Task Nest" className="h-8 w-8 rounded-xl" />
+              <img src="/favicon.svg" alt="PayGigs" className="h-8 w-8 rounded-xl" />
               <span className="text-base font-black tracking-tight">
                 Task <span className="text-[#00ff88]">Nest</span>
               </span>
@@ -260,7 +260,7 @@ export default function Inbox({
         {/* TAB 1: IN-APP SUPPORT CENTER (ChatterCom + AI Helper) */}
         {activeTab === "support" && (
           <div className="space-y-4">
-            {/* Sub-switcher between Live ChatterCom Desk & TaskNest AI Helper */}
+            {/* Sub-switcher between Live ChatterCom Desk & PayGigs AI Helper */}
             <div className="flex flex-wrap items-center justify-between gap-3 bg-[#111218] border border-[#242429] rounded-2xl px-4 py-2.5">
               <div className="flex items-center gap-2">
                 <button
@@ -309,21 +309,21 @@ export default function Inbox({
                       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#00ff88] opacity-75" />
                       <span className="relative inline-flex rounded-full h-2 w-2 bg-[#00ff88]" />
                     </span>
-                    <span className="font-bold text-white">TaskNest Support Center</span>
+                    <span className="font-bold text-white">PayGigs Support Center</span>
                     <span className="hidden sm:inline text-zinc-500">• Replies sync to your Inbox</span>
                   </div>
                   <a
-                    href="mailto:1xemailsupportbox@gmail.com?subject=TaskNest%20Support"
+                    href="mailto:partner@paygigs.online?subject=PayGigs%20Support"
                     className="text-[#00ff88] hover:underline font-medium"
                   >
-                    1xemailsupportbox@gmail.com
+                    partner@paygigs.online
                   </a>
                 </div>
                 <iframe
                   key={iframeKey}
                   ref={iframeRef}
                   src={CHATTERCOM_EMBED_URL}
-                  title="TaskNest ChatterCom Support Center"
+                  title="PayGigs ChatterCom Support Center"
                   allow="clipboard-write"
                   onLoad={handleChattercomLoad}
                   className="w-full h-[640px] sm:h-[680px] border-0 bg-white"

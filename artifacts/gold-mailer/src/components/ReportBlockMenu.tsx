@@ -181,8 +181,8 @@ export function ReportBlockMenu({
   const handleShare = async () => {
     const postUrl = `${window.location.origin}${isMicrojob ? "/microjobs" : "/tasks"}?task=${targetPostId}`;
     const shareData = {
-      title: targetPostTitle || "TaskNest Task",
-      text: `Earn on TaskNest: "${targetPostTitle || "Complete task"}"`,
+      title: targetPostTitle || "PayGigs Task",
+      text: `Earn on PayGigs: "${targetPostTitle || "Complete task"}"`,
       url: postUrl,
     };
     setIsOpen(false);
@@ -268,7 +268,7 @@ export function ReportBlockMenu({
 
       toast({
         title: "Report Submitted",
-        description: "Thank you for keeping TaskNest safe. Our moderation team has received your report.",
+        description: "Thank you for keeping PayGigs safe. Our moderation team has received your report.",
       });
       setShowReportModal(false);
       setIsOpen(false);

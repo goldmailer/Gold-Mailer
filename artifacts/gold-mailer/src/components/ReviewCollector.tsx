@@ -23,7 +23,7 @@ export default function ReviewCollector() {
       data-style-width="100%"
       data-token="d6a1370b-51e4-488b-81ce-c86798148b8c"
     >
-      <a href="https://www.trustpilot.com/review/tasknest.name.ng" target="_blank" rel="noopener noreferrer">
+      <a href="https://www.trustpilot.com/review/paygigs.online" target="_blank" rel="noopener noreferrer">
         Trustpilot
       </a>
     </div>

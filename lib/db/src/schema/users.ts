@@ -68,6 +68,18 @@ export const usersTable = pgTable("users", {
   paystackBankCurrency: text("paystack_bank_currency"),
   paystackBankType: text("paystack_bank_type"),
   paystackLinkedAt: timestamp("paystack_linked_at"),
+  // PayGigs Account Type & Onboarding
+  accountType: text("account_type").notNull().default("earner"),
+  preferredCurrency: text("preferred_currency"),
+  skills: text("skills"),
+  interests: text("interests"),
+  hireGoals: text("hire_goals"),
+  companyName: text("company_name"),
+  budgetRange: text("budget_range"),
+  hireCategories: text("hire_categories"),
+  freelancerBalance: numeric("freelancer_balance", { precision: 15, scale: 2 }).notNull().default("0"),
+  themePreference: text("theme_preference").notNull().default("system"),
+  onboardingStep: integer("onboarding_step").notNull().default(0),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

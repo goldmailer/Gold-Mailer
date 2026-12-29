@@ -98,7 +98,7 @@ export default function GoldmailerCallback() {
               Authenticating with Goldmailer.xyz
             </h1>
             <p className="text-xs text-muted-foreground">
-              Verifying credentials and setting up your TaskNest session...
+              Verifying credentials and setting up your PayGigs session...
             </p>
             <div className="flex items-center justify-center gap-2 text-xs text-amber-400 font-medium pt-2">
               <RefreshCw size={14} className="animate-spin" /> Completing secure handshake...
@@ -115,7 +115,7 @@ export default function GoldmailerCallback() {
               Authentication Complete!
             </h1>
             <p className="text-xs text-muted-foreground">
-              Redirecting to TaskNest dashboard...
+              Redirecting to PayGigs dashboard...
             </p>
           </div>
         )}

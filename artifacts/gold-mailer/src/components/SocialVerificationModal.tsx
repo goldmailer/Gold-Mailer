@@ -276,7 +276,7 @@ export function SocialVerificationModal({
                   <span className="w-5 h-5 rounded-full bg-zinc-800 text-zinc-300 flex items-center justify-center text-[11px] font-bold shrink-0 mt-0.5">
                     5
                   </span>
-                  <span>Come back to TaskNest and tap <strong>CONFIRM</strong></span>
+                  <span>Come back to PayGigs and tap <strong>CONFIRM</strong></span>
                 </li>
               </ol>
 

@@ -157,7 +157,7 @@ export default function VerifyEmail() {
         <div className="text-center mb-6">
           <Link href="/">
             <div className="flex items-center justify-center gap-2 cursor-pointer">
-              <img src="/favicon.svg" alt="Task Nest" className="w-8 h-8 rounded-lg" />
+              <img src="/favicon.svg" alt="PayGigs" className="w-8 h-8 rounded-lg" />
               <span className="text-white font-black text-2xl tracking-wide">
                 Task <span className="text-primary">Nest</span>
               </span>

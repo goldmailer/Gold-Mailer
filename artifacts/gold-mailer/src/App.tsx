@@ -9,6 +9,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "@/contexts/AuthContext";
+import { ThemeProvider } from "@/contexts/ThemeContext";
 import { ProtectedRoute, AdminRoute } from "@/components/ProtectedRoute";
 import { PageErrorBoundary } from "@/components/PageErrorBoundary";
 import { setAuthTokenGetter } from "@workspace/api-client-react";
@@ -63,6 +64,34 @@ import Unsubscribe from "@/pages/Unsubscribe";
 import ConfirmUsername from "@/pages/ConfirmUsername";
 import Analysis from "@/pages/Analysis";
 import RatePopup from "@/components/RatePopup";
+import AdvertiserDashboard from "@/pages/AdvertiserDashboard";
+import EarnerDashboard from "@/pages/EarnerDashboard";
+import Freelancers from "@/pages/Freelancers";
+import FreelancerProfile from "@/pages/FreelancerProfile";
+import RegisterFreelancer from "@/pages/RegisterFreelancer";
+import Jobs from "@/pages/Jobs";
+import JobDetails from "@/pages/JobDetails";
+import PostJob from "@/pages/PostJob";
+import PublicTasks from "@/pages/PublicTasks";
+import TaskDetails from "@/pages/TaskDetails";
+import Messages from "@/pages/Messages";
+import FollowersList from "@/pages/FollowersList";
+import ReviewsPage from "@/pages/ReviewsPage";
+import WalletDiamonds from "@/pages/WalletDiamonds";
+import SupportPage from "@/pages/SupportPage";
+
+function DashboardRedirect() {
+  const { user } = useAuth();
+  const [, setLocation] = useLocation();
+  useEffect(() => {
+    if (!user) return;
+    setLocation(
+      user.accountType === "advertiser" ? "/advertiser-dashboard" : "/earner-dashboard",
+      { replace: true }
+    );
+  }, [user, setLocation]);
+  return null;
+}
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -87,7 +116,19 @@ function Router() {
       <Route path="/oauth/authorize" component={GoldmailerAuthorize} />
       <Route path="/forgot-password" component={ForgotPassword} />
       <Route path="/reset-password" component={ResetPassword} />
-            <Route path="/profile">
+      <Route path="/profile/:id/followers">
+        <FollowersList mode="followers" />
+      </Route>
+      <Route path="/profile/:id/following">
+        <FollowersList mode="following" />
+      </Route>
+      <Route path="/followers">
+        <ProtectedRoute><FollowersList mode="followers" /></ProtectedRoute>
+      </Route>
+      <Route path="/following">
+        <ProtectedRoute><FollowersList mode="following" /></ProtectedRoute>
+      </Route>
+      <Route path="/profile">
         <ProtectedRoute><Profile /></ProtectedRoute>
       </Route>
       <Route path="/profile/:subpath*">
@@ -188,7 +229,16 @@ function Router() {
       <Route path="/discover">
         <ProtectedRoute><Discover /></ProtectedRoute>
       </Route>
+      <Route path="/advertiser-dashboard">
+        <ProtectedRoute><AdvertiserDashboard /></ProtectedRoute>
+      </Route>
+      <Route path="/earner-dashboard">
+        <ProtectedRoute><EarnerDashboard /></ProtectedRoute>
+      </Route>
       <Route path="/dashboard">
+        <ProtectedRoute><DashboardRedirect /></ProtectedRoute>
+      </Route>
+      <Route path="/dashboard/legacy">
         <ProtectedRoute><Dashboard /></ProtectedRoute>
       </Route>
       <Route path="/dashboard/surveys">
@@ -216,7 +266,13 @@ function Router() {
         <ProtectedRoute><Transactions /></ProtectedRoute>
       </Route>
       <Route path="/wallet">
-        <ProtectedRoute><Transactions /></ProtectedRoute>
+        <ProtectedRoute><WalletDiamonds /></ProtectedRoute>
+      </Route>
+      <Route path="/reviews">
+        <ProtectedRoute><ReviewsPage /></ProtectedRoute>
+      </Route>
+      <Route path="/messages">
+        <ProtectedRoute><Messages /></ProtectedRoute>
       </Route>
       <Route path="/settings">
         <ProtectedRoute><Settings /></ProtectedRoute>
@@ -235,7 +291,19 @@ function Router() {
         <ProtectedRoute><ConfirmUsername /></ProtectedRoute>
       </Route>
 
-      <Route path="/tasks">
+      <Route path="/freelancers" component={Freelancers} />
+      <Route path="/freelancers/:id" component={FreelancerProfile} />
+      <Route path="/register-freelancer">
+        <ProtectedRoute><RegisterFreelancer /></ProtectedRoute>
+      </Route>
+      <Route path="/jobs" component={Jobs} />
+      <Route path="/jobs/:id" component={JobDetails} />
+      <Route path="/post-job">
+        <ProtectedRoute><PostJob /></ProtectedRoute>
+      </Route>
+      <Route path="/tasks" component={PublicTasks} />
+      <Route path="/tasks/:id" component={TaskDetails} />
+      <Route path="/marketplace">
         <ProtectedRoute><Marketplace feedType="task" /></ProtectedRoute>
       </Route>
       <Route path="/microjobs">
@@ -259,12 +327,8 @@ function Router() {
       <Route path="/inbox">
         <ProtectedRoute><Inbox /></ProtectedRoute>
       </Route>
-      <Route path="/support">
-        <Inbox initialTab="support" />
-      </Route>
-      <Route path="/support-center">
-        <Inbox initialTab="support" />
-      </Route>
+      <Route path="/support" component={SupportPage} />
+      <Route path="/support-center" component={SupportPage} />
       <Route path="/privacy" component={Privacy} />
       <Route path="/terms" component={Terms} />
       <Route path="/about" component={About} />
@@ -386,58 +450,80 @@ function KeepAliveHeartbeat() {
 
 const ROUTE_SEO_META: Record<string, { title: string; description: string; canonicalPath?: string }> = {
   "/": {
-    title: "TaskNest – Best Earnings Site & Micro-Job Marketplace",
+    title: "PayGigs – Freelancing, Hire Freelancers, Post Jobs & Earn from Tasks",
     description:
-      "Earn daily in USD, GBP & USDT with TaskNest micro tasks, paid surveys & traffic exchange—or hire verified micro-workers worldwide from $0.05.",
+      "PayGigs (paygigs.online) is a freelancing marketplace where clients hire freelancers online, post jobs and social media tasks, and earners earn money online completing tasks.",
     canonicalPath: "/",
   },
-  "/advertise": {
-    title: "Hire Micro-Workers & Post Tasks Online | TaskNest",
+  "/freelancers": {
+    title: "Hire Freelancers Online | PayGigs",
     description:
-      "Hire verified micro-workers from the USA, UK & worldwide for YouTube views, TikTok followers, app installs & custom tasks from $0.05 in USD, GBP, or USDT.",
+      "Browse real registered freelancers by skill, category, country, rate, and rating. Message, hire, and manage contracts on PayGigs.",
+    canonicalPath: "/freelancers",
+  },
+  "/jobs": {
+    title: "Freelance Jobs & Online Gigs | PayGigs",
+    description:
+      "Explore freelance jobs posted by real clients worldwide. Apply or hire skilled professionals on paygigs.online.",
+    canonicalPath: "/jobs",
+  },
+  "/tasks": {
+    title: "Social Media Tasks – Earn Money Online Completing Tasks | PayGigs",
+    description:
+      "Complete real social media tasks and online gigs on PayGigs to earn Diamonds redeemable in your local currency.",
+    canonicalPath: "/tasks",
+  },
+  "/advertise": {
+    title: "Post a Job or Social Media Task | PayGigs",
+    description:
+      "Hire freelancers online or post social media tasks to promote your brand globally on PayGigs.",
     canonicalPath: "/advertise",
   },
   "/hire-workers": {
-    title: "Hire Micro-Workers & Post Tasks Online | TaskNest",
+    title: "Hire Freelancers Online | PayGigs",
     description:
-      "Hire verified micro-workers from the USA, UK & worldwide for YouTube views, TikTok followers, app installs & custom tasks from $0.05 in USD, GBP, or USDT.",
-    canonicalPath: "/advertise",
+      "Hire verified freelancers and task workers worldwide on paygigs.online.",
+    canonicalPath: "/freelancers",
   },
   "/post-jobs": {
-    title: "Hire Micro-Workers & Post Tasks Online | TaskNest",
+    title: "Post a Job | PayGigs",
     description:
-      "Hire verified micro-workers from the USA, UK & worldwide for YouTube views, TikTok followers, app installs & custom tasks from $0.05 in USD, GBP, or USDT.",
-    canonicalPath: "/advertise",
+      "Post freelance jobs with clear budgets and timelines on PayGigs.",
+    canonicalPath: "/post-job",
   },
   "/about": {
-    title: "About TaskNest – Global Micro-Job Marketplace",
+    title: "About PayGigs – Freelancing & Micro-Tasks Marketplace",
     description:
-      "Learn how TaskNest connects daily online earners and global advertisers with verified screenshot proof and fast USD, GBP & USDT payouts.",
+      "Learn how PayGigs connects clients, freelancers, and online earners on paygigs.online.",
     canonicalPath: "/about",
   },
-  "/ebook": {
-    title: "TaskNest Earning Guide & Micro-Job Playbook",
-    description:
-      "Read the TaskNest playbook to maximize daily earnings from micro-tasks, paid surveys, and Discover traffic exchange.",
-    canonicalPath: "/ebook",
-  },
   "/support": {
-    title: "TaskNest 24/7 Support Center",
+    title: "Support Center | PayGigs",
     description:
-      "Get fast help with TaskNest earnings, withdrawals, advertiser campaigns, and account verification.",
+      "Contact PayGigs support at partner@paygigs.online for help with jobs, tasks, contracts, deposits, and withdrawals.",
     canonicalPath: "/support",
   },
   "/register": {
-    title: "Join TaskNest Free – Start Earning or Post Tasks",
+    title: "Create Your Free Account | PayGigs",
     description:
-      "Create your free TaskNest account to earn daily in USD, GBP, and USDT or hire micro-workers globally.",
+      "Join PayGigs as an Advertiser / Hire account or an Earner account. Hire freelancers, post jobs, or earn from tasks.",
     canonicalPath: "/register",
   },
   "/login": {
-    title: "Sign In to TaskNest | Micro-Job Marketplace",
+    title: "Sign In | PayGigs",
     description:
-      "Access your TaskNest earner or advertiser dashboard to complete tasks, manage campaigns, and withdraw funds.",
+      "Sign in to your PayGigs Advertiser or Earner dashboard at paygigs.online.",
     canonicalPath: "/login",
+  },
+  "/terms": {
+    title: "Terms of Service | PayGigs",
+    description: "Read the PayGigs Terms of Service at paygigs.online.",
+    canonicalPath: "/terms",
+  },
+  "/privacy": {
+    title: "Privacy Policy | PayGigs",
+    description: "Read the PayGigs Privacy Policy at paygigs.online.",
+    canonicalPath: "/privacy",
   },
 };
 
@@ -457,16 +543,16 @@ function RouteSeoManager() {
   useEffect(() => {
     const cleanPath = (location || "/").split("?")[0].split("#")[0] || "/";
     const meta = ROUTE_SEO_META[cleanPath] || {
-      title: "TaskNest – Micro-Job Marketplace & Online Earnings",
+      title: "PayGigs – Freelancing, Hire Freelancers & Earn from Tasks",
       description:
-        "Complete micro-tasks, surveys & traffic exchange for USD, GBP & USDT payouts or hire verified micro-workers globally on TaskNest.",
+        "Hire freelancers online, post jobs and social media tasks, or earn money online completing tasks on PayGigs (paygigs.online).",
       canonicalPath: cleanPath,
     };
 
     document.title = meta.title;
-    const origin = window.location.origin;
-    const canonicalUrl = `${origin}${meta.canonicalPath || cleanPath}`;
-    const ogImageUrl = `${origin}/opengraph.jpg`;
+    const canonicalBase = "https://paygigs.online";
+    const canonicalUrl = `${canonicalBase}${meta.canonicalPath || cleanPath}`;
+    const ogImageUrl = `${canonicalBase}/opengraph.jpg`;
 
     upsertMetaTag('meta[name="description"]', "name", "description", meta.description);
     upsertMetaTag('meta[property="og:title"]', "property", "og:title", meta.title);
@@ -491,27 +577,28 @@ function RouteSeoManager() {
 
 function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <TooltipProvider>
-          <PageErrorBoundary>
-          <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
-            <KeepAliveHeartbeat />
-            <RouteSeoManager />
-            <RouteAnalyticsTracker />
-            <NotificationPollerMount />
-            <AdTagLoader />
-            <PopunderAd />
-            <RatePopup />
-            <NavigationLoader />
-            <Router />
-            
-          </WouterRouter>
-          <Toaster />
-          </PageErrorBoundary>
-        </TooltipProvider>
-      </AuthProvider>
-    </QueryClientProvider>
+    <ThemeProvider>
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <TooltipProvider>
+            <PageErrorBoundary>
+            <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+              <KeepAliveHeartbeat />
+              <RouteSeoManager />
+              <RouteAnalyticsTracker />
+              <NotificationPollerMount />
+              <AdTagLoader />
+              <PopunderAd />
+              <RatePopup />
+              <NavigationLoader />
+              <Router />
+            </WouterRouter>
+            <Toaster />
+            </PageErrorBoundary>
+          </TooltipProvider>
+        </AuthProvider>
+      </QueryClientProvider>
+    </ThemeProvider>
   );
 }
 

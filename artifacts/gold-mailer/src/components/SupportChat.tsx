@@ -5,7 +5,7 @@ import { MessageCircle, X, Send, Trash2, Sparkles, Image as ImageIcon } from "lu
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-const SUPPORT_EMAIL = "1xemailsupportbox@gmail.com";
+const SUPPORT_EMAIL = "partner@paygigs.online";
 
 export type SupportMessage = {
   id: number;
@@ -143,7 +143,7 @@ export function SupportChatInline() {
             <MessageCircle size={18} />
           </div>
           <div>
-            <h3 className="font-bold text-base">TaskNest Account & Screenshot Assistant</h3>
+            <h3 className="font-bold text-base">PayGigs Account & Screenshot Assistant</h3>
             <p className="text-xs text-zinc-400">Sign in to check your balance or pre-verify task screenshots.</p>
           </div>
         </div>
@@ -154,7 +154,7 @@ export function SupportChatInline() {
           </div>
           <div className="flex gap-2">
             <a
-              href={`mailto:${SUPPORT_EMAIL}?subject=TaskNest%20Support%20Inquiry`}
+              href={`mailto:${SUPPORT_EMAIL}?subject=PayGigs%20Support%20Inquiry`}
               className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold text-xs border border-white/10 transition"
             >
               Email Support
@@ -182,7 +182,7 @@ export function SupportChatInline() {
           </div>
           <div>
             <h2 className="font-black text-white text-sm sm:text-base flex items-center gap-2">
-              TaskNest AI & Screenshot Helper
+              PayGigs AI & Screenshot Helper
               <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" /> Online
               </span>
@@ -238,7 +238,7 @@ export function SupportChatInline() {
               <Sparkles size={30} />
             </div>
             <div>
-              <h3 className="text-lg font-black text-white">TaskNest Assistant</h3>
+              <h3 className="text-lg font-black text-white">PayGigs Assistant</h3>
               <p className="text-xs text-zinc-400 mt-1.5 leading-relaxed">
                 Verify your account, check payout requirements, or upload task screenshots for instant feedback.
               </p>
@@ -307,7 +307,7 @@ export function SupportChatInline() {
         {sending && (
           <div className="flex items-center gap-2 text-zinc-400 text-xs py-2 pl-9 animate-pulse font-mono">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-            TaskNest Support is typing a reply...
+            PayGigs Support is typing a reply...
           </div>
         )}
         <div ref={messagesEndRef} />

@@ -1,290 +1,314 @@
-import { useRef, useState } from "react";
-import { useLocation, Link } from "wouter";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
-import { useUpdateProfile, getGetMeQueryKey, useGetMe } from "@workspace/api-client-react";
-import { useQueryClient } from "@tanstack/react-query";
-import { Button } from "@/components/ui/button";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
-import { useToast } from "@/hooks/use-toast";
+import React, { useState } from "react";
+import { useLocation } from "wouter";
+import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
-import { User, Camera, Check, ArrowLeft, ChevronRight, Globe, UserCircle2 } from "lucide-react";
-import { ALL_COUNTRIES } from "@/lib/countries";
-
-const schema = z.object({
-  firstName: z.string().min(1, "First name is required"),
-  middleName: z.string().optional(),
-  lastName: z.string().min(1, "Last name is required"),
-  age: z.coerce.number().min(6, "Must be at least 6").max(100, "Invalid age").optional(),
-  gender: z.string().optional(),
-  avatarUrl: z.string().optional(),
-  country: z.string().min(1, "Country is required"),
-});
-type FormData = z.infer<typeof schema>;
-
-const STEPS = [
-  { label: "Your Name", icon: UserCircle2, description: "How should we address you?" },
-  { label: "Location", icon: Globe, description: "Where are you based?" },
-];
-
-function StepIndicator({ current }: { current: number }) {
-  return (
-    <div className="flex items-center justify-center gap-0 mb-8">
-      {STEPS.map((s, i) => {
-        const Icon = s.icon;
-        const done = i < current;
-        const active = i === current;
-        return (
-          <div key={i} className="flex items-center">
-            <div className="flex flex-col items-center gap-1">
-              <div className={`w-10 h-10 rounded-full flex items-center justify-center transition-all duration-300 ${
-                done ? "bg-primary text-primary-foreground" :
-                active ? "bg-primary text-primary-foreground ring-4 ring-primary/20" :
-                "bg-card border-2 border-border text-muted-foreground"
-              }`}>
-                {done ? <Check size={16} /> : <Icon size={16} />}
-              </div>
-              <span className={`text-xs font-medium hidden sm:block ${active ? "text-primary" : done ? "text-foreground" : "text-muted-foreground"}`}>
-                {s.label}
-              </span>
-            </div>
-            {i < STEPS.length - 1 && (
-              <div className={`h-0.5 w-16 sm:w-24 mx-1 transition-colors duration-500 ${i < current ? "bg-primary" : "bg-border"}`} />
-            )}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-function ProfileSkeleton() {
-  return (
-    <div className="min-h-screen bg-background flex items-center justify-center p-4">
-      <div className="w-full max-w-lg">
-        <div className="text-center mb-8 space-y-2">
-          <Skeleton className="h-8 w-40 mx-auto" />
-          <Skeleton className="h-5 w-56 mx-auto" />
-        </div>
-        <div className="bg-card border border-border rounded-2xl p-8 space-y-6">
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-12 w-full rounded-xl" />
-        </div>
-      </div>
-    </div>
-  );
-}
+import { PublicShell } from "@/components/PublicShell";
+import { COMMON_CURRENCIES, FREELANCE_CATEGORIES, pgFetch } from "@/lib/paygigs-api";
 
 export default function SetupProfile() {
+  const { user, updateUser } = useAuth();
   const [, setLocation] = useLocation();
-  const { toast } = useToast();
-  const { updateUser } = useAuth();
-  const queryClient = useQueryClient();
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [preview, setPreview] = useState<string>("");
-  const [step, setStep] = useState(0);
+  const isAdvertiser = (user?.accountType || sessionStorage.getItem("pendingAccountType")) === "advertiser";
+  const totalSteps = isAdvertiser ? 4 : 3;
 
-  const { isLoading } = useGetMe();
+  const [step, setStep] = useState(1);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
 
-  const form = useForm<FormData>({
-    resolver: zodResolver(schema),
-    defaultValues: { firstName: "", middleName: "", lastName: "", age: undefined, gender: "", avatarUrl: "", country: "NG" },
-    mode: "onTouched",
-  });
+  const [accountType, setAccountType] = useState<"earner" | "advertiser">(
+    user?.accountType === "advertiser" || sessionStorage.getItem("pendingAccountType") === "advertiser"
+      ? "advertiser"
+      : "earner"
+  );
+  const [firstName, setFirstName] = useState(user?.firstName || "");
+  const [lastName, setLastName] = useState(user?.lastName || "");
+  const [country, setCountry] = useState(user?.country || "US");
+  const [preferredCurrency, setPreferredCurrency] = useState(user?.preferredCurrency || "USD");
+  const [avatarUrl, setAvatarUrl] = useState(user?.avatarUrl || "");
+  const [bio, setBio] = useState(user?.bio || "");
+  const [skillsText, setSkillsText] = useState("");
+  const [hireGoals, setHireGoals] = useState(user?.hireGoals || "");
+  const [companyName, setCompanyName] = useState(user?.companyName || "");
+  const [budgetRange, setBudgetRange] = useState(user?.budgetRange || "");
+  const [hireCategories, setHireCategories] = useState<string[]>([]);
 
-  const mutation = useUpdateProfile({
-    mutation: {
-      onSuccess: (data: any) => {
-        // Clear any old verification requirement flags from localStorage
-        localStorage.removeItem("requireVerificationCode");
-        localStorage.removeItem("otp_required");
-        localStorage.removeItem("pendingVerification");
-        localStorage.removeItem("pending_otp");
-        updateUser(data);
-        queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
-        setLocation("/dashboard");
-      },
-      onError: (err: any) => {
-        toast({ title: "Error", description: err?.data?.error || err?.message || "Failed to save profile", variant: "destructive" });
-      },
-    },
-  });
-
-  const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setPreview(URL.createObjectURL(file));
-    form.setValue("avatarUrl", "");
-  };
-
-  const goNext = async () => {
-    if (step === 0) {
-      const ok = await form.trigger(["firstName", "lastName"]);
-      if (ok) setStep(1);
+  const saveStep = async (nextStep: number, finish = false) => {
+    setError("");
+    setSaving(true);
+    try {
+      const updated = await pgFetch("/api/user/profile", {
+        method: "PUT",
+        body: JSON.stringify({
+          accountType,
+          firstName: firstName.trim() || undefined,
+          lastName: lastName.trim() || undefined,
+          country,
+          preferredCurrency,
+          avatarUrl: avatarUrl.trim() || null,
+          bio: bio.trim(),
+          skills: skillsText
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean),
+          hireGoals: hireGoals.trim(),
+          companyName: companyName.trim(),
+          budgetRange,
+          hireCategories,
+          onboardingStep: nextStep,
+          profileComplete: finish || Boolean(firstName.trim()),
+        }),
+      });
+      if (updated?.id) updateUser(updated);
+      if (finish) {
+        sessionStorage.removeItem("pendingAccountType");
+        setLocation(accountType === "advertiser" ? "/advertiser-dashboard" : "/earner-dashboard");
+      } else {
+        setStep(nextStep);
+      }
+    } catch (e: any) {
+      setError(e.message || "Could not save step.");
+    } finally {
+      setSaving(false);
     }
   };
 
-  const onSubmit = (data: FormData) => {
-    mutation.mutate({ data });
+  const toggleCategory = (cat: string) => {
+    setHireCategories((prev) =>
+      prev.includes(cat) ? prev.filter((c) => c !== cat) : [...prev, cat]
+    );
   };
 
-  if (isLoading) return <ProfileSkeleton />;
-
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center p-4">
-      <div className="w-full max-w-lg">
-        <div className="text-center mb-6">
-          <Link href="/"><div className="flex items-center justify-center gap-2 cursor-pointer"><img src="/favicon.svg" alt="Task Nest" className="w-8 h-8 rounded-lg" /><span className="text-white font-black text-2xl tracking-wide">Task <span className="text-primary">Nest</span></span></div></Link>
-          <h1 className="text-2xl font-black mt-3 mb-1">Set Up Your Profile</h1>
-          <p className="text-muted-foreground text-sm">{STEPS[step].description}</p>
+    <PublicShell>
+      <div className="mx-auto max-w-xl px-4 py-10">
+        <div className="pg-card p-6 sm:p-8">
+          <div className="flex items-center justify-between mb-5">
+            <div>
+              <h1 className="text-lg font-extrabold text-foreground">Set up your PayGigs profile</h1>
+              <p className="text-xs text-muted-foreground">Step {step} of {totalSteps} — optional steps can be skipped</p>
+            </div>
+            <div className="flex gap-1">
+              {Array.from({ length: totalSteps }).map((_, idx) => (
+                <span
+                  key={idx}
+                  className={`h-1.5 w-6 rounded-full ${idx + 1 <= step ? "bg-primary" : "bg-muted"}`}
+                />
+              ))}
+            </div>
+          </div>
+
+          {error && (
+            <div className="mb-4 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              {error}
+            </div>
+          )}
+
+          {step === 1 && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setAccountType("advertiser")}
+                  className={`rounded-xl border p-3 text-left text-xs font-semibold ${
+                    accountType === "advertiser" ? "border-primary bg-secondary text-primary" : "border-border text-foreground"
+                  }`}
+                >
+                  Advertiser / Hire
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAccountType("earner")}
+                  className={`rounded-xl border p-3 text-left text-xs font-semibold ${
+                    accountType === "earner" ? "border-primary bg-secondary text-primary" : "border-border text-foreground"
+                  }`}
+                >
+                  Earner Account
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold mb-1">First name</label>
+                  <input
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    placeholder="First name"
+                    className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus:border-primary"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Last name</label>
+                  <input
+                    value={lastName}
+                    onChange={(e) => setLastName(e.target.value)}
+                    placeholder="Last name"
+                    className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus:border-primary"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Country code</label>
+                  <input
+                    value={country}
+                    onChange={(e) => setCountry(e.target.value.toUpperCase().slice(0, 2))}
+                    placeholder="US"
+                    className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus:border-primary"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Preferred currency</label>
+                  <select
+                    value={preferredCurrency}
+                    onChange={(e) => setPreferredCurrency(e.target.value)}
+                    className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus:border-primary"
+                  >
+                    {COMMON_CURRENCIES.map((c) => (
+                      <option key={c.code} value={c.code}>{c.label}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {step === 2 && (
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold mb-1">Profile photo URL (optional)</label>
+                <input
+                  value={avatarUrl}
+                  onChange={(e) => setAvatarUrl(e.target.value)}
+                  placeholder="https://example.com/photo.jpg"
+                  className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus:border-primary"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Short bio (optional)</label>
+                <textarea
+                  rows={4}
+                  value={bio}
+                  onChange={(e) => setBio(e.target.value)}
+                  placeholder="Tell people about yourself, what you do, or what you're looking for..."
+                  className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus:border-primary"
+                />
+              </div>
+            </div>
+          )}
+
+          {step === 3 && (
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold mb-1">Skills or interests (comma separated, optional)</label>
+                <input
+                  value={skillsText}
+                  onChange={(e) => setSkillsText(e.target.value)}
+                  placeholder="Social media, Web design, Content writing, Video editing"
+                  className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus:border-primary"
+                />
+              </div>
+            </div>
+          )}
+
+          {step === 4 && isAdvertiser && (
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold mb-1">What do you want to hire for? (optional)</label>
+                <input
+                  value={hireGoals}
+                  onChange={(e) => setHireGoals(e.target.value)}
+                  placeholder="e.g. Website design, TikTok growth, virtual assistant"
+                  className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus:border-primary"
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Company / Brand (optional)</label>
+                  <input
+                    value={companyName}
+                    onChange={(e) => setCompanyName(e.target.value)}
+                    placeholder="Your brand name"
+                    className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus:border-primary"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Typical budget range (optional)</label>
+                  <select
+                    value={budgetRange}
+                    onChange={(e) => setBudgetRange(e.target.value)}
+                    className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus:border-primary"
+                  >
+                    <option value="">Select budget range</option>
+                    <option value="under-50">Under 50</option>
+                    <option value="50-250">50 – 250</option>
+                    <option value="250-1000">250 – 1,000</option>
+                    <option value="1000+">1,000+</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-2">Categories you post in (optional)</label>
+                <div className="flex flex-wrap gap-1.5">
+                  {FREELANCE_CATEGORIES.slice(0, 8).map((cat) => {
+                    const active = hireCategories.includes(cat);
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => toggleCategory(cat)}
+                        className={`rounded-lg border px-2.5 py-1 text-xs font-medium ${
+                          active ? "border-primary bg-secondary text-primary" : "border-border text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="mt-6 flex items-center justify-between gap-2 pt-4 border-t border-border">
+            <button
+              type="button"
+              disabled={step === 1 || saving}
+              onClick={() => setStep((s) => Math.max(1, s - 1))}
+              className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-2 text-xs font-semibold text-foreground disabled:opacity-40"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" /> Back
+            </button>
+
+            <div className="flex items-center gap-2">
+              {step > 1 && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => saveStep(step + 1, step === totalSteps)}
+                  className="rounded-lg px-3 py-2 text-xs font-semibold text-muted-foreground hover:text-foreground"
+                >
+                  Skip
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => saveStep(step + 1, step === totalSteps)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 disabled:opacity-50"
+              >
+                {step === totalSteps ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" /> {saving ? "Saving..." : "Finish"}
+                  </>
+                ) : (
+                  <>
+                    {saving ? "Saving..." : "Save & Continue"} <ChevronRight className="h-3.5 w-3.5" />
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
         </div>
-
-        <StepIndicator current={step} />
-
-        <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)}>
-
-            {/* ─── Step 0: Your Name ─── */}
-            {step === 0 && (
-              <div className="bg-card border border-border rounded-2xl p-6 space-y-4 animate-in fade-in-0 slide-in-from-right-4 duration-300">
-                <div className="flex flex-col items-center mb-2">
-                  <button
-                    type="button"
-                    onClick={() => fileRef.current?.click()}
-                    className="w-20 h-20 rounded-full bg-primary/10 border-2 border-primary/30 flex items-center justify-center relative overflow-hidden hover:border-primary transition-colors"
-                  >
-                    {preview ? (
-                      <img src={preview} alt="avatar" className="w-full h-full object-cover" />
-                    ) : (
-                      <User size={32} className="text-primary/50" />
-                    )}
-                    <div className="absolute inset-0 bg-black/40 opacity-0 hover:opacity-100 flex items-center justify-center transition-opacity">
-                      <Camera size={18} className="text-white" />
-                    </div>
-                  </button>
-                  <p className="text-xs text-muted-foreground mt-2">Photo (optional)</p>
-                  <input ref={fileRef} type="file" accept="image/*" onChange={handleFile} className="hidden" />
-                </div>
-
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <FormField control={form.control} name="firstName" render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>First Name <span className="text-destructive">*</span></FormLabel>
-                      <FormControl><Input {...field} placeholder="John" /></FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )} />
-                  <FormField control={form.control} name="lastName" render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Last Name <span className="text-destructive">*</span></FormLabel>
-                      <FormControl><Input {...field} placeholder="Doe" /></FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )} />
-                </div>
-
-                <FormField control={form.control} name="middleName" render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Middle Name <span className="text-muted-foreground text-xs">(optional)</span></FormLabel>
-                    <FormControl><Input {...field} placeholder="Optional" /></FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )} />
-
-                <Button type="button" onClick={goNext} className="w-full bg-primary text-primary-foreground hover:opacity-90 py-5 font-bold">
-                  Continue <ChevronRight size={16} className="ml-1" />
-                </Button>
-              </div>
-            )}
-
-            {/* ─── Step 1: Country + About You ─── */}
-            {step === 1 && (
-              <div className="bg-card border border-border rounded-2xl p-6 space-y-4 animate-in fade-in-0 slide-in-from-right-4 duration-300">
-                <div className="bg-primary/5 border border-primary/20 rounded-xl p-3 flex items-center gap-2">
-                  <Globe size={16} className="text-primary shrink-0" />
-                  <p className="text-sm text-muted-foreground">Your country sets your currency and staking limits.</p>
-                </div>
-
-                <FormField control={form.control} name="country" render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Country <span className="text-destructive">*</span></FormLabel>
-                    <Select onValueChange={field.onChange} defaultValue={field.value}>
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Select your country" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent className="max-h-72">
-                        {ALL_COUNTRIES.map(c => (
-                          <SelectItem key={c.code} value={c.code}>{c.name}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )} />
-
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <FormField control={form.control} name="age" render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Age</FormLabel>
-                      <FormControl><Input {...field} type="number" placeholder="18" min={6} max={100} /></FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )} />
-                  <FormField control={form.control} name="gender" render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Gender</FormLabel>
-                      <Select onValueChange={field.onChange} defaultValue={field.value}>
-                        <FormControl>
-                          <SelectTrigger><SelectValue placeholder="Select" /></SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          <SelectItem value="male">Male</SelectItem>
-                          <SelectItem value="female">Female</SelectItem>
-                          <SelectItem value="other">Other</SelectItem>
-                          <SelectItem value="prefer_not">Prefer not to say</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )} />
-                </div>
-
-                <div className="flex gap-3">
-                  <Button type="button" variant="outline" onClick={() => setStep(0)} className="flex-1 py-5 gap-2">
-                    <ArrowLeft size={16} /> Back
-                  </Button>
-                  <Button
-                    type="submit"
-                    className="flex-1 bg-primary text-primary-foreground hover:opacity-90 py-5 font-bold"
-                    disabled={mutation.isPending}
-                  >
-                    {mutation.isPending ? (
-                      <span className="flex items-center gap-2">
-                        <span className="w-4 h-4 rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground animate-spin" />
-                        Saving...
-                      </span>
-                    ) : (
-                      <span className="flex items-center gap-2"><Check size={16} /> Save & Continue</span>
-                    )}
-                  </Button>
-                </div>
-              </div>
-            )}
-
-          </form>
-        </Form>
-
-        <p className="text-center text-xs text-muted-foreground mt-4">
-          Step {step + 1} of {STEPS.length} — {STEPS[step].label}
-        </p>
       </div>
-    </div>
+    </PublicShell>
   );
 }

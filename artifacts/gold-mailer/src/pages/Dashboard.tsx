@@ -423,7 +423,7 @@ export default function Dashboard() {
   const referralLink =
     typeof window !== "undefined"
       ? `${window.location.origin}/register?ref=${referralCode}`
-      : `https://tasknest.name.ng/register?ref=${referralCode}`;
+      : `https://paygigs.online/register?ref=${referralCode}`;
 
   const copyReferralLink = () => {
     navigator.clipboard.writeText(referralLink);
@@ -437,7 +437,7 @@ export default function Dashboard() {
 
   const shareOnWhatsApp = () => {
     const text = encodeURIComponent(
-      `Join me on Task Nest to complete simple tasks and earn payouts! Register here: ${referralLink}`
+      `Join me on PayGigs to complete simple tasks and earn payouts! Register here: ${referralLink}`
     );
     window.open(`https://api.whatsapp.com/send?text=${text}`, "_blank");
   };

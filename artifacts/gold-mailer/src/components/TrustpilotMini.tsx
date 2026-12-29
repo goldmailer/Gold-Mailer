@@ -24,7 +24,7 @@ export default function TrustpilotMini({ theme = "dark", height = "150px" }: { t
       data-theme={theme}
       data-token="dab1885d-7dde-4511-a0fc-a8734a7a499f"
     >
-      <a href="https://www.trustpilot.com/review/tasknest.name.ng" target="_blank" rel="noopener noreferrer">
+      <a href="https://www.trustpilot.com/review/paygigs.online" target="_blank" rel="noopener noreferrer">
         Trustpilot
       </a>
     </div>

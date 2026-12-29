@@ -21,7 +21,7 @@ export async function fetchLiveExchangeRates(): Promise<{ base: string; updatedA
   // Try Primary API: open.er-api.com
   try {
     const res = await fetch("https://open.er-api.com/v6/latest/USD", {
-      headers: { "User-Agent": "TaskNest-CurrencyService" },
+      headers: { "User-Agent": "PayGigs-CurrencyService" },
       signal: AbortSignal.timeout(5000),
     });
     if (res.ok) {
@@ -29,7 +29,7 @@ export async function fetchLiveExchangeRates(): Promise<{ base: string; updatedA
       if (data && data.rates && typeof data.rates === "object") {
         cachedRates = { ...data.rates, USD: 1 };
         lastFetchTime = now;
-        console.log(`[TaskNest Render] Live exchange rates updated from open.er-api.com. NGN: ${cachedRates.NGN}, EUR: ${cachedRates.EUR}, GBP: ${cachedRates.GBP}, KES: ${cachedRates.KES}`);
+        console.log(`[PayGigs] Live exchange rates updated from open.er-api.com. NGN: ${cachedRates.NGN}, EUR: ${cachedRates.EUR}, GBP: ${cachedRates.GBP}, KES: ${cachedRates.KES}`);
         return {
           base: "USD",
           updatedAt: new Date(lastFetchTime).toISOString(),
@@ -44,7 +44,7 @@ export async function fetchLiveExchangeRates(): Promise<{ base: string; updatedA
   // Try Fallback API: exchangerate-api.com
   try {
     const res = await fetch("https://api.exchangerate-api.com/v4/latest/USD", {
-      headers: { "User-Agent": "TaskNest-CurrencyService" },
+      headers: { "User-Agent": "PayGigs-CurrencyService" },
       signal: AbortSignal.timeout(5000),
     });
     if (res.ok) {
@@ -52,7 +52,7 @@ export async function fetchLiveExchangeRates(): Promise<{ base: string; updatedA
       if (data && data.rates && typeof data.rates === "object") {
         cachedRates = { ...data.rates, USD: 1 };
         lastFetchTime = now;
-        console.log(`[TaskNest Render] Live exchange rates updated from fallback API. NGN: ${cachedRates.NGN}`);
+        console.log(`[PayGigs] Live exchange rates updated from fallback API. NGN: ${cachedRates.NGN}`);
         return {
           base: "USD",
           updatedAt: new Date(lastFetchTime).toISOString(),

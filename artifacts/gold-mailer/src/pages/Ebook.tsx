@@ -13,13 +13,13 @@ export default function Ebook() {
 
         <div className="rounded-3xl border border-[#262626] bg-[#141414] p-6 sm:p-10 space-y-6">
           <div className="inline-flex items-center gap-2 rounded-full border border-[#00ff88]/30 bg-[#00ff88]/10 px-3 py-1 text-xs font-bold text-[#00ff88]">
-            <BookOpen size={14} /> Official TaskNest Guide &amp; Ebook
+            <BookOpen size={14} /> Official PayGigs Guide &amp; Ebook
           </div>
           <h1 className="text-3xl sm:text-4xl font-black text-white">
-            Mastering Daily Online Earnings on TaskNest
+            Mastering Daily Online Earnings on PayGigs
           </h1>
           <p className="text-sm sm:text-base text-[#aaaaaa] leading-relaxed">
-            Learn step-by-step how to maximize your daily income on TaskNest (tasknest.name.ng) through verified micro-tasks, high-paying surveys, Discover traffic exchange rewards, and instant payouts. Join 2,000+ learners already building consistent online income.
+            Learn step-by-step how to maximize your daily income on PayGigs (paygigs.online) through verified micro-tasks, high-paying surveys, Discover traffic exchange rewards, and instant payouts. Join 2,000+ learners already building consistent online income.
           </p>
 
           {/* Trustpilot Carousel & Review Collector under ebook description */}

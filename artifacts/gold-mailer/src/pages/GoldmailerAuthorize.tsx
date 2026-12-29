@@ -103,7 +103,7 @@ export default function GoldmailerAuthorize() {
             Choose an account
           </h1>
           <p style={{ margin: "8px 0 0", fontSize: 14, color: "#9ca3af" }}>
-            to continue to <span style={{ color: "#f59e0b", fontWeight: 700 }}>TaskNest</span>
+            to continue to <span style={{ color: "#f59e0b", fontWeight: 700 }}>PayGigs</span>
           </p>
         </div>
 
@@ -314,7 +314,7 @@ export default function GoldmailerAuthorize() {
           lineHeight: 1.5,
           marginBlockEnd: 0
         }}>
-          To continue, Goldmailer will share your name and email address with TaskNest. If no Goldmailer account exists for your email, one will be created automatically.
+          To continue, Goldmailer will share your name and email address with PayGigs. If no Goldmailer account exists for your email, one will be created automatically.
         </p>
       </div>
     </div>

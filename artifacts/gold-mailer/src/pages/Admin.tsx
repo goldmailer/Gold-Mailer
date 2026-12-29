@@ -14,6 +14,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Trash2, Plus, Check, X, ArrowLeft, ArrowRight, Settings, Users, List, Pencil, ToggleLeft, ToggleRight, MessageSquare, Send, ShieldCheck, ClipboardList, Eye, Clock, Phone, DollarSign, Tv, Bell, Mail, Zap, BellRing, Loader2, Menu, BarChart3, TrendingUp, TrendingDown, Wallet, RefreshCw, Share2, ShieldAlert, Globe, ExternalLink, Smartphone, Key, Upload, Film, Download } from "lucide-react";
 import { Link } from "wouter";
 import { AdminSocialVerifications } from "@/components/AdminSocialVerifications";
+import { AdminPayGigsTab } from "@/components/AdminPayGigsTab";
 import { resetAdsSettingsCache, resetMasterAdsCache } from "@/components/AdUnit";
 import { getLiveUsdToNgnRate, convertUsdToLocal } from "@/lib/currency";
 
@@ -228,7 +229,7 @@ export default function Admin() {
   const [optionsDrawerOpen, setOptionsDrawerOpen] = useState(false);
   const [analysisFilter, setAnalysisFilter] = useState<"all" | "payin" | "payout" | "pending">("all");
   
-  const [tab, setTab] = useState<"analysis" | "users" | "transactions" | "settings" | "support" | "kyc" | "tasks" | "marketplace" | "sms" | "ads" | "email" | "socials" | "reports" | "videos">(getInitialTab);
+  const [tab, setTab] = useState<"paygigs" | "analysis" | "users" | "transactions" | "settings" | "support" | "kyc" | "tasks" | "marketplace" | "sms" | "ads" | "email" | "socials" | "reports" | "videos">(getInitialTab);
 
   const [isPushingReminders, setIsPushingReminders] = useState(false);
   const [pushingUserId, setPushingUserId] = useState<number | null>(null);
@@ -1251,7 +1252,7 @@ export default function Admin() {
         method: "POST",
         credentials: "include",
         headers,
-        body: JSON.stringify({ ip: "8.8.8.8", email: "support@tasknest.name.ng" }),
+        body: JSON.stringify({ ip: "8.8.8.8", email: "partner@paygigs.online" }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "IPQS test check failed");
@@ -1320,7 +1321,7 @@ export default function Admin() {
   const [smsSending, setSmsSending] = useState(false);
   const smsMsgsEndRef = useRef<HTMLDivElement>(null);
 
-  const [emailTestTo, setEmailTestTo] = useState("1xemailsupportbox@gmail.com");
+  const [emailTestTo, setEmailTestTo] = useState("partner@paygigs.online");
   const [emailTesting, setEmailTesting] = useState(false);
   const [emailSwitching, setEmailSwitching] = useState(false);
   const [smtpSaving, setSmtpSaving] = useState(false);
@@ -1330,8 +1331,8 @@ export default function Admin() {
     secure: false,
     user: "",
     pass: "",
-    fromEmail: "noreply@tasknest.name.ng",
-    fromName: "TaskNest",
+    fromEmail: "noreply@paygigs.online",
+    fromName: "PayGigs",
   });
 
   const { data: emailSettings, refetch: refetchEmailSettings } = useQuery({
@@ -2106,6 +2107,7 @@ export default function Admin() {
   };
 
   const tabs = [
+    { key: "paygigs", label: "PayGigs Controls", icon: Globe },
     { key: "analysis", label: "Profit & Cashflow Analysis", icon: BarChart3 },
     { key: "users", label: "Users", icon: Users },
     { key: "transactions", label: "Transactions", icon: List },
@@ -2397,7 +2399,7 @@ export default function Admin() {
             </div>
 
             <div className="p-3 border-t border-border bg-card/30 flex items-center justify-between text-xs text-muted-foreground">
-              <span>TaskNest Admin</span>
+              <span>PayGigs Admin</span>
               <Link href="/">
                 <span className="text-primary hover:underline cursor-pointer">Return to Site →</span>
               </Link>
@@ -6493,6 +6495,7 @@ export default function Admin() {
             </div>
           );
         })()}
+        {tab === "paygigs" && <AdminPayGigsTab />}
         </AdminErrorBoundary>
       </main>
 

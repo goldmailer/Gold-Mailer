@@ -59,16 +59,16 @@ const CAMPAIGN_PACKAGES = [
 
 const ADVERTISER_FAQS = [
   {
-    q: "How quickly do micro-workers complete posted tasks on TaskNest?",
+    q: "How quickly do micro-workers complete posted tasks on PayGigs?",
     a: "Most social media, YouTube, website visit, and app testing micro-jobs start receiving verified submissions within minutes of approval across USA, UK, and global time zones.",
   },
   {
-    q: "What currencies can I use to hire workers on TaskNest?",
-    a: "You can fund your TaskNest advertising wallet in USD ($), GBP (£), EUR, NGN, or USDT / Crypto via NOWPayments and Paystack.",
+    q: "What currencies can I use to hire workers on PayGigs?",
+    a: "You can fund your PayGigs advertising wallet in USD ($), GBP (£), EUR, NGN, or USDT / Crypto via NOWPayments and Paystack.",
   },
   {
-    q: "How does TaskNest verify that micro-workers actually completed my task?",
-    a: "TaskNest uses automated screenshot proof inspection, duplicate-image hash checks, social account bio verification, and optional manual advertiser review so you only pay for real completed actions.",
+    q: "How does PayGigs verify that micro-workers actually completed my task?",
+    a: "PayGigs uses automated screenshot proof inspection, duplicate-image hash checks, social account bio verification, and optional manual advertiser review so you only pay for real completed actions.",
   },
   {
     q: "Can I launch multiple micro-jobs at once?",
@@ -95,7 +95,7 @@ export default function Advertise() {
       <header className="sticky top-0 z-30 border-b border-[#1a1a1a] bg-[#0a0a0a]/95 backdrop-blur-md">
         <nav className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-4 sm:px-6 lg:px-8">
           <Link href="/" className="flex items-center gap-2.5">
-            <img src="/favicon.svg" alt="TaskNest" className="h-9 w-9 rounded-xl" />
+            <img src="/favicon.svg" alt="PayGigs" className="h-9 w-9 rounded-xl" />
             <span className="text-base font-black tracking-tight sm:text-lg text-white">
               Task <span className="text-[#00ff88]">Nest</span>
             </span>
@@ -264,7 +264,7 @@ export default function Advertise() {
               Available Task Formats
             </p>
             <h2 className="mt-2 text-2xl sm:text-3xl font-black text-white">
-              What Micro-Jobs Can You Post on TaskNest?
+              What Micro-Jobs Can You Post on PayGigs?
             </h2>
           </div>
 
@@ -345,7 +345,7 @@ export default function Advertise() {
           </div>
         </section>
 
-        {/* Why Advertisers Choose TaskNest */}
+        {/* Why Advertisers Choose PayGigs */}
         <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
           <div className="grid gap-5 md:grid-cols-4">
             {[
@@ -388,7 +388,7 @@ export default function Advertise() {
               <HelpCircle size={14} /> Advertiser FAQ
             </p>
             <h2 className="mt-2 text-2xl sm:text-3xl font-black text-white mb-8">
-              Hiring Workers &amp; Running Campaigns on TaskNest
+              Hiring Workers &amp; Running Campaigns on PayGigs
             </h2>
             <div className="grid gap-4 md:grid-cols-2">
               {ADVERTISER_FAQS.map((item) => (
@@ -404,7 +404,7 @@ export default function Advertise() {
 
       <footer className="border-t border-[#1a1a1a] bg-[#0a0a0a] px-5 py-8 lg:px-8">
         <div className="mx-auto flex max-w-7xl flex-col gap-4 text-sm text-[#888888] sm:flex-row sm:items-center sm:justify-between">
-          <span>© 2026 TaskNest (TaskNest.name.ng). Global Micro-Job Marketplace.</span>
+          <span>© 2026 PayGigs (paygigs.online). Global Micro-Job Marketplace.</span>
           <div className="flex flex-wrap gap-5">
             <Link href="/" className="hover:text-white">Home</Link>
             <Link href="/about" className="hover:text-white">About</Link>

@@ -141,7 +141,7 @@ const handleProfileUpdate = async (req: any, res: any) => {
   const middleName = req.body.middleName !== undefined ? (req.body.middleName ? String(req.body.middleName).trim() : null) : (currentUser.middleName ?? null);
   const { age, gender, country, phone, code } = req.body;
 
-  let avatarUrl: string | null = req.body.avatarUrl || currentUser.avatarUrl || null;
+  let avatarUrl: string | null = req.body.avatarUrl !== undefined ? (req.body.avatarUrl || null) : (currentUser.avatarUrl || null);
   if (avatarUrl && avatarUrl.startsWith("data:")) avatarUrl = null;
   if (avatarUrl && avatarUrl.length > 2000) avatarUrl = null;
 
@@ -156,7 +156,7 @@ const handleProfileUpdate = async (req: any, res: any) => {
   if (requiresVerification) {
     if (!code) {
       res.status(400).json({
-        error: "Verification code is required to update profile. Please request a code via Gmail or WhatsApp."
+        error: "Verification code is required to update profile. Please request a code via email."
       });
       return;
     }
@@ -176,15 +176,34 @@ const handleProfileUpdate = async (req: any, res: any) => {
 
   const updateFields: any = {
     firstName: firstName || currentUser.firstName || "Member",
-    lastName: lastName || currentUser.lastName || "User",
+    lastName: lastName || currentUser.lastName || "",
     middleName,
     age: parsedAge,
     gender: gender !== undefined ? gender : (currentUser.gender || null),
     avatarUrl: avatarUrl || null,
-    country: country || currentUser.country || "NG",
+    country: country || currentUser.country || "US",
     phone: phone || currentUser.phone || null,
-    profileComplete: true,
+    profileComplete: req.body.profileComplete !== undefined ? Boolean(req.body.profileComplete) : true,
   };
+
+  if (req.body.bio !== undefined) updateFields.bio = String(req.body.bio || "").trim().slice(0, 2000);
+  if (req.body.preferredCurrency !== undefined) updateFields.preferredCurrency = String(req.body.preferredCurrency || "").trim().toUpperCase().slice(0, 6) || null;
+  if (req.body.skills !== undefined) updateFields.skills = Array.isArray(req.body.skills) ? JSON.stringify(req.body.skills) : String(req.body.skills || "").trim();
+  if (req.body.interests !== undefined) updateFields.interests = Array.isArray(req.body.interests) ? JSON.stringify(req.body.interests) : String(req.body.interests || "").trim();
+  if (req.body.hireGoals !== undefined) updateFields.hireGoals = String(req.body.hireGoals || "").trim().slice(0, 500);
+  if (req.body.companyName !== undefined) updateFields.companyName = String(req.body.companyName || "").trim().slice(0, 140);
+  if (req.body.budgetRange !== undefined) updateFields.budgetRange = String(req.body.budgetRange || "").trim().slice(0, 80);
+  if (req.body.hireCategories !== undefined) updateFields.hireCategories = Array.isArray(req.body.hireCategories) ? JSON.stringify(req.body.hireCategories) : String(req.body.hireCategories || "").trim();
+  if (req.body.themePreference !== undefined && ["light", "dark", "system"].includes(String(req.body.themePreference))) {
+    updateFields.themePreference = String(req.body.themePreference);
+  }
+  if (req.body.onboardingStep !== undefined && Number.isFinite(Number(req.body.onboardingStep))) {
+    updateFields.onboardingStep = Math.max(0, Math.round(Number(req.body.onboardingStep)));
+  }
+  // Only allow setting accountType during initial onboarding (never mix dashboards later)
+  if (isInitialOnboarding && (req.body.accountType === "advertiser" || req.body.accountType === "earner")) {
+    updateFields.accountType = req.body.accountType;
+  }
 
   // Rule: user can edit name and age once every month (30 days) AFTER initial onboarding
   if (!isInitialOnboarding && (isNameChanged || isAgeChanged)) {
@@ -211,9 +230,23 @@ const handleProfileUpdate = async (req: any, res: any) => {
 
   const user = updated[0];
   const hasDeposited = await checkHasDeposited(user.id);
+  const balUsd = parseFloat(user.balance || "0") || 0;
+  const advUsd = parseFloat((user as any).advertisingWallet || "0") || 0;
   res.json({
     id: user.id,
     email: user.email,
+    accountType: (user as any).accountType === "advertiser" ? "advertiser" : "earner",
+    preferredCurrency: (user as any).preferredCurrency ?? null,
+    bio: (user as any).bio ?? "",
+    skills: (user as any).skills ?? null,
+    interests: (user as any).interests ?? null,
+    hireGoals: (user as any).hireGoals ?? null,
+    companyName: (user as any).companyName ?? null,
+    budgetRange: (user as any).budgetRange ?? null,
+    hireCategories: (user as any).hireCategories ?? null,
+    themePreference: (user as any).themePreference ?? "system",
+    onboardingStep: Number((user as any).onboardingStep ?? 0),
+    freelancerBalance: parseFloat((user as any).freelancerBalance || "0") || 0,
     firstName: user.firstName,
     middleName: user.middleName,
     lastName: user.lastName,
@@ -223,11 +256,14 @@ const handleProfileUpdate = async (req: any, res: any) => {
     isVerified: user.isVerified,
     profileComplete: user.profileComplete,
     cardAdded: user.cardAdded,
-    balance: parseFloat(user.balance),
+    balance: balUsd,
+    advertisingWallet: advUsd,
+    diamonds: Math.round(balUsd * 1000),
+    advertisingDiamonds: Math.round(advUsd * 1000),
     coins: Number(user.coins) || 0,
     hasDeposited,
     referralCode: user.referralCode,
-    country: user.country ?? "NG",
+    country: user.country ?? "US",
     phone: user.phone ?? null,
     whatsapp: (user as any).whatsapp ?? user.phone ?? null,
     nameAgeUpdatedAt: (user as any).nameAgeUpdatedAt ? (user as any).nameAgeUpdatedAt.toISOString() : null,

@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link } from "wouter";
 import { Sidebar } from "@/components/Sidebar";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -432,6 +433,15 @@ export default function Settings() {
           {t("settings.subtitle") || "Manage your account, verification options, security and preferences"}
         </p>
 
+        {/* Appearance / Theme */}
+        <div className="bg-card border border-border rounded-2xl p-5 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="font-bold text-sm text-foreground">Appearance</h2>
+            <p className="text-xs text-muted-foreground">Choose Light, Dark, or follow your device System theme automatically.</p>
+          </div>
+          <ThemeToggle />
+        </div>
+
         {/* User Card */}
         <div className="bg-card border border-border rounded-2xl p-5 mb-6 flex items-center gap-4">
           {user?.avatarUrl ? (
@@ -645,7 +655,7 @@ export default function Settings() {
                     className="font-mono text-center tracking-widest text-lg font-bold"
                   />
                   <p className="text-[11px] text-muted-foreground text-center">
-                    Check your email (and Task Nest inbox) for the verification code.
+                    Check your email (and PayGigs inbox) for the verification code.
                   </p>
                 </div>
               )}
@@ -670,8 +680,8 @@ export default function Settings() {
                 <div>
                   <h2 className="font-bold flex items-center gap-2">
                     Link Social Media
-                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#00ff88]/15 text-[#00ff88] border border-[#00ff88]/30">
-                      TaskNest AI
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-primary/15 text-primary border border-primary/30">
+                      PayGigs
                     </span>
                   </h2>
                   <p className="text-xs text-muted-foreground">
@@ -698,9 +708,9 @@ export default function Settings() {
                 </div>
                 <div>
                   <h2 className="font-bold flex items-center gap-2">
-                    TaskNest Push Notifications
+                    PayGigs Push Notifications
                     {pushPerm === "granted" && pushSubscribed ? (
-                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#00ff88]/15 text-[#00ff88] border border-[#00ff88]/30">
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-primary/15 text-primary border border-primary/30">
                         Active on Device
                       </span>
                     ) : pushPerm === "denied" ? (
@@ -722,11 +732,11 @@ export default function Settings() {
 
             {pushPerm === "unsupported" ? (
               <p className="text-xs text-muted-foreground rounded-xl border border-border bg-muted/30 p-3">
-                Push notifications are not supported by this browser. Try opening TaskNest in Chrome, Edge, Safari (installed PWA), or the Android app.
+                Push notifications are not supported by this browser. Try opening PayGigs in Chrome, Edge, Safari (installed PWA), or the Android app.
               </p>
             ) : pushPerm === "denied" ? (
               <p className="text-xs text-amber-400 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3">
-                Browser notifications are blocked for this site. Enable Notifications in your browser site settings and refresh to activate TaskNest push alerts.
+                Browser notifications are blocked for this site. Enable Notifications in your browser site settings and refresh to activate PayGigs push alerts.
               </p>
             ) : (
               <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -773,7 +783,7 @@ export default function Settings() {
               <div>
                 <h2 className="font-bold">Email Notifications & Daily Digest</h2>
                 <p className="text-xs text-muted-foreground">
-                  Choose which alerts TaskNest sends to {user?.email}
+                  Choose which alerts PayGigs sends to {user?.email}
                 </p>
               </div>
             </div>
@@ -1100,7 +1110,7 @@ export default function Settings() {
             <div>
               <h2 className="font-bold text-red-400">Account Session</h2>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Sign out of your Task Nest account on this device.
+                Sign out of your PayGigs account on this device.
               </p>
             </div>
             <Button

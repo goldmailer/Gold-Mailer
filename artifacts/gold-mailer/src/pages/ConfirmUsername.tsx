@@ -74,7 +74,7 @@ export default function ConfirmUsername() {
 
       toast({
         title: "Profile Setup Complete!",
-        description: `Welcome to TaskNest, @${username}! Your Goldmailer credentials are fully linked.`,
+        description: `Welcome to PayGigs, @${username}! Your Goldmailer credentials are fully linked.`,
       });
 
       await refreshUser();
@@ -102,7 +102,7 @@ export default function ConfirmUsername() {
             Confirm Your Username
           </h1>
           <p className="text-xs text-zinc-400 max-w-xs mx-auto">
-            You've signed in with <span className="text-amber-400 font-bold">GoldMailer</span>. Choose your unique TaskNest handle to get started.
+            You've signed in with <span className="text-amber-400 font-bold">GoldMailer</span>. Choose your unique PayGigs handle to get started.
           </p>
         </div>
 
@@ -136,7 +136,7 @@ export default function ConfirmUsername() {
         <form onSubmit={handleConfirm} className="space-y-4">
           <div className="space-y-1.5">
             <label className="text-xs font-bold uppercase tracking-wider text-zinc-300 flex items-center justify-between">
-              <span>TaskNest Username</span>
+              <span>PayGigs Username</span>
               <span className="text-[10px] text-zinc-500 font-normal">letters, numbers, _</span>
             </label>
             <div className="relative">
@@ -157,7 +157,7 @@ export default function ConfirmUsername() {
               <p className="text-[11px] text-red-400 font-medium">{validationError}</p>
             ) : (
               <p className="text-[11px] text-zinc-500">
-                Your profile will be available at tasknest.name.ng/@{username || "username"}
+                Your profile will be available at paygigs.online/@{username || "username"}
               </p>
             )}
           </div>
@@ -189,7 +189,7 @@ export default function ConfirmUsername() {
               </>
             ) : (
               <>
-                Confirm & Enter TaskNest <ArrowRight size={15} />
+                Confirm & Enter PayGigs <ArrowRight size={15} />
               </>
             )}
           </button>

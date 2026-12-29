@@ -116,8 +116,8 @@ export async function notifyFollowersOnPost(creatorId: number, itemType: string,
     const followersRes = await pool.query(`SELECT follower_id FROM follows WHERE following_id = $1`, [creatorId]);
     if (followersRes.rows.length === 0) return;
 
-    const notifTitle = `⚡ ${authorName} posted a new ${itemType === "microjob" ? "Microjob" : "Task"}`;
-    const notifMessage = `${authorName} just posted: "${postTitle}". Check it out now on TaskNest!`;
+    const notifTitle = `⚡ ${authorName} posted a new ${itemType === "microjob" ? "Job" : "Task"}`;
+    const notifMessage = `${authorName} just posted: "${postTitle}". Check it out now on PayGigs!`;
 
     for (const row of followersRes.rows) {
       await pool.query(

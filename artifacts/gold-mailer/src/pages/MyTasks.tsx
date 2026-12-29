@@ -90,13 +90,17 @@ export default function MyTasks() {
     mutationFn: async ({
       submissionId,
       decision,
+      reason,
     }: {
       submissionId: number;
       decision: "approve" | "reject";
+      reason?: string;
     }) => {
       const res = await fetch(`/api/marketplace/my-tasks/submissions/${submissionId}/${decision}`, {
         method: "POST",
         credentials: "include",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        body: decision === "reject" ? JSON.stringify({ reason: reason || "", rejectionReason: reason || "" }) : undefined,
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to update submission");
@@ -556,12 +560,24 @@ export default function MyTasks() {
                                     size="sm"
                                     variant="outline"
                                     disabled={decisionMutation.isPending}
-                                    onClick={() =>
+                                    onClick={() => {
+                                      const entered = window.prompt(
+                                        "Please enter the rejection reason (required so the worker knows what to fix):"
+                                      );
+                                      if (!entered || !entered.trim()) {
+                                        toast({
+                                          title: "Rejection reason required",
+                                          description: "Please provide a clear reason before rejecting proof.",
+                                          variant: "destructive",
+                                        });
+                                        return;
+                                      }
                                       decisionMutation.mutate({
                                         submissionId: sub.id,
                                         decision: "reject",
-                                      })
-                                    }
+                                        reason: entered.trim(),
+                                      });
+                                    }}
                                     className="border-red-500/40 text-red-400 hover:bg-red-500/10 gap-1"
                                   >
                                     <X size={14} /> Reject

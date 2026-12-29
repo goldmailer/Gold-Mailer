@@ -972,7 +972,7 @@ export default function Profile() {
                   </div>
                   <div>
                     <h3 className="font-bold text-lg text-white">Edit Profile Bio</h3>
-                    <p className="text-xs text-zinc-400">Tell the TaskNest community about yourself</p>
+                    <p className="text-xs text-muted-foreground">Tell the PayGigs community about yourself</p>
                   </div>
                 </div>
 

@@ -850,52 +850,59 @@ const frontendDistPath = path.resolve(__serverDir, "../../gold-mailer/dist/publi
 
 const ROUTE_HEAD_SEO: Record<string, { title: string; description: string; canonicalPath: string }> = {
   "/": {
-    title: "TaskNest – Best Earnings Site &amp; Micro-Job Marketplace",
+    title: "PayGigs – Freelancing, Hire Freelancers, Post Jobs &amp; Earn from Tasks",
     description:
-      "Earn daily in USD, GBP &amp; USDT with TaskNest micro tasks, paid surveys &amp; traffic exchange—or hire verified micro-workers worldwide from $0.05.",
+      "PayGigs is the freelancing marketplace where clients hire freelancers online, post jobs and social media tasks, and earners earn money online completing tasks.",
     canonicalPath: "/",
   },
-  "/advertise": {
-    title: "Hire Micro-Workers &amp; Post Tasks Online | TaskNest",
+  "/freelancers": {
+    title: "Hire Freelancers Online | PayGigs",
     description:
-      "Hire verified micro-workers from the USA, UK &amp; worldwide for YouTube views, TikTok followers, app installs &amp; custom tasks from $0.05 in USD, GBP, or USDT.",
-    canonicalPath: "/advertise",
+      "Browse real registered freelancers on PayGigs. Filter by skills, category, country, rating, and rate. Hire directly or start a message about your project.",
+    canonicalPath: "/freelancers",
   },
-  "/hire-workers": {
-    title: "Hire Micro-Workers &amp; Post Tasks Online | TaskNest",
+  "/jobs": {
+    title: "Freelance Jobs Online | PayGigs",
     description:
-      "Hire verified micro-workers from the USA, UK &amp; worldwide for YouTube views, TikTok followers, app installs &amp; custom tasks from $0.05 in USD, GBP, or USDT.",
-    canonicalPath: "/advertise",
+      "Explore open freelance jobs on PayGigs across web design, graphic design, writing, video editing, marketing, and virtual assistance.",
+    canonicalPath: "/jobs",
   },
-  "/post-jobs": {
-    title: "Hire Micro-Workers &amp; Post Tasks Online | TaskNest",
+  "/tasks": {
+    title: "Social Media Tasks – Earn Money Online | PayGigs",
     description:
-      "Hire verified micro-workers from the USA, UK &amp; worldwide for YouTube views, TikTok followers, app installs &amp; custom tasks from $0.05 in USD, GBP, or USDT.",
-    canonicalPath: "/advertise",
-  },
-  "/about": {
-    title: "About TaskNest – Global Micro-Job Marketplace",
-    description:
-      "Learn how TaskNest connects daily online earners and global advertisers with verified screenshot proof and fast USD, GBP &amp; USDT payouts.",
-    canonicalPath: "/about",
-  },
-  "/ebook": {
-    title: "TaskNest Earning Guide &amp; Micro-Job Playbook",
-    description:
-      "Read the TaskNest playbook to maximize daily earnings from micro-tasks, paid surveys, and Discover traffic exchange.",
-    canonicalPath: "/ebook",
-  },
-  "/support": {
-    title: "TaskNest 24/7 Support Center",
-    description:
-      "Get fast help with TaskNest earnings, withdrawals, advertiser campaigns, and account verification.",
-    canonicalPath: "/support",
+      "Complete real social media tasks on PayGigs including follows, likes, comments, shares, and subscriptions to earn Diamonds convertible to your local currency.",
+    canonicalPath: "/tasks",
   },
   "/register": {
-    title: "Join TaskNest Free – Start Earning or Post Tasks",
+    title: "Create Your PayGigs Account – Hire or Earn",
     description:
-      "Create your free TaskNest account to earn daily in USD, GBP, and USDT or hire micro-workers globally.",
+      "Join PayGigs as an Advertiser / Hire account to post jobs and tasks, or as an Earner account to complete online gigs and social media tasks.",
     canonicalPath: "/register",
+  },
+  "/login": {
+    title: "Sign In to PayGigs",
+    description: "Access your PayGigs Advertiser or Earner dashboard, freelancer profile, wallet, and active orders.",
+    canonicalPath: "/login",
+  },
+  "/support": {
+    title: "PayGigs Support Center | partner@paygigs.online",
+    description: "Contact the PayGigs support team at partner@paygigs.online for help with hiring, tasks, withdrawals, deposits, or account setup.",
+    canonicalPath: "/support",
+  },
+  "/about": {
+    title: "About PayGigs – Freelancing &amp; Online Gigs Marketplace",
+    description: "Learn how PayGigs connects clients, freelancers, advertisers, and earners worldwide with transparent workflows and real payouts.",
+    canonicalPath: "/about",
+  },
+  "/terms": {
+    title: "Terms of Service | PayGigs",
+    description: "Read the Terms of Service governing PayGigs accounts, freelancing contracts, social tasks, and payments.",
+    canonicalPath: "/terms",
+  },
+  "/privacy": {
+    title: "Privacy Policy | PayGigs",
+    description: "Learn how PayGigs protects your account information and personal data.",
+    canonicalPath: "/privacy",
   },
 };
 
@@ -923,7 +930,7 @@ if (fs.existsSync(frontendDistPath)) {
     }
     try {
       let html = fs.readFileSync(indexPath, "utf-8");
-      const canonicalUrl = `https://tasknest.name.ng${routeSeo.canonicalPath}`;
+      const canonicalUrl = `https://paygigs.online${routeSeo.canonicalPath}`;
       html = html
         .replace(/<title>[\s\S]*?<\/title>/i, `<title>${routeSeo.title}</title>`)
         .replace(

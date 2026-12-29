@@ -1,329 +1,256 @@
-import { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Link, useLocation } from "wouter";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import * as z from "zod";
-import { Mail, Lock, Eye, EyeOff, Shield, ChevronRight, CheckCircle2, RefreshCw } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { useToast } from "@/hooks/use-toast";
-import { useLanguage } from "@/i18n/LanguageContext";
+import { Briefcase, CheckCircle2, Coins, ArrowLeft, ArrowRight, Eye, EyeOff } from "lucide-react";
+import { PublicShell } from "@/components/PublicShell";
+import { PayGigsMark } from "@/components/PayGigsLogo";
 import { useAuth } from "@/contexts/AuthContext";
-import { useLiveCurrency, getLiveUsdToNgnRate } from "@/lib/currency";
 
-const formSchema = z.object({
-  email: z.string().email("Please enter a valid email address"),
-  password: z.string().min(6, "Password must be at least 6 characters"),
-});
-
-type FormValues = z.infer<typeof formSchema>;
-
-const TERMS = `
-Welcome to Task Nest & Gold Mailer! By creating an account, you agree to:
-
-1. One Account Per Person: Multi-accounting and automated bot activity are strictly prohibited.
-2. Honest Micro-Tasks: All completed tasks and surveys are subject to audit before payouts.
-3. Anti-Spam Human Verification: You agree to verify your email to ensure real human participation.
-4. Privacy: We protect your data and do not sell your personal contact details to third parties.
-`;
+const COUNTRIES = [
+  { code: "US", name: "United States" },
+  { code: "GB", name: "United Kingdom" },
+  { code: "CA", name: "Canada" },
+  { code: "NG", name: "Nigeria" },
+  { code: "GH", name: "Ghana" },
+  { code: "KE", name: "Kenya" },
+  { code: "ZA", name: "South Africa" },
+  { code: "IN", name: "India" },
+  { code: "AU", name: "Australia" },
+  { code: "DE", name: "Germany" },
+  { code: "FR", name: "France" },
+  { code: "AE", name: "United Arab Emirates" },
+  { code: "EG", name: "Egypt" },
+  { code: "CI", name: "Côte d'Ivoire" },
+];
 
 export default function Register() {
   const [, setLocation] = useLocation();
-  const { login } = useAuth();
-  const { toast } = useToast();
-  const { t } = useLanguage();
-  const [showPassword, setShowPassword] = useState(false);
-  const [showTerms, setShowTerms] = useState(false);
-  const [agreed, setAgreed] = useState(true);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isGoldmailerLoading, setIsGoldmailerLoading] = useState(false);
-  const { convert } = useLiveCurrency();
-  const ngnRate = getLiveUsdToNgnRate() || 1328.78;
-  const bonusConverted = convert(50 / (ngnRate > 10 ? ngnRate : 1328.78));
-  const goldmailerBonusText = `${bonusConverted.symbol}${bonusConverted.formatted}`;
+  const { user } = useAuth();
 
-  // Extract referral code from URL if present
-  const searchParams = new URLSearchParams(window.location.search);
-  const refCode = searchParams.get("ref") || "";
+  const params = new URLSearchParams(typeof window !== "undefined" ? window.location.search : "");
+  const initialType = params.get("type") === "advertiser" ? "advertiser" : params.get("type") === "earner" ? "earner" : null;
+  const refCode = params.get("ref") || "";
 
-  const form = useForm<FormValues>({
-    resolver: zodResolver(formSchema),
-    defaultValues: {
-      email: "",
-      password: "",
-    },
-  });
+  const [step, setStep] = useState<1 | 2>(initialType ? 2 : 1);
+  const [accountType, setAccountType] = useState<"advertiser" | "earner" | null>(initialType);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [country, setCountry] = useState("US");
+  const [showPass, setShowPass] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
-  const handleGoldmailerAuth = () => {
-    const redirectUri = `${window.location.origin}/auth/goldmailer/callback`;
-    const state = Math.random().toString(36).substring(7);
-    localStorage.setItem("oauth_state", state);
-    window.location.href = `https://goldmailer.xyz/oauth/authorize?client_id=gld_8de4f4df561e7bb245f1af02&redirect_uri=https%3A%2F%2Ftasknest.name.ng%2Fauth%2Fgoldmailer%2Fcallback&response_type=code&scope=openid%20email%20profile`;
-  };
+  useEffect(() => {
+    if (user) {
+      setLocation(user.accountType === "advertiser" ? "/advertiser-dashboard" : "/earner-dashboard");
+    }
+  }, [user, setLocation]);
 
-  const onSubmit = async (data: FormValues) => {
-    if (!agreed) {
-      toast({
-        title: "Terms of Service Required",
-        description: "Please accept the Terms of Service to create an account.",
-        variant: "destructive",
-      });
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!accountType) {
+      setStep(1);
       return;
     }
-
-    setIsSubmitting(true);
+    setError("");
+    setLoading(true);
     try {
       const res = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
         body: JSON.stringify({
-          email: data.email.trim().toLowerCase(),
-          password: data.password,
-          referralCode: refCode || undefined,
+          email: email.trim().toLowerCase(),
+          password,
+          country,
+          accountType,
+          ref: refCode || undefined,
         }),
       });
-
-      const result = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(result.error || "Failed to create account. Please try again.");
+        setError(data?.error || "Registration failed. Please check your details.");
+        return;
       }
-
-      sessionStorage.setItem("verify_email", data.email.trim().toLowerCase());
-      toast({
-        title: "Account Created!",
-        description: result.message || "A 6-digit verification code has been dispatched to your email.",
-      });
-      setLocation(`/verify-email?email=${encodeURIComponent(data.email.trim().toLowerCase())}`);
-    } catch (err: any) {
-      toast({
-        title: "Registration Failed",
-        description: err.message || "An unexpected error occurred",
-        variant: "destructive",
-      });
+      sessionStorage.setItem("verifyEmail", email.trim().toLowerCase());
+      sessionStorage.setItem("pendingAccountType", accountType);
+      setLocation(`/verify-email?email=${encodeURIComponent(email.trim().toLowerCase())}`);
+    } catch {
+      setError("Network error. Please try again.");
     } finally {
-      setIsSubmitting(false);
+      setLoading(false);
     }
   };
 
-  if (showTerms) {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center p-4">
-        <div className="w-full max-w-lg bg-card border border-border rounded-2xl shadow-2xl overflow-hidden">
-          <div className="bg-primary/10 border-b border-border p-6 text-center">
-            <div className="w-12 h-12 rounded-full bg-primary/20 flex items-center justify-center mx-auto mb-3">
-              <Shield size={24} className="text-primary" />
-            </div>
-            <h2 className="text-xl font-bold">Terms of Service & Privacy Policy</h2>
-            <p className="text-muted-foreground text-sm mt-1">Please read and agree to continue</p>
-          </div>
-          <div className="p-6">
-            <div className="bg-background rounded-xl border border-border p-4 h-56 overflow-y-auto text-sm text-muted-foreground leading-relaxed whitespace-pre-line mb-6">
-              {TERMS}
-            </div>
-            <label className="flex items-center gap-3 cursor-pointer mb-6 p-3 rounded-lg hover:bg-accent/50 transition-colors">
-              <input
-                type="checkbox"
-                data-testid="checkbox-terms"
-                checked={agreed}
-                onChange={(e) => setAgreed(e.target.checked)}
-                className="w-5 h-5 rounded accent-primary"
-              />
-              <span className="text-sm text-foreground">
-                I have read and agree to the Terms of Service and Privacy Policy
-              </span>
-            </label>
-            <div className="flex gap-3">
-              <Button variant="outline" className="flex-1" onClick={() => setShowTerms(false)}>
-                Close
-              </Button>
-              <Button
-                className="flex-1 bg-primary text-primary-foreground hover:opacity-90 font-bold"
-                onClick={() => {
-                  setAgreed(true);
-                  setShowTerms(false);
-                }}
-                data-testid="button-terms-agree"
-              >
-                Agree & Continue <ChevronRight size={16} className="ml-1" />
-              </Button>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center p-4">
-      <div className="w-full max-w-md">
-        <div className="text-center mb-6">
-          <Link href="/">
-            <div className="flex items-center justify-center gap-2 cursor-pointer">
-              <img src="/favicon.svg" alt="Task Nest" className="w-8 h-8 rounded-lg" />
-              <span className="text-white font-black text-2xl tracking-wide">
-                Task <span className="text-primary">Nest</span>
-              </span>
-            </div>
-          </Link>
-          <h1 className="text-2xl font-bold mt-4 mb-1">{t("auth.createAccount")}</h1>
-          <p className="text-muted-foreground text-sm">{t("auth.startEarning")}</p>
-        </div>
-
-        <div className="bg-card border border-border rounded-2xl p-6 sm:p-8 shadow-xl space-y-5">
-          <div className="bg-primary/5 border border-primary/20 rounded-xl p-3 flex items-center gap-2.5 text-xs text-muted-foreground">
-            <CheckCircle2 size={16} className="text-primary shrink-0" />
-            <span>Join thousands of earners worldwide. Fast & secure signup.</span>
+    <PublicShell>
+      <div className="mx-auto flex max-w-lg flex-col justify-center px-4 py-10 sm:py-14">
+        <div className="pg-card p-6 sm:p-8">
+          <div className="flex flex-col items-center text-center mb-6">
+            <PayGigsMark className="h-10 w-10 mb-3" />
+            <h1 className="text-xl font-extrabold text-foreground">Create your PayGigs account</h1>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {step === 1
+                ? "Step 1 of 2 — Choose your account type (kept separate)"
+                : `Step 2 of 2 — Register as ${accountType === "advertiser" ? "Advertiser / Hire" : "Earner"}`}
+            </p>
           </div>
 
-          <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-              <FormField
-                control={form.control}
-                name="email"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>{t("auth.emailAddress")}</FormLabel>
-                    <FormControl>
-                      <div className="relative">
-                        <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                        <Input
-                          {...field}
-                          type="email"
-                          placeholder="you@example.com"
-                          data-testid="input-email"
-                          className="pl-9"
-                        />
-                      </div>
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+          {step === 1 ? (
+            <div className="space-y-3">
+              <button
+                type="button"
+                onClick={() => setAccountType("advertiser")}
+                className={`w-full rounded-xl border p-4 text-left transition-all ${
+                  accountType === "advertiser"
+                    ? "border-primary bg-secondary/70 ring-1 ring-primary"
+                    : "border-border bg-background/60 hover:border-primary/40"
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
+                      <Briefcase className="h-4.5 w-4.5" />
+                    </div>
+                    <div>
+                      <div className="text-sm font-bold text-foreground">Advertiser / Hire Account</div>
+                      <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
+                        For hiring freelancers, posting freelance jobs, advertising, and posting social media tasks.
+                      </p>
+                    </div>
+                  </div>
+                  {accountType === "advertiser" && <CheckCircle2 className="h-5 w-5 text-primary shrink-0" />}
+                </div>
+              </button>
 
-              <FormField
-                control={form.control}
-                name="password"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>{t("auth.password")}</FormLabel>
-                    <FormControl>
-                      <div className="relative">
-                        <Lock size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                        <Input
-                          {...field}
-                          type={showPassword ? "text" : "password"}
-                          placeholder="At least 6 characters"
-                          data-testid="input-password"
-                          className="pl-9 pr-10"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowPassword(!showPassword)}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                        >
-                          {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                        </button>
-                      </div>
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+              <button
+                type="button"
+                onClick={() => setAccountType("earner")}
+                className={`w-full rounded-xl border p-4 text-left transition-all ${
+                  accountType === "earner"
+                    ? "border-primary bg-secondary/70 ring-1 ring-primary"
+                    : "border-border bg-background/60 hover:border-primary/40"
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
+                      <Coins className="h-4.5 w-4.5" />
+                    </div>
+                    <div>
+                      <div className="text-sm font-bold text-foreground">Earner Account</div>
+                      <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
+                        For completing social media tasks and jobs to earn Diamonds and withdraw in your currency.
+                      </p>
+                    </div>
+                  </div>
+                  {accountType === "earner" && <CheckCircle2 className="h-5 w-5 text-primary shrink-0" />}
+                </div>
+              </button>
 
-              {refCode && (
-                <div className="text-xs bg-muted/50 border border-border rounded-lg p-2.5 flex items-center justify-between text-muted-foreground">
-                  <span>Referred by:</span>
-                  <span className="font-mono font-bold text-primary">{refCode}</span>
+              <p className="text-[11px] text-muted-foreground text-center pt-1">
+                You can also add a linked Freelancer Profile anytime after signing up without mixing your dashboard.
+              </p>
+
+              <button
+                type="button"
+                disabled={!accountType}
+                onClick={() => setStep(2)}
+                className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground shadow-sm transition-opacity hover:opacity-90 disabled:opacity-40"
+              >
+                Continue
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <button
+                type="button"
+                onClick={() => setStep(1)}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" /> Change account type
+              </button>
+
+              {error && (
+                <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                  {error}
                 </div>
               )}
 
-              <div className="flex items-start gap-2 pt-1 text-xs text-muted-foreground">
+              <div>
+                <label className="block text-xs font-semibold text-foreground mb-1">Email address</label>
                 <input
-                  type="checkbox"
-                  id="agree-checkbox"
-                  checked={agreed}
-                  onChange={(e) => setAgreed(e.target.checked)}
-                  className="mt-0.5 rounded accent-primary cursor-pointer"
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
                 />
-                <label htmlFor="agree-checkbox" className="cursor-pointer leading-tight">
-                  I agree to the{" "}
-                  <button
-                    type="button"
-                    onClick={() => setShowTerms(true)}
-                    className="text-primary hover:underline font-medium"
-                  >
-                    Terms of Service & Privacy Policy
-                  </button>
-                </label>
               </div>
 
-              <Button
+              <div>
+                <label className="block text-xs font-semibold text-foreground mb-1">Password</label>
+                <div className="relative">
+                  <input
+                    type={showPass ? "text" : "password"}
+                    required
+                    minLength={6}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="At least 6 characters"
+                    className="w-full rounded-lg border border-input bg-background px-3 py-2 pr-9 text-sm text-foreground outline-none focus:border-primary"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPass((s) => !s)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    aria-label="Toggle password visibility"
+                  >
+                    {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-foreground mb-1">Country</label>
+                <select
+                  value={country}
+                  onChange={(e) => setCountry(e.target.value)}
+                  className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
+                >
+                  {COUNTRIES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <button
                 type="submit"
-                className="w-full bg-primary text-primary-foreground hover:opacity-90 py-5 font-bold mt-2 cursor-pointer"
-                disabled={isSubmitting}
-                data-testid="button-register-submit"
+                disabled={loading}
+                className="w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground shadow-sm transition-opacity hover:opacity-90 disabled:opacity-50"
               >
-                {isSubmitting ? "Creating Account..." : "Create Account"}
-              </Button>
+                {loading ? "Creating account..." : "Create Account"}
+              </button>
+
+              <p className="text-[11px] text-center text-muted-foreground">
+                By creating an account, you agree to our{" "}
+                <Link href="/terms" className="text-primary hover:underline">Terms</Link> and{" "}
+                <Link href="/privacy" className="text-primary hover:underline">Privacy Policy</Link>.
+              </p>
             </form>
-          </Form>
+          )}
 
-          {/* OR Divider */}
-          <div className="relative my-6">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-border" />
-            </div>
-            <div className="relative flex justify-center text-xs uppercase font-bold tracking-wider">
-              <span className="bg-card px-3 text-muted-foreground">Or continue with</span>
-            </div>
-          </div>
-
-          {/* Goldmailer Button — Bold & Thick at the Bottom */}
-          <a
-            href="https://goldmailer.xyz/oauth/authorize?client_id=gld_8de4f4df561e7bb245f1af02&redirect_uri=https%3A%2F%2Ftasknest.name.ng%2Fauth%2Fgoldmailer%2Fcallback&response_type=code&scope=openid%20email%20profile"
-            style={{
-              background: "#FF6A00",
-              color: "white",
-              padding: "10px 18px",
-              borderRadius: "12px",
-              textDecoration: "none",
-              fontWeight: "bold",
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: "8px",
-              width: "100%",
-            }}
-            data-testid="button-goldmailer-oauth"
-          >
-            <span>Continue with GoldMailer</span>
-            <span
-              style={{
-                background: "rgba(0, 0, 0, 0.25)",
-                color: "#FEF08A",
-                padding: "2px 8px",
-                borderRadius: "999px",
-                fontSize: "11px",
-                fontWeight: 800,
-              }}
-            >
-              +{goldmailerBonusText} Bonus
-            </span>
-          </a>
-          <p className="text-center text-xs text-amber-400 font-semibold -mt-2">
-            New users get a {goldmailerBonusText} welcome bonus when registering with GoldMailer!
-          </p>
-
-          <p className="text-center text-sm text-muted-foreground pt-2 border-t border-border">
-            {t("auth.alreadyHaveAccount")}{" "}
-            <Link href="/login">
-              <span className="text-primary hover:underline cursor-pointer font-bold">{t("auth.signIn")}</span>
+          <div className="mt-6 border-t border-border pt-4 text-center text-xs text-muted-foreground">
+            Already have an account?{" "}
+            <Link href="/login" className="font-bold text-primary hover:underline">
+              Sign in
             </Link>
-          </p>
+          </div>
         </div>
       </div>
-    </div>
+    </PublicShell>
   );
 }

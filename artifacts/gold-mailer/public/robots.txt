@@ -1,7 +1,6 @@
-User-agent: Googlebot
-Allow: /
-
 User-agent: *
 Allow: /
+Disallow: /admin
+Disallow: /api/
 
-Sitemap: https://tasknest.name.ng/sitemap.xml
+Sitemap: https://paygigs.online/sitemap.xml

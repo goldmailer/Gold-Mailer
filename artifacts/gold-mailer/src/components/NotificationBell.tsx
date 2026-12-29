@@ -225,7 +225,7 @@ export function NotificationBell() {
                 <div className="flex items-center gap-2">
                   <BellRing size={15} className="text-[#00ff88] shrink-0" />
                   <p className="text-[11px] text-zinc-200">
-                    Enable instant TaskNest push alerts for new tasks, surveys &amp; payouts
+                    Enable instant PayGigs push alerts for new tasks, surveys &amp; payouts
                   </p>
                 </div>
                 <button
@@ -245,7 +245,7 @@ export function NotificationBell() {
             ) : pushPerm === "granted" ? (
               <div className="px-3.5 py-2 bg-[#00ff88]/5 border-b border-[#00ff88]/15 flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold text-[#00ff88] flex items-center gap-1.5">
-                  <BellRing size={12} /> TaskNest Push Active
+                  <BellRing size={12} /> PayGigs Push Active
                 </span>
                 <button
                   type="button"

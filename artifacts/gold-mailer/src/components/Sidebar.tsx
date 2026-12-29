@@ -135,7 +135,7 @@ export function Sidebar() {
         {/* Brand */}
         <div className="flex items-center gap-4">
           <Link href="/dashboard" className="flex items-center gap-2 cursor-pointer">
-            <img src="/favicon.svg" alt="Task Nest" className="w-7 h-7 rounded-lg" />
+            <img src="/favicon.svg" alt="PayGigs" className="w-7 h-7 rounded-lg" />
             <span className="text-white font-black text-lg tracking-tight">
               Task <span className="text-[#00ff88]">Nest</span>
             </span>
@@ -355,7 +355,7 @@ export function Sidebar() {
         {/* Header */}
         <div className="flex items-center justify-between p-4 border-b border-[#242424] shrink-0">
           <div className="flex items-center gap-2.5">
-            <img src="/favicon.svg" alt="Task Nest" className="w-6 h-6 rounded-md" />
+            <img src="/favicon.svg" alt="PayGigs" className="w-6 h-6 rounded-md" />
             <span className="text-white font-black text-lg tracking-wide">
               Task <span className="text-[#00ff88]">Nest</span>
             </span>

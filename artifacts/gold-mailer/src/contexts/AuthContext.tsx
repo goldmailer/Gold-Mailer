@@ -14,9 +14,23 @@ export interface LinkedBank {
   linkedAt?: string | null;
 }
 
-interface User {
+export interface User {
   id: number;
   email: string;
+  accountType?: "earner" | "advertiser";
+  preferredCurrency?: string | null;
+  skills?: string | null;
+  interests?: string | null;
+  hireGoals?: string | null;
+  companyName?: string | null;
+  budgetRange?: string | null;
+  hireCategories?: string | null;
+  freelancerBalance?: number;
+  themePreference?: "light" | "dark" | "system";
+  onboardingStep?: number;
+  hasFreelancerProfile?: boolean;
+  freelancerProfileId?: number | null;
+  freelancerSlug?: string | null;
   firstName: string | null;
   middleName: string | null;
   lastName: string | null;
@@ -31,6 +45,8 @@ interface User {
   cardAdded: boolean;
   balance: number;
   advertisingWallet?: number;
+  diamonds?: number;
+  advertisingDiamonds?: number;
   coins?: number;
   hasDeposited: boolean;
   referralCode: string | null;

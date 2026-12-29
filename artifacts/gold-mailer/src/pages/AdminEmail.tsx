@@ -101,7 +101,7 @@ export default function AdminEmail() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
-  const [testRecipient, setTestRecipient] = useState("1xemailsupportbox@gmail.com");
+  const [testRecipient, setTestRecipient] = useState("partner@paygigs.online");
   const [testProviderChoice, setTestProviderChoice] = useState<"auto" | EmailProviderId>("auto");
   const [testResult, setTestResult] = useState<any | null>(null);
   const [showDnsGuide, setShowDnsGuide] = useState(false);
@@ -113,8 +113,8 @@ export default function AdminEmail() {
     secure: false,
     user: "",
     pass: "",
-    fromEmail: "noreply@tasknest.name.ng",
-    fromName: "TaskNest",
+    fromEmail: "noreply@paygigs.online",
+    fromName: "PayGigs",
     passConfigured: false,
   });
 
@@ -152,8 +152,8 @@ export default function AdminEmail() {
         secure: Boolean(settings.smtpConfig?.secure),
         user: settings.smtpConfig?.user || "",
         pass: "",
-        fromEmail: settings.smtpConfig?.fromEmail || "noreply@tasknest.name.ng",
-        fromName: settings.smtpConfig?.fromName || "TaskNest",
+        fromEmail: settings.smtpConfig?.fromEmail || "noreply@paygigs.online",
+        fromName: settings.smtpConfig?.fromName || "PayGigs",
         passConfigured: Boolean(settings.smtpConfig?.passConfigured),
       }));
     }
@@ -202,7 +202,7 @@ export default function AdminEmail() {
             user: smtpForm.user.trim(),
             pass: smtpForm.pass || undefined,
             fromEmail: smtpForm.fromEmail.trim() || smtpForm.user.trim(),
-            fromName: smtpForm.fromName.trim() || "TaskNest",
+            fromName: smtpForm.fromName.trim() || "PayGigs",
           },
         }),
       });
@@ -491,7 +491,7 @@ export default function AdminEmail() {
               </div>
               <p className="text-sm text-zinc-400 max-w-2xl leading-relaxed">
                 Failover chain: <strong className="text-white">{providerOrder.map((p) => PROVIDER_LABELS[p]).join(" → ")}</strong>.
-                When Provider 1 finishes its daily quota, TaskNest automatically switches to Provider 2; when Provider 2 finishes its quota, it automatically switches to Provider 3 (SMTP).
+                When Provider 1 finishes its daily quota, PayGigs automatically switches to Provider 2; when Provider 2 finishes its quota, it automatically switches to Provider 3 (SMTP).
               </p>
               {settings?.lastFailoverReason && (
                 <p className="text-xs text-amber-400 font-medium">
@@ -560,7 +560,7 @@ export default function AdminEmail() {
               <div className="rounded-2xl bg-[#0a0a0a] border border-[#222] p-3.5 space-y-2 text-xs">
                 <div className="flex justify-between py-1 border-b border-[#1c1c1c]">
                   <span className="text-zinc-500">Sender:</span>
-                  <span className="font-mono text-zinc-200">noreply@tasknest.name.ng</span>
+                  <span className="font-mono text-zinc-200">noreply@paygigs.online</span>
                 </div>
                 <div className="flex justify-between py-1">
                   <span className="text-zinc-500">Auto-Next:</span>
@@ -658,7 +658,7 @@ export default function AdminEmail() {
               <div className="rounded-2xl bg-[#0a0a0a] border border-[#222] p-3.5 space-y-2 text-xs">
                 <div className="flex justify-between py-1 border-b border-[#1c1c1c]">
                   <span className="text-zinc-500">Sender:</span>
-                  <span className="font-mono text-zinc-200">noreply@tasknest.name.ng</span>
+                  <span className="font-mono text-zinc-200">noreply@paygigs.online</span>
                 </div>
                 <div className="flex justify-between py-1">
                   <span className="text-zinc-500">Auto-Next:</span>
@@ -871,7 +871,7 @@ export default function AdminEmail() {
               <Input
                 value={smtpForm.fromEmail}
                 onChange={(e) => setSmtpForm((p) => ({ ...p, fromEmail: e.target.value }))}
-                placeholder="noreply@tasknest.name.ng"
+                placeholder="noreply@paygigs.online"
                 className="bg-[#0a0a0a] border-[#2e2e2e] text-white text-sm h-10 rounded-xl"
               />
             </div>
@@ -1094,13 +1094,13 @@ export default function AdminEmail() {
           )}
         </section>
 
-        {/* TaskNest Web Push Notifications Broadcast */}
+        {/* PayGigs Web Push Notifications Broadcast */}
         <section className="rounded-3xl border border-[#262626] bg-[#141414] p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#222] pb-4">
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <BellRing size={18} className="text-[#00ff88]" />
-                <h3 className="text-lg font-black text-white">TaskNest Push Notifications</h3>
+                <h3 className="text-lg font-black text-white">PayGigs Push Notifications</h3>
                 <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#00ff88]/15 text-[#00ff88] border border-[#00ff88]/30">
                   {pushStats?.totalSubscriptions ?? 0} Registered Devices
                 </span>

@@ -168,7 +168,7 @@ export function LinkedSocialAccounts({
   onVerifyPending,
   onAccountUpdated,
   title = "Linked Accounts",
-  description = "Publicly verified and connected social media profiles on TaskNest",
+  description = "Publicly verified and connected social media profiles on PayGigs",
 }: LinkedSocialAccountsProps) {
   const { toast } = useToast();
   const [localAccounts, setLocalAccounts] = useState<SocialAccountItem[]>(accounts || []);
