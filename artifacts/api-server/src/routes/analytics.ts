@@ -200,7 +200,7 @@ router.get("/admin/analytics/traffic", requireAdmin, async (_req, res) => {
         uniqueVisitors: Number(r.unique_visitors) || 0,
       })),
       googleAnalytics: {
-        measurementId: "G-SMVYQKQ7ES",
+        measurementId: "G-CEG48ZQ0PM",
         gtmId: "GTM-NW2PXS8K",
         active: true,
       },
@@ -283,7 +283,7 @@ router.get("/analytics/public-summary", async (_req, res) => {
       activeMembers: Number(membersRes.rows?.[0]?.total) || 0,
       approvedPayoutsCount: Number(payoutsRes.rows?.[0]?.total) || 0,
       dailySeries,
-      googleAnalyticsId: "G-SMVYQKQ7ES",
+      googleAnalyticsId: "G-CEG48ZQ0PM",
     });
   } catch (err) {
     console.error("[Public Analytics Summary error]:", err);

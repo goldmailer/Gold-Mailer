@@ -2686,7 +2686,7 @@ export default function Admin() {
         {/* ── PROFIT, PAY-IN & PAY-OUT + VISITOR TRAFFIC ANALYSIS TAB ── */}
         {tab === "analysis" && (
           <div className="space-y-6">
-            {/* Visitor & Page View Analytics (with Google Analytics G-SMVYQKQ7ES) */}
+            {/* Visitor & Page View Analytics (with Google Analytics G-CEG48ZQ0PM) */}
             <div className="bg-card border border-border rounded-2xl p-5 space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-border">
                 <div>
@@ -2694,7 +2694,7 @@ export default function Admin() {
                     <Globe size={18} className="text-sky-400" />
                     <h3 className="font-bold text-base text-foreground">Visitor & Page View Analytics</h3>
                     <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-bold">
-                      Google Analytics: {trafficAnalytics?.googleAnalytics?.measurementId || "G-SMVYQKQ7ES"}
+                      Google Analytics: {trafficAnalytics?.googleAnalytics?.measurementId || "G-CEG48ZQ0PM"}
                     </span>
                     <span className="text-[11px] px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/30 font-mono">
                       GTM: {trafficAnalytics?.googleAnalytics?.gtmId || "GTM-NW2PXS8K"}
