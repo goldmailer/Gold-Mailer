@@ -482,7 +482,8 @@ function RouteAnalyticsTracker() {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (token) headers["Authorization"] = `Bearer ${token}`;
 
-      fetch("/api/analytics/pageview", {
+      const isCrawler = /bot|crawl|spider|slurp|googlebot|bingbot|yandex|baidu|duckduckbot/i.test(navigator.userAgent || "");
+      if (!isCrawler) fetch("/api/analytics/pageview", {
         method: "POST",
         headers,
         credentials: "include",

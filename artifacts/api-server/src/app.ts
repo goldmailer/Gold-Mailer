@@ -870,11 +870,23 @@ app.get("/robots.txt", (_req, res) => {
       [
         "User-agent: *",
         "Allow: /",
+        "Allow: /api/freelancers",
+        "Allow: /api/jobs",
+        "Allow: /api/tasks/public",
+        "Allow: /api/paygigs/public-stats",
+        "Allow: /api/currency/rates",
         "Disallow: /admin",
+        "Disallow: /api/admin",
+        "Disallow: /api/auth/",
+        "Disallow: /api/freelancers/me",
+        "Disallow: /api/wallet",
+        "Disallow: /api/messages",
+        "Disallow: /api/analytics/",
+        "Disallow: /api/ad-tags/",
         "Disallow: /api/",
         "",
         "Sitemap: https://paygigs.online/sitemap.xml",
-        "",
+        ""
       ].join("\n"),
     );
 });
