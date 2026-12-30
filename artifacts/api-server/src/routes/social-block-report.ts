@@ -55,8 +55,23 @@ export async function ensureSocialTables() {
       );
       CREATE INDEX IF NOT EXISTS "IDX_task_comments_task" ON "task_comments" ("task_id");
 
+      CREATE TABLE IF NOT EXISTS "user_connections" (
+        "id" serial PRIMARY KEY,
+        "requester_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+        "recipient_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+        "status" text NOT NULL DEFAULT 'pending',
+        "created_at" timestamp NOT NULL DEFAULT now(),
+        "updated_at" timestamp NOT NULL DEFAULT now(),
+        CONSTRAINT "UQ_user_connections_pair" UNIQUE("requester_id", "recipient_id")
+      );
+      CREATE INDEX IF NOT EXISTS "IDX_user_connections_requester" ON "user_connections" ("requester_id");
+      CREATE INDEX IF NOT EXISTS "IDX_user_connections_recipient" ON "user_connections" ("recipient_id");
+      CREATE INDEX IF NOT EXISTS "IDX_user_connections_status" ON "user_connections" ("status");
+
       ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "username" text;
       ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "bio" text;
+      ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "banner_url" text;
+      ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "website_url" text;
       ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "is_flagged" boolean NOT NULL DEFAULT false;
       ALTER TABLE "marketplace_tasks" ADD COLUMN IF NOT EXISTS "item_type" text NOT NULL DEFAULT 'task';
       ALTER TABLE "custom_tasks" ADD COLUMN IF NOT EXISTS "item_type" text NOT NULL DEFAULT 'task';
@@ -479,22 +494,105 @@ router.get("/api/user/:userId/social-profile", async (req, res) => {
       return;
     }
 
-    // Followers & Following counts
+    // Followers & Following counts (legacy) + Connections count
     const followersCountRes = await pool.query(`SELECT COUNT(*) AS count FROM follows WHERE following_id = $1`, [targetId]);
     const followingCountRes = await pool.query(`SELECT COUNT(*) AS count FROM follows WHERE follower_id = $1`, [targetId]);
+    const connectionsCountRes = await pool.query(
+      `SELECT COUNT(*) AS count FROM user_connections
+       WHERE status = 'accepted' AND (requester_id = $1 OR recipient_id = $1)`,
+      [targetId]
+    );
+
+    let connectionStatus: "none" | "pending_sent" | "pending_received" | "connected" = "none";
+    let connectionRequestId: number | null = null;
+    if (currentUserId && currentUserId !== targetId) {
+      const connRes = await pool.query(
+        `SELECT id, requester_id, recipient_id, status
+         FROM user_connections
+         WHERE (requester_id = $1 AND recipient_id = $2)
+            OR (requester_id = $2 AND recipient_id = $1)
+         ORDER BY updated_at DESC LIMIT 1`,
+        [currentUserId, targetId]
+      );
+      const row = connRes.rows[0];
+      if (row) {
+        connectionRequestId = Number(row.id);
+        if (row.status === "accepted") connectionStatus = "connected";
+        else if (row.status === "pending") {
+          connectionStatus = Number(row.requester_id) === currentUserId ? "pending_sent" : "pending_received";
+        }
+      }
+    }
+
+    // Completed count & freelancer info & rating (best-effort)
+    let completedCount = 0;
+    let rating = 0;
+    let reviewsCount = 0;
+    let hasFreelancerProfile = false;
+    let freelancerSlug: string | null = null;
+    let freelancerTitle: string | null = null;
+
+    try {
+      const fpRes = await pool.query(
+        `SELECT slug, title FROM freelancer_profiles WHERE user_id = $1 AND is_active = true LIMIT 1`,
+        [targetId]
+      );
+      if (fpRes.rows[0]) {
+        hasFreelancerProfile = true;
+        freelancerSlug = fpRes.rows[0].slug || null;
+        freelancerTitle = fpRes.rows[0].title || null;
+      }
+    } catch {}
+
+    try {
+      const compRes = await pool.query(
+        `SELECT COUNT(*) AS c FROM task_submissions WHERE user_id = $1 AND status = 'approved'`,
+        [targetId]
+      );
+      completedCount += Number(compRes.rows[0]?.c || 0);
+    } catch {}
+    try {
+      const ctRes = await pool.query(
+        `SELECT COUNT(*) AS c FROM freelance_contracts WHERE (freelancer_id = $1 OR client_id = $1) AND status = 'completed'`,
+        [targetId]
+      );
+      completedCount += Number(ctRes.rows[0]?.c || 0);
+    } catch {}
+    try {
+      const rvRes = await pool.query(
+        `SELECT COALESCE(AVG(rating), 0) AS avg_r, COUNT(*) AS cnt FROM user_reviews WHERE reviewee_id = $1`,
+        [targetId]
+      );
+      rating = Math.round(Number(rvRes.rows[0]?.avg_r || 0) * 10) / 10;
+      reviewsCount = Number(rvRes.rows[0]?.cnt || 0);
+    } catch {}
 
     const displayName = `${userRow.first_name || ""} ${userRow.last_name || ""}`.trim() || userRow.username || "User";
 
     res.json({
       id: userRow.id,
       name: displayName,
+      firstName: userRow.first_name || "",
+      lastName: userRow.last_name || "",
       username: userRow.username || `user_${userRow.id}`,
-      bio: userRow.bio || "Active PayGigs community member",
+      bio: userRow.bio || "",
       avatarUrl: userRow.avatar_url || null,
+      bannerUrl: userRow.banner_url || null,
+      websiteUrl: userRow.website_url || null,
       country: userRow.country || "NG",
+      accountType: String(userRow.account_type || "earner").toLowerCase(),
       isVerified: Boolean(userRow.is_verified),
+      hasFreelancerProfile,
+      freelancerSlug,
+      freelancerTitle,
       followersCount: Number(followersCountRes.rows[0]?.count || 0),
       followingCount: Number(followingCountRes.rows[0]?.count || 0),
+      connectionsCount: Number(connectionsCountRes.rows[0]?.count || 0),
+      connectionStatus,
+      connectionRequestId,
+      completedCount,
+      rating,
+      reviewsCount,
       isFollowing,
       isBlocked,
       isOwner: currentUserId === targetId,
@@ -505,11 +603,53 @@ router.get("/api/user/:userId/social-profile", async (req, res) => {
   }
 });
 
-// POST /api/user/update-bio — Update user's bio and username
+function sanitizeProfileMediaUrl(raw: unknown): string | null {
+  if (raw === null || raw === undefined) return null;
+  const s = String(raw).trim();
+  if (!s) return "";
+  if (s.startsWith("/api/uploads/") || s.startsWith("https://") || s.startsWith("http://")) {
+    return s.slice(0, 1000);
+  }
+  if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(s) && s.length < 3_500_000) {
+    return s;
+  }
+  return null;
+}
+
+function sanitizeWebsiteUrl(raw: unknown): string | null {
+  if (raw === null || raw === undefined) return null;
+  const s = String(raw).trim();
+  if (!s) return "";
+  const withProto = /^https?:\/\//i.test(s) ? s : `https://${s}`;
+  try {
+    const u = new URL(withProto);
+    if (u.protocol === "https:" || u.protocol === "http:") {
+      return u.toString().slice(0, 300);
+    }
+  } catch {}
+  return null;
+}
+
+// POST /api/user/update-social-profile — Update user's profile fields
 router.post("/api/user/update-social-profile", requireAuth, async (req, res) => {
   const userId = req.session.userId!;
-  const bio = String(req.body.bio || "").slice(0, 280).trim();
-  let username = String(req.body.username || "").trim().toLowerCase().replace(/[^a-z0-9_]/g, "");
+  const hasBio = "bio" in req.body;
+  const hasUsername = "username" in req.body;
+  const hasName = "name" in req.body;
+  const hasCountry = "country" in req.body;
+  const hasAvatar = "avatarUrl" in req.body;
+  const hasBanner = "bannerUrl" in req.body;
+  const hasWebsite = "websiteUrl" in req.body;
+
+  const bio = hasBio ? String(req.body.bio || "").slice(0, 280).trim() : null;
+  const username = hasUsername
+    ? String(req.body.username || "").trim().toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 32)
+    : null;
+  const name = hasName ? String(req.body.name || "").trim().slice(0, 80) : null;
+  const country = hasCountry ? String(req.body.country || "").trim().toUpperCase().slice(0, 4) : null;
+  const avatarUrl = hasAvatar ? sanitizeProfileMediaUrl(req.body.avatarUrl) : null;
+  const bannerUrl = hasBanner ? sanitizeProfileMediaUrl(req.body.bannerUrl) : null;
+  const websiteUrl = hasWebsite ? sanitizeWebsiteUrl(req.body.websiteUrl) : null;
 
   try {
     if (username) {
@@ -520,14 +660,295 @@ router.post("/api/user/update-social-profile", requireAuth, async (req, res) => 
       }
     }
 
-    await pool.query(
-      `UPDATE users SET bio = $1, username = COALESCE(NULLIF($2, ''), username) WHERE id = $3`,
-      [bio, username, userId]
-    );
+    const updates: string[] = [];
+    const params: any[] = [];
+    const push = (col: string, val: any) => {
+      params.push(val);
+      updates.push(`${col} = $${params.length}`);
+    };
 
-    res.json({ success: true, message: "Profile updated successfully", bio, username });
+    if (hasBio && bio !== null) push("bio", bio);
+    if (hasUsername && username) push("username", username);
+    if (hasName && name) {
+      const parts = name.split(/\s+/);
+      push("first_name", parts[0] || name);
+      push("last_name", parts.slice(1).join(" "));
+    }
+    if (hasCountry && country) push("country", country);
+    if (hasAvatar && avatarUrl !== null) push("avatar_url", avatarUrl || null);
+    if (hasBanner && bannerUrl !== null) push("banner_url", bannerUrl || null);
+    if (hasWebsite && websiteUrl !== null) push("website_url", websiteUrl || null);
+
+    if (updates.length > 0) {
+      params.push(userId);
+      await pool.query(`UPDATE users SET ${updates.join(", ")} WHERE id = $${params.length}`, params);
+    }
+
+    const updated = await pool.query(
+      `SELECT id, first_name, last_name, username, bio, country, avatar_url, banner_url, website_url
+       FROM users WHERE id = $1 LIMIT 1`,
+      [userId]
+    );
+    const u = updated.rows[0];
+    res.json({
+      success: true,
+      message: "Profile updated",
+      profile: {
+        name: `${u?.first_name || ""} ${u?.last_name || ""}`.trim() || u?.username || "User",
+        username: u?.username || "",
+        bio: u?.bio || "",
+        country: u?.country || "NG",
+        avatarUrl: u?.avatar_url || null,
+        bannerUrl: u?.banner_url || null,
+        websiteUrl: u?.website_url || null,
+      },
+    });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || "Failed to update profile" });
+  }
+});
+
+// ============================================================================
+// 3B. CONNECTIONS SYSTEM (ADD / ACCEPT / DECLINE / REMOVE / LIST)
+// ============================================================================
+
+async function getDisplayName(userId: number): Promise<string> {
+  const r = await pool.query(`SELECT first_name, last_name, username FROM users WHERE id = $1 LIMIT 1`, [userId]);
+  const u = r.rows[0];
+  if (!u) return "A PayGigs member";
+  return u.username ? `@${u.username}` : (`${u.first_name || ""} ${u.last_name || ""}`.trim() || "A PayGigs member");
+}
+
+// GET /api/connections — Accepted connections for current user (or ?userId=)
+router.get("/api/connections", requireAuth, async (req, res) => {
+  const currentUserId = req.session.userId!;
+  const targetUserId = Number(req.query.userId || currentUserId);
+  try {
+    const r = await pool.query(
+      `SELECT c.id AS "connectionId", c.updated_at AS "connectedAt",
+              u.id, u.first_name, u.last_name, u.username, u.avatar_url AS "avatarUrl",
+              u.account_type AS "accountType", u.country,
+              fp.slug AS "freelancerSlug", fp.title AS "freelancerTitle"
+       FROM user_connections c
+       JOIN users u ON u.id = CASE WHEN c.requester_id = $1 THEN c.recipient_id ELSE c.requester_id END
+       LEFT JOIN freelancer_profiles fp ON fp.user_id = u.id AND fp.is_active = true
+       WHERE c.status = 'accepted' AND (c.requester_id = $1 OR c.recipient_id = $1)
+       ORDER BY c.updated_at DESC`,
+      [targetUserId]
+    );
+    const connections = r.rows.map((row: any) => ({
+      connectionId: Number(row.connectionId),
+      id: Number(row.id),
+      name: `${row.first_name || ""} ${row.last_name || ""}`.trim() || row.username || "Member",
+      username: row.username || `user_${row.id}`,
+      avatarUrl: row.avatarUrl || null,
+      accountType: String(row.accountType || "earner").toLowerCase(),
+      country: row.country || "",
+      freelancerSlug: row.freelancerSlug || null,
+      freelancerTitle: row.freelancerTitle || null,
+      connectedAt: row.connectedAt,
+    }));
+    res.json({ connections });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Failed to load connections" });
+  }
+});
+
+// GET /api/connections/requests — Incoming and outgoing pending requests
+router.get("/api/connections/requests", requireAuth, async (req, res) => {
+  const currentUserId = req.session.userId!;
+  try {
+    const incomingRes = await pool.query(
+      `SELECT c.id AS "requestId", c.created_at AS "createdAt",
+              u.id, u.first_name, u.last_name, u.username, u.avatar_url AS "avatarUrl",
+              u.account_type AS "accountType", fp.slug AS "freelancerSlug", fp.title AS "freelancerTitle"
+       FROM user_connections c
+       JOIN users u ON u.id = c.requester_id
+       LEFT JOIN freelancer_profiles fp ON fp.user_id = u.id AND fp.is_active = true
+       WHERE c.recipient_id = $1 AND c.status = 'pending'
+       ORDER BY c.created_at DESC`,
+      [currentUserId]
+    );
+    const outgoingRes = await pool.query(
+      `SELECT c.id AS "requestId", c.created_at AS "createdAt",
+              u.id, u.first_name, u.last_name, u.username, u.avatar_url AS "avatarUrl",
+              u.account_type AS "accountType", fp.slug AS "freelancerSlug", fp.title AS "freelancerTitle"
+       FROM user_connections c
+       JOIN users u ON u.id = c.recipient_id
+       LEFT JOIN freelancer_profiles fp ON fp.user_id = u.id AND fp.is_active = true
+       WHERE c.requester_id = $1 AND c.status = 'pending'
+       ORDER BY c.created_at DESC`,
+      [currentUserId]
+    );
+    const mapRow = (row: any) => ({
+      requestId: Number(row.requestId),
+      id: Number(row.id),
+      name: `${row.first_name || ""} ${row.last_name || ""}`.trim() || row.username || "Member",
+      username: row.username || `user_${row.id}`,
+      avatarUrl: row.avatarUrl || null,
+      accountType: String(row.accountType || "earner").toLowerCase(),
+      freelancerSlug: row.freelancerSlug || null,
+      freelancerTitle: row.freelancerTitle || null,
+      createdAt: row.createdAt,
+    });
+    res.json({
+      incoming: incomingRes.rows.map(mapRow),
+      outgoing: outgoingRes.rows.map(mapRow),
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Failed to load connection requests" });
+  }
+});
+
+// POST /api/connections/request — Send connection request
+router.post("/api/connections/request", requireAuth, async (req, res) => {
+  const requesterId = req.session.userId!;
+  const targetUserId = Number(req.body?.targetUserId);
+  if (!targetUserId || targetUserId === requesterId) {
+    res.status(400).json({ error: "Invalid user" });
+    return;
+  }
+  try {
+    const blockCheck = await pool.query(
+      `SELECT id FROM blocks WHERE (blocker_id = $1 AND blocked_id = $2) OR (blocker_id = $2 AND blocked_id = $1) LIMIT 1`,
+      [requesterId, targetUserId]
+    );
+    if (blockCheck.rows.length > 0) {
+      res.status(403).json({ error: "Cannot connect with this user." });
+      return;
+    }
+
+    const existing = await pool.query(
+      `SELECT id, requester_id, recipient_id, status FROM user_connections
+       WHERE (requester_id = $1 AND recipient_id = $2) OR (requester_id = $2 AND recipient_id = $1)
+       LIMIT 1`,
+      [requesterId, targetUserId]
+    );
+
+    const requesterName = await getDisplayName(requesterId);
+
+    if (existing.rows[0]) {
+      const row = existing.rows[0];
+      if (row.status === "accepted") {
+        res.json({ success: true, status: "connected", requestId: Number(row.id) });
+        return;
+      }
+      if (row.status === "pending" && Number(row.requester_id) === targetUserId) {
+        // Mutual request: auto-accept
+        await pool.query(
+          `UPDATE user_connections SET status = 'accepted', updated_at = now() WHERE id = $1`,
+          [row.id]
+        );
+        await pool.query(
+          `INSERT INTO user_inbox (user_id, title, message, type, is_read, created_at)
+           VALUES ($1, 'Connection accepted', $2, 'connection_accepted', false, now())`,
+          [targetUserId, `${requesterName} accepted your connection request.`]
+        ).catch(() => {});
+        res.json({ success: true, status: "connected", requestId: Number(row.id) });
+        return;
+      }
+      if (row.status === "pending" && Number(row.requester_id) === requesterId) {
+        res.json({ success: true, status: "pending_sent", requestId: Number(row.id) });
+        return;
+      }
+      // Re-open declined connection
+      await pool.query(
+        `UPDATE user_connections SET requester_id = $1, recipient_id = $2, status = 'pending', updated_at = now() WHERE id = $3`,
+        [requesterId, targetUserId, row.id]
+      );
+      await pool.query(
+        `INSERT INTO user_inbox (user_id, title, message, type, is_read, created_at)
+         VALUES ($1, 'New connection request', $2, 'connection_request', false, now())`,
+        [targetUserId, `${requesterName} wants to connect with you on PayGigs.`]
+      ).catch(() => {});
+      res.json({ success: true, status: "pending_sent", requestId: Number(row.id) });
+      return;
+    }
+
+    const ins = await pool.query(
+      `INSERT INTO user_connections (requester_id, recipient_id, status, created_at, updated_at)
+       VALUES ($1, $2, 'pending', now(), now()) RETURNING id`,
+      [requesterId, targetUserId]
+    );
+    await pool.query(
+      `INSERT INTO user_inbox (user_id, title, message, type, is_read, created_at)
+       VALUES ($1, 'New connection request', $2, 'connection_request', false, now())`,
+      [targetUserId, `${requesterName} wants to connect with you on PayGigs.`]
+    ).catch(() => {});
+
+    res.status(201).json({ success: true, status: "pending_sent", requestId: Number(ins.rows[0].id) });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Failed to send connection request" });
+  }
+});
+
+// POST /api/connections/:id/accept — Accept incoming connection request
+router.post("/api/connections/:id/accept", requireAuth, async (req, res) => {
+  const userId = req.session.userId!;
+  const requestId = Number(req.params.id);
+  try {
+    const r = await pool.query(
+      `UPDATE user_connections SET status = 'accepted', updated_at = now()
+       WHERE id = $1 AND recipient_id = $2 AND status = 'pending'
+       RETURNING requester_id`,
+      [requestId, userId]
+    );
+    if (!r.rows[0]) {
+      res.status(404).json({ error: "Connection request not found" });
+      return;
+    }
+    const requesterId = Number(r.rows[0].requester_id);
+    const accepterName = await getDisplayName(userId);
+    await pool.query(
+      `INSERT INTO user_inbox (user_id, title, message, type, is_read, created_at)
+       VALUES ($1, 'Connection accepted', $2, 'connection_accepted', false, now())`,
+      [requesterId, `${accepterName} accepted your connection request.`]
+    ).catch(() => {});
+    res.json({ success: true, status: "connected" });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Failed to accept request" });
+  }
+});
+
+// POST /api/connections/:id/decline — Decline incoming connection request
+router.post("/api/connections/:id/decline", requireAuth, async (req, res) => {
+  const userId = req.session.userId!;
+  const requestId = Number(req.params.id);
+  try {
+    const r = await pool.query(
+      `UPDATE user_connections SET status = 'declined', updated_at = now()
+       WHERE id = $1 AND recipient_id = $2 AND status = 'pending'
+       RETURNING id`,
+      [requestId, userId]
+    );
+    if (!r.rows[0]) {
+      res.status(404).json({ error: "Connection request not found" });
+      return;
+    }
+    res.json({ success: true, status: "none" });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Failed to decline request" });
+  }
+});
+
+// DELETE /api/connections/:targetUserId — Remove connection or cancel pending request
+router.delete("/api/connections/:targetUserId", requireAuth, async (req, res) => {
+  const userId = req.session.userId!;
+  const targetUserId = Number(req.params.targetUserId);
+  if (!targetUserId) {
+    res.status(400).json({ error: "Invalid user" });
+    return;
+  }
+  try {
+    await pool.query(
+      `DELETE FROM user_connections
+       WHERE (requester_id = $1 AND recipient_id = $2)
+          OR (requester_id = $2 AND recipient_id = $1)`,
+      [userId, targetUserId]
+    );
+    res.json({ success: true, status: "none" });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Failed to remove connection" });
   }
 });
 

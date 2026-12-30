@@ -279,8 +279,8 @@ export function fireBrowserPushNotification(title: string, body: string, url: st
         if (reg && reg.showNotification) {
           return reg.showNotification(title, {
             body,
-            icon: "/icon-192.png",
-            badge: "/icon-192.png",
+            icon: "/icon-192.png?v=paygigs2",
+            badge: "/icon-192.png?v=paygigs2",
             tag: `gm-${Date.now()}`,
             data: { url },
           });
@@ -291,8 +291,8 @@ export function fireBrowserPushNotification(title: string, body: string, url: st
         try {
           const notif = new Notification(title, {
             body,
-            icon: "/icon-192.png",
-            badge: "/icon-192.png",
+            icon: "/icon-192.png?v=paygigs2",
+            badge: "/icon-192.png?v=paygigs2",
             tag: `gm-${Date.now()}`,
           });
           notif.onclick = () => {
@@ -306,8 +306,8 @@ export function fireBrowserPushNotification(title: string, body: string, url: st
   try {
     const notif = new Notification(title, {
       body,
-      icon: "/icon-192.png",
-      badge: "/icon-192.png",
+      icon: "/icon-192.png?v=paygigs2",
+      badge: "/icon-192.png?v=paygigs2",
       tag: `gm-${Date.now()}`,
     });
     notif.onclick = () => {

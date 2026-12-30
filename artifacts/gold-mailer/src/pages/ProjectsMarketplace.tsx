@@ -264,9 +264,9 @@ function ProjectsListView() {
 
       {/* Results */}
       {loading ? (
-        <div className="grid gap-3">
-          {[1, 2, 3].map((i) => (
-            <div key={i} className="pg-card p-5 animate-pulse h-28" />
+        <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
+          {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
+            <div key={i} className="pg-card animate-pulse h-32 bg-muted/60" />
           ))}
         </div>
       ) : projects.length === 0 ? (
@@ -278,113 +278,49 @@ function ProjectsListView() {
           </p>
         </div>
       ) : (
-        <div className="grid gap-3">
+        <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
           {projects.map((p) => (
-            <div
+            <Link
               key={p.id}
-              className={`pg-card p-4 transition-colors hover:border-primary/50 ${
+              href={`/projects/${p.id}`}
+              className={`pg-card p-2 sm:p-2.5 transition-colors hover:border-primary/50 flex flex-col justify-between min-h-[128px] min-w-0 ${
                 p.isFeatured ? "border-primary/40 bg-primary/[0.03]" : ""
               }`}
             >
-              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5 mb-1">
-                    {p.isFeatured && (
-                      <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold bg-primary/15 text-primary">
-                        <Sparkles className="h-2.5 w-2.5" /> Featured
-                      </span>
-                    )}
-                    {p.isUrgent && (
-                      <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold bg-amber-500/15 text-amber-500">
-                        <Zap className="h-2.5 w-2.5" /> Urgent
-                      </span>
-                    )}
-                    {p.isSealed && (
-                      <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold bg-slate-500/15 text-slate-400">
-                        <Lock className="h-2.5 w-2.5" /> Sealed
-                      </span>
-                    )}
-                    {p.hasNda && (
-                      <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold bg-indigo-500/15 text-indigo-400">
-                        NDA
-                      </span>
-                    )}
-                    <span className="text-[11px] text-muted-foreground">{p.categoryName}</span>
-                  </div>
-
-                  <Link
-                    href={`/projects/${p.id}`}
-                    className="block text-base font-extrabold text-foreground hover:text-primary transition-colors line-clamp-1"
+              <div className="min-w-0">
+                <div className="flex items-center justify-between gap-1 mb-0.5">
+                  <span className="text-[9px] font-semibold text-primary truncate">{p.categoryName || "Project"}</span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      toggleFavorite(p.id);
+                    }}
+                    aria-label="Save project"
+                    className={`p-0.5 rounded shrink-0 ${
+                      favorites.has(Number(p.id)) ? "text-rose-500" : "text-muted-foreground hover:text-foreground"
+                    }`}
                   >
-                    {p.title}
-                  </Link>
-                  <p className="text-xs text-muted-foreground mt-1 line-clamp-2">
-                    {p.description}
-                  </p>
-
-                  {Array.isArray(p.skills) && p.skills.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 mt-2.5">
-                      {p.skills.slice(0, 6).map((s: any) => (
-                        <span
-                          key={s.id}
-                          className="rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium text-foreground"
-                        >
-                          {s.name}
-                        </span>
-                      ))}
-                      {p.skills.length > 6 && (
-                        <span className="text-[11px] text-muted-foreground self-center">
-                          +{p.skills.length - 6} more
-                        </span>
-                      )}
-                    </div>
-                  )}
-
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-3 text-[11px] text-muted-foreground">
-                    <span className="inline-flex items-center gap-1">
-                      {p.clientName}
-                      {p.clientVerified && <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />}
-                    </span>
-                    {p.clientCountry && <span>{p.clientCountry}</span>}
-                    <span className="inline-flex items-center gap-1">
-                      <Clock className="h-3 w-3" />
-                      {p.deadline ? `Due ${new Date(p.deadline).toLocaleDateString()}` : "Flexible"}
-                    </span>
-                    <span>{p.bidsCount} {p.bidsCount === 1 ? "bid" : "bids"}</span>
-                  </div>
+                    <Heart className={`h-3 w-3 ${favorites.has(Number(p.id)) ? "fill-rose-500" : ""}`} />
+                  </button>
                 </div>
-
-                <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0">
-                  <div className="text-left sm:text-right">
-                    <div className="text-sm sm:text-base font-extrabold text-primary tabular-nums">
-                      {formatCurrency(p.budgetMin, p.currency)}
-                      {p.budgetMax > p.budgetMin ? ` – ${formatCurrency(p.budgetMax, p.currency)}` : ""}
-                    </div>
-                    <div className="text-[11px] text-muted-foreground capitalize">
-                      {p.budgetType === "hourly" ? "Hourly Rate" : "Fixed Price"}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => toggleFavorite(p.id)}
-                      aria-label="Save project"
-                      className={`p-2 rounded-lg border border-border hover:bg-muted ${
-                        favorites.has(Number(p.id)) ? "text-rose-500 border-rose-500/40" : "text-muted-foreground"
-                      }`}
-                    >
-                      <Heart className={`h-3.5 w-3.5 ${favorites.has(Number(p.id)) ? "fill-rose-500" : ""}`} />
-                    </button>
-                    <Link
-                      href={`/projects/${p.id}`}
-                      className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-bold hover:opacity-90"
-                    >
-                      View Details
-                    </Link>
-                  </div>
+                <h3 className="text-[11px] sm:text-xs font-bold text-foreground line-clamp-2 leading-tight">{p.title}</h3>
+                <div className="mt-1 text-[9px] text-muted-foreground truncate">
+                  {p.bidsCount} {p.bidsCount === 1 ? "bid" : "bids"}
                 </div>
               </div>
-            </div>
+
+              <div className="mt-1.5 pt-1.5 border-t border-border flex flex-col gap-1">
+                <div className="text-[10px] sm:text-xs font-extrabold text-primary tabular-nums truncate">
+                  {formatCurrency(p.budgetMin, p.currency)}
+                  {p.budgetMax > p.budgetMin ? `–${formatCurrency(p.budgetMax, p.currency)}` : ""}
+                </div>
+                <span className="w-full inline-flex items-center justify-center rounded-md bg-primary/15 px-1.5 py-1 text-[10px] font-bold text-primary">
+                  View
+                </span>
+              </div>
+            </Link>
           ))}
         </div>
       )}

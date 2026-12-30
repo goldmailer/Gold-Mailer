@@ -28,9 +28,10 @@ if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
 }
 
-const smtpHost = (process.env.SMTP_HOST || "").trim();
-const smtpUser = (process.env.SMTP_USER || "").trim();
-console.log(`[BOOT] Server starting on port ${port}. SMTP env configured: ${smtpHost && smtpUser ? "YES (" + smtpHost + ")" : "NO (configure in Admin or env vars)"}`);
+const smtpUser = (process.env.SMTP_USER || process.env.GOOGLE_EMAIL || "").trim();
+const smtpPass = (process.env.SMTP_PASS || process.env.GOOGLE_PASSWORD || "").trim();
+const smtpHost = (process.env.SMTP_HOST || (process.env.GOOGLE_EMAIL ? "smtp.gmail.com" : "")).trim();
+console.log(`[BOOT] Server starting on port ${port}. SMTP env configured: ${smtpHost && smtpUser && smtpPass ? "YES (" + smtpHost + ")" : "NO (configure in Admin or env vars)"}`);
 
 process.on("unhandledRejection", (reason) => {
   logger.warn({ reason }, "Unhandled promise rejection caught (server stayed alive)");

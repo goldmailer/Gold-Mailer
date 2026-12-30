@@ -884,9 +884,9 @@ export default function Marketplace({ feedType: propFeedType }: { feedType?: "ta
 
               {/* Tasks Options List - Compact Grid (2-3 fit on one screen) */}
               {tasksLoading ? (
-                <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-                  {[1, 2, 3, 4, 5, 6].map((item) => (
-                    <div key={item} className="h-32 animate-pulse rounded-2xl border border-border bg-card" />
+                <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
+                  {[1, 2, 3, 4, 5, 6, 7, 8].map((item) => (
+                    <div key={item} className="h-32 animate-pulse rounded-xl border border-border bg-card" />
                   ))}
                 </div>
               ) : tasksError ? (
@@ -929,11 +929,11 @@ export default function Marketplace({ feedType: propFeedType }: { feedType?: "ta
                   )}
                 </div>
               ) : (
-                <div className="grid gap-2.5 sm:gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
                   {availableTasks.map((task) => (
                     <article
                       key={task.id}
-                      className="flex flex-col justify-between rounded-2xl border border-border bg-card p-3 sm:p-3.5 transition hover:border-primary/40 shadow-sm"
+                      className="flex flex-col justify-between rounded-xl border border-border bg-card p-2 sm:p-2.5 transition hover:border-primary/40 shadow-sm min-w-0"
                     >
                       <div>
                         {/* Card Top: Creator Header & 3-dots Option Menu */}

@@ -1190,7 +1190,7 @@ export default function Dashboard() {
                     </span>
                   </div>
                   <p className="text-[11px] text-muted-foreground mb-4">
-                    Daily deposit inflows and verified funding history from database
+                    Your deposit history and verified funding activity
                   </p>
 
                   {totalRealDeposited === 0 || depositChartData.every((d) => d.val === 0) ? (
@@ -1271,7 +1271,7 @@ export default function Dashboard() {
                 <div className="pt-3 border-t border-border flex items-center justify-between text-xs">
                   <div className="flex items-center gap-2">
                     <span className="text-muted-foreground font-medium">
-                      {totalRealDeposited > 0 ? "Real database volume" : "0 deposits recorded"}
+                      {totalRealDeposited > 0 ? "Verified total" : "0 deposits recorded"}
                     </span>
                   </div>
                   <Link href="/deposit" className="text-emerald-400 hover:underline font-bold text-xs">
@@ -1300,7 +1300,7 @@ export default function Dashboard() {
                     </div>
                   </div>
                   <p className="text-[11px] text-muted-foreground mb-4">
-                    Real campaign posts and verified interactions from database
+                    Your active campaigns and verified interactions
                   </p>
 
                   {totalPromotedCount === 0 && totalPromotedViews === 0 ? (

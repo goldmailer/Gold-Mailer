@@ -1834,6 +1834,16 @@ router.get("/mp/services", async (req: Request, res: Response) => {
 router.post("/mp/services", requireAuth, async (req: Request, res: Response) => {
   await ensureFreelanceMarketplaceSchema();
   const userId = (req as any).user.id;
+  const fpCheck = await pool.query(
+    `SELECT id FROM freelancer_profiles WHERE user_id = $1 AND is_active = true LIMIT 1`,
+    [userId]
+  );
+  if (fpCheck.rows.length === 0) {
+    return res.status(403).json({
+      error: "Create a Freelancer profile before offering services.",
+      code: "FREELANCER_PROFILE_REQUIRED",
+    });
+  }
   const title = String(req.body?.title || "").trim();
   const description = String(req.body?.description || "").trim();
   const categoryId = Number(req.body?.categoryId || 0) || null;

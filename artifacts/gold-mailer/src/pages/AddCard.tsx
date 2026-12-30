@@ -359,7 +359,7 @@ export default function AddCard() {
 
         {/* Header */}
         <div className="text-center mb-6">
-          <Link href="/"><div className="flex items-center justify-center gap-2 cursor-pointer"><img src="/favicon.svg" alt="PayGigs" className="w-8 h-8 rounded-lg" /><span className="text-foreground font-black text-2xl tracking-wide">Pay<span className="text-primary">Gigs</span></span></div></Link>
+          <Link href="/"><div className="flex items-center justify-center gap-2 cursor-pointer"><img src="/favicon.svg?v=paygigs2" alt="PayGigs" className="w-8 h-8 rounded-lg" /><span className="text-foreground font-black text-2xl tracking-wide">Pay<span className="text-primary">Gigs</span></span></div></Link>
           <h1 className="text-2xl font-bold mt-4 mb-2">Add Your Card</h1>
           <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 border border-primary/30 text-primary text-sm">
             <Gift size={14} />

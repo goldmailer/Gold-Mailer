@@ -1,19 +1,27 @@
+const PUSH_SW_VERSION = "paygigs-push-v2";
+
 self.addEventListener("install", () => {
   self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.map((key) => caches.delete(key))))
+      .catch(() => {})
+      .then(() => self.clients.claim())
+  );
 });
 
 self.addEventListener("push", (event) => {
   let payload = {
-    title: "TaskNest Alert",
-    body: "You have a new TaskNest notification.",
+    title: "PayGigs Alert",
+    body: "You have a new PayGigs notification.",
     url: "/tasks",
-    tag: "tasknest-push",
-    icon: "/icon-192.png",
-    badge: "/icon-192.png",
+    tag: "paygigs-push",
+    icon: "/icon-192.png?v=paygigs2",
+    badge: "/icon-192.png?v=paygigs2",
   };
 
   if (event.data) {
@@ -33,9 +41,9 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
-      icon: payload.icon || "/icon-192.png",
-      badge: payload.badge || "/icon-192.png",
-      tag: payload.tag || "tasknest-push",
+      icon: payload.icon || "/icon-192.png?v=paygigs2",
+      badge: payload.badge || "/icon-192.png?v=paygigs2",
+      tag: payload.tag || "paygigs-push",
       vibrate: [120, 60, 120],
       data: { url: payload.url || "/tasks" },
     })

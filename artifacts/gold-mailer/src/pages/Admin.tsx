@@ -2306,7 +2306,7 @@ export default function Admin() {
           >
             <div className="p-4 border-b border-border flex items-center justify-between bg-card/50">
               <div className="flex items-center gap-2.5">
-                <img src="/favicon.svg" alt="PayGigs" className="w-6 h-6 rounded-md" />
+                <img src="/favicon.svg?v=paygigs2" alt="PayGigs" className="w-6 h-6 rounded-md" />
                 <div>
                   <h2 className="font-bold text-sm text-foreground">Admin Options</h2>
                   <p className="text-[11px] text-muted-foreground">Navigation & Controls</p>
@@ -2444,7 +2444,7 @@ export default function Admin() {
           </Link>
           <div>
             <div className="flex items-center gap-2">
-              <img src="/favicon.svg" alt="PayGigs" className="w-6 h-6 rounded-md" />
+              <img src="/favicon.svg?v=paygigs2" alt="PayGigs" className="w-6 h-6 rounded-md" />
               <h1 className="font-black text-lg sm:text-xl text-foreground">
                 Pay<span className="text-primary">Gigs</span>
               </h1>
@@ -5568,60 +5568,78 @@ export default function Admin() {
                         )}
                       </div>
                       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                        <Input
-                          placeholder="SMTP Host (e.g. smtp.gmail.com)"
-                          value={smtpForm.host}
-                          onChange={(e) => setSmtpForm((p) => ({ ...p, host: e.target.value }))}
-                          className="h-9 text-xs"
-                        />
-                        <Input
-                          type="number"
-                          placeholder="Port (587 or 465)"
-                          value={smtpForm.port}
-                          onChange={(e) => {
-                            const portVal = Number(e.target.value) || 587;
-                            setSmtpForm((p) => ({
-                              ...p,
-                              port: portVal,
-                              secure: portVal === 465 ? true : portVal === 587 || portVal === 2525 ? false : p.secure,
-                            }));
-                          }}
-                          className="h-9 text-xs"
-                        />
-                        <select
-                          value={smtpForm.secure ? "ssl" : "starttls"}
-                          onChange={(e) => {
-                            const isSsl = e.target.value === "ssl";
-                            setSmtpForm((p) => ({
-                              ...p,
-                              secure: isSsl,
-                              port: isSsl ? (p.port === 587 || p.port === 2525 ? 465 : p.port) : p.port === 465 ? 587 : p.port,
-                            }));
-                          }}
-                          className="h-9 rounded-md border border-input bg-background px-3 text-xs"
-                        >
-                          <option value="starttls">STARTTLS (Port 587)</option>
-                          <option value="ssl">SSL/TLS (Port 465)</option>
-                        </select>
-                        <Input
-                          placeholder="SMTP Username / Email"
-                          value={smtpForm.user}
-                          onChange={(e) => setSmtpForm((p) => ({ ...p, user: e.target.value }))}
-                          className="h-9 text-xs"
-                        />
-                        <Input
-                          type="password"
-                          placeholder={emailSettings?.smtpConfig?.passConfigured ? "•••••• (leave blank to keep)" : "SMTP Password / App Password"}
-                          value={smtpForm.pass}
-                          onChange={(e) => setSmtpForm((p) => ({ ...p, pass: e.target.value }))}
-                          className="h-9 text-xs"
-                        />
-                        <Input
-                          placeholder="From Email (e.g. noreply@paygigs.online)"
-                          value={smtpForm.fromEmail}
-                          onChange={(e) => setSmtpForm((p) => ({ ...p, fromEmail: e.target.value }))}
-                          className="h-9 text-xs"
-                        />
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-bold text-muted-foreground">SMTP Host</label>
+                          <Input
+                            placeholder="smtp.gmail.com"
+                            value={smtpForm.host}
+                            onChange={(e) => setSmtpForm((p) => ({ ...p, host: e.target.value }))}
+                            className="h-9 text-xs"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-bold text-muted-foreground">SMTP Port</label>
+                          <Input
+                            type="number"
+                            placeholder="Port (587 or 465)"
+                            value={smtpForm.port}
+                            onChange={(e) => {
+                              const portVal = Number(e.target.value) || 587;
+                              setSmtpForm((p) => ({
+                                ...p,
+                                port: portVal,
+                                secure: portVal === 465 ? true : portVal === 587 || portVal === 2525 ? false : p.secure,
+                              }));
+                            }}
+                            className="h-9 text-xs"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-bold text-muted-foreground">Encryption</label>
+                          <select
+                            value={smtpForm.secure ? "ssl" : "starttls"}
+                            onChange={(e) => {
+                              const isSsl = e.target.value === "ssl";
+                              setSmtpForm((p) => ({
+                                ...p,
+                                secure: isSsl,
+                                port: isSsl ? (p.port === 587 || p.port === 2525 ? 465 : p.port) : p.port === 465 ? 587 : p.port,
+                              }));
+                            }}
+                            className="h-9 w-full rounded-md border border-input bg-background px-3 text-xs"
+                          >
+                            <option value="starttls">STARTTLS (Port 587)</option>
+                            <option value="ssl">SSL/TLS (Port 465)</option>
+                          </select>
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-bold text-muted-foreground">SMTP Username / Email</label>
+                          <Input
+                            placeholder="you@gmail.com"
+                            value={smtpForm.user}
+                            onChange={(e) => setSmtpForm((p) => ({ ...p, user: e.target.value }))}
+                            className="h-9 text-xs"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-bold text-muted-foreground">SMTP Password / App Password</label>
+                          <Input
+                            type="password"
+                            placeholder={emailSettings?.smtpConfig?.passConfigured ? "•••••• (leave blank to keep)" : "16-character App Password"}
+                            value={smtpForm.pass}
+                            onChange={(e) => setSmtpForm((p) => ({ ...p, pass: e.target.value }))}
+                            className="h-9 text-xs"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-bold text-muted-foreground">From Email</label>
+                          <Input
+                            placeholder="you@gmail.com or noreply@paygigs.online"
+                            value={smtpForm.fromEmail}
+                            onChange={(e) => setSmtpForm((p) => ({ ...p, fromEmail: e.target.value }))}
+                            className="h-9 text-xs"
+                          />
+                        </div>
                       </div>
                       <div className="flex justify-end">
                         <Button

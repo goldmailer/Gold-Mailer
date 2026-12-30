@@ -44,14 +44,13 @@ const TABS: Array<{ id: FreelancerTab; label: string; icon: React.ComponentType<
 ];
 
 export default function FreelancerDashboard() {
-  const { user, refreshUser } = useAuth();
+  const { user, wallet, refreshUser, refreshWallet } = useAuth();
   const { toast } = useToast();
   const [tab, setTab] = useState<FreelancerTab>("dashboard");
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const [profile, setProfile] = useState<any>(null);
   const [orders, setOrders] = useState<any[]>([]);
-  const [wallet, setWallet] = useState<any>(null);
   const [reviewsData, setReviewsData] = useState<{ averageRating: number; totalReviews: number; reviews: any[] }>({
     averageRating: 0,
     totalReviews: 0,
@@ -71,16 +70,15 @@ export default function FreelancerDashboard() {
   const loadCore = async () => {
     setLoading(true);
     try {
-      const [fpRes, ctRes, wRes, thRes] = await Promise.all([
+      refreshWallet();
+      const [fpRes, ctRes, thRes] = await Promise.all([
         pgFetch("/api/freelancers/me/profile").catch(() => ({ profile: null })),
         pgFetch("/api/contracts").catch(() => ({ contracts: [] })),
-        pgFetch("/api/wallet/diamonds").catch(() => null),
         pgFetch("/api/messages/threads").catch(() => ({ threads: [] })),
       ]);
       setProfile(fpRes?.profile || null);
       const allContracts = ctRes?.contracts || [];
       setOrders(allContracts.filter((c: any) => c.role === "freelancer"));
-      setWallet(wRes);
       setThreads(thRes?.threads || []);
       if (user?.id) {
         const rv = await pgFetch(`/api/reviews/user/${user.id}`).catch(() => null);
@@ -261,7 +259,7 @@ export default function FreelancerDashboard() {
                 {TABS.find((t) => t.id === tab)?.label || "Freelancer Dashboard"}
               </h1>
               <p className="text-[11px] text-muted-foreground truncate hidden sm:block">
-                Standalone Freelancer Workspace — separate from Earner, Advertiser &amp; Hiring dashboards
+                Manage your services, bids, active orders, and client messages
               </p>
             </div>
           </div>

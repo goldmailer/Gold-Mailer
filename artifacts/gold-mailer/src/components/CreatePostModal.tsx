@@ -41,7 +41,7 @@ export function CreatePostModal({ isOpen, onClose }: CreatePostModalProps) {
           </div>
           <h2 className="text-2xl font-black text-foreground tracking-tight">Create a New Campaign</h2>
           <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-            Select the type of job you want PayGigs earners to complete. Tasks and Microjobs are handled separately.
+            Choose the campaign type you want PayGigs earners to complete.
           </p>
         </div>
 

@@ -98,8 +98,8 @@ export default function PublicTasks() {
         </div>
 
         {loading ? (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => <div key={i} className="pg-card h-32 animate-pulse bg-muted/60" />)}
+          <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
+            {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => <div key={i} className="pg-card h-28 animate-pulse bg-muted/60" />)}
           </div>
         ) : tasks.length === 0 ? (
           <div className="pg-card p-10 text-center">
@@ -107,20 +107,20 @@ export default function PublicTasks() {
             <p className="mt-1 text-xs text-muted-foreground">When advertisers post social media tasks, they will show up here.</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
             {tasks.map((t) => (
-              <Link key={t.id} href={`/tasks/${t.id}`} className="pg-card p-3 transition-all hover:border-primary/50 flex flex-col">
-                <div className="flex items-center justify-between text-[11px] gap-2">
+              <Link key={t.id} href={`/tasks/${t.id}`} className="pg-card p-2 sm:p-2.5 transition-all hover:border-primary/50 flex flex-col min-h-[112px]">
+                <div className="flex items-center justify-between text-[9px] sm:text-[10px] gap-1">
                   <span className="font-semibold text-primary truncate">{t.platform || t.taskType}</span>
                   <span className="text-muted-foreground tabular-nums shrink-0">{t.workersCompleted}/{t.workersNeeded}</span>
                 </div>
-                <h2 className="mt-1 text-sm font-bold text-foreground line-clamp-2 flex-1">{t.title}</h2>
-                <div className="mt-2 pt-2 border-t border-border flex items-center justify-between text-xs gap-2">
-                  <span className="text-muted-foreground truncate">{t.actionType || t.proofType}</span>
-                  <span className="inline-flex items-center gap-1 font-extrabold text-primary tabular-nums shrink-0">
-                    <DiamondIcon className="h-3.5 w-3.5" />
+                <h2 className="mt-1 text-[11px] sm:text-xs font-bold text-foreground line-clamp-2 leading-tight flex-1">{t.title}</h2>
+                <div className="mt-1.5 pt-1.5 border-t border-border flex items-center justify-between text-[10px] gap-1">
+                  <span className="inline-flex items-center gap-0.5 font-extrabold text-primary tabular-nums truncate">
+                    <DiamondIcon className="h-3 w-3 shrink-0" />
                     {formatDiamonds(t.diamonds)}
                   </span>
+                  <span className="font-bold text-foreground shrink-0">View</span>
                 </div>
               </Link>
             ))}

@@ -938,7 +938,7 @@ router.get("/uploads/:id", async (req, res) => {
   }
 });
 
-router.post("/jobs", requireAdvertiserOrHirer, async (req, res) => {
+router.post("/jobs", requireAdvertiser, async (req, res) => {
   try {
     const userId = req.session.userId!;
     const b = req.body || {};
@@ -976,7 +976,7 @@ router.post("/jobs", requireAdvertiserOrHirer, async (req, res) => {
   }
 });
 
-router.get("/my-jobs", requireAdvertiserOrHirer, async (req, res) => {
+router.get("/my-jobs", requireAdvertiser, async (req, res) => {
   const mapJob = (row: any) => ({
     id: Number(row.id),
     clientId: Number(row.client_id),
@@ -1013,7 +1013,7 @@ router.get("/my-jobs", requireAdvertiserOrHirer, async (req, res) => {
   }
 });
 
-router.delete("/jobs/:id", requireAdvertiserOrHirer, async (req, res) => {
+router.delete("/jobs/:id", requireAdvertiser, async (req, res) => {
   try {
     const userId = req.session.userId!;
     const id = Number(req.params.id);

@@ -118,12 +118,12 @@ export async function sendWebPushToUsers(
   }
 
   const serialized = JSON.stringify({
-    title: String(payload.title || "TaskNest").slice(0, 120),
+    title: String(payload.title || "PayGigs").slice(0, 120),
     body: String(payload.body || "").slice(0, 320),
     url: sanitizePushUrl(payload.url),
-    tag: String(payload.tag || `tasknest-${payload.category || "alert"}-${Date.now()}`).slice(0, 80),
-    icon: payload.icon || "/icon-192.png",
-    badge: payload.badge || "/icon-192.png",
+    tag: String(payload.tag || `paygigs-${payload.category || "alert"}-${Date.now()}`).slice(0, 80),
+    icon: payload.icon || "/icon-192.png?v=paygigs2",
+    badge: payload.badge || "/icon-192.png?v=paygigs2",
     category: payload.category || "announcement",
     timestamp: Date.now(),
   });
@@ -200,12 +200,12 @@ export async function sendWebPushToEndpoint(
   if (!sub) return false;
 
   const serialized = JSON.stringify({
-    title: String(payload.title || "TaskNest").slice(0, 120),
+    title: String(payload.title || "PayGigs").slice(0, 120),
     body: String(payload.body || "").slice(0, 320),
     url: sanitizePushUrl(payload.url),
-    tag: String(payload.tag || `tasknest-test-${Date.now()}`).slice(0, 80),
-    icon: payload.icon || "/icon-192.png",
-    badge: payload.badge || "/icon-192.png",
+    tag: String(payload.tag || `paygigs-test-${Date.now()}`).slice(0, 80),
+    icon: payload.icon || "/icon-192.png?v=paygigs2",
+    badge: payload.badge || "/icon-192.png?v=paygigs2",
     category: payload.category || "announcement",
     timestamp: Date.now(),
   });

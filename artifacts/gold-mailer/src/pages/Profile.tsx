@@ -26,6 +26,13 @@ import {
   Briefcase,
   ListTodo,
   ShieldAlert,
+  Camera,
+  Calendar,
+  Globe,
+  MapPin,
+  MessageSquare,
+  Star,
+  X,
 } from "lucide-react";
 import {
   FaInstagram,
@@ -201,10 +208,22 @@ interface ProfileUser {
   username: string;
   bio: string;
   avatarUrl: string | null;
+  bannerUrl?: string | null;
+  websiteUrl?: string | null;
   country: string;
+  accountType?: string;
   isVerified: boolean;
+  hasFreelancerProfile?: boolean;
+  freelancerSlug?: string | null;
+  freelancerTitle?: string | null;
   followersCount: number;
   followingCount: number;
+  connectionsCount?: number;
+  connectionStatus?: "none" | "pending_sent" | "pending_received" | "connected";
+  connectionRequestId?: number | null;
+  completedCount?: number;
+  rating?: number;
+  reviewsCount?: number;
   isFollowing: boolean;
   isBlocked: boolean;
   isOwner: boolean;
@@ -212,7 +231,7 @@ interface ProfileUser {
 }
 
 export default function Profile() {
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
   const { toast } = useToast();
 
   // Route matches for /profile/:userId or /u/:username
@@ -225,7 +244,7 @@ export default function Profile() {
   const [loadingProfile, setLoadingProfile] = useState(true);
   const [userUnavailable, setUserUnavailable] = useState(false);
 
-  // Social tabs: "tasks" | "microjobs" | "socials"
+  // Social tabs
   const [activeTab, setActiveTab] = useState<"tasks" | "microjobs" | "socials">("tasks");
 
   // User posts (Tasks vs Microjobs)
@@ -233,12 +252,18 @@ export default function Profile() {
   const [userMicrojobs, setUserMicrojobs] = useState<any[]>([]);
   const [loadingPosts, setLoadingPosts] = useState(false);
 
-  // Follow / Unfollow state
-  const [followLoading, setFollowLoading] = useState(false);
+  // Connection state
+  const [connLoading, setConnLoading] = useState(false);
 
-  // Bio Edit Modal state
+  // Edit Profile Modal state
   const [showBioModal, setShowBioModal] = useState(false);
+  const [editName, setEditName] = useState("");
+  const [editUsername, setEditUsername] = useState("");
   const [newBio, setNewBio] = useState("");
+  const [editCountry, setEditCountry] = useState("");
+  const [editWebsite, setEditWebsite] = useState("");
+  const [editAvatar, setEditAvatar] = useState<string>("");
+  const [editBanner, setEditBanner] = useState<string>("");
   const [savingBio, setSavingBio] = useState(false);
 
   // User input states for social account linking
@@ -301,7 +326,13 @@ export default function Profile() {
       }
 
       setProfileUser(data);
+      setEditName(data.name || "");
+      setEditUsername(data.username || "");
       setNewBio(data.bio || "");
+      setEditCountry(data.country || "");
+      setEditWebsite(data.websiteUrl || "");
+      setEditAvatar(data.avatarUrl || "");
+      setEditBanner(data.bannerUrl || "");
 
       // If user profile is loaded, fetch their tasks & microjobs
       fetchUserPosts(data.id);
@@ -361,64 +392,136 @@ export default function Profile() {
     fetchVerifications();
   }, [requestedParam, user?.id]);
 
-  // Follow / Unfollow
-  const handleFollowToggle = async () => {
-    if (!profileUser || followLoading) return;
-    setFollowLoading(true);
-    const isNowFollowing = !profileUser.isFollowing;
-    const endpoint = isNowFollowing ? "/api/user/follow" : "/api/user/unfollow";
+  const handleImageFileSelect = (file: File | undefined, target: "avatar" | "banner") => {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      toast({ title: "Please choose an image file", variant: "destructive" });
+      return;
+    }
+    if (file.size > 2.5 * 1024 * 1024) {
+      toast({ title: "Image must be under 2.5MB", variant: "destructive" });
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === "string" ? reader.result : "";
+      if (!dataUrl) return;
+      if (target === "avatar") setEditAvatar(dataUrl);
+      else setEditBanner(dataUrl);
+    };
+    reader.readAsDataURL(file);
+  };
 
+  // Connections actions
+  const handleConnectionAction = async (action: "add" | "accept" | "decline" | "remove") => {
+    if (!profileUser || connLoading) return;
+    setConnLoading(true);
     try {
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ targetUserId: profileUser.id }),
-      });
-      const data = await res.json();
+      let res: Response;
+      if (action === "add") {
+        res = await fetch("/api/connections/request", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ targetUserId: profileUser.id }),
+        });
+      } else if (action === "accept" && profileUser.connectionRequestId) {
+        res = await fetch(`/api/connections/${profileUser.connectionRequestId}/accept`, {
+          method: "POST",
+          credentials: "include",
+        });
+      } else if (action === "decline" && profileUser.connectionRequestId) {
+        res = await fetch(`/api/connections/${profileUser.connectionRequestId}/decline`, {
+          method: "POST",
+          credentials: "include",
+        });
+      } else {
+        res = await fetch(`/api/connections/${profileUser.id}`, {
+          method: "DELETE",
+          credentials: "include",
+        });
+      }
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast({ title: "Action failed", description: data.error || "Could not update follow status", variant: "destructive" });
+        toast({ title: "Action failed", description: data.error || "Could not update connection", variant: "destructive" });
         return;
       }
+      const nextStatus = data.status || "none";
+      const prevConnected = profileUser.connectionStatus === "connected";
+      const nowConnected = nextStatus === "connected";
       setProfileUser((prev) =>
         prev
           ? {
               ...prev,
-              isFollowing: isNowFollowing,
-              followersCount: Math.max(0, prev.followersCount + (isNowFollowing ? 1 : -1)),
+              connectionStatus: nextStatus,
+              connectionRequestId: data.requestId ?? prev.connectionRequestId,
+              connectionsCount: Math.max(
+                0,
+                Number(prev.connectionsCount || 0) + (nowConnected && !prevConnected ? 1 : !nowConnected && prevConnected ? -1 : 0)
+              ),
             }
           : null
       );
       toast({
-        title: isNowFollowing ? `Following @${profileUser.username}` : `Unfollowed @${profileUser.username}`,
+        title:
+          nextStatus === "connected"
+            ? "Connected"
+            : nextStatus === "pending_sent"
+              ? "Connection request sent"
+              : action === "decline"
+                ? "Request declined"
+                : "Connection removed",
       });
     } catch {
-      toast({ title: "Network error", description: "Failed to follow user", variant: "destructive" });
+      toast({ title: "Network error", description: "Please try again", variant: "destructive" });
     } finally {
-      setFollowLoading(false);
+      setConnLoading(false);
     }
   };
 
-  // Save updated bio
-  const handleSaveBio = async () => {
+  // Save full profile edits
+  const handleSaveProfile = async () => {
     setSavingBio(true);
     try {
       const res = await fetch("/api/user/update-social-profile", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ bio: newBio }),
+        body: JSON.stringify({
+          name: editName,
+          username: editUsername,
+          bio: newBio,
+          country: editCountry,
+          websiteUrl: editWebsite,
+          avatarUrl: editAvatar,
+          bannerUrl: editBanner,
+        }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast({ title: "Failed to update bio", description: data.error, variant: "destructive" });
+        toast({ title: "Could not save profile", description: data.error, variant: "destructive" });
         return;
       }
-      toast({ title: "Bio Updated ✅", description: "Your profile bio has been updated." });
-      setProfileUser((prev) => (prev ? { ...prev, bio: data.user.bio } : null));
+      const p = data.profile || {};
+      setProfileUser((prev) =>
+        prev
+          ? {
+              ...prev,
+              name: p.name ?? editName,
+              username: p.username || editUsername || prev.username,
+              bio: p.bio ?? newBio,
+              country: p.country ?? editCountry,
+              websiteUrl: p.websiteUrl ?? editWebsite,
+              avatarUrl: p.avatarUrl !== undefined ? p.avatarUrl : editAvatar || prev.avatarUrl,
+              bannerUrl: p.bannerUrl !== undefined ? p.bannerUrl : editBanner || prev.bannerUrl,
+            }
+          : null
+      );
+      refreshUser();
+      toast({ title: "Profile updated" });
       setShowBioModal(false);
     } catch {
-      toast({ title: "Error", description: "Failed to save bio", variant: "destructive" });
+      toast({ title: "Error", description: "Failed to save profile", variant: "destructive" });
     } finally {
       setSavingBio(false);
     }
@@ -560,9 +663,9 @@ export default function Profile() {
               <div className="flex items-center gap-3">
                 <Link
                   href="/confirm-username"
-                  className="inline-flex items-center gap-1.5 text-xs text-amber-400 font-bold hover:underline whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 text-xs text-primary font-bold hover:underline whitespace-nowrap"
                 >
-                  <Sparkles size={12} /> Sync Gold-Mailer Handle
+                  <Sparkles size={12} /> Edit Handle
                 </Link>
                 <Link
                   href="/settings"
@@ -599,146 +702,256 @@ export default function Profile() {
             </div>
           ) : profileUser ? (
             <>
-              {/* Profile Header Card */}
-              <div className="rounded-3xl border border-border bg-card p-6 sm:p-8 relative">
-                {/* 3-dots Instagram Style Menu (Block / Report User) */}
-                <div className="absolute top-6 right-6 flex items-center gap-2">
-                  {!profileUser.isOwner && (
-                    <ReportBlockMenu
-                      reportedUserId={profileUser.id}
-                      reportedUserName={profileUser.name}
-                      onBlocked={() => {
-                        setUserUnavailable(true);
-                        toast({ title: `You blocked @${profileUser.username}` });
-                      }}
+              {/* TikTok-Style PayGigs Profile Header Card */}
+              <div className="rounded-2xl border border-border bg-card overflow-hidden">
+                {/* Cover Banner */}
+                <div className="relative h-28 sm:h-40 w-full bg-gradient-to-r from-sky-500 via-primary to-cyan-500">
+                  {profileUser.bannerUrl && (
+                    <img
+                      src={profileUser.bannerUrl}
+                      alt="Profile banner"
+                      className="h-full w-full object-cover"
                     />
                   )}
+                  <div className="absolute top-3 right-3 flex items-center gap-2">
+                    {profileUser.isOwner ? (
+                      <button
+                        type="button"
+                        onClick={() => setShowBioModal(true)}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-black/50 hover:bg-black/65 text-white px-2.5 py-1.5 text-[11px] font-bold backdrop-blur-sm cursor-pointer"
+                      >
+                        <Camera size={13} /> {profileUser.bannerUrl ? "Change banner" : "Add banner"}
+                      </button>
+                    ) : (
+                      <ReportBlockMenu
+                        reportedUserId={profileUser.id}
+                        reportedUserName={profileUser.name}
+                        onBlocked={() => {
+                          setUserUnavailable(true);
+                          toast({ title: `You blocked @${profileUser.username}` });
+                        }}
+                      />
+                    )}
+                  </div>
                 </div>
 
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-6">
-                  {/* Avatar & Main Info */}
-                  <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5">
-                    <div className="relative">
+                <div className="px-4 sm:px-6 pb-4">
+                  {/* Avatar on left, Stats Row on right (TikTok layout) */}
+                  <div className="flex items-end justify-between gap-3 -mt-10 sm:-mt-12 mb-3">
+                    <div className="relative shrink-0">
                       {profileUser.avatarUrl ? (
                         <img
                           src={profileUser.avatarUrl}
                           alt={profileUser.name}
-                          className="w-20 h-20 rounded-2xl object-cover border-2 border-primary/40"
+                          className="w-20 h-20 sm:w-24 sm:h-24 rounded-full object-cover border-4 border-card bg-card shadow-md"
                         />
                       ) : (
-                        <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-sky-400/20 to-[#00aa55]/20 border border-primary/40 flex items-center justify-center text-primary text-3xl font-black">
+                        <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-gradient-to-br from-sky-500 to-cyan-600 border-4 border-card flex items-center justify-center text-white text-3xl font-black shadow-md">
                           {profileUser.name?.[0]?.toUpperCase() || "U"}
                         </div>
                       )}
                       {profileUser.isVerified && (
-                        <div className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-primary hover:bg-sky-600 text-primary-foreground flex items-center justify-center text-xs font-black shadow-md">
+                        <div className="absolute bottom-1 right-1 w-6 h-6 rounded-full bg-primary text-primary-foreground border-2 border-card flex items-center justify-center text-[11px] font-black shadow">
                           ✓
                         </div>
                       )}
                     </div>
 
-                    <div className="space-y-1.5">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h1 className="text-2xl font-black text-foreground">{profileUser.name}</h1>
-                        <span className="text-sm font-semibold text-muted-foreground">@{profileUser.username}</span>
-                        {profileUser.isVerified && (
-                          <span className="flex items-center gap-1 rounded-full bg-primary/15 border border-primary/30 px-2 py-0.5 text-[11px] font-bold text-primary">
-                            <CheckCircle2 size={11} /> Verified
-                          </span>
-                        )}
+                    <div className="flex-1 flex items-center justify-around sm:justify-start sm:gap-8 pt-12 sm:pt-14 min-w-0">
+                      <Link
+                        href={profileUser.isOwner ? "/followers" : `/profile/${profileUser.id}/followers`}
+                        className="text-center hover:opacity-80 min-w-0"
+                      >
+                        <div className="text-base sm:text-lg font-black tabular-nums text-foreground leading-tight">
+                          {profileUser.connectionsCount ?? 0}
+                        </div>
+                        <div className="text-[10px] sm:text-[11px] font-medium text-muted-foreground truncate">
+                          Connections
+                        </div>
+                      </Link>
+                      <div className="text-center min-w-0">
+                        <div className="text-base sm:text-lg font-black tabular-nums text-foreground leading-tight">
+                          {profileUser.completedCount ?? 0}
+                        </div>
+                        <div className="text-[10px] sm:text-[11px] font-medium text-muted-foreground truncate">
+                          Completed
+                        </div>
                       </div>
-
-                      {/* Bio */}
-                      <p className="text-sm text-foreground max-w-xl leading-relaxed whitespace-pre-line">
-                        {profileUser.bio || "No bio yet."}
-                      </p>
-
-                      {/* Follow stats */}
-                      <div className="flex items-center gap-6 pt-2 text-sm">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-black text-foreground">{profileUser.followersCount}</span>
-                          <span className="text-muted-foreground text-xs font-medium">Followers</span>
+                      <div className="text-center min-w-0">
+                        <div className="text-base sm:text-lg font-black tabular-nums text-foreground leading-tight flex items-center justify-center gap-0.5">
+                          {(profileUser.rating || 0) > 0 ? (
+                            <>
+                              {profileUser.rating}
+                              <Star size={13} className="text-amber-500 fill-amber-500" />
+                            </>
+                          ) : (
+                            "New"
+                          )}
                         </div>
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-black text-foreground">{profileUser.followingCount}</span>
-                          <span className="text-muted-foreground text-xs font-medium">Following</span>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-black text-primary">{userTasks.length + userMicrojobs.length}</span>
-                          <span className="text-muted-foreground text-xs font-medium">Total Posts</span>
+                        <div className="text-[10px] sm:text-[11px] font-medium text-muted-foreground truncate">
+                          {(profileUser.rating || 0) > 0 ? `${profileUser.reviewsCount || 0} Reviews` : "Rating"}
                         </div>
                       </div>
                     </div>
                   </div>
 
-                  {/* Action Buttons: Follow/Unfollow OR Edit Bio */}
-                  <div className="flex items-center gap-3 self-stretch sm:self-auto sm:mt-1 pt-3 sm:pt-0 border-t sm:border-t-0 border-border">
-                    {!profileUser.isOwner ? (
-                      <Button
-                        onClick={handleFollowToggle}
-                        disabled={followLoading}
-                        className={`h-10 px-6 rounded-xl font-bold cursor-pointer transition-all flex items-center gap-2 ${
-                          profileUser.isFollowing
-                            ? "bg-zinc-800 hover:bg-zinc-700 text-foreground border border-zinc-700"
-                            : "bg-primary hover:bg-sky-600 text-primary-foreground shadow-md shadow-primary/20"
-                        }`}
-                      >
-                        {followLoading ? (
-                          <Loader2 size={15} className="animate-spin" />
-                        ) : profileUser.isFollowing ? (
-                          <>
-                            <UserCheck size={16} /> Following
-                          </>
-                        ) : (
-                          <>
-                            <UserPlus size={16} /> Follow
-                          </>
-                        )}
-                      </Button>
-                    ) : (
+                  {/* Name, Username, Bio, Country, Links, Joined */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h1 className="text-lg sm:text-xl font-black text-foreground leading-tight">{profileUser.name}</h1>
+                      <span className="text-xs sm:text-sm font-semibold text-muted-foreground">@{profileUser.username}</span>
+                      {profileUser.isVerified && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-primary/15 px-1.5 py-0.5 text-[10px] font-bold text-primary">
+                          <CheckCircle2 size={11} /> Verified
+                        </span>
+                      )}
+                    </div>
+
+                    {profileUser.bio ? (
+                      <p className="text-xs sm:text-sm text-foreground max-w-xl leading-relaxed whitespace-pre-line">
+                        {profileUser.bio}
+                      </p>
+                    ) : profileUser.isOwner ? (
+                      <p className="text-xs text-muted-foreground">Add a bio to tell others what you do on PayGigs.</p>
+                    ) : null}
+
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground pt-0.5">
+                      {profileUser.country && (
+                        <span className="inline-flex items-center gap-1">
+                          <MapPin size={12} /> {profileUser.country}
+                        </span>
+                      )}
+                      {profileUser.createdAt && (
+                        <span className="inline-flex items-center gap-1">
+                          <Calendar size={12} /> Joined {new Date(profileUser.createdAt).toLocaleDateString(undefined, { month: "short", year: "numeric" })}
+                        </span>
+                      )}
+                      {profileUser.websiteUrl && (
+                        <a
+                          href={profileUser.websiteUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-primary font-semibold hover:underline truncate max-w-[220px]"
+                        >
+                          <Globe size={12} /> {profileUser.websiteUrl.replace(/^https?:\/\//i, "")}
+                        </a>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Action Buttons */}
+                  <div className="flex flex-wrap items-center gap-2 mt-3.5">
+                    {profileUser.isOwner ? (
                       <Button
                         onClick={() => setShowBioModal(true)}
                         variant="outline"
-                        className="h-10 px-4 rounded-xl border-border bg-muted text-foreground hover:text-foreground hover:border-primary/40 font-bold flex items-center gap-2 cursor-pointer"
+                        className="h-9 px-4 rounded-xl border-border bg-muted text-foreground font-bold text-xs flex items-center gap-1.5 cursor-pointer"
                       >
-                        <Edit3 size={15} /> Edit Bio
+                        <Edit3 size={14} /> Edit Profile
                       </Button>
+                    ) : (
+                      <>
+                        {profileUser.connectionStatus === "pending_received" ? (
+                          <>
+                            <Button
+                              onClick={() => handleConnectionAction("accept")}
+                              disabled={connLoading}
+                              className="h-9 px-4 rounded-xl bg-primary text-primary-foreground font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <UserCheck size={14} /> Accept Request
+                            </Button>
+                            <Button
+                              onClick={() => handleConnectionAction("decline")}
+                              disabled={connLoading}
+                              variant="outline"
+                              className="h-9 px-3 rounded-xl text-xs font-bold cursor-pointer"
+                            >
+                              Decline
+                            </Button>
+                          </>
+                        ) : profileUser.connectionStatus === "connected" ? (
+                          <Button
+                            onClick={() => handleConnectionAction("remove")}
+                            disabled={connLoading}
+                            variant="outline"
+                            className="h-9 px-4 rounded-xl border-primary/40 bg-primary/10 text-primary font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <UserCheck size={14} /> Connected
+                          </Button>
+                        ) : profileUser.connectionStatus === "pending_sent" ? (
+                          <Button
+                            onClick={() => handleConnectionAction("remove")}
+                            disabled={connLoading}
+                            variant="outline"
+                            className="h-9 px-4 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Clock size={14} /> Pending
+                          </Button>
+                        ) : (
+                          <Button
+                            onClick={() => handleConnectionAction("add")}
+                            disabled={connLoading}
+                            className="h-9 px-4 rounded-xl bg-primary hover:bg-sky-600 text-primary-foreground font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                          >
+                            {connLoading ? <Loader2 size={14} className="animate-spin" /> : <UserPlus size={14} />}
+                            Add Connection
+                          </Button>
+                        )}
+
+                        {(user?.accountType === "hirer" || profileUser.hasFreelancerProfile) && (
+                          <Link href="/messages">
+                            <Button
+                              variant="outline"
+                              className="h-9 px-4 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <MessageSquare size={14} /> Message
+                            </Button>
+                          </Link>
+                        )}
+                      </>
+                    )}
+                    {profileUser.hasFreelancerProfile && profileUser.freelancerSlug && (
+                      <Link href={`/freelancers/${profileUser.freelancerSlug}`}>
+                        <Button variant="outline" className="h-9 px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer">
+                          <Briefcase size={14} /> Freelancer Page
+                        </Button>
+                      </Link>
                     )}
                   </div>
-                </div>
 
-                {/* Tab Navigation: Tasks | Microjobs | Linked Accounts */}
-                <div className="flex items-center gap-2 mt-8 border-t border-border pt-4 overflow-x-auto no-scrollbar">
-                  <button
-                    onClick={() => setActiveTab("tasks")}
-                    className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                      activeTab === "tasks"
-                        ? "bg-primary/15 border border-primary/40 text-primary"
-                        : "text-muted-foreground hover:text-foreground hover:bg-muted border border-transparent"
-                    }`}
-                  >
-                    <ListTodo size={16} /> Tasks ({userTasks.length})
-                  </button>
-                  <button
-                    onClick={() => setActiveTab("microjobs")}
-                    className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                      activeTab === "microjobs"
-                        ? "bg-primary/15 border border-primary/40 text-primary"
-                        : "text-muted-foreground hover:text-foreground hover:bg-muted border border-transparent"
-                    }`}
-                  >
-                    <Briefcase size={16} /> Microjobs ({userMicrojobs.length})
-                  </button>
-                  <button
-                    onClick={() => setActiveTab("socials")}
-                    className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                      activeTab === "socials"
-                        ? "bg-primary/15 border border-primary/40 text-primary"
-                        : "text-muted-foreground hover:text-foreground hover:bg-muted border border-transparent"
-                    }`}
-                  >
-                    <Share2 size={16} /> Socials ({verifiedCount})
-                  </button>
+                  {/* Tab Navigation */}
+                  <div className="flex items-center gap-1.5 mt-4 border-t border-border pt-3 overflow-x-auto no-scrollbar">
+                    <button
+                      onClick={() => setActiveTab("tasks")}
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                        activeTab === "tasks"
+                          ? "bg-primary/15 text-primary"
+                          : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                      }`}
+                    >
+                      <ListTodo size={14} /> Tasks ({userTasks.length})
+                    </button>
+                    <button
+                      onClick={() => setActiveTab("microjobs")}
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                        activeTab === "microjobs"
+                          ? "bg-primary/15 text-primary"
+                          : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                      }`}
+                    >
+                      <Briefcase size={14} /> Jobs ({userMicrojobs.length})
+                    </button>
+                    <button
+                      onClick={() => setActiveTab("socials")}
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                        activeTab === "socials"
+                          ? "bg-primary/15 text-primary"
+                          : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                      }`}
+                    >
+                      <Share2 size={14} /> Socials ({verifiedCount})
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -746,14 +959,16 @@ export default function Profile() {
               {activeTab === "tasks" && (
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-lg font-black text-foreground flex items-center gap-2">
-                      <ListTodo size={18} className="text-primary" /> Tasks by {profileUser.name}
+                    <h3 className="text-base font-black text-foreground flex items-center gap-2">
+                      <ListTodo size={16} className="text-primary" /> Tasks by {profileUser.name}
                     </h3>
-                    <Link href="/post-task">
-                      <Button size="sm" className="bg-primary hover:bg-sky-600 text-primary-foreground font-extrabold rounded-xl">
-                        <Plus size={14} className="mr-1" /> Post Task
-                      </Button>
-                    </Link>
+                    {profileUser.isOwner && (user?.accountType === "advertiser" || user?.isAdmin) && (
+                      <Link href="/post-task">
+                        <Button size="sm" className="bg-primary hover:bg-sky-600 text-primary-foreground font-extrabold rounded-xl">
+                          <Plus size={14} className="mr-1" /> Post Task
+                        </Button>
+                      </Link>
+                    )}
                   </div>
 
                   {loadingPosts ? (
@@ -962,35 +1177,105 @@ export default function Profile() {
             </>
           ) : null}
 
-          {/* EDIT BIO MODAL */}
+          {/* EDIT PROFILE MODAL */}
           {showBioModal && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
-              <div className="w-full max-w-md rounded-3xl border border-border bg-card p-6 text-foreground shadow-2xl space-y-4">
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+              <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-border bg-card p-5 text-foreground shadow-2xl space-y-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-xl bg-primary/15 flex items-center justify-center text-primary">
+                      <Edit3 size={16} />
+                    </div>
+                    <div>
+                      <h3 className="font-bold text-base text-foreground">Edit Profile</h3>
+                      <p className="text-[11px] text-muted-foreground">Update your photo, banner, and profile details</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowBioModal(false)}
+                    className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground"
+                    aria-label="Close"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+
+                {/* Banner preview & upload */}
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold block">Cover banner</label>
+                  <div className="relative h-24 rounded-xl overflow-hidden bg-gradient-to-r from-sky-500 via-primary to-cyan-500 border border-border">
+                    {editBanner && <img src={editBanner} alt="Banner preview" className="w-full h-full object-cover" />}
+                    <label className="absolute inset-0 flex items-center justify-center bg-black/30 hover:bg-black/45 text-white text-xs font-bold cursor-pointer gap-1.5">
+                      <Camera size={14} /> Upload banner
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => handleImageFileSelect(e.target.files?.[0], "banner")}
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {/* Avatar preview & upload */}
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-primary/15 border border-primary/30 flex items-center justify-center text-primary">
-                    <Edit3 size={18} />
+                  <div className="relative w-16 h-16 rounded-full overflow-hidden border-2 border-border bg-muted shrink-0">
+                    {editAvatar ? (
+                      <img src={editAvatar} alt="Avatar preview" className="w-full h-full object-cover" />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center font-black text-xl text-primary">
+                        {(editName || "U")[0]?.toUpperCase()}
+                      </div>
+                    )}
+                  </div>
+                  <label className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-bold hover:bg-muted cursor-pointer">
+                    <Camera size={13} /> Change photo
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => handleImageFileSelect(e.target.files?.[0], "avatar")}
+                    />
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs font-bold block mb-1">Display name</label>
+                    <Input value={editName} onChange={(e) => setEditName(e.target.value)} className="rounded-xl h-9 text-sm" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-lg text-foreground">Edit Profile Bio</h3>
-                    <p className="text-xs text-muted-foreground">Tell the PayGigs community about yourself</p>
+                    <label className="text-xs font-bold block mb-1">Username</label>
+                    <Input value={editUsername} onChange={(e) => setEditUsername(e.target.value)} placeholder="your_handle" className="rounded-xl h-9 text-sm" />
                   </div>
                 </div>
 
                 <div>
+                  <label className="text-xs font-bold block mb-1">Bio</label>
                   <textarea
-                    rows={4}
+                    rows={3}
                     maxLength={280}
                     value={newBio}
                     onChange={(e) => setNewBio(e.target.value)}
-                    placeholder="Write a short bio about what you do or offer..."
-                    className="w-full rounded-xl bg-background border border-border p-3 text-sm text-foreground placeholder:text-zinc-600 focus:outline-none focus:border-primary"
+                    placeholder="Write a short bio about what you do..."
+                    className="w-full rounded-xl bg-background border border-border p-3 text-sm text-foreground focus:outline-none focus:border-primary"
                   />
-                  <div className="text-right text-[11px] text-muted-foreground mt-1">
-                    {newBio.length}/280 characters
+                  <div className="text-right text-[10px] text-muted-foreground mt-0.5">{newBio.length}/280</div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs font-bold block mb-1">Country code</label>
+                    <Input value={editCountry} onChange={(e) => setEditCountry(e.target.value.toUpperCase().slice(0, 4))} placeholder="NG, US, GB..." className="rounded-xl h-9 text-sm" />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold block mb-1">Website / link</label>
+                    <Input value={editWebsite} onChange={(e) => setEditWebsite(e.target.value)} placeholder="https://example.com" className="rounded-xl h-9 text-sm" />
                   </div>
                 </div>
 
-                <div className="flex gap-2.5 pt-2">
+                <div className="flex gap-2.5 pt-1">
                   <Button
                     variant="outline"
                     onClick={() => setShowBioModal(false)}
@@ -999,11 +1284,11 @@ export default function Profile() {
                     Cancel
                   </Button>
                   <Button
-                    onClick={handleSaveBio}
+                    onClick={handleSaveProfile}
                     disabled={savingBio}
-                    className="flex-1 bg-primary hover:bg-sky-600 text-primary-foreground font-extrabold hover:bg-sky-600 rounded-xl"
+                    className="flex-1 bg-primary hover:bg-sky-600 text-primary-foreground font-extrabold rounded-xl"
                   >
-                    {savingBio ? "Saving..." : "Save Bio"}
+                    {savingBio ? "Saving..." : "Save Profile"}
                   </Button>
                 </div>
               </div>

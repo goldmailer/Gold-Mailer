@@ -38,7 +38,7 @@ export function BottomNav() {
   const items = isHirer
     ? [
         { label: "Freelancers", href: "/freelancers", icon: Briefcase },
-        { label: "Jobs", href: "/my-jobs", icon: ClipboardList },
+        { label: "Projects", href: "/projects", icon: ClipboardList },
         { label: "Home", href: "/hirer-dashboard", icon: LayoutDashboard, center: true },
         { label: "Messages", href: "/messages", icon: MessageSquare },
         { label: "Profile", href: "/profile", icon: UserIcon },

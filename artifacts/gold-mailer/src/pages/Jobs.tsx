@@ -40,16 +40,12 @@ export default function Jobs() {
           <div>
             <h1 className="text-2xl font-extrabold text-foreground">Freelance Jobs</h1>
             <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
-              Project-based freelance jobs paid in normal currency (separate from social media microtasks).
+              Browse open jobs and get paid in your currency.
             </p>
           </div>
-          {(!user || user.accountType === "advertiser" || user.accountType === "hirer" || user.isAdmin) && (
+          {(!user || user.accountType === "advertiser" || user.isAdmin) && (
             <Link
-              href={
-                user?.accountType === "advertiser" || user?.accountType === "hirer" || user?.isAdmin
-                  ? "/post-job"
-                  : "/register?type=hirer"
-              }
+              href={user?.accountType === "advertiser" || user?.isAdmin ? "/post-job" : "/register?type=advertiser"}
               className="inline-flex items-center justify-center rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 whitespace-nowrap"
             >
               Post a Job
@@ -86,8 +82,8 @@ export default function Jobs() {
         </div>
 
         {loading ? (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="pg-card h-36 animate-pulse bg-muted/60" />)}
+          <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
+            {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => <div key={i} className="pg-card h-32 animate-pulse bg-muted/60" />)}
           </div>
         ) : jobs.length === 0 ? (
           <div className="pg-card p-10 text-center">
@@ -95,25 +91,19 @@ export default function Jobs() {
             <p className="mt-1 text-xs text-muted-foreground">When clients post open jobs, they will appear right here.</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
             {jobs.map((j) => (
-              <Link key={j.id} href={`/jobs/${j.id}`} className="pg-card p-3 transition-all hover:border-primary/50 flex flex-col">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="font-semibold text-primary">{j.category}</span>
-                  {j.deadline && (
-                    <span className="inline-flex items-center gap-1 text-muted-foreground">
-                      <Calendar className="h-3 w-3" /> {j.deadline}
-                    </span>
-                  )}
-                </div>
-                <h2 className="mt-1 text-sm font-bold text-foreground line-clamp-2">{j.title}</h2>
-                <p className="mt-1 text-xs text-muted-foreground line-clamp-2 flex-1">{j.description}</p>
-                {Array.isArray(j.skills) && j.skills.length > 0 && (
-                  <p className="mt-1.5 text-[11px] text-muted-foreground truncate">{j.skills.slice(0, 4).join(" · ")}</p>
+              <Link key={j.id} href={`/jobs/${j.id}`} className="pg-card p-2 sm:p-2.5 transition-all hover:border-primary/50 flex flex-col min-h-[124px]">
+                <span className="text-[10px] font-semibold text-primary truncate">{j.category}</span>
+                <h2 className="mt-0.5 text-[11px] sm:text-xs font-bold text-foreground line-clamp-2 leading-tight flex-1">{j.title}</h2>
+                {j.deadline && (
+                  <span className="mt-1 inline-flex items-center gap-0.5 text-[9px] text-muted-foreground truncate">
+                    <Calendar className="h-2.5 w-2.5 shrink-0" /> {j.deadline}
+                  </span>
                 )}
-                <div className="mt-2 pt-2 border-t border-border flex items-center justify-between text-xs">
-                  <span className="text-muted-foreground truncate">{j.clientName}</span>
-                  <span className="font-extrabold text-foreground tabular-nums">{formatCurrency(j.budget, j.currency)}</span>
+                <div className="mt-1.5 pt-1.5 border-t border-border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 text-[10px]">
+                  <span className="font-extrabold text-foreground tabular-nums truncate">{formatCurrency(j.budget, j.currency)}</span>
+                  <span className="font-bold text-primary shrink-0">View</span>
                 </div>
               </Link>
             ))}

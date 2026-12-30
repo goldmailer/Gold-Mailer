@@ -46,7 +46,7 @@ import { getCountryInfo } from "@/lib/countries";
 export function Sidebar() {
   const [open, setOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
-  const { user, logout } = useAuth();
+  const { user, wallet, logout } = useAuth();
   const [location] = useLocation();
   const queryClient = useQueryClient();
 
@@ -59,9 +59,10 @@ export function Sidebar() {
   const quickLinks = isHirer
     ? [
         { href: "/hirer-dashboard", label: "Dashboard" },
+        { href: "/post-project", label: "Post Project" },
+        { href: "/contests", label: "Contests" },
+        { href: "/projects", label: "Projects" },
         { href: "/freelancers", label: "Freelancers" },
-        { href: "/post-job", label: "Post Job" },
-        { href: "/my-jobs", label: "My Jobs" },
         { href: "/messages", label: "Messages" },
         { href: "/wallet", label: "Wallet" },
         { href: "/deposit", label: "Deposit" },
@@ -89,16 +90,16 @@ export function Sidebar() {
   const navItems = isHirer
     ? [
         { href: "/hirer-dashboard", label: "Dashboard", icon: LayoutDashboard },
+        { href: "/post-project", label: "Post Project", icon: PlusCircle },
+        { href: "/contests", label: "Contests", icon: Briefcase },
+        { href: "/projects", label: "Projects", icon: ClipboardList },
         { href: "/freelancers", label: "Browse Freelancers", icon: Users },
-        { href: "/post-job", label: "Post Job", icon: Briefcase },
-        { href: "/my-jobs", label: "My Jobs", icon: ClipboardList },
         { href: "/messages", label: "Messages", icon: MessageSquare },
         { href: "/wallet", label: "Wallet / Diamonds", icon: Wallet },
         { href: "/deposit", label: "Deposit", icon: ArrowDownToLine },
         { href: "/transactions", label: "Transactions", icon: Receipt },
         { href: "/reviews", label: "Reviews", icon: Star },
-        { href: "/followers", label: "Followers", icon: UserPlus },
-        { href: "/following", label: "Following", icon: UserCheck },
+        { href: "/followers", label: "Connections", icon: UserPlus },
         { href: "/inbox", label: "Notifications", icon: Bell, badge: unreadCount },
         { href: "/profile", label: "Profile", icon: UserIcon },
         { href: "/settings", label: "Settings", icon: Settings },
@@ -116,8 +117,7 @@ export function Sidebar() {
           { href: "/deposit", label: "Deposit", icon: ArrowDownToLine },
           { href: "/transactions", label: "Transactions", icon: Receipt },
           { href: "/reviews", label: "Reviews", icon: Star },
-          { href: "/followers", label: "Followers", icon: UserPlus },
-          { href: "/following", label: "Following", icon: UserCheck },
+          { href: "/followers", label: "Connections", icon: UserPlus },
           { href: "/inbox", label: "Notifications", icon: Bell, badge: unreadCount },
           { href: "/profile", label: "Profile", icon: UserIcon },
           { href: "/settings", label: "Settings", icon: Settings },
@@ -133,8 +133,7 @@ export function Sidebar() {
           { href: "/withdraw", label: "Withdraw", icon: ArrowUpFromLine },
           { href: "/transactions", label: "Transactions", icon: Receipt },
           { href: "/reviews", label: "Reviews", icon: Star },
-          { href: "/followers", label: "Followers", icon: UserPlus },
-          { href: "/following", label: "Following", icon: UserCheck },
+          { href: "/followers", label: "Connections", icon: UserPlus },
           { href: "/inbox", label: "Notifications", icon: Bell, badge: unreadCount },
           { href: "/profile", label: "Profile", icon: UserIcon },
           { href: "/settings", label: "Settings", icon: Settings },
@@ -175,11 +174,15 @@ export function Sidebar() {
   const walletUsd = isAdvertiser || isHirer
     ? Number(user?.advertisingWallet || 0)
     : Number(user?.balance || 0);
-  const diamondsCount = Math.max(0, Math.round(walletUsd * 1000));
+  const diamondsCount = isAdvertiser || isHirer
+    ? (wallet?.advertiserDiamonds ?? Math.max(0, Math.round(walletUsd * 1000)))
+    : (wallet?.earnerDiamonds ?? Math.max(0, Math.round(walletUsd * 1000)));
   const countryInfo = getCountryInfo(user?.country || "US");
-  const localCurrency = user?.preferredCurrency || countryInfo.currencyCode || "USD";
+  const localCurrency = String(wallet?.currency || user?.preferredCurrency || countryInfo.currencyCode || "USD");
   const localRate = localCurrency === countryInfo.currencyCode ? countryInfo.exchangeRate : 1;
-  const approxLocal = walletUsd * (localRate || 1);
+  const approxLocal = isAdvertiser || isHirer
+    ? Number(wallet?.advertiserLocalValue ?? walletUsd * (localRate || 1))
+    : Number(wallet?.earnerLocalValue ?? walletUsd * (localRate || 1));
 
   return (
     <>

@@ -402,12 +402,15 @@ export default function FreelancerSetup() {
         }),
       });
 
-      if (Array.isArray(draft.skillIds) && draft.skillIds.length > 0) {
+      const positiveSkillIds = Array.isArray(draft.skillIds)
+        ? draft.skillIds.filter((id) => Number(id) > 0)
+        : [];
+      if (positiveSkillIds.length > 0) {
         await pgFetch("/api/mp/freelancer/profile", {
           method: "PATCH",
           body: JSON.stringify({
             headline: draft.title.trim(),
-            skillIds: draft.skillIds,
+            skillIds: positiveSkillIds,
             hourlyRate: draft.hourlyRate.trim() ? Number(draft.hourlyRate) : undefined,
             isOnline: true,
           }),
@@ -469,9 +472,9 @@ export default function FreelancerSetup() {
         </div>
       </header>
 
-      <main className="flex-1 mx-auto w-full max-w-3xl px-4 py-6 sm:py-10 pb-16">
+      <main className="flex-1 mx-auto w-full max-w-3xl px-3 sm:px-4 py-5 sm:py-10 pb-16 min-w-0">
         {/* Step pills strip (horizontal scroll on narrow mobile) */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar mb-6 pb-1">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar mb-5 pb-1">
           {STEP_LABELS.map((lbl, idx) => {
             const num = idx + 1;
             const active = draft.step === num;
@@ -507,7 +510,7 @@ export default function FreelancerSetup() {
             <Loader2 className="h-4 w-4 animate-spin text-primary" /> Loading setup...
           </div>
         ) : (
-          <div className="pg-card p-5 sm:p-7 space-y-6">
+          <div className="pg-card p-4 sm:p-7 space-y-6 w-full min-w-0 box-border">
             {stepError && (
               <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-destructive">
                 {stepError}
@@ -536,7 +539,7 @@ export default function FreelancerSetup() {
                     className="w-full rounded-lg border border-input bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-primary"
                   />
                   {titleFocused && titleMatches.length > 0 && (
-                    <div className="absolute left-0 right-0 z-30 mt-1 max-h-52 overflow-y-auto rounded-xl border border-border bg-card shadow-xl py-1">
+                    <div className="relative z-30 mt-2 max-h-52 overflow-y-auto rounded-xl border border-border bg-card shadow-lg py-1">
                       {titleMatches.map((t) => (
                         <button
                           key={t}
@@ -555,7 +558,7 @@ export default function FreelancerSetup() {
                   )}
                 </div>
 
-                <div className="relative space-y-1.5">
+                <div className="relative space-y-1.5 min-w-0">
                   <label className="block text-xs font-bold text-foreground">Main category</label>
                   <input
                     type="text"
@@ -563,11 +566,11 @@ export default function FreelancerSetup() {
                     onChange={(e) => update("category", e.target.value)}
                     onFocus={() => setCatFocused(true)}
                     onBlur={() => setTimeout(() => setCatFocused(false), 160)}
-                    placeholder="Search or select a category..."
-                    className="w-full rounded-lg border border-input bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-primary"
+                    placeholder="Search categories"
+                    className="w-full min-w-0 rounded-lg border border-input bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-primary"
                   />
                   {catFocused && categoryMatches.length > 0 && (
-                    <div className="absolute left-0 right-0 z-30 mt-1 max-h-56 overflow-y-auto rounded-xl border border-border bg-card shadow-xl py-1">
+                    <div className="relative z-30 mt-2 max-h-56 overflow-y-auto rounded-xl border border-border bg-card shadow-lg py-1">
                       {categoryMatches.map((c) => (
                         <button
                           key={c}
@@ -607,34 +610,38 @@ export default function FreelancerSetup() {
 
             {/* STEP 2 — Skills & Tools */}
             {draft.step === 2 && (
-              <div className="space-y-6">
-                <div>
+              <div className="space-y-6 w-full min-w-0">
+                <div className="min-w-0">
                   <h1 className="text-xl font-extrabold text-foreground">Skills &amp; tools</h1>
                   <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
-                    Type to search instant suggestions or tap recommended skills. Press Enter to add a custom skill.
+                    Add skills clients can hire you for.
                   </p>
                 </div>
 
-                <SkillsTagSelector
-                  selectedIds={Array.isArray(draft.skillIds) ? draft.skillIds : []}
-                  onChange={(ids, selectedSkills) => {
-                    update("skillIds", ids);
-                    update("skills", selectedSkills.map((s) => s.name));
-                  }}
-                  maxSkills={15}
-                  label="Core skills (searchable catalog)"
-                  placeholder="Try typing 'React', 'Logo', 'SEO', 'Video'..."
-                />
+                <div className="w-full min-w-0">
+                  <SkillsTagSelector
+                    selectedIds={Array.isArray(draft.skillIds) ? draft.skillIds : []}
+                    selectedNames={draft.skills}
+                    onChange={(ids, selectedSkills) => {
+                      update("skillIds", ids);
+                      update("skills", selectedSkills.map((s) => s.name));
+                    }}
+                    maxSkills={15}
+                    label="Skills"
+                    placeholder="Search skills"
+                  />
+                </div>
 
-                <div className="border-t border-border pt-5">
+                <div className="border-t border-border pt-5 w-full min-w-0">
                   <AutocompleteChips
                     label="Tools & software (optional)"
                     values={draft.tools}
                     onChange={(next) => update("tools", next)}
                     suggestions={TOOLS_AND_SOFTWARE}
-                    recommended={["Figma", "Canva", "WordPress", "CapCut", "Google Workspace", "Excel"]}
-                    placeholder="e.g. Figma, Photoshop, React, Shopify..."
+                    recommended={["Figma", "Adobe Photoshop", "Canva", "WordPress", "CapCut", "Google Workspace", "Microsoft Excel"]}
+                    placeholder="Search tools"
                     max={15}
+                    isTools
                   />
                 </div>
               </div>

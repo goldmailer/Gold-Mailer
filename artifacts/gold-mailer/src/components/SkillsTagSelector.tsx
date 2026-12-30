@@ -1,14 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { X, Search, Check } from "lucide-react";
+import { X, Search, Check, Plus } from "lucide-react";
 import { pgFetch } from "@/lib/paygigs-api";
+import {
+  getFallbackSkillsCatalog,
+  makeCustomSkillItem,
+  mergeWithFallbackSkills,
+  smartFilterSkills,
+  type SmartSkillItem,
+} from "@/lib/smart-search";
 
-export interface SkillOption {
-  id: number;
-  name: string;
-  slug: string;
-  categoryId: number;
-  categoryName: string;
-}
+export interface SkillOption extends SmartSkillItem {}
 
 let cachedSkillsPromise: Promise<SkillOption[]> | null = null;
 let cachedSkills: SkillOption[] | null = null;
@@ -21,16 +22,17 @@ export function invalidateSkillsCache() {
 }
 
 export async function fetchAllSkills(): Promise<SkillOption[]> {
-  if (cachedSkills) return cachedSkills;
+  if (cachedSkills && cachedSkills.length > 0) return cachedSkills;
   if (!cachedSkillsPromise) {
     cachedSkillsPromise = pgFetch<{ skills: SkillOption[] }>("/api/mp/skills/all")
       .then((res) => {
-        cachedSkills = Array.isArray(res?.skills) ? res.skills : [];
+        const apiList = Array.isArray(res?.skills) ? res.skills : [];
+        cachedSkills = mergeWithFallbackSkills(apiList);
         return cachedSkills;
       })
-      .catch((err) => {
+      .catch(() => {
         cachedSkillsPromise = null;
-        throw err;
+        return getFallbackSkillsCatalog();
       });
   }
   return cachedSkillsPromise;
@@ -38,6 +40,7 @@ export async function fetchAllSkills(): Promise<SkillOption[]> {
 
 interface SkillsTagSelectorProps {
   selectedIds: number[];
+  selectedNames?: string[];
   onChange: (ids: number[], skills: SkillOption[]) => void;
   maxSkills?: number;
   categoryId?: number;
@@ -45,20 +48,25 @@ interface SkillsTagSelectorProps {
   placeholder?: string;
   disabled?: boolean;
   compact?: boolean;
+  allowCustom?: boolean;
 }
 
 export function SkillsTagSelector({
   selectedIds,
+  selectedNames = [],
   onChange,
-  maxSkills = 20,
-  categoryId,
+  maxSkills = 15,
+  categoryId: _categoryId,
   label,
-  placeholder = "Type a skill (e.g. React, Logo Design, SEO)...",
+  placeholder = "Search skills",
   disabled = false,
   compact = false,
+  allowCustom = true,
 }: SkillsTagSelectorProps) {
-  const [allSkills, setAllSkills] = useState<SkillOption[]>(cachedSkills || []);
-  const [loading, setLoading] = useState(!cachedSkills);
+  const [allSkills, setAllSkills] = useState<SkillOption[]>(
+    () => cachedSkills || getFallbackSkillsCatalog()
+  );
+  const [customSkills, setCustomSkills] = useState<SkillOption[]>([]);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [highlightIndex, setHighlightIndex] = useState(0);
@@ -76,17 +84,11 @@ export function SkillsTagSelector({
 
   useEffect(() => {
     let alive = true;
-    setLoading(true);
-    fetchAllSkills()
-      .then((list) => {
-        if (alive) {
-          setAllSkills(list);
-          setLoading(false);
-        }
-      })
-      .catch(() => {
-        if (alive) setLoading(false);
-      });
+    fetchAllSkills().then((list) => {
+      if (alive && list.length > 0) {
+        setAllSkills(list);
+      }
+    });
     return () => {
       alive = false;
     };
@@ -106,94 +108,180 @@ export function SkillsTagSelector({
     };
   }, []);
 
+  const combinedCatalog = useMemo(() => {
+    if (customSkills.length === 0) return allSkills;
+    const seen = new Set(allSkills.map((s) => s.name.toLowerCase()));
+    const extras = customSkills.filter((c) => !seen.has(c.name.toLowerCase()));
+    return [...allSkills, ...extras];
+  }, [allSkills, customSkills]);
+
   const skillById = useMemo(() => {
     const m = new Map<number, SkillOption>();
-    for (const s of allSkills) m.set(Number(s.id), s);
+    for (const s of combinedCatalog) m.set(Number(s.id), s);
     return m;
-  }, [allSkills]);
+  }, [combinedCatalog]);
 
-  const selectedSet = useMemo(() => new Set(selectedIds.map(Number)), [selectedIds]);
-  const selectedSkills = useMemo(
-    () =>
-      selectedIds
-        .map((id) => skillById.get(Number(id)))
-        .filter((s): s is SkillOption => Boolean(s)),
-    [selectedIds, skillById]
+  const skillByName = useMemo(() => {
+    const m = new Map<string, SkillOption>();
+    for (const s of combinedCatalog) m.set(s.name.toLowerCase(), s);
+    return m;
+  }, [combinedCatalog]);
+
+  const selectedSkills = useMemo(() => {
+    const out: SkillOption[] = [];
+    const seenIds = new Set<number>();
+    const seenNames = new Set<string>();
+
+    for (const id of selectedIds) {
+      const found = skillById.get(Number(id));
+      if (found && !seenIds.has(Number(found.id))) {
+        seenIds.add(Number(found.id));
+        seenNames.add(found.name.toLowerCase());
+        out.push(found);
+      }
+    }
+    for (const name of selectedNames) {
+      const clean = String(name || "").trim();
+      if (!clean) continue;
+      const lower = clean.toLowerCase();
+      if (seenNames.has(lower)) continue;
+      const matched = skillByName.get(lower) || makeCustomSkillItem(clean);
+      seenIds.add(Number(matched.id));
+      seenNames.add(lower);
+      out.push(matched);
+    }
+    return out;
+  }, [selectedIds, selectedNames, skillById, skillByName]);
+
+  const selectedIdSet = useMemo(
+    () => new Set(selectedSkills.map((s) => Number(s.id))),
+    [selectedSkills]
   );
 
+  const selectedNameSet = useMemo(
+    () => new Set(selectedSkills.map((s) => s.name.toLowerCase())),
+    [selectedSkills]
+  );
+
+  const trimmedQuery = query.trim();
+
   const suggestions = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const filtered = allSkills.filter((s) => {
-      if (selectedSet.has(Number(s.id))) return false;
-      if (categoryId && Number(categoryId) > 0 && Number(s.categoryId) !== Number(categoryId)) {
-        if (!q) return false;
-      }
-      if (!q) return true;
-      return (
-        s.name.toLowerCase().includes(q) ||
-        s.categoryName.toLowerCase().includes(q)
-      );
-    });
-
-    if (q) {
-      filtered.sort((a, b) => {
-        const aStarts = a.name.toLowerCase().startsWith(q) ? 0 : 1;
-        const bStarts = b.name.toLowerCase().startsWith(q) ? 0 : 1;
-        if (aStarts !== bStarts) return aStarts - bStarts;
-        return a.name.localeCompare(b.name);
-      });
-    } else if (categoryId && Number(categoryId) > 0) {
-      filtered.sort((a, b) => a.name.localeCompare(b.name));
-    }
-
-    return filtered.slice(0, 30);
-  }, [allSkills, query, selectedSet, categoryId]);
+    if (!trimmedQuery) return [];
+    return smartFilterSkills(combinedCatalog, trimmedQuery, selectedIdSet, 20).filter(
+      (s) => !selectedNameSet.has(s.name.toLowerCase())
+    );
+  }, [combinedCatalog, trimmedQuery, selectedIdSet, selectedNameSet]);
 
   useEffect(() => {
     setHighlightIndex(0);
-  }, [query, suggestions.length]);
+  }, [trimmedQuery, suggestions.length]);
 
-  const atLimit = selectedIds.length >= maxSkills;
+  const atLimit = selectedSkills.length >= maxSkills;
+
+  const commitSkills = (nextSkills: SkillOption[]) => {
+    onChange(
+      nextSkills.map((s) => Number(s.id)),
+      nextSkills
+    );
+  };
 
   const addSkill = (skill: SkillOption) => {
-    if (disabled || atLimit || selectedSet.has(Number(skill.id))) return;
-    const nextIds = [...selectedIds, Number(skill.id)];
-    const nextSkills = [...selectedSkills, skill];
-    onChange(nextIds, nextSkills);
+    if (disabled || atLimit) return;
+    if (selectedIdSet.has(Number(skill.id)) || selectedNameSet.has(skill.name.toLowerCase())) {
+      setQuery("");
+      return;
+    }
+    if (!skillById.has(Number(skill.id))) {
+      setCustomSkills((prev) => [...prev, skill]);
+    }
+    commitSkills([...selectedSkills, skill]);
     setQuery("");
     setHighlightIndex(0);
+    setOpen(false);
     inputRef.current?.focus();
   };
 
-  const removeSkill = (id: number) => {
+  const addCustomFromQuery = () => {
+    const clean = trimmedQuery.replace(/,+$/, "").trim();
+    if (!clean || !allowCustom) return;
+    const exactMatch = combinedCatalog.find(
+      (s) => s.name.toLowerCase() === clean.toLowerCase()
+    );
+    if (exactMatch) {
+      addSkill(exactMatch);
+      return;
+    }
+    addSkill(makeCustomSkillItem(clean));
+  };
+
+  const removeSkill = (skillToRemove: SkillOption) => {
     if (disabled) return;
-    const nextIds = selectedIds.filter((s) => Number(s) !== Number(id));
-    const nextSkills = nextIds
-      .map((sid) => skillById.get(Number(sid)))
-      .filter((s): s is SkillOption => Boolean(s));
-    onChange(nextIds, nextSkills);
+    const nextSkills = selectedSkills.filter(
+      (s) =>
+        Number(s.id) !== Number(skillToRemove.id) &&
+        s.name.toLowerCase() !== skillToRemove.name.toLowerCase()
+    );
+    commitSkills(nextSkills);
     inputRef.current?.focus();
+  };
+
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const val = e.target.value;
+    if (val.includes(",")) {
+      const parts = val.split(",");
+      const toAdd = parts.slice(0, -1).map((p) => p.trim()).filter(Boolean);
+      const rest = parts[parts.length - 1] ?? "";
+      if (toAdd.length > 0 && !atLimit) {
+        let next = [...selectedSkills];
+        for (const piece of toAdd) {
+          if (next.length >= maxSkills) break;
+          const lower = piece.toLowerCase();
+          if (next.some((s) => s.name.toLowerCase() === lower)) continue;
+          const match =
+            smartFilterSkills(combinedCatalog, piece, new Set(next.map((s) => s.id)), 1)[0];
+          const item =
+            match && match.name.toLowerCase() === lower
+              ? match
+              : makeCustomSkillItem(piece);
+          if (!skillById.has(item.id)) {
+            setCustomSkills((prev) => [...prev, item]);
+          }
+          next.push(item);
+        }
+        commitSkills(next);
+      }
+      setQuery(rest);
+      setOpen(rest.trim().length > 0);
+      return;
+    }
+    setQuery(val);
+    setOpen(val.trim().length > 0);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Backspace" && !query && selectedIds.length > 0) {
-      removeSkill(selectedIds[selectedIds.length - 1]);
+    if (e.key === "Backspace" && !query && selectedSkills.length > 0) {
+      removeSkill(selectedSkills[selectedSkills.length - 1]);
       return;
     }
-    if (e.key === "ArrowDown") {
+    if (e.key === "ArrowDown" && suggestions.length > 0) {
       e.preventDefault();
       setOpen(true);
       setHighlightIndex((i) => Math.min(suggestions.length - 1, i + 1));
       return;
     }
-    if (e.key === "ArrowUp") {
+    if (e.key === "ArrowUp" && suggestions.length > 0) {
       e.preventDefault();
       setHighlightIndex((i) => Math.max(0, i - 1));
       return;
     }
-    if (e.key === "Enter" && open && suggestions[highlightIndex]) {
+    if (e.key === "Enter" || e.key === ",") {
       e.preventDefault();
-      addSkill(suggestions[highlightIndex]);
+      if (suggestions.length > 0 && trimmedQuery) {
+        const picked = suggestions[highlightIndex] || suggestions[0];
+        addSkill(picked);
+      } else if (allowCustom && trimmedQuery) {
+        addCustomFromQuery();
+      }
       return;
     }
     if (e.key === "Escape") {
@@ -201,20 +289,25 @@ export function SkillsTagSelector({
     }
   };
 
+  const showDropdown = open && trimmedQuery.length > 0 && !atLimit && !disabled;
+  const hasExact = combinedCatalog.some(
+    (s) => s.name.toLowerCase() === trimmedQuery.toLowerCase()
+  );
+
   return (
-    <div ref={containerRef} className="relative w-full">
-      <div className="flex items-center justify-between gap-2 mb-1.5">
+    <div ref={containerRef} className="relative w-full min-w-0">
+      <div className="flex items-center justify-between gap-2 mb-1.5 min-w-0">
         {label ? (
-          <label className="text-xs font-bold text-foreground">{label}</label>
+          <label className="text-xs font-bold text-foreground truncate min-w-0">{label}</label>
         ) : (
           <span />
         )}
         <span
-          className={`text-[11px] font-semibold tabular-nums ${
+          className={`text-[11px] font-semibold tabular-nums shrink-0 whitespace-nowrap ${
             atLimit ? "text-amber-500" : "text-muted-foreground"
           }`}
         >
-          {selectedIds.length} / {maxSkills} skills selected
+          {selectedSkills.length}/{maxSkills} selected
         </span>
       </div>
 
@@ -222,30 +315,32 @@ export function SkillsTagSelector({
         onClick={() => {
           if (!disabled) {
             inputRef.current?.focus();
-            setOpen(true);
           }
         }}
-        className={`flex flex-wrap items-center gap-1.5 rounded-xl border bg-background transition-colors cursor-text ${
+        className={`flex flex-wrap items-center gap-1.5 rounded-xl border bg-background transition-colors cursor-text w-full min-w-0 ${
           compact ? "px-2.5 py-1.5 min-h-[38px]" : "px-3 py-2 min-h-[44px]"
         } ${
-          open
+          open && trimmedQuery.length > 0
             ? "border-primary ring-2 ring-primary/20"
             : "border-border hover:border-primary/50"
         } ${disabled ? "opacity-60 cursor-not-allowed" : ""}`}
       >
-        {selectedSkills.map((skill) => (
+        {selectedSkills.map((skill, idx) => (
           <span
-            key={skill.id}
+            key={`${skill.id}-${skill.name}`}
             className="inline-flex items-center gap-1 rounded-lg bg-primary/15 border border-primary/25 text-primary px-2 py-0.5 text-xs font-semibold max-w-full"
           >
-            <span className="truncate max-w-[180px]">{skill.name}</span>
+            <span className="truncate max-w-[160px] sm:max-w-[200px]">
+              {skill.name}
+              {idx < selectedSkills.length - 1 ? "," : ""}
+            </span>
             {!disabled && (
               <button
                 type="button"
                 aria-label={`Remove ${skill.name}`}
                 onClick={(e) => {
                   e.stopPropagation();
-                  removeSkill(skill.id);
+                  removeSkill(skill);
                 }}
                 className="rounded-full p-0.5 hover:bg-primary/25 transition-colors shrink-0"
               >
@@ -256,20 +351,19 @@ export function SkillsTagSelector({
         ))}
 
         {!atLimit && !disabled && (
-          <div className="flex items-center gap-1.5 flex-1 min-w-[140px]">
+          <div className="flex items-center gap-1.5 flex-1 min-w-[110px]">
             <Search className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
             <input
               ref={inputRef}
               type="text"
               value={query}
-              onFocus={() => setOpen(true)}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setOpen(true);
+              onFocus={() => {
+                if (trimmedQuery.length > 0) setOpen(true);
               }}
+              onChange={handleInputChange}
               onKeyDown={handleKeyDown}
-              placeholder={selectedIds.length === 0 ? placeholder : "Add another skill..."}
-              className="w-full bg-transparent text-xs sm:text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
+              placeholder={selectedSkills.length === 0 ? placeholder : "Add skill"}
+              className="w-full min-w-0 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
               autoComplete="off"
               autoCorrect="off"
               spellCheck={false}
@@ -279,51 +373,75 @@ export function SkillsTagSelector({
 
         {atLimit && (
           <span className="text-[11px] font-medium text-amber-500 px-1">
-            Skill limit reached
+            Limit reached
           </span>
         )}
       </div>
 
-      {open && !atLimit && !disabled && (
+      {showDropdown && (
         <div
           role="listbox"
-          className="absolute left-0 right-0 z-50 mt-1.5 max-h-60 overflow-y-auto rounded-xl border border-border bg-card shadow-xl"
+          className="relative z-40 mt-2 w-full max-h-56 overflow-y-auto rounded-xl border border-border bg-card shadow-lg"
         >
-          {loading ? (
-            <div className="px-3 py-4 text-xs text-muted-foreground text-center">
-              Loading skills...
-            </div>
-          ) : suggestions.length === 0 ? (
-            <div className="px-3 py-4 text-xs text-muted-foreground text-center">
-              {query
-                ? `No matching skills found for "${query}".`
-                : "Start typing to search all skills."}
+          {suggestions.length === 0 ? (
+            <div className="px-3 py-3 text-xs text-muted-foreground text-center space-y-2">
+              <div>No skill found for &ldquo;{trimmedQuery}&rdquo;</div>
+              {allowCustom && !selectedNameSet.has(trimmedQuery.toLowerCase()) && (
+                <button
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    addCustomFromQuery();
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/20 transition-colors"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add &ldquo;{trimmedQuery}&rdquo;
+                </button>
+              )}
             </div>
           ) : (
-            suggestions.map((skill, idx) => (
-              <button
-                key={skill.id}
-                type="button"
-                role="option"
-                aria-selected={idx === highlightIndex}
-                onMouseEnter={() => setHighlightIndex(idx)}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  addSkill(skill);
-                }}
-                className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 text-left text-xs transition-colors border-b border-border/50 last:border-b-0 ${
-                  idx === highlightIndex
-                    ? "bg-primary/10 text-foreground"
-                    : "text-foreground hover:bg-muted/60"
-                }`}
-              >
-                <span className="min-w-0 truncate">
-                  <span className="font-bold">{skill.name}</span>
-                  <span className="text-muted-foreground"> — {skill.categoryName}</span>
-                </span>
-                <Check className="h-3.5 w-3.5 text-primary opacity-60 shrink-0" />
-              </button>
-            ))
+            <>
+              {suggestions.map((skill, idx) => (
+                <button
+                  key={`${skill.id}-${skill.name}`}
+                  type="button"
+                  role="option"
+                  aria-selected={idx === highlightIndex}
+                  onMouseEnter={() => setHighlightIndex(idx)}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    addSkill(skill);
+                  }}
+                  className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 text-left text-xs transition-colors border-b border-border/50 last:border-b-0 ${
+                    idx === highlightIndex
+                      ? "bg-primary/10 text-foreground"
+                      : "text-foreground hover:bg-muted/60"
+                  }`}
+                >
+                  <span className="min-w-0 truncate">
+                    <span className="font-bold">{skill.name}</span>
+                    {skill.categoryName && skill.categoryName !== "Custom" && (
+                      <span className="text-muted-foreground"> · {skill.categoryName}</span>
+                    )}
+                  </span>
+                  <Check className="h-3.5 w-3.5 text-primary opacity-60 shrink-0" />
+                </button>
+              ))}
+              {allowCustom && !hasExact && !selectedNameSet.has(trimmedQuery.toLowerCase()) && (
+                <button
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    addCustomFromQuery();
+                  }}
+                  className="w-full flex items-center gap-1.5 px-3 py-2 text-left text-xs font-semibold text-primary hover:bg-primary/10 border-t border-border transition-colors"
+                >
+                  <Plus className="h-3.5 w-3.5 shrink-0" />
+                  <span>Add &ldquo;{trimmedQuery}&rdquo;</span>
+                </button>
+              )}
+            </>
           )}
         </div>
       )}

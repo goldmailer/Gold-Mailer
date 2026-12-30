@@ -171,7 +171,7 @@ export default function Inbox({
           <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3.5">
             <Link href="/" className="flex items-center gap-2.5 text-foreground">
               <ArrowLeft size={16} className="text-muted-foreground" />
-              <img src="/favicon.svg" alt="PayGigs" className="h-8 w-8 rounded-xl" />
+              <img src="/favicon.svg?v=paygigs2" alt="PayGigs" className="h-8 w-8 rounded-xl" />
               <span className="text-base font-black tracking-tight">
                 Pay<span className="text-primary">Gigs</span>
               </span>

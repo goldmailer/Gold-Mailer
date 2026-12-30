@@ -8,6 +8,7 @@ import {
   setActiveEmailProvider,
   resetEmailQuotaCounters,
   isProviderConfigured,
+  normalizeSmtpHost,
   normalizeSmtpPort,
   normalizeSmtpSecure,
   normalizeSmtpPassword,
@@ -136,7 +137,14 @@ router.post(["/admin/email-settings", "/email-settings"], requireAdmin, async (r
     const smtpLimit = Math.max(1, Number(limits?.smtp ?? current.limits.smtp) || 500);
 
     // Optional SMTP fields update (preserve existing smtp_pass if not provided or masked)
-    const smtpHost = smtp?.host !== undefined ? String(smtp.host).trim() : undefined;
+    const rawHostInput = smtp?.host !== undefined ? String(smtp.host).trim() : undefined;
+    const smtpHost = rawHostInput !== undefined ? normalizeSmtpHost(rawHostInput) : undefined;
+    if (smtpHost && smtpHost.includes("@")) {
+      res.status(400).json({
+        error: `SMTP Host cannot be an email address ("${smtpHost}"). Enter a mail server hostname such as smtp.gmail.com.`,
+      });
+      return;
+    }
     const smtpPort = smtp?.port !== undefined ? normalizeSmtpPort(smtp.port, 587) : undefined;
     const effectivePort = smtpPort ?? current.smtp.port ?? 587;
     const smtpSecure =
@@ -146,7 +154,9 @@ router.post(["/admin/email-settings", "/email-settings"], requireAdmin, async (r
             smtp?.secure !== undefined ? Boolean(smtp.secure) : current.smtp.secure
           )
         : undefined;
-    const smtpUser = smtp?.user !== undefined ? String(smtp.user).trim() : undefined;
+    const rawUserInput = smtp?.user !== undefined ? String(smtp.user).trim() : undefined;
+    const smtpUser =
+      rawUserInput || (rawHostInput && rawHostInput.includes("@") ? rawHostInput : rawUserInput);
     const rawPass = smtp?.pass !== undefined ? String(smtp.pass) : undefined;
     const targetHostForPass = smtpHost ?? current.smtp.host ?? "";
     const smtpPass =

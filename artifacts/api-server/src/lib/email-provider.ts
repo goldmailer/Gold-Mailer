@@ -114,6 +114,19 @@ export function isGmailSmtpHost(host: string): boolean {
   return h === "smtp.gmail.com" || h === "smtp.googlemail.com" || h.endsWith(".gmail.com");
 }
 
+export function normalizeSmtpHost(rawHost: string): string {
+  const h = String(rawHost || "").trim();
+  if (!h) return "";
+  if (h.includes("@")) {
+    const domain = h.split("@").pop()?.toLowerCase().trim() || "";
+    if (domain === "gmail.com" || domain === "googlemail.com") {
+      return "smtp.gmail.com";
+    }
+    return h;
+  }
+  return h.replace(/^https?:\/\//i, "").replace(/\/.*$/, "").trim();
+}
+
 export function normalizeSmtpPort(rawPort: unknown, fallback = 587): number {
   const n = Number(rawPort);
   if (Number.isFinite(n) && n >= 1 && n <= 65535) return Math.round(n);
@@ -152,12 +165,18 @@ export function resolveSmtpFromEmail(cfg: SmtpConfig, override?: string): string
 }
 
 export function setMemorySmtpConfig(partial: Partial<SmtpConfig>): void {
-  if (partial.host !== undefined) memoryState.smtp.host = String(partial.host).trim();
+  if (partial.host !== undefined) {
+    const rawHost = String(partial.host).trim();
+    if (rawHost.includes("@") && !partial.user && !memoryState.smtp.user) {
+      memoryState.smtp.user = rawHost;
+    }
+    memoryState.smtp.host = normalizeSmtpHost(rawHost);
+  }
   if (partial.port !== undefined) memoryState.smtp.port = normalizeSmtpPort(partial.port);
   if (partial.secure !== undefined) memoryState.smtp.secure = Boolean(partial.secure);
   if (partial.user !== undefined) memoryState.smtp.user = String(partial.user).trim();
   if (partial.pass !== undefined && partial.pass !== "") {
-    const targetHost = partial.host ?? memoryState.smtp.host ?? "";
+    const targetHost = partial.host ? normalizeSmtpHost(partial.host) : memoryState.smtp.host ?? "";
     memoryState.smtp.pass = normalizeSmtpPassword(targetHost, partial.pass);
   }
   if (partial.fromEmail !== undefined) memoryState.smtp.fromEmail = String(partial.fromEmail).trim();
@@ -175,14 +194,30 @@ export function parseProviderOrder(_raw?: unknown): EmailProvider[] {
 }
 
 function getEnvSmtpConfig(): SmtpConfig {
+  const googleEmail = (process.env.GOOGLE_EMAIL || "").trim();
+  const googlePass = (process.env.GOOGLE_PASSWORD || "").trim();
+  const rawSmtpHost = (process.env.SMTP_HOST || "").trim();
+  const smtpUser = (process.env.SMTP_USER || "").trim();
+  const smtpPass = (process.env.SMTP_PASS || "").trim();
+
+  const user = smtpUser || googleEmail;
+  const pass = smtpPass || googlePass;
+  const resolvedHost = rawSmtpHost
+    ? normalizeSmtpHost(rawSmtpHost)
+    : googleEmail && googlePass
+    ? "smtp.gmail.com"
+    : user.toLowerCase().endsWith("@gmail.com") || user.toLowerCase().endsWith("@googlemail.com")
+    ? "smtp.gmail.com"
+    : "";
+
   const rawFrom = (process.env.SMTP_FROM || process.env.FROM_EMAIL || "").trim().replace(/^["']|["']$/g, "");
-  let fromEmail = SENDER_EMAIL;
+  let fromEmail = user || SENDER_EMAIL;
   let fromName = SENDER_NAME;
   if (rawFrom) {
     const match = rawFrom.match(/^(.*)<([^>]+)>$/);
     if (match) {
       fromName = match[1].trim() || SENDER_NAME;
-      fromEmail = match[2].trim() || SENDER_EMAIL;
+      fromEmail = match[2].trim() || user || SENDER_EMAIL;
     } else if (rawFrom.includes("@")) {
       fromEmail = rawFrom;
     }
@@ -192,11 +227,11 @@ function getEnvSmtpConfig(): SmtpConfig {
   const secure = normalizeSmtpSecure(port, secureEnv === "true" || secureEnv === "1" || port === 465);
 
   return {
-    host: (process.env.SMTP_HOST || "").trim(),
+    host: resolvedHost,
     port,
     secure,
-    user: (process.env.SMTP_USER || "").trim(),
-    pass: (process.env.SMTP_PASS || "").trim(),
+    user,
+    pass,
     fromEmail,
     fromName,
   };
@@ -218,11 +253,28 @@ export async function getSmtpConfig(): Promise<SmtpConfig> {
           .catch(() => null);
         const row = res?.rows?.[0];
         if (row) {
+          const rawDbHost = row.smtp_host ? String(row.smtp_host).trim() : "";
+          const rawDbUser = row.smtp_user ? String(row.smtp_user).trim() : "";
+          const normalizedHost = normalizeSmtpHost(rawDbHost);
+          const inferredUser =
+            rawDbUser ||
+            (rawDbHost.includes("@") ? rawDbHost : "");
+
+          // Auto-heal mistakenly saved Gmail address in smtp_host column
+          if (rawDbHost.includes("@") && normalizedHost === "smtp.gmail.com" && normalizedHost !== rawDbHost) {
+            pool
+              .query(
+                `UPDATE email_settings SET smtp_host = $1, smtp_user = COALESCE(NULLIF(smtp_user, ''), $2), updated_at = now() WHERE id = 1`,
+                [normalizedHost, rawDbHost]
+              )
+              .catch(() => null);
+          }
+
           dbCfg = {
-            host: row.smtp_host ? String(row.smtp_host).trim() : "",
+            host: normalizedHost,
             port: row.smtp_port ? Number(row.smtp_port) : undefined,
             secure: typeof row.smtp_secure === "boolean" ? row.smtp_secure : undefined,
-            user: row.smtp_user ? String(row.smtp_user).trim() : "",
+            user: inferredUser,
             pass: row.smtp_pass ? String(row.smtp_pass) : "",
             fromEmail: row.smtp_from_email ? String(row.smtp_from_email).trim() : row.sender_email || undefined,
             fromName: row.smtp_from_name ? String(row.smtp_from_name).trim() : row.sender_name || undefined,
@@ -234,7 +286,7 @@ export async function getSmtpConfig(): Promise<SmtpConfig> {
     }
   }
 
-  const host = dbCfg.host || memoryState.smtp.host || envCfg.host;
+  const host = normalizeSmtpHost(dbCfg.host || memoryState.smtp.host || envCfg.host);
   const port = normalizeSmtpPort(dbCfg.port ?? memoryState.smtp.port ?? envCfg.port, 587);
   const rawSecure = dbCfg.host
     ? dbCfg.secure
@@ -532,6 +584,12 @@ export function formatSmtpError(err: any, cfg: Partial<SmtpConfig>): string {
   if (code === "ETIMEDOUT" || code === "ENETUNREACH" || code === "ECONNREFUSED" || lower.includes("timeout")) {
     return `Could not reach ${host}:${port} (${raw}). Some hosts (including Render Free Tier) block outbound SMTP ports 25, 465, and 587 — try port 2525 (if your SMTP host supports it) or upgrade your hosting plan.`;
   }
+  if (code === "ENOTFOUND" || lower.includes("enotfound")) {
+    if (host.includes("@")) {
+      return `Invalid SMTP Host "${host}" — enter a mail server hostname like smtp.gmail.com, not an email address.`;
+    }
+    return `Could not resolve SMTP Host "${host}" (${raw}). Check for typos (for Gmail, use smtp.gmail.com).`;
+  }
   if (
     lower.includes("550") ||
     lower.includes("553") ||
@@ -553,21 +611,25 @@ export async function verifySmtpConnection(override?: Partial<SmtpConfig>): Prom
   latencyMs: number;
 }> {
   const saved = await getSmtpConfig();
-  const host = String(override?.host ?? saved.host ?? "").trim();
+  const rawHost = String(override?.host || saved.host || "").trim();
+  const host = normalizeSmtpHost(rawHost);
   const port = normalizeSmtpPort(override?.port ?? saved.port, 587);
   const secure = normalizeSmtpSecure(port, override?.secure ?? saved.secure);
-  const user = String(override?.user ?? saved.user ?? "").trim();
+  const overrideUser = override?.user !== undefined ? String(override.user).trim() : "";
+  const user = overrideUser || saved.user || (rawHost.includes("@") ? rawHost : "");
   const passInput =
     override?.pass && !/^[•*]+$/.test(String(override.pass).trim()) ? String(override.pass) : saved.pass;
   const pass = normalizeSmtpPassword(host, passInput);
+  const overrideFromEmail = override?.fromEmail !== undefined ? String(override.fromEmail).trim() : "";
+  const overrideFromName = override?.fromName !== undefined ? String(override.fromName).trim() : "";
   const cfg: SmtpConfig = {
     host,
     port,
     secure,
     user,
     pass,
-    fromEmail: String(override?.fromEmail ?? saved.fromEmail ?? user ?? SENDER_EMAIL).trim(),
-    fromName: String(override?.fromName ?? saved.fromName ?? SENDER_NAME).trim(),
+    fromEmail: overrideFromEmail || saved.fromEmail || user || SENDER_EMAIL,
+    fromName: overrideFromName || saved.fromName || SENDER_NAME,
   };
 
   if (!cfg.host || !cfg.user || !cfg.pass) {

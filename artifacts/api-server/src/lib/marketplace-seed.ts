@@ -25,7 +25,7 @@ export const MARKETPLACE_SEED_CATEGORIES: SeedCategory[] = [
       "Kubernetes", "Terraform", "CI/CD", "Git", "GitHub Actions", "Linux", "Ubuntu", "Nginx", "Apache", "Cloudflare",
       "Cybersecurity", "Penetration Testing", "Ethical Hacking", "OWASP", "Network Security", "Blockchain", "Solidity", "Web3", "Smart Contracts", "QA Testing",
       "Selenium", "Playwright", "Cypress", "Unit Testing", "Machine Learning", "Deep Learning", "AI Agents", "LLM Integration", "Data Science", "Computer Vision",
-      "Natural Language Processing", "Web Scraping", "Chrome Extension", "Automation", "Zapier", "Make.com", "API Integration", "SaaS Development", "Website Design", "Full Stack Development",
+      "Natural Language Processing", "Web Scraping", "Chrome Extension", "Automation", "Zapier", "Make.com", "API Integration", "SaaS Development", "Web Design", "Website Design", "Web Development", "Website Development", "Web Hosting", "Frontend Development", "Backend Development", "Full Stack Development", "Responsive Design", "Landing Page Design", "E-commerce Development",
     ],
   },
   {
@@ -49,8 +49,8 @@ export const MARKETPLACE_SEED_CATEGORIES: SeedCategory[] = [
     icon: "Palette",
     sortOrder: 3,
     skills: [
-      "Logo Design", "Logo Animation", "Graphic Design", "Photoshop", "Photo Editing", "Photography", "Illustrator", "Vector Illustration", "Figma", "UI/UX Design",
-      "Web Design", "App UI Design", "Wireframing", "Prototyping", "Canva", "InDesign", "CorelDRAW", "Affinity Designer", "Brand Identity", "Brand Guidelines",
+      "Logo Design", "Logo Animation", "Graphic Design", "Photoshop", "Adobe Photoshop", "Photo Editing", "Photography", "Illustrator", "Vector Illustration", "Figma", "UI Design", "UX Design", "UI/UX Design",
+      "Web Design", "Website Design", "App UI Design", "Wireframing", "Prototyping", "Canva", "InDesign", "CorelDRAW", "Affinity Designer", "Brand Identity", "Brand Guidelines",
       "Business Card Design", "Flyer Design", "Brochure Design", "Poster Design", "Banner Design", "Social Media Design", "Thumbnail Design", "Packaging Design", "Label Design", "Book Cover Design",
       "T-Shirt Design", "Merchandise Design", "Print Design", "Infographic Design", "Presentation Design", "PowerPoint", "Pitch Deck", "Icon Design", "Illustration", "Character Design",
       "Caricature", "Comic Art", "NFT Art", "Video Editing", "Video Production", "Premiere Pro", "After Effects", "Motion Graphics", "DaVinci Resolve", "Final Cut Pro",

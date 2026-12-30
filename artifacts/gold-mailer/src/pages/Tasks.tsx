@@ -400,7 +400,7 @@ export default function Tasks() {
               </p>
               <h1 className="text-3xl font-black mt-1">Earn by Completing Tasks</h1>
               <p className="text-sm text-muted-foreground mt-1">
-                Click Start Task to open in a new tab, complete the task, and submit proof to get paid.
+                Tap Start Task, complete the instructions, and submit proof to get paid.
               </p>
             </div>
 
@@ -442,14 +442,14 @@ export default function Tasks() {
                 <h2 className="font-bold text-foreground text-lg mb-1">Partner & Micro-Tasks</h2>
                 <p className="text-sm text-muted-foreground mb-4">Complete actions and submit screenshot proof</p>
 
-                {tasksLoading ? (
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {[1, 2, 3, 4].map((i) => (
-                      <div key={i} className="h-20 rounded-xl bg-card border border-border animate-pulse" />
+                {tasksLoading && generalTasks.length === 0 ? (
+                  <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
+                    {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
+                      <div key={i} className="h-28 rounded-xl bg-card border border-border animate-pulse" />
                     ))}
                   </div>
                 ) : (
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
                     {generalTasks.map((task) => {
                       const isPending = pendingMap[task.name];
                       const isApproved = approvedMap[task.name];
@@ -457,29 +457,28 @@ export default function Tasks() {
                       return (
                         <div
                           key={task.name}
-                          className="bg-card border border-border rounded-2xl p-4 flex items-center justify-between gap-3 hover:border-primary/40 transition-colors"
+                          className="pg-card p-2 sm:p-2.5 flex flex-col justify-between gap-1.5 hover:border-primary/40 transition-colors min-h-[116px]"
                         >
                           <div className="min-w-0">
-                            <p className="font-bold text-foreground text-sm truncate">{task.name}</p>
-                            <p className="text-xs text-muted-foreground truncate">{task.url.replace("https://", "")}</p>
-                            <p className="text-xs text-primary font-bold mt-1">+${task.earn.toFixed(2)}</p>
+                            <p className="font-bold text-foreground text-[11px] sm:text-xs line-clamp-2 leading-tight">{task.name}</p>
+                            <p className="text-[10px] sm:text-xs text-primary font-extrabold mt-1 tabular-nums">+${task.earn.toFixed(2)}</p>
                           </div>
-                          <div className="shrink-0">
+                          <div className="pt-1.5 border-t border-border">
                             {isApproved ? (
-                              <span className="text-xs text-primary font-bold flex items-center gap-1">
-                                <CheckCircle2 size={12} /> Done
+                              <span className="text-[10px] text-primary font-bold flex items-center justify-center gap-0.5">
+                                <CheckCircle2 size={10} /> Done
                               </span>
                             ) : isPending ? (
-                              <span className="text-xs text-muted-foreground font-medium flex items-center gap-1">
-                                <Clock size={12} /> Pending
+                              <span className="text-[10px] text-muted-foreground font-medium flex items-center justify-center gap-0.5">
+                                <Clock size={10} /> Pending
                               </span>
                             ) : (
                               <Button
                                 size="sm"
-                                className="h-9 px-3.5 text-xs bg-primary hover:bg-sky-600 text-primary-foreground font-black hover:bg-sky-600"
+                                className="w-full h-7 px-2 text-[10px] bg-primary hover:bg-sky-600 text-primary-foreground font-bold rounded-md"
                                 onClick={() => handleStartTask(task)}
                               >
-                                Start Task <ExternalLink size={12} className="ml-1" />
+                                Start
                               </Button>
                             )}
                           </div>
@@ -494,7 +493,7 @@ export default function Tasks() {
                 <div>
                   <h2 className="font-bold text-foreground text-lg mb-1">Regional Micro-Tasks</h2>
                   <p className="text-sm text-muted-foreground mb-4">Exclusive tasks for your region</p>
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
                     {ngTasks.map((task) => {
                       const isPending = pendingMap[task.name];
                       const isApproved = approvedMap[task.name];
@@ -502,31 +501,28 @@ export default function Tasks() {
                       return (
                         <div
                           key={task.name}
-                          className="bg-card border border-border rounded-2xl p-4 flex items-center justify-between gap-3 hover:border-primary/40 transition-colors"
+                          className="pg-card p-2 sm:p-2.5 flex flex-col justify-between gap-1.5 hover:border-primary/40 transition-colors min-h-[116px]"
                         >
                           <div className="min-w-0">
-                            <p className="font-bold text-foreground text-sm truncate">{task.name}</p>
-                            <p className="text-xs text-muted-foreground truncate">
-                              {task.url.replace("https://www.", "").replace("https://", "")}
-                            </p>
-                            <p className="text-xs text-primary font-bold mt-1">+${task.earn.toFixed(2)}</p>
+                            <p className="font-bold text-foreground text-[11px] sm:text-xs line-clamp-2 leading-tight">{task.name}</p>
+                            <p className="text-[10px] sm:text-xs text-primary font-extrabold mt-1 tabular-nums">+${task.earn.toFixed(2)}</p>
                           </div>
-                          <div className="shrink-0">
+                          <div className="pt-1.5 border-t border-border">
                             {isApproved ? (
-                              <span className="text-xs text-primary font-bold flex items-center gap-1">
-                                <CheckCircle2 size={12} /> Done
+                              <span className="text-[10px] text-primary font-bold flex items-center justify-center gap-0.5">
+                                <CheckCircle2 size={10} /> Done
                               </span>
                             ) : isPending ? (
-                              <span className="text-xs text-muted-foreground font-medium flex items-center gap-1">
-                                <Clock size={12} /> Pending
+                              <span className="text-[10px] text-muted-foreground font-medium flex items-center justify-center gap-0.5">
+                                <Clock size={10} /> Pending
                               </span>
                             ) : (
                               <Button
                                 size="sm"
-                                className="h-9 px-3.5 text-xs bg-primary hover:bg-sky-600 text-primary-foreground font-black hover:bg-sky-600"
+                                className="w-full h-7 px-2 text-[10px] bg-primary hover:bg-sky-600 text-primary-foreground font-bold rounded-md"
                                 onClick={() => handleStartTask(task)}
                               >
-                                Start Task <ExternalLink size={12} className="ml-1" />
+                                Start
                               </Button>
                             )}
                           </div>

@@ -67,10 +67,12 @@ export default function MarketplaceHome() {
     (item) => statsData?.toggles?.[item.key] && typeof statsData?.stats?.[item.key] === "number"
   );
 
+  const canPostJobOrTask = !user || user.accountType === "advertiser" || user.isAdmin;
+  const canPostProject = user?.accountType === "hirer";
   const postJobHref =
-    user?.accountType === "advertiser" || user?.accountType === "hirer" || user?.isAdmin
+    user?.accountType === "advertiser" || user?.isAdmin
       ? "/post-job"
-      : "/register?type=hirer&next=/post-job";
+      : "/register?type=advertiser&next=/post-job";
   const postTaskHref =
     user?.accountType === "advertiser" || user?.isAdmin
       ? "/post-task"
@@ -92,36 +94,47 @@ export default function MarketplaceHome() {
               PayGigs connects businesses and clients with real freelancers for project jobs and social media tasks, while giving earners a reliable way to complete online gigs and earn rewards.
             </p>
 
-            {/* 4 Required Hero Action Buttons */}
+            {/* Hero Action Buttons — strictly filtered by account type */}
             <div className="mt-7 grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:items-center sm:justify-center">
-              <a
+              <Link
                 href="/freelancers"
-                target="_blank"
-                rel="noopener noreferrer"
                 className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-primary px-4 py-2.5 text-xs sm:text-sm font-bold text-primary-foreground shadow-sm transition-opacity hover:opacity-90"
               >
                 <Users className="h-4 w-4" />
                 Hire a Freelancer
-              </a>
-              <Link
-                href={postJobHref}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-primary/35 bg-card px-4 py-2.5 text-xs sm:text-sm font-bold text-foreground transition-colors hover:bg-secondary"
-              >
-                <Briefcase className="h-4 w-4 text-primary" />
-                Post a Job
               </Link>
-              <Link
-                href={postTaskHref}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-4 py-2.5 text-xs sm:text-sm font-bold text-foreground transition-colors hover:bg-muted"
-              >
-                <CheckSquare className="h-4 w-4 text-primary" />
-                Post a Task
-              </Link>
+              {canPostProject && (
+                <Link
+                  href="/post-project"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-primary/35 bg-card px-4 py-2.5 text-xs sm:text-sm font-bold text-foreground transition-colors hover:bg-secondary"
+                >
+                  <Briefcase className="h-4 w-4 text-primary" />
+                  Post a Project
+                </Link>
+              )}
+              {canPostJobOrTask && (
+                <>
+                  <Link
+                    href={postJobHref}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-primary/35 bg-card px-4 py-2.5 text-xs sm:text-sm font-bold text-foreground transition-colors hover:bg-secondary"
+                  >
+                    <Briefcase className="h-4 w-4 text-primary" />
+                    Post a Job
+                  </Link>
+                  <Link
+                    href={postTaskHref}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-4 py-2.5 text-xs sm:text-sm font-bold text-foreground transition-colors hover:bg-muted"
+                  >
+                    <CheckSquare className="h-4 w-4 text-primary" />
+                    Post a Task
+                  </Link>
+                </>
+              )}
               <Link
                 href={startEarningHref}
                 className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2.5 text-xs sm:text-sm font-bold text-white shadow-sm transition-colors hover:bg-sky-700"
               >
-                Start Earning
+                {user ? "Go to Dashboard" : "Start Earning"}
                 <ArrowRight className="h-4 w-4" />
               </Link>
             </div>
@@ -190,54 +203,45 @@ export default function MarketplaceHome() {
           </div>
 
           {loading ? (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
               {[0, 1, 2, 3].map((i) => (
-                <div key={i} className="pg-card h-36 animate-pulse bg-muted/60" />
+                <div key={i} className="pg-card h-32 animate-pulse bg-muted/60" />
               ))}
             </div>
           ) : freelancers.length === 0 ? (
             <div className="pg-card p-6 text-center">
               <p className="text-sm font-semibold text-foreground">No freelancers yet</p>
               <p className="mt-1 text-xs text-muted-foreground">Be the first professional to create a public freelancer profile on PayGigs.</p>
-              <a
+              <Link
                 href="/freelancer/setup"
-                target="_blank"
-                rel="noopener noreferrer"
                 className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground hover:opacity-90"
               >
                 Register Freelancer Profile
-              </a>
+              </Link>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
               {freelancers.map((f) => (
-                <Link key={f.id} href={`/freelancers/${f.slug}`} className="pg-card p-3.5 transition-all hover:border-primary/50 hover:-translate-y-0.5 flex flex-col">
-                  <div className="flex items-center gap-2.5">
+                <Link key={f.id} href={`/freelancers/${f.slug}`} className="pg-card p-2 sm:p-3 transition-all hover:border-primary/50 flex flex-col justify-between min-h-[124px]">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 min-w-0">
                     {f.photoUrl ? (
-                      <img src={f.photoUrl} alt={f.name} className="h-10 w-10 rounded-full object-cover border border-border shrink-0" />
+                      <img src={f.photoUrl} alt={f.name} className="h-8 w-8 sm:h-9 sm:w-9 rounded-full object-cover border border-border shrink-0" />
                     ) : (
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-secondary text-sm font-bold text-primary">
+                      <div className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-bold text-primary">
                         {(f.name || "F").charAt(0).toUpperCase()}
                       </div>
                     )}
                     <div className="min-w-0">
-                      <div className="text-sm font-bold text-foreground truncate">{f.name}</div>
-                      <div className="text-xs text-muted-foreground truncate">{f.title}</div>
+                      <div className="text-[11px] sm:text-xs font-bold text-foreground truncate">{f.name}</div>
+                      <div className="text-[10px] text-muted-foreground truncate">{f.title}</div>
                     </div>
                   </div>
-                  <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
-                    <span className="inline-flex items-center gap-1">
-                      <Star className="h-3.5 w-3.5 text-amber-400 fill-amber-400" />
+                  <div className="mt-2 pt-1.5 border-t border-border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 text-[10px]">
+                    <span className="inline-flex items-center gap-0.5 text-muted-foreground">
+                      <Star className="h-3 w-3 text-amber-400 fill-amber-400 shrink-0" />
                       <span className="font-semibold text-foreground tabular-nums">{f.rating > 0 ? f.rating.toFixed(1) : "New"}</span>
-                      {f.reviewCount > 0 && <span>({f.reviewCount})</span>}
                     </span>
-                    <span className="inline-flex items-center gap-1">
-                      <MapPin className="h-3 w-3" /> {f.country}
-                    </span>
-                  </div>
-                  <div className="mt-3 pt-2.5 border-t border-border flex items-center justify-between text-xs">
-                    <span className="text-muted-foreground">{f.category}</span>
-                    <span className="font-bold text-primary tabular-nums">
+                    <span className="font-bold text-primary tabular-nums truncate">
                       {formatCurrency(f.hourlyRate || f.startingPrice, f.currency)}
                       {f.hourlyRate > 0 ? "/hr" : ""}
                     </span>
@@ -261,32 +265,33 @@ export default function MarketplaceHome() {
           </div>
 
           {loading ? (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
               {[0, 1, 2, 3].map((i) => (
-                <div key={i} className="pg-card h-32 animate-pulse bg-muted/60" />
+                <div key={i} className="pg-card h-28 animate-pulse bg-muted/60" />
               ))}
             </div>
           ) : jobs.length === 0 ? (
             <div className="pg-card p-6 text-center">
               <p className="text-sm font-semibold text-foreground">No freelance jobs posted yet</p>
-              <p className="mt-1 text-xs text-muted-foreground">Post your first project job and hire skilled talent on PayGigs.</p>
-              <Link
-                href={postJobHref}
-                className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground hover:opacity-90"
-              >
-                Post a Job
-              </Link>
+              <p className="mt-1 text-xs text-muted-foreground">Open jobs will appear here as soon as they are posted.</p>
+              {canPostJobOrTask && (
+                <Link
+                  href={postJobHref}
+                  className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground hover:opacity-90"
+                >
+                  Post a Job
+                </Link>
+              )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
               {jobs.map((j) => (
-                <Link key={j.id} href={`/jobs/${j.id}`} className="pg-card p-3.5 transition-all hover:border-primary/50 hover:-translate-y-0.5 flex flex-col">
-                  <div className="text-[11px] font-semibold text-primary">{j.category}</div>
-                  <h3 className="mt-1 text-sm font-bold text-foreground line-clamp-2">{j.title}</h3>
-                  <p className="mt-1.5 text-xs text-muted-foreground line-clamp-2 flex-1">{j.description}</p>
-                  <div className="mt-3 pt-2.5 border-t border-border flex items-center justify-between text-xs">
-                    <span className="text-muted-foreground truncate max-w-[55%]">{j.clientName}</span>
-                    <span className="font-bold text-foreground tabular-nums">{formatCurrency(j.budget, j.currency)}</span>
+                <Link key={j.id} href={`/jobs/${j.id}`} className="pg-card p-2 sm:p-2.5 transition-all hover:border-primary/50 flex flex-col min-h-[112px]">
+                  <div className="text-[9px] sm:text-[10px] font-semibold text-primary truncate">{j.category}</div>
+                  <h3 className="mt-0.5 text-[11px] sm:text-xs font-bold text-foreground line-clamp-2 leading-tight flex-1">{j.title}</h3>
+                  <div className="mt-1.5 pt-1.5 border-t border-border flex items-center justify-between text-[10px] gap-1">
+                    <span className="font-bold text-foreground tabular-nums truncate">{formatCurrency(j.budget, j.currency)}</span>
+                    <span className="font-bold text-primary shrink-0">View</span>
                   </div>
                 </Link>
               ))}
@@ -307,39 +312,41 @@ export default function MarketplaceHome() {
           </div>
 
           {loading ? (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
               {[0, 1, 2, 3].map((i) => (
-                <div key={i} className="pg-card h-32 animate-pulse bg-muted/60" />
+                <div key={i} className="pg-card h-28 animate-pulse bg-muted/60" />
               ))}
             </div>
           ) : tasks.length === 0 ? (
             <div className="pg-card p-6 text-center">
               <p className="text-sm font-semibold text-foreground">No tasks available yet</p>
-              <p className="mt-1 text-xs text-muted-foreground">Advertisers can post social media tasks to reach real earners worldwide.</p>
-              <Link
-                href={postTaskHref}
-                className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground hover:opacity-90"
-              >
-                Post a Task
-              </Link>
+              <p className="mt-1 text-xs text-muted-foreground">Social tasks will appear here as soon as they are posted.</p>
+              {canPostJobOrTask && (
+                <Link
+                  href={postTaskHref}
+                  className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground hover:opacity-90"
+                >
+                  Post a Task
+                </Link>
+              )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
               {tasks.map((t) => (
-                <Link key={t.id} href={`/tasks/${t.id}`} className="pg-card p-3.5 transition-all hover:border-primary/50 hover:-translate-y-0.5 flex flex-col">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-semibold text-primary">{t.platform || t.taskType}</span>
-                    <span className="text-muted-foreground tabular-nums">
+                <Link key={t.id} href={`/tasks/${t.id}`} className="pg-card p-2 sm:p-2.5 transition-all hover:border-primary/50 flex flex-col min-h-[112px]">
+                  <div className="flex items-center justify-between text-[9px] sm:text-[10px] gap-1">
+                    <span className="font-semibold text-primary truncate">{t.platform || t.taskType}</span>
+                    <span className="text-muted-foreground tabular-nums shrink-0">
                       {t.workersCompleted}/{t.workersNeeded}
                     </span>
                   </div>
-                  <h3 className="mt-1 text-sm font-bold text-foreground line-clamp-2 flex-1">{t.title}</h3>
-                  <div className="mt-3 pt-2.5 border-t border-border flex items-center justify-between text-xs">
-                    <span className="text-muted-foreground">{t.actionType || "Task"}</span>
-                    <span className="inline-flex items-center gap-1 font-bold text-primary tabular-nums">
-                      <DiamondIcon className="h-3.5 w-3.5" />
+                  <h3 className="mt-0.5 text-[11px] sm:text-xs font-bold text-foreground line-clamp-2 leading-tight flex-1">{t.title}</h3>
+                  <div className="mt-1.5 pt-1.5 border-t border-border flex items-center justify-between text-[10px] gap-1">
+                    <span className="inline-flex items-center gap-0.5 font-bold text-primary tabular-nums truncate">
+                      <DiamondIcon className="h-3 w-3 shrink-0" />
                       {formatDiamonds(t.diamonds)}
                     </span>
+                    <span className="font-bold text-foreground shrink-0">View</span>
                   </div>
                 </Link>
               ))}

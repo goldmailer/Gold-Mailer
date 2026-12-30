@@ -226,70 +226,45 @@ export default function Surveys() {
             </Button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
             {providers.map((provider) => (
               <div
                 key={provider.id}
-                className="pg-card group relative flex flex-col justify-between p-3.5 hover:border-primary/40 transition-all"
+                className="pg-card group relative flex flex-col justify-between p-2 sm:p-2.5 hover:border-primary/40 transition-all min-h-[126px]"
               >
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <span
-                      className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full"
-                      style={{ backgroundColor: `${provider.color}20`, color: provider.color }}
-                    >
-                      {provider.badge}
-                    </span>
-                    <span className="text-[11px] text-muted-foreground flex items-center gap-1">
-                      <Clock size={11} /> {provider.avgTime}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2.5 mb-2">
-                    <div className={`h-9 w-9 rounded-lg flex items-center justify-center font-black text-xs border ${provider.iconBg}`}>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 mb-1.5">
+                    <div className={`h-7 w-7 rounded-md flex items-center justify-center font-black text-[10px] border shrink-0 ${provider.iconBg}`}>
                       {provider.name.slice(0, 2).toUpperCase()}
                     </div>
-                    <div className="min-w-0">
-                      <h3 className="font-black text-sm text-foreground truncate">{provider.name}</h3>
-                      <p className="text-xs font-semibold text-primary">{provider.rewardRange}</p>
-                    </div>
+                    <h3 className="font-bold text-[11px] sm:text-xs text-foreground line-clamp-2 leading-tight">{provider.name}</h3>
                   </div>
-
-                  <p className="text-xs text-muted-foreground mb-2.5 line-clamp-2 leading-snug">
-                    {provider.description}
+                  <p className="text-[10px] sm:text-xs font-extrabold text-primary tabular-nums truncate">{provider.rewardRange}</p>
+                  <p className="text-[9px] text-muted-foreground flex items-center gap-0.5 mt-0.5 truncate">
+                    <Clock size={9} className="shrink-0" /> {provider.avgTime}
                   </p>
                 </div>
 
-                <div className="grid grid-cols-4 gap-2 pt-2 border-t border-border">
+                <div className="pt-1.5 mt-1.5 border-t border-border">
                   {provider.id === "prime" ? (
                     <a
                       href={primeOfferwallUrl}
                       target={isInsideIframe ? "_blank" : "_self"}
                       rel="noopener noreferrer"
                       data-prevent-ad="true"
-                      className="col-span-3 inline-flex items-center justify-center gap-1.5 bg-[#a855f7] hover:bg-[#9333ea] text-foreground font-bold rounded-lg text-xs h-8 cursor-pointer shadow-sm transition-colors"
+                      className="w-full inline-flex items-center justify-center gap-1 bg-[#a855f7] hover:bg-[#9333ea] text-white font-bold rounded-md text-[10px] h-7 cursor-pointer transition-colors"
                     >
-                      <Play size={12} className="fill-current" /> Start Offerwall
+                      <Play size={9} className="fill-current" /> Start
                     </a>
                   ) : (
                     <Button
                       size="sm"
                       onClick={() => handleStartSurvey(provider)}
-                      className="col-span-3 bg-primary hover:bg-sky-600 text-primary-foreground hover:bg-sky-600 font-bold rounded-lg text-xs h-8 cursor-pointer shadow-sm"
+                      className="w-full bg-primary hover:bg-sky-600 text-primary-foreground font-bold rounded-md text-[10px] h-7 px-2 cursor-pointer"
                     >
-                      Start Survey
+                      Start
                     </Button>
                   )}
-                  <a
-                    href={provider.id === "prime" ? primeOfferwallUrl : provider.getUrl(realUserId)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    data-prevent-ad="true"
-                    className="col-span-1 border border-border bg-white/5 hover:bg-white/10 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors h-8"
-                    title={`Open ${provider.name} in new tab`}
-                  >
-                    <ExternalLink size={13} />
-                  </a>
                 </div>
               </div>
             ))}
@@ -382,11 +357,11 @@ export default function Surveys() {
                 </div>
               </div>
             </div>
-          ) : loading ? (
-            <div className="rounded-2xl border border-border bg-card p-12 text-center">
-              <RefreshCw size={28} className="animate-spin text-primary mx-auto mb-3" />
-              <p className="text-sm text-foreground font-semibold">Fetching live surveys from CPX Research...</p>
-              <p className="text-xs text-muted-foreground mt-1">Contacting verified market research providers</p>
+          ) : loading && surveys.length === 0 ? (
+            <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
+              {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+                <div key={i} className="pg-card h-28 animate-pulse bg-muted/60" />
+              ))}
             </div>
           ) : surveys.length === 0 ? (
             <div className="rounded-2xl border border-border bg-card p-10 text-center space-y-4">
@@ -418,52 +393,42 @@ export default function Surveys() {
               </div>
             </div>
           ) : (
-            <div className="space-y-2">
+            <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
               {surveys.map((survey) => (
                 <div
                   key={survey.id}
                   onClick={() => setSelectedSurvey(survey)}
-                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl border border-border bg-card p-3 hover:border-primary/40 transition cursor-pointer"
+                  className="pg-card flex flex-col justify-between p-2 sm:p-2.5 hover:border-primary/40 transition cursor-pointer min-h-[118px]"
                 >
-                  <div className="flex items-start gap-2.5 min-w-0">
-                    <div className="h-8 w-8 rounded-lg bg-white/5 border border-border flex items-center justify-center shrink-0 mt-0.5">
-                      <Award size={15} className="text-primary" />
+                  <div className="min-w-0">
+                    <div className="flex items-center justify-between gap-1 mb-1">
+                      <span
+                        className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded truncate ${
+                          survey.provider === "CPX"
+                            ? "bg-amber-500/20 text-amber-500"
+                            : "bg-cyan-500/20 text-cyan-500"
+                        }`}
+                      >
+                        {survey.provider}
+                      </span>
+                      <span className="text-[9px] text-muted-foreground shrink-0">{survey.time}</span>
                     </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className={`text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full ${
-                            survey.provider === "CPX"
-                              ? "bg-amber-500/20 text-amber-400 border border-amber-500/30"
-                              : "bg-cyan-500/20 text-cyan-400 border border-cyan-500/30"
-                          }`}
-                        >
-                          {survey.provider}
-                        </span>
-                        <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
-                          <Clock size={11} /> {survey.time}
-                        </span>
-                      </div>
-                      <h4 className="font-bold text-foreground text-xs sm:text-sm mt-0.5 truncate">{survey.title}</h4>
-                    </div>
+                    <h4 className="font-bold text-foreground text-[11px] sm:text-xs line-clamp-2 leading-tight">{survey.title}</h4>
                   </div>
 
-                  <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
-                    <div className="text-right">
-                      <span className="text-[10px] uppercase font-bold text-muted-foreground block leading-none">Reward</span>
-                      <span className="font-black text-primary text-sm tabular-nums">
-                        {survey.reward}
-                      </span>
-                    </div>
+                  <div className="pt-1.5 mt-1.5 border-t border-border flex flex-col gap-1">
+                    <span className="font-extrabold text-primary text-[11px] sm:text-xs tabular-nums truncate">
+                      {survey.reward}
+                    </span>
                     <a
                       href={survey.url}
                       target="_blank"
                       rel="noopener noreferrer"
                       data-prevent-ad="true"
                       onClick={(e) => e.stopPropagation()}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 hover:bg-primary hover:text-primary-foreground px-3 py-1.5 text-xs font-bold text-foreground transition-all cursor-pointer"
+                      className="w-full inline-flex items-center justify-center rounded-md bg-primary/15 hover:bg-primary hover:text-primary-foreground px-2 py-1 text-[10px] font-bold text-primary transition-colors cursor-pointer"
                     >
-                      Start Survey <ExternalLink size={12} />
+                      Start
                     </a>
                   </div>
                 </div>

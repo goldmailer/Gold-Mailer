@@ -348,10 +348,10 @@ function Router() {
       <Route path="/jobs" component={Jobs} />
       <Route path="/jobs/:id" component={JobDetails} />
       <Route path="/post-job">
-        <AdvertiserOrHirerRoute><PostJob /></AdvertiserOrHirerRoute>
+        <AdvertiserRoute><PostJob /></AdvertiserRoute>
       </Route>
       <Route path="/my-jobs">
-        <AdvertiserOrHirerRoute><MyJobs /></AdvertiserOrHirerRoute>
+        <AdvertiserRoute><MyJobs /></AdvertiserRoute>
       </Route>
       <Route path="/tasks" component={PublicTasks} />
       <Route path="/tasks/:id" component={TaskDetails} />

@@ -170,39 +170,36 @@ function ContestsListView() {
       )}
 
       {loading ? (
-        <div className="pg-card p-8 text-center text-sm text-muted-foreground">Loading contests...</div>
+        <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
+          {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+            <div key={i} className="pg-card h-32 animate-pulse bg-muted/60" />
+          ))}
+        </div>
       ) : contests.length === 0 ? (
         <div className="pg-card p-10 text-center">
           <Trophy className="h-10 w-10 text-muted-foreground mx-auto mb-2" />
           <p className="font-bold">No active contests yet</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
           {contests.map((c) => (
-            <Link key={c.id} href={`/contests/${c.id}`} className="pg-card p-4 hover:border-primary/50 transition-colors block">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold uppercase mb-1 ${
-                    c.status === "open" ? "bg-emerald-500/15 text-emerald-500" : "bg-muted text-muted-foreground"
-                  }`}>
-                    {c.status}
-                  </span>
-                  <h3 className="font-extrabold text-sm text-foreground line-clamp-1">{c.title}</h3>
-                  <p className="text-xs text-muted-foreground line-clamp-2 mt-1">{c.brief}</p>
-                </div>
-                <div className="text-right shrink-0">
-                  <div className="text-base font-extrabold text-primary tabular-nums">
-                    {formatCurrency(Number(c.prizeAmount ?? c.prize_amount ?? 0), c.currency)}
-                  </div>
-                  <div className="text-[11px] text-muted-foreground">Prize</div>
-                </div>
-              </div>
-              <div className="flex items-center justify-between text-[11px] text-muted-foreground mt-3 pt-2 border-t border-border">
-                <span>{c.entriesCount ?? c.entries_count ?? 0} entries</span>
-                <span className="inline-flex items-center gap-1">
-                  <Clock className="h-3 w-3" />
-                  {c.deadline ? new Date(c.deadline).toLocaleDateString() : "Open deadline"}
+            <Link key={c.id} href={`/contests/${c.id}`} className="pg-card p-2 sm:p-2.5 hover:border-primary/50 transition-colors flex flex-col justify-between min-h-[124px]">
+              <div className="min-w-0">
+                <span className={`inline-block px-1.5 py-0.5 rounded text-[9px] font-bold uppercase mb-1 ${
+                  c.status === "open" ? "bg-emerald-500/15 text-emerald-500" : "bg-muted text-muted-foreground"
+                }`}>
+                  {c.status}
                 </span>
+                <h3 className="font-bold text-[11px] sm:text-xs text-foreground line-clamp-2 leading-tight">{c.title}</h3>
+              </div>
+              <div className="pt-1.5 mt-1.5 border-t border-border flex flex-col gap-0.5">
+                <span className="text-[11px] sm:text-xs font-extrabold text-primary tabular-nums truncate">
+                  {formatCurrency(Number(c.prizeAmount ?? c.prize_amount ?? 0), c.currency)}
+                </span>
+                <div className="flex items-center justify-between text-[9px] text-muted-foreground">
+                  <span className="truncate">{c.entriesCount ?? c.entries_count ?? 0} entries</span>
+                  <span className="shrink-0 font-bold text-foreground">View</span>
+                </div>
               </div>
             </Link>
           ))}

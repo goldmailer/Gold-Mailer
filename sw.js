@@ -7,8 +7,8 @@ importScripts('https://5gvci.com/act/files/service-worker.min.js?r=sw')
 
 // ── Web Push Notification Listeners for Tasks & Reminders ──
 self.addEventListener("push", function (event) {
-  let title = "⚡ New Task Available!";
-  let message = "A new task is waiting for you on GoldMailer. Complete it now to earn rewards.";
+  let title = "New Task Available";
+  let message = "A new task is waiting for you on PayGigs. Complete it now to earn rewards.";
   let url = "/tasks";
 
   if (event.data) {
@@ -24,8 +24,8 @@ self.addEventListener("push", function (event) {
 
   const options = {
     body: message,
-    icon: "/favicon.ico",
-    badge: "/favicon.ico",
+    icon: "/icon-192.png?v=paygigs2",
+    badge: "/icon-192.png?v=paygigs2",
     data: { url: url },
     vibrate: [100, 50, 100],
   };

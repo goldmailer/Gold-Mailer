@@ -52,7 +52,7 @@ export function AdvertiserRoute({ children }: { children: React.ReactNode }) {
         notifiedRef.current = true;
         toast({
           title: "Access denied",
-          description: "This page is only available for Advertiser accounts.",
+          description: "This feature is not available for your account type.",
           variant: "destructive",
         });
       }
@@ -86,7 +86,7 @@ export function HirerRoute({ children }: { children: React.ReactNode }) {
         notifiedRef.current = true;
         toast({
           title: "Access denied",
-          description: "This page is only available for Freelancer Hiring accounts.",
+          description: "This feature is not available for your account type.",
           variant: "destructive",
         });
       }
@@ -122,7 +122,7 @@ export function AdvertiserOrHirerRoute({ children }: { children: React.ReactNode
         notifiedRef.current = true;
         toast({
           title: "Access denied",
-          description: "This page is only available for Advertiser or Freelancer Hiring accounts.",
+          description: "This feature is not available for your account type.",
           variant: "destructive",
         });
       }
@@ -156,7 +156,7 @@ export function EarnerRoute({ children }: { children: React.ReactNode }) {
         notifiedRef.current = true;
         toast({
           title: "Access denied",
-          description: "This page is only available for Earner accounts.",
+          description: "This feature is not available for your account type.",
           variant: "destructive",
         });
       }

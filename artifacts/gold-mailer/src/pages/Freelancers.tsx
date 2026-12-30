@@ -215,72 +215,54 @@ export default function Freelancers() {
 
         {/* Grid */}
         {loading ? (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
             {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
-              <div key={i} className="pg-card h-44 animate-pulse bg-muted/60" />
+              <div key={i} className="pg-card h-32 animate-pulse bg-muted/60" />
             ))}
           </div>
         ) : freelancers.length === 0 ? (
           <div className="pg-card p-10 text-center">
-            <h2 className="text-base font-bold text-foreground">No freelancers yet</h2>
+            <h2 className="text-base font-bold text-foreground">No freelancers found</h2>
             <p className="mt-1 text-xs text-muted-foreground max-w-sm mx-auto">
-              Only real registered freelancer profiles appear here. Adjust your filters or create your freelancer profile now.
+              Adjust your filters or create your freelancer profile to get hired.
             </p>
-            <a
+            <Link
               href="/freelancer/setup"
-              target="_blank"
-              rel="noopener noreferrer"
               className="mt-4 inline-flex items-center rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:opacity-90"
             >
               Create Freelancer Profile
-            </a>
+            </Link>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
             {freelancers.map((f) => (
               <Link
                 key={f.id}
                 href={`/freelancers/${f.slug}`}
-                className="pg-card p-3.5 transition-all hover:border-primary/50 hover:-translate-y-0.5 flex flex-col"
+                className="pg-card p-2 sm:p-3 transition-all hover:border-primary/50 flex flex-col justify-between min-h-[128px]"
               >
-                <div className="flex items-center gap-2.5">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 min-w-0">
                   {f.photoUrl ? (
-                    <img src={f.photoUrl} alt={f.name} className="h-10 w-10 rounded-full object-cover border border-border shrink-0" />
+                    <img src={f.photoUrl} alt={f.name} className="h-8 w-8 sm:h-9 sm:w-9 rounded-full object-cover border border-border shrink-0" />
                   ) : (
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-secondary text-sm font-bold text-primary">
+                    <div className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-bold text-primary">
                       {(f.name || "F").charAt(0).toUpperCase()}
                     </div>
                   )}
                   <div className="min-w-0">
-                    <div className="text-sm font-bold text-foreground truncate">{f.name}</div>
-                    <div className="text-xs text-muted-foreground truncate">{f.title}</div>
+                    <div className="text-[11px] sm:text-xs font-bold text-foreground truncate">{f.name}</div>
+                    <div className="text-[10px] text-muted-foreground line-clamp-2 leading-tight">{f.title}</div>
                   </div>
                 </div>
 
-                <p className="mt-2.5 text-xs text-muted-foreground line-clamp-2 flex-1">{f.bio || f.category}</p>
-
-                {Array.isArray(f.skills) && f.skills.length > 0 && (
-                  <div className="mt-2 text-[11px] text-primary truncate">
-                    {f.skills.slice(0, 3).join(" · ")}
-                  </div>
-                )}
-
-                <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
-                  <span className="inline-flex items-center gap-1">
-                    <Star className="h-3.5 w-3.5 text-amber-400 fill-amber-400" />
+                <div className="mt-2 pt-1.5 border-t border-border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 text-[10px]">
+                  <span className="inline-flex items-center gap-0.5 text-muted-foreground">
+                    <Star className="h-3 w-3 text-amber-400 fill-amber-400 shrink-0" />
                     <span className="font-semibold text-foreground tabular-nums">
                       {f.rating > 0 ? f.rating.toFixed(1) : "New"}
                     </span>
-                    {f.reviewCount > 0 && <span>({f.reviewCount})</span>}
                   </span>
-                  <span className="inline-flex items-center gap-1">
-                    <MapPin className="h-3 w-3" /> {f.country}
-                  </span>
-                </div>
-
-                <div className="mt-2.5 pt-2.5 border-t border-border flex items-center justify-between text-xs">
-                  <span className="text-muted-foreground capitalize">{String(f.availability).replace(/_/g, " ")}</span>
-                  <span className="font-bold text-foreground tabular-nums">
+                  <span className="font-bold text-primary tabular-nums truncate">
                     {formatCurrency(f.hourlyRate || f.startingPrice, f.currency)}
                     {f.hourlyRate > 0 ? "/hr" : ""}
                   </span>
