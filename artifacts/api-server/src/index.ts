@@ -28,10 +28,13 @@ if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
 }
 
+const brevoApiKeySet = Boolean((process.env.BREVO_API_KEY || "").trim());
 const smtpUser = (process.env.SMTP_USER || process.env.GOOGLE_EMAIL || "").trim();
 const smtpPass = (process.env.SMTP_PASS || process.env.GOOGLE_PASSWORD || "").trim();
 const smtpHost = (process.env.SMTP_HOST || (process.env.GOOGLE_EMAIL ? "smtp.gmail.com" : "")).trim();
-console.log(`[BOOT] Server starting on port ${port}. SMTP env configured: ${smtpHost && smtpUser && smtpPass ? "YES (" + smtpHost + ")" : "NO (configure in Admin or env vars)"}`);
+console.log(
+  `[BOOT] Server starting on port ${port}. Brevo API env: ${brevoApiKeySet ? "YES" : "NO"}. SMTP env: ${smtpHost && smtpUser && smtpPass ? "YES (" + smtpHost + ")" : "NO"}`
+);
 
 process.on("unhandledRejection", (reason) => {
   logger.warn({ reason }, "Unhandled promise rejection caught (server stayed alive)");

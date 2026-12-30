@@ -1,16 +1,25 @@
 /**
  * ============================================================================
- * PayGigs SMTP Email System
+ * PayGigs Email System (Brevo HTTPS API + Custom SMTP)
  * ============================================================================
  *
- * Uses custom SMTP via Nodemailer exclusively (Gmail App Password, Zoho,
+ * Primary: Brevo Transactional Email API over HTTPS (port 443) — works on
+ * Render Free Tier where outbound SMTP ports (25, 465, 587) are blocked.
+ * Fallback: Custom SMTP via Nodemailer (Gmail App Password, Zoho,
  * Namecheap PrivateEmail, cPanel Webmail, Mailgun/Postmark SMTP, etc.).
  * Daily sent counters automatically reset at 00:00 UTC.
  */
 
 import nodemailer from "nodemailer";
 
-export type EmailProvider = "smtp";
+export type EmailProvider = "brevo" | "smtp";
+
+export interface BrevoConfig {
+  apiKey: string;
+  senderEmail: string;
+  senderName: string;
+  source: "database" | "memory" | "env" | "none";
+}
 
 export interface SmtpConfig {
   host: string;
@@ -28,12 +37,20 @@ export interface EmailFailoverState {
   fallbackEnabled: boolean;
   senderEmail: string;
   senderName: string;
-  limits: Record<EmailProvider, number>;
-  sentToday: Record<EmailProvider, number>;
+  limits: Record<"smtp", number> & Partial<Record<"brevo", number>>;
+  sentToday: Record<"smtp", number> & Partial<Record<"brevo", number>>;
   exhaustedProviders: EmailProvider[];
   quotaResetDate: string;
   lastFailoverReason: string | null;
   lastFailoverAt: string | null;
+  brevo: {
+    configured: boolean;
+    keyConfigured: boolean;
+    keyPreview: string;
+    senderEmail: string;
+    senderName: string;
+    source: "database" | "memory" | "env" | "none";
+  };
   smtp: Omit<SmtpConfig, "pass"> & { passConfigured: boolean };
 }
 
@@ -62,7 +79,9 @@ export interface EmailSendResult {
 
 export const SENDER_EMAIL = "noreply@paygigs.online";
 export const SENDER_NAME = "PayGigs";
-export const DEFAULT_PROVIDER_ORDER: EmailProvider[] = ["smtp"];
+export const BREVO_API_URL = "https://api.brevo.com/v3/smtp/email";
+export const BREVO_ACCOUNT_URL = "https://api.brevo.com/v3/account";
+export const DEFAULT_PROVIDER_ORDER: EmailProvider[] = ["brevo", "smtp"];
 
 function getUtcToday(): string {
   return new Date().toISOString().slice(0, 10);
@@ -73,12 +92,17 @@ const memoryState: {
   activeProvider: EmailProvider;
   providerOrder: EmailProvider[];
   fallbackEnabled: boolean;
-  limits: Record<EmailProvider, number>;
-  sentToday: Record<EmailProvider, number>;
+  limits: { smtp: number };
+  sentToday: { smtp: number };
   exhaustedProviders: EmailProvider[];
   quotaResetDate: string;
   lastFailoverReason: string | null;
   lastFailoverAt: string | null;
+  brevo: {
+    apiKey: string;
+    senderEmail: string;
+    senderName: string;
+  };
   smtp: {
     host: string;
     port?: number;
@@ -90,7 +114,7 @@ const memoryState: {
   };
 } = {
   activeProvider: "smtp",
-  providerOrder: ["smtp"],
+  providerOrder: ["brevo", "smtp"],
   fallbackEnabled: false,
   limits: { smtp: 500 },
   sentToday: { smtp: 0 },
@@ -98,6 +122,11 @@ const memoryState: {
   quotaResetDate: getUtcToday(),
   lastFailoverReason: null,
   lastFailoverAt: null,
+  brevo: {
+    apiKey: "",
+    senderEmail: "",
+    senderName: "",
+  },
   smtp: {
     host: "",
     port: undefined,
@@ -108,6 +137,30 @@ const memoryState: {
     fromName: "",
   },
 };
+
+export function maskApiKey(raw: string): string {
+  const clean = String(raw || "").trim();
+  if (!clean) return "";
+  if (clean.length <= 10) return "••••";
+  return `${clean.slice(0, 8)}••••${clean.slice(-4)}`;
+}
+
+export function setMemoryBrevoConfig(partial: Partial<{ apiKey: string; senderEmail: string; senderName: string }>): void {
+  if (partial.apiKey !== undefined) {
+    const clean = String(partial.apiKey).trim();
+    if (clean && !/^[•*]+/.test(clean) && !clean.includes("••••")) {
+      memoryState.brevo.apiKey = clean;
+    } else if (clean === "") {
+      memoryState.brevo.apiKey = "";
+    }
+  }
+  if (partial.senderEmail !== undefined) {
+    memoryState.brevo.senderEmail = String(partial.senderEmail).trim();
+  }
+  if (partial.senderName !== undefined) {
+    memoryState.brevo.senderName = String(partial.senderName).trim();
+  }
+}
 
 export function isGmailSmtpHost(host: string): boolean {
   const h = String(host || "").toLowerCase().trim();
@@ -185,12 +238,120 @@ export function setMemorySmtpConfig(partial: Partial<SmtpConfig>): void {
 
 export function normalizeProvider(val: unknown): EmailProvider | null {
   const s = String(val || "").toLowerCase().trim();
+  if (s === "brevo") return "brevo";
   if (s === "smtp") return "smtp";
   return null;
 }
 
 export function parseProviderOrder(_raw?: unknown): EmailProvider[] {
-  return ["smtp"];
+  return ["brevo", "smtp"];
+}
+
+function isPlaceholderSender(email: string): boolean {
+  const lower = String(email || "").trim().toLowerCase();
+  return !lower || lower === "noreply@paygigs.online" || lower === "noreply@tasknest.name.ng";
+}
+
+function parseFromHeader(raw: string): { name: string; email: string } {
+  const cleaned = String(raw || "").trim().replace(/^["']|["']$/g, "");
+  if (!cleaned) return { name: "", email: "" };
+  const match = cleaned.match(/^(.*)<([^>]+)>$/);
+  if (match) {
+    return { name: match[1].trim(), email: match[2].trim() };
+  }
+  if (cleaned.includes("@")) {
+    return { name: "", email: cleaned };
+  }
+  return { name: "", email: "" };
+}
+
+export async function getBrevoConfig(): Promise<BrevoConfig> {
+  const envKey = (process.env.BREVO_API_KEY || "").trim();
+  const envSenderRaw = (process.env.BREVO_SENDER_EMAIL || "").trim();
+  const envSenderParsed = parseFromHeader(envSenderRaw);
+  const envFromRaw = (process.env.SMTP_FROM || process.env.FROM_EMAIL || "").trim();
+  const envFromParsed = parseFromHeader(envFromRaw);
+  const envGoogleEmail = (process.env.GOOGLE_EMAIL || process.env.SMTP_USER || "").trim();
+  const envSenderName = (process.env.BREVO_SENDER_NAME || envSenderParsed.name || envFromParsed.name || "").trim();
+
+  let dbKey = "";
+  let dbSenderEmail = "";
+  let dbSenderName = "";
+  let dbSmtpFromEmail = "";
+  let dbSmtpFromName = "";
+  let dbSmtpUser = "";
+
+  if (process.env.DATABASE_URL) {
+    try {
+      const { pool } = await import("@workspace/db" as any).catch(() => ({ pool: null }));
+      if (pool) {
+        const res = await pool
+          .query(
+            `SELECT brevo_api_key, brevo_sender_email, brevo_sender_name,
+                    smtp_from_email, smtp_from_name, smtp_user, sender_email, sender_name
+             FROM email_settings WHERE id = 1 LIMIT 1`
+          )
+          .catch(() =>
+            pool
+              .query(
+                `SELECT smtp_from_email, smtp_from_name, smtp_user, sender_email, sender_name
+                 FROM email_settings WHERE id = 1 LIMIT 1`
+              )
+              .catch(() => null)
+          );
+        const row = res?.rows?.[0];
+        if (row) {
+          dbKey = row.brevo_api_key ? String(row.brevo_api_key).trim() : "";
+          dbSenderEmail = row.brevo_sender_email ? String(row.brevo_sender_email).trim() : "";
+          dbSenderName = row.brevo_sender_name ? String(row.brevo_sender_name).trim() : "";
+          dbSmtpFromEmail = String(row.smtp_from_email || row.sender_email || "").trim();
+          dbSmtpFromName = String(row.smtp_from_name || row.sender_name || "").trim();
+          dbSmtpUser = String(row.smtp_user || "").trim();
+        }
+      }
+    } catch {
+      // fall through
+    }
+  }
+
+  let apiKey = "";
+  let source: BrevoConfig["source"] = "none";
+  if (dbKey) {
+    apiKey = dbKey;
+    source = "database";
+  } else if (memoryState.brevo.apiKey) {
+    apiKey = memoryState.brevo.apiKey;
+    source = "memory";
+  } else if (envKey) {
+    apiKey = envKey;
+    source = "env";
+  }
+
+  const candidateSender =
+    dbSenderEmail ||
+    memoryState.brevo.senderEmail ||
+    envSenderParsed.email ||
+    (!isPlaceholderSender(dbSmtpFromEmail) ? dbSmtpFromEmail : "") ||
+    (!isPlaceholderSender(envFromParsed.email) ? envFromParsed.email : "") ||
+    envGoogleEmail ||
+    dbSmtpUser ||
+    dbSmtpFromEmail ||
+    envFromParsed.email ||
+    SENDER_EMAIL;
+
+  const senderName =
+    dbSenderName ||
+    memoryState.brevo.senderName ||
+    envSenderName ||
+    dbSmtpFromName ||
+    SENDER_NAME;
+
+  return {
+    apiKey,
+    senderEmail: candidateSender,
+    senderName,
+    source,
+  };
 }
 
 function getEnvSmtpConfig(): SmtpConfig {
@@ -302,9 +463,17 @@ export async function getSmtpConfig(): Promise<SmtpConfig> {
   return { host, port, secure, user, pass, fromEmail, fromName };
 }
 
-export async function isProviderConfigured(_provider: EmailProvider = "smtp"): Promise<boolean> {
-  const smtp = await getSmtpConfig();
-  return Boolean(smtp.host && smtp.user && smtp.pass);
+export async function isProviderConfigured(provider?: EmailProvider): Promise<boolean> {
+  if (provider === "brevo") {
+    const brevo = await getBrevoConfig();
+    return Boolean(brevo.apiKey);
+  }
+  if (provider === "smtp") {
+    const smtp = await getSmtpConfig();
+    return Boolean(smtp.host && smtp.user && smtp.pass);
+  }
+  const [brevo, smtp] = await Promise.all([getBrevoConfig(), getSmtpConfig()]);
+  return Boolean(brevo.apiKey || (smtp.host && smtp.user && smtp.pass));
 }
 
 async function resetDailyCountersIfNewDay(row: any): Promise<{
@@ -332,8 +501,7 @@ async function resetDailyCountersIfNewDay(row: any): Promise<{
                SET smtp_sent_today = 0,
                    exhausted_providers = '',
                    quota_reset_date = $1,
-                   active_provider = 'smtp',
-                   provider_order = 'smtp',
+                   provider_order = 'brevo,smtp',
                    updated_at = now()
                WHERE id = 1`,
               [today]
@@ -380,12 +548,21 @@ export async function getEmailFailoverState(): Promise<EmailFailoverState> {
     } catch {}
   }
 
-  const smtp = await getSmtpConfig();
+  const [smtp, brevo] = await Promise.all([getSmtpConfig(), getBrevoConfig()]);
+  const effectiveProvider: EmailProvider = brevo.apiKey ? "brevo" : "smtp";
+  const brevoSummary = {
+    configured: Boolean(brevo.apiKey),
+    keyConfigured: Boolean(brevo.apiKey),
+    keyPreview: maskApiKey(brevo.apiKey),
+    senderEmail: brevo.senderEmail,
+    senderName: brevo.senderName,
+    source: brevo.source,
+  };
 
   if (row) {
     const daily = await resetDailyCountersIfNewDay(row);
-    memoryState.activeProvider = "smtp";
-    memoryState.providerOrder = ["smtp"];
+    memoryState.activeProvider = effectiveProvider;
+    memoryState.providerOrder = ["brevo", "smtp"];
     memoryState.fallbackEnabled = false;
     memoryState.limits = {
       smtp: Number(row.smtp_daily_limit || 500),
@@ -396,17 +573,18 @@ export async function getEmailFailoverState(): Promise<EmailFailoverState> {
     memoryState.lastFailoverAt = null;
 
     return {
-      activeProvider: "smtp",
-      providerOrder: ["smtp"],
+      activeProvider: effectiveProvider,
+      providerOrder: ["brevo", "smtp"],
       fallbackEnabled: false,
-      senderEmail: smtp.fromEmail || row.sender_email || SENDER_EMAIL,
-      senderName: smtp.fromName || row.sender_name || SENDER_NAME,
+      senderEmail: effectiveProvider === "brevo" ? brevo.senderEmail : smtp.fromEmail || row.sender_email || SENDER_EMAIL,
+      senderName: effectiveProvider === "brevo" ? brevo.senderName : smtp.fromName || row.sender_name || SENDER_NAME,
       limits: memoryState.limits,
       sentToday: daily.sentToday,
       exhaustedProviders: [],
       quotaResetDate: daily.quotaResetDate,
       lastFailoverReason: null,
       lastFailoverAt: null,
+      brevo: brevoSummary,
       smtp: {
         host: smtp.host,
         port: smtp.port,
@@ -420,17 +598,18 @@ export async function getEmailFailoverState(): Promise<EmailFailoverState> {
   }
 
   return {
-    activeProvider: "smtp",
-    providerOrder: ["smtp"],
+    activeProvider: effectiveProvider,
+    providerOrder: ["brevo", "smtp"],
     fallbackEnabled: false,
-    senderEmail: smtp.fromEmail || SENDER_EMAIL,
-    senderName: smtp.fromName || SENDER_NAME,
+    senderEmail: effectiveProvider === "brevo" ? brevo.senderEmail : smtp.fromEmail || SENDER_EMAIL,
+    senderName: effectiveProvider === "brevo" ? brevo.senderName : smtp.fromName || SENDER_NAME,
     limits: memoryState.limits,
     sentToday: memoryState.sentToday,
     exhaustedProviders: [],
     quotaResetDate: memoryState.quotaResetDate,
     lastFailoverReason: null,
     lastFailoverAt: null,
+    brevo: brevoSummary,
     smtp: {
       host: smtp.host,
       port: smtp.port,
@@ -444,15 +623,17 @@ export async function getEmailFailoverState(): Promise<EmailFailoverState> {
 }
 
 export async function getActiveEmailProvider(): Promise<EmailProvider> {
-  return "smtp";
+  const brevo = await getBrevoConfig();
+  return brevo.apiKey ? "brevo" : "smtp";
 }
 
 export async function setActiveEmailProvider(
-  _provider: EmailProvider = "smtp",
+  provider: EmailProvider = "brevo",
   _options?: { clearExhaustedForProvider?: boolean; failoverReason?: string | null }
 ): Promise<void> {
-  memoryState.activeProvider = "smtp";
-  memoryState.providerOrder = ["smtp"];
+  const normalized: EmailProvider = provider === "brevo" ? "brevo" : "smtp";
+  memoryState.activeProvider = normalized;
+  memoryState.providerOrder = ["brevo", "smtp"];
   memoryState.exhaustedProviders = [];
 
   if (process.env.DATABASE_URL) {
@@ -462,23 +643,24 @@ export async function setActiveEmailProvider(
         await pool
           .query(
             `INSERT INTO email_settings (id, active_provider, provider_order, fallback_enabled, exhausted_providers, quota_reset_date, updated_at)
-             VALUES (1, 'smtp', 'smtp', false, '', $1, now())
+             VALUES (1, $2, 'brevo,smtp', false, '', $1, now())
              ON CONFLICT (id) DO UPDATE SET
-               active_provider = 'smtp',
-               provider_order = 'smtp',
+               active_provider = $2,
+               provider_order = 'brevo,smtp',
                fallback_enabled = false,
                exhausted_providers = '',
                quota_reset_date = COALESCE(email_settings.quota_reset_date, $1),
                updated_at = now()`,
-            [getUtcToday()]
+            [getUtcToday(), normalized]
           )
           .catch(() => null);
 
         await pool
           .query(
             `INSERT INTO settings (key, value, updated_at)
-             VALUES ('active_email_provider', 'smtp', now())
-             ON CONFLICT (key) DO UPDATE SET value = 'smtp', updated_at = now()`
+             VALUES ('active_email_provider', $1, now())
+             ON CONFLICT (key) DO UPDATE SET value = $1, updated_at = now()`,
+            [normalized]
           )
           .catch(() => null);
       }
@@ -712,10 +894,171 @@ export async function sendWithSmtp(options: SendEmailOptions): Promise<EmailSend
   }
 }
 
+export function formatBrevoError(status: number, body: any, senderEmail?: string): string {
+  const raw = String(body?.message || body?.code || body || `Brevo API error (${status})`).trim();
+  const lower = raw.toLowerCase();
+
+  if (status === 401 || status === 403 || lower.includes("key not found") || lower.includes("unauthorized")) {
+    return `Brevo authentication failed (${raw}). Make sure you are using a Brevo v3 API key (starts with "xkeysib-"), not an SMTP key ("xsmtpsib-").`;
+  }
+  if (lower.includes("sender") || lower.includes("not valid") || lower.includes("not verified")) {
+    return `Brevo sender rejected (${raw}). Verify "${senderEmail || "your sender email"}" in Brevo → Settings → Senders & IP, then try again.`;
+  }
+  return `Brevo API error (${status}): ${raw}`;
+}
+
+function escapeBasicHtml(text: string): string {
+  return String(text || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 /**
- * Dispatches email exclusively through the configured SMTP server.
+ * Verifies Brevo HTTPS API connectivity (port 443) via GET /v3/account.
+ */
+export async function verifyBrevoConnection(override?: Partial<{ apiKey: string; senderEmail: string; senderName: string }>): Promise<{
+  ok: boolean;
+  accountEmail: string;
+  companyName: string;
+  planType: string;
+  senderEmail: string;
+  senderName: string;
+  latencyMs: number;
+}> {
+  const saved = await getBrevoConfig();
+  const overrideKey = override?.apiKey !== undefined ? String(override.apiKey).trim() : "";
+  const apiKey =
+    overrideKey && !/^[•*]+/.test(overrideKey) && !overrideKey.includes("••••")
+      ? overrideKey
+      : saved.apiKey;
+  const senderEmail = (override?.senderEmail !== undefined ? String(override.senderEmail).trim() : "") || saved.senderEmail;
+  const senderName = (override?.senderName !== undefined ? String(override.senderName).trim() : "") || saved.senderName;
+
+  if (!apiKey) {
+    throw new Error(
+      "Brevo API key is not configured. Add BREVO_API_KEY in Render Environment or paste your xkeysib-... key in Admin → Email Settings."
+    );
+  }
+
+  const started = Date.now();
+  let res: Response;
+  try {
+    res = await fetch(BREVO_ACCOUNT_URL, {
+      method: "GET",
+      headers: {
+        accept: "application/json",
+        "api-key": apiKey,
+      },
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch (err: any) {
+    throw new Error(`Could not reach Brevo HTTPS API (api.brevo.com:443): ${err?.message || err}`);
+  }
+
+  const data: any = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(formatBrevoError(res.status, data, senderEmail));
+  }
+
+  return {
+    ok: true,
+    accountEmail: String(data?.email || ""),
+    companyName: String(data?.companyName || ""),
+    planType: String(data?.plan?.[0]?.type || "free"),
+    senderEmail,
+    senderName,
+    latencyMs: Date.now() - started,
+  };
+}
+
+/**
+ * Sends transactional email via Brevo HTTPS API (port 443).
+ * Works on Render Free Tier where outbound SMTP ports (25, 465, 587) are blocked.
+ */
+export async function sendWithBrevo(options: SendEmailOptions): Promise<EmailSendResult> {
+  const cfg = await getBrevoConfig();
+  if (!cfg.apiKey) {
+    throw new Error(
+      "Brevo API key is not configured. Add BREVO_API_KEY in Render Environment or save it in Admin → Email Settings."
+    );
+  }
+
+  const toRaw = Array.isArray(options.to) ? options.to : [options.to];
+  const toList = toRaw.map((t) => String(t || "").trim()).filter((t) => t && t.includes("@"));
+  if (toList.length === 0) {
+    throw new Error("At least one valid recipient email address is required.");
+  }
+
+  const fromEmail = String(options.fromEmail || cfg.senderEmail || SENDER_EMAIL).trim();
+  const fromName = String(options.fromName || cfg.senderName || SENDER_NAME).trim();
+  const bccList = normalizeBccList(options.bcc, toList);
+
+  const payload: Record<string, any> = {
+    sender: { name: fromName, email: fromEmail },
+    to: toList.map((email) => ({ email })),
+    subject: options.subject,
+    htmlContent: options.html || (options.text ? `<p>${escapeBasicHtml(options.text)}</p>` : "<p></p>"),
+  };
+  if (options.text) {
+    payload.textContent = options.text;
+  }
+  if (bccList.length > 0) {
+    payload.bcc = bccList.map((email) => ({ email }));
+  }
+  if (options.replyTo && String(options.replyTo).includes("@")) {
+    payload.replyTo = { email: String(options.replyTo).trim() };
+  }
+  if (options.headers && Object.keys(options.headers).length > 0) {
+    payload.headers = options.headers;
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(BREVO_API_URL, {
+      method: "POST",
+      headers: {
+        accept: "application/json",
+        "content-type": "application/json",
+        "api-key": cfg.apiKey,
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(20000),
+    });
+  } catch (err: any) {
+    throw new Error(`Could not reach Brevo HTTPS API (api.brevo.com:443): ${err?.message || err}`);
+  }
+
+  const data: any = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(formatBrevoError(res.status, data, fromEmail));
+  }
+
+  await recordSuccessfulSend();
+
+  return {
+    success: true,
+    provider: "brevo",
+    messageId: data?.messageId,
+    fallbackUsed: false,
+    data: {
+      id: data?.messageId,
+      from: fromEmail,
+      transport: "https-api",
+    },
+  };
+}
+
+/**
+ * Dispatches email via Brevo HTTPS API (port 443) when BREVO_API_KEY is
+ * configured; otherwise falls back to custom SMTP.
  */
 export async function sendEmail(options: SendEmailOptions): Promise<EmailSendResult> {
+  const brevo = await getBrevoConfig();
+  if (brevo.apiKey) {
+    return await sendWithBrevo(options);
+  }
   return await sendWithSmtp(options);
 }
 
@@ -748,12 +1091,15 @@ export async function resetEmailQuotaCounters(_targetProvider?: EmailProvider): 
 }
 
 export default {
+  sendWithBrevo,
   sendWithSmtp,
   sendEmail,
   getActiveEmailProvider,
   setActiveEmailProvider,
   getEmailFailoverState,
   resetEmailQuotaCounters,
+  getBrevoConfig,
+  verifyBrevoConnection,
   getSmtpConfig,
   verifySmtpConnection,
   SENDER_EMAIL,

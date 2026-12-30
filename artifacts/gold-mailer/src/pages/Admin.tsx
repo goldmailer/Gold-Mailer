@@ -1324,6 +1324,13 @@ export default function Admin() {
   const [emailTestTo, setEmailTestTo] = useState("partner@paygigs.online");
   const [emailTesting, setEmailTesting] = useState(false);
   const [emailSwitching, setEmailSwitching] = useState(false);
+  const [brevoSaving, setBrevoSaving] = useState(false);
+  const [brevoVerifying, setBrevoVerifying] = useState(false);
+  const [brevoForm, setBrevoForm] = useState({
+    apiKey: "",
+    senderEmail: "",
+    senderName: "PayGigs",
+  });
   const [smtpSaving, setSmtpSaving] = useState(false);
   const [smtpForm, setSmtpForm] = useState({
     host: "smtp.gmail.com",
@@ -1344,6 +1351,14 @@ export default function Admin() {
       });
       if (!res.ok) return null;
       const json = await res.json().catch(() => null);
+      if (json?.brevoConfig) {
+        setBrevoForm((prev) => ({
+          ...prev,
+          apiKey: "",
+          senderEmail: json.brevoConfig.senderEmail || prev.senderEmail || "",
+          senderName: json.brevoConfig.senderName || prev.senderName || "PayGigs",
+        }));
+      }
       if (json?.smtpConfig) {
         setSmtpForm((prev) => ({
           ...prev,
@@ -1360,6 +1375,65 @@ export default function Admin() {
     },
     enabled: tab === "email",
   });
+
+  const handleSaveBrevoConfig = async () => {
+    setBrevoSaving(true);
+    try {
+      const res = await fetch("/api/admin/email-settings", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({
+          activeProvider: "brevo",
+          brevoConfig: {
+            ...(brevoForm.apiKey.trim() ? { apiKey: brevoForm.apiKey.trim() } : {}),
+            senderEmail: brevoForm.senderEmail.trim(),
+            senderName: brevoForm.senderName.trim() || "PayGigs",
+          },
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setBrevoForm((p) => ({ ...p, apiKey: "" }));
+        toast({ title: "Brevo Settings Saved", description: "Emails will be sent via Brevo HTTPS API (port 443)." });
+        refetchEmailSettings();
+      } else {
+        toast({ title: "Error", description: data.error || "Failed to save Brevo settings", variant: "destructive" });
+      }
+    } catch (e: any) {
+      toast({ title: "Error", description: e.message, variant: "destructive" });
+    } finally {
+      setBrevoSaving(false);
+    }
+  };
+
+  const handleVerifyBrevo = async () => {
+    setBrevoVerifying(true);
+    try {
+      const res = await fetch("/api/admin/email-settings/verify-brevo", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({
+          brevoConfig: {
+            ...(brevoForm.apiKey.trim() ? { apiKey: brevoForm.apiKey.trim() } : {}),
+            senderEmail: brevoForm.senderEmail.trim() || undefined,
+            senderName: brevoForm.senderName.trim() || undefined,
+          },
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        toast({ title: "Brevo API Connected!", description: data.message });
+      } else {
+        toast({ title: "Brevo Verification Failed", description: data.error || "Could not verify Brevo API key", variant: "destructive" });
+      }
+    } catch (e: any) {
+      toast({ title: "Error", description: e.message, variant: "destructive" });
+    } finally {
+      setBrevoVerifying(false);
+    }
+  };
 
   const handleSaveSmtpConfig = async () => {
     setSmtpSaving(true);
@@ -1384,7 +1458,7 @@ export default function Admin() {
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setSmtpForm((p) => ({ ...p, pass: "" }));
-        toast({ title: "SMTP Settings Saved", description: "SMTP is configured and ready for sending emails." });
+        toast({ title: "SMTP Settings Saved", description: "SMTP fallback configuration saved." });
         refetchEmailSettings();
       } else {
         toast({ title: "Error", description: data.error || "Failed to save SMTP settings", variant: "destructive" });
@@ -1509,14 +1583,14 @@ export default function Admin() {
     }
   };
 
-  const handleSendEmailTest = async () => {
+  const handleSendEmailTest = async (provider?: "brevo" | "smtp") => {
     setEmailTesting(true);
     try {
       const res = await fetch("/api/admin/email-settings/test", {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ to: emailTestTo.trim(), provider: "smtp" }),
+        body: JSON.stringify({ to: emailTestTo.trim(), ...(provider ? { provider } : {}) }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.success) {
@@ -5486,13 +5560,13 @@ export default function Admin() {
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
                     <Mail size={20} className="text-primary" />
-                    <h2 className="text-xl font-black">SMTP Email Settings</h2>
+                    <h2 className="text-xl font-black">Email Settings</h2>
                     <span className="text-xs px-2.5 py-0.5 rounded-full bg-primary/15 text-primary border border-primary/30 font-bold">
-                      SMTP Only
+                      {emailSettings?.activeProvider === "brevo" ? "Brevo HTTPS API" : "Custom SMTP"}
                     </span>
                   </div>
                   <p className="text-xs text-muted-foreground mt-1">
-                    All verification codes, password resets, and notifications are sent exclusively via SMTP.
+                    Uses Brevo HTTPS API (port 443) when configured — works on Render Free Tier where SMTP ports are blocked.
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -5518,47 +5592,131 @@ export default function Admin() {
                 </div>
               </div>
 
-              {/* SMTP Status Banner */}
+              {/* Active Email Provider Status Banner */}
               {(() => {
-                const sentTodaySmtp = emailSettings?.sentToday?.smtp ?? 0;
-                const limitSmtp = emailSettings?.limits?.smtp ?? 500;
+                const sentToday = emailSettings?.sentToday?.smtp ?? 0;
+                const limitToday = emailSettings?.limits?.smtp ?? 500;
+                const brevoConfigured = Boolean(emailSettings?.brevoConfig?.configured);
                 const smtpConfigured = Boolean(emailSettings?.providers?.smtp?.configured);
+                const activeIsBrevo = emailSettings?.activeProvider === "brevo" && brevoConfigured;
+                const anyConfigured = brevoConfigured || smtpConfigured;
+                const sourceLabel =
+                  emailSettings?.brevoConfig?.source === "env"
+                    ? "Render Env"
+                    : emailSettings?.brevoConfig?.source === "database"
+                    ? "Saved in Admin"
+                    : "";
                 return (
                   <>
                     <div className="mt-6 p-5 rounded-2xl bg-background/80 border border-border flex flex-col md:flex-row md:items-center justify-between gap-4">
                       <div>
                         <span className="text-[11px] font-bold uppercase tracking-wider text-primary">
-                          {smtpConfigured ? "Active Email Provider" : "Setup Required"}
+                          {anyConfigured ? "Active Email Provider" : "Setup Required"}
                         </span>
                         <div className="flex items-center gap-3 mt-1 flex-wrap">
-                          <h3 className="text-2xl font-black">Custom SMTP</h3>
+                          <h3 className="text-2xl font-black">
+                            {activeIsBrevo ? "Brevo HTTPS API" : "Custom SMTP"}
+                          </h3>
                           <span className="px-3 py-0.5 rounded-full text-xs font-black bg-primary/15 text-primary border border-primary/30">
-                            {sentTodaySmtp} / {limitSmtp} today
+                            {sentToday} / {limitToday} today
                           </span>
                         </div>
                         <p className="text-xs text-muted-foreground mt-1">
-                          {smtpConfigured
-                            ? `Connected: ${emailSettings?.smtpConfig?.host}:${emailSettings?.smtpConfig?.port} (${emailSettings?.smtpConfig?.secure ? "SSL/TLS" : "STARTTLS"})`
-                            : "Configure your SMTP host, port, username, and password below to start sending emails."}
+                          {activeIsBrevo
+                            ? `Connected via HTTPS (port 443) · Sender: ${emailSettings?.brevoConfig?.senderEmail || "not set"}${sourceLabel ? ` (${sourceLabel})` : ""}`
+                            : smtpConfigured
+                            ? `Fallback SMTP: ${emailSettings?.smtpConfig?.host}:${emailSettings?.smtpConfig?.port} (${emailSettings?.smtpConfig?.secure ? "SSL/TLS" : "STARTTLS"})`
+                            : "Add your Brevo API key below (or set BREVO_API_KEY on Render) to send emails reliably."}
                         </p>
                       </div>
                       <Button
                         size="sm"
                         variant="outline"
-                        disabled={emailTesting || !smtpConfigured}
-                        onClick={() => handleSendEmailTest()}
+                        disabled={emailTesting || !anyConfigured}
+                        onClick={() => handleSendEmailTest(activeIsBrevo ? "brevo" : "smtp")}
                       >
-                        <Send size={13} className="mr-1.5" /> Test SMTP
+                        <Send size={13} className="mr-1.5" /> {activeIsBrevo ? "Test Brevo" : "Test SMTP"}
                       </Button>
+                    </div>
+
+                    {/* Brevo HTTPS API Section */}
+                    <div className="mt-6 pt-6 border-t border-border space-y-4">
+                      <div className="flex items-center justify-between flex-wrap gap-2">
+                        <div>
+                          <h4 className="font-bold text-sm">Brevo HTTPS API (Recommended for Render)</h4>
+                          <p className="text-xs text-muted-foreground">
+                            Paste your Brevo v3 API key (starts with xkeysib-) and a sender email verified in Brevo → Settings → Senders &amp; IP.
+                          </p>
+                        </div>
+                        {emailSettings?.brevoConfig?.keyConfigured && (
+                          <span className="text-[11px] font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-0.5 rounded-full">
+                            API Key Saved {emailSettings?.brevoConfig?.keyPreview ? `(${emailSettings.brevoConfig.keyPreview})` : ""}
+                          </span>
+                        )}
+                      </div>
+                      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-bold text-muted-foreground">Brevo API Key (v3)</label>
+                          <Input
+                            type="password"
+                            placeholder={
+                              emailSettings?.brevoConfig?.keyConfigured
+                                ? "•••••• (leave blank to keep)"
+                                : "xkeysib-..."
+                            }
+                            value={brevoForm.apiKey}
+                            onChange={(e) => setBrevoForm((p) => ({ ...p, apiKey: e.target.value }))}
+                            className="h-9 text-xs"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-bold text-muted-foreground">Verified Sender Email</label>
+                          <Input
+                            type="email"
+                            placeholder="you@gmail.com or noreply@paygigs.online"
+                            value={brevoForm.senderEmail}
+                            onChange={(e) => setBrevoForm((p) => ({ ...p, senderEmail: e.target.value }))}
+                            className="h-9 text-xs"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-bold text-muted-foreground">Sender Name</label>
+                          <Input
+                            placeholder="PayGigs"
+                            value={brevoForm.senderName}
+                            onChange={(e) => setBrevoForm((p) => ({ ...p, senderName: e.target.value }))}
+                            className="h-9 text-xs"
+                          />
+                        </div>
+                      </div>
+                      <div className="flex justify-end gap-2 flex-wrap">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={brevoVerifying || (!brevoForm.apiKey.trim() && !brevoConfigured)}
+                          onClick={handleVerifyBrevo}
+                          className="font-bold text-xs"
+                        >
+                          {brevoVerifying ? "Verifying..." : "Verify Brevo Key"}
+                        </Button>
+                        <Button
+                          size="sm"
+                          disabled={brevoSaving || (!brevoForm.apiKey.trim() && !brevoForm.senderEmail.trim())}
+                          onClick={handleSaveBrevoConfig}
+                          className="font-bold text-xs"
+                        >
+                          {brevoSaving ? "Saving Brevo..." : "Save Brevo Settings"}
+                        </Button>
+                      </div>
                     </div>
 
                     {/* SMTP Config Section */}
                     <div className="mt-6 pt-6 border-t border-border space-y-4">
                       <div className="flex items-center justify-between flex-wrap gap-2">
                         <div>
-                          <h4 className="font-bold text-sm">SMTP Credentials</h4>
+                          <h4 className="font-bold text-sm">SMTP Credentials (Optional Fallback)</h4>
                           <p className="text-xs text-muted-foreground">
-                            Use Gmail SMTP (smtp.gmail.com, port 587 + App Password) or your domain webmail SMTP.
+                            Only used if no Brevo API key is configured. Note: Render Free Tier blocks ports 25, 465, and 587.
                           </p>
                         </div>
                         {emailSettings?.smtpConfig?.passConfigured && (
@@ -5658,7 +5816,7 @@ export default function Admin() {
 
               {/* Test Dispatch Console */}
               <div className="mt-6 pt-6 border-t border-border">
-                <h4 className="font-bold text-sm mb-2">Send Live SMTP Test</h4>
+                <h4 className="font-bold text-sm mb-2">Send Live Test Email</h4>
                 <div className="flex flex-wrap gap-2 items-center">
                   <Input
                     placeholder="Recipient email address"
@@ -5672,7 +5830,7 @@ export default function Admin() {
                     onClick={() => handleSendEmailTest()}
                     className="font-bold gap-1 text-xs"
                   >
-                    <Send size={13} /> {emailTesting ? "Sending..." : "Send SMTP Test"}
+                    <Send size={13} /> {emailTesting ? "Sending..." : "Send Test Email"}
                   </Button>
                 </div>
               </div>
@@ -5687,7 +5845,7 @@ export default function Admin() {
                     <h3 className="text-lg font-black">Surveys, Tasks &amp; Jobs, and Daily World News Emails</h3>
                   </div>
                   <p className="text-xs text-muted-foreground mt-1">
-                    Dispatches automated and manual alerts to opted-in users via SMTP.
+                    Dispatches automated and manual alerts to opted-in users via your active email provider.
                   </p>
                 </div>
                 <Button variant="outline" size="sm" onClick={() => refetchNotifJobs()} className="text-xs gap-1.5">
