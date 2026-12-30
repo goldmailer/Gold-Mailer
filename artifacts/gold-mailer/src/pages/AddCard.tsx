@@ -394,7 +394,7 @@ export default function AddCard() {
                     {brandConfig.label}
                   </span>
                 )}
-                <span className="text-primary font-bold text-sm tracking-widest">TASK NEST</span>
+                <span className="text-primary font-bold text-sm tracking-widest">PAYGIGS</span>
               </div>
             </div>
             <div>

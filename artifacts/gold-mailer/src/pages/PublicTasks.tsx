@@ -11,21 +11,33 @@ export default function PublicTasks() {
   const { user } = useAuth();
   const [tasks, setTasks] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [platform, setPlatform] = useState("all");
   const [taskType, setTaskType] = useState("all");
 
+  const accountType = String(user?.accountType || "").toLowerCase();
+  const canPostTask = !user || accountType === "advertiser" || Boolean(user.isAdmin);
+  const postTaskHref = accountType === "advertiser" || user?.isAdmin ? "/post-task" : "/register?type=advertiser";
+
   const load = async () => {
     setLoading(true);
+    setLoadError(null);
     const params = new URLSearchParams();
     if (search.trim()) params.set("search", search.trim());
     if (platform && platform !== "all") params.set("platform", platform);
     if (taskType && taskType !== "all") params.set("taskType", taskType);
     try {
       const res = await fetch(`/api/tasks/public?${params.toString()}`);
-      const data = await res.json();
-      setTasks(data?.tasks || []);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setLoadError(data?.error || "Could not load tasks right now. Please try again.");
+        setTasks([]);
+      } else {
+        setTasks(Array.isArray(data?.tasks) ? data.tasks : []);
+      }
     } catch {
+      setLoadError("Could not load tasks right now. Please try again.");
       setTasks([]);
     } finally {
       setLoading(false);
@@ -47,9 +59,9 @@ export default function PublicTasks() {
               Follow, like, comment, share, subscribe, repost, download apps, and complete microjobs to earn Diamonds.
             </p>
           </div>
-          {(!user || user.accountType === "advertiser" || user.isAdmin) && (
+          {canPostTask && (
             <Link
-              href={user?.accountType === "advertiser" ? "/post-task" : "/register?type=advertiser"}
+              href={postTaskHref}
               className="inline-flex items-center justify-center rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 whitespace-nowrap"
             >
               Post a Task
@@ -100,6 +112,18 @@ export default function PublicTasks() {
         {loading ? (
           <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
             {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => <div key={i} className="pg-card h-28 animate-pulse bg-muted/60" />)}
+          </div>
+        ) : loadError ? (
+          <div className="pg-card p-10 text-center space-y-3">
+            <h2 className="text-base font-bold text-foreground">Unable to load tasks</h2>
+            <p className="text-xs text-muted-foreground">{loadError}</p>
+            <button
+              type="button"
+              onClick={load}
+              className="rounded-lg bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:opacity-90"
+            >
+              Retry
+            </button>
           </div>
         ) : tasks.length === 0 ? (
           <div className="pg-card p-10 text-center">

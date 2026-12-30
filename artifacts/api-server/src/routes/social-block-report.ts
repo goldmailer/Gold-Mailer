@@ -168,13 +168,19 @@ router.post("/api/user/block", requireAuth, async (req, res) => {
       [blockerId, targetUserId]
     );
 
-    // 2. Remove follow relationships in both directions (auto-unfollow)
+    // 2. Remove follow and connection relationships in both directions
     await pool.query(
       `DELETE FROM follows 
        WHERE (follower_id = $1 AND following_id = $2) 
           OR (follower_id = $2 AND following_id = $1)`,
       [blockerId, targetUserId]
     );
+    await pool.query(
+      `DELETE FROM user_connections
+       WHERE (requester_id = $1 AND recipient_id = $2)
+          OR (requester_id = $2 AND recipient_id = $1)`,
+      [blockerId, targetUserId]
+    ).catch(() => {});
 
     res.json({
       success: true,
@@ -497,32 +503,36 @@ router.get("/api/user/:userId/social-profile", async (req, res) => {
     // Followers & Following counts (legacy) + Connections count
     const followersCountRes = await pool.query(`SELECT COUNT(*) AS count FROM follows WHERE following_id = $1`, [targetId]);
     const followingCountRes = await pool.query(`SELECT COUNT(*) AS count FROM follows WHERE follower_id = $1`, [targetId]);
-    const connectionsCountRes = await pool.query(
-      `SELECT COUNT(*) AS count FROM user_connections
-       WHERE status = 'accepted' AND (requester_id = $1 OR recipient_id = $1)`,
-      [targetId]
-    );
-
+    let connectionsCount = 0;
     let connectionStatus: "none" | "pending_sent" | "pending_received" | "connected" = "none";
     let connectionRequestId: number | null = null;
-    if (currentUserId && currentUserId !== targetId) {
-      const connRes = await pool.query(
-        `SELECT id, requester_id, recipient_id, status
-         FROM user_connections
-         WHERE (requester_id = $1 AND recipient_id = $2)
-            OR (requester_id = $2 AND recipient_id = $1)
-         ORDER BY updated_at DESC LIMIT 1`,
-        [currentUserId, targetId]
+    try {
+      const connectionsCountRes = await pool.query(
+        `SELECT COUNT(*) AS count FROM user_connections
+         WHERE status = 'accepted' AND (requester_id = $1 OR recipient_id = $1)`,
+        [targetId]
       );
-      const row = connRes.rows[0];
-      if (row) {
-        connectionRequestId = Number(row.id);
-        if (row.status === "accepted") connectionStatus = "connected";
-        else if (row.status === "pending") {
-          connectionStatus = Number(row.requester_id) === currentUserId ? "pending_sent" : "pending_received";
+      connectionsCount = Number(connectionsCountRes.rows[0]?.count || 0);
+
+      if (currentUserId && currentUserId !== targetId) {
+        const connRes = await pool.query(
+          `SELECT id, requester_id, recipient_id, status
+           FROM user_connections
+           WHERE (requester_id = $1 AND recipient_id = $2)
+              OR (requester_id = $2 AND recipient_id = $1)
+           ORDER BY updated_at DESC LIMIT 1`,
+          [currentUserId, targetId]
+        );
+        const row = connRes.rows[0];
+        if (row) {
+          connectionRequestId = Number(row.id);
+          if (row.status === "accepted") connectionStatus = "connected";
+          else if (row.status === "pending") {
+            connectionStatus = Number(row.requester_id) === currentUserId ? "pending_sent" : "pending_received";
+          }
         }
       }
-    }
+    } catch {}
 
     // Completed count & freelancer info & rating (best-effort)
     let completedCount = 0;
@@ -587,7 +597,7 @@ router.get("/api/user/:userId/social-profile", async (req, res) => {
       freelancerTitle,
       followersCount: Number(followersCountRes.rows[0]?.count || 0),
       followingCount: Number(followingCountRes.rows[0]?.count || 0),
-      connectionsCount: Number(connectionsCountRes.rows[0]?.count || 0),
+      connectionsCount,
       connectionStatus,
       connectionRequestId,
       completedCount,

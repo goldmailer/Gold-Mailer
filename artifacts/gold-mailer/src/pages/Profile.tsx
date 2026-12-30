@@ -231,7 +231,7 @@ interface ProfileUser {
 }
 
 export default function Profile() {
-  const { user, refreshUser } = useAuth();
+  const { user, loading: authLoading, refreshUser } = useAuth();
   const { toast } = useToast();
 
   // Route matches for /profile/:userId or /u/:username
@@ -304,7 +304,10 @@ export default function Profile() {
     setUserUnavailable(false);
     try {
       const target = requestedParam || (user ? String(user.id) : "");
-      if (!target) return;
+      if (!target) {
+        if (!authLoading) setUserUnavailable(true);
+        return;
+      }
 
       const res = await fetch(`/api/user/${encodeURIComponent(target)}/social-profile`, {
         credentials: "include",
@@ -334,8 +337,9 @@ export default function Profile() {
       setEditAvatar(data.avatarUrl || "");
       setEditBanner(data.bannerUrl || "");
 
-      // If user profile is loaded, fetch their tasks & microjobs
+      // Fetch posts and the viewed user's social verifications (own vs public)
       fetchUserPosts(data.id);
+      fetchVerifications(data.id, Boolean(data.isOwner));
     } catch {
       setUserUnavailable(true);
     } finally {
@@ -366,31 +370,46 @@ export default function Profile() {
     }
   };
 
-  // Fetch user's social verifications from backend
-  const fetchVerifications = async () => {
+  // Fetch the viewed user's social verifications (own full list vs public verified list)
+  const fetchVerifications = async (targetUserId?: number, isOwnerView?: boolean) => {
+    const resolvedOwner = isOwnerView ?? Boolean(profileUser?.isOwner);
+    const resolvedUserId = targetUserId ?? profileUser?.id;
+    setLoadingAccounts(true);
     try {
-      const res = await fetch("/api/user/social-verifications", { credentials: "include" });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.verifications) {
-          setLinkedAccounts(data.verifications);
-          const newInputs: Record<string, string> = {};
-          data.verifications.forEach((v: any) => {
-            newInputs[v.platform] = v.username;
-          });
-          setInputs((prev) => ({ ...newInputs, ...prev }));
+      if (resolvedOwner || (!resolvedUserId && !requestedParam)) {
+        const res = await fetch("/api/user/social-verifications", { credentials: "include" });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.verifications) {
+            setLinkedAccounts(data.verifications);
+            const newInputs: Record<string, string> = {};
+            data.verifications.forEach((v: any) => {
+              newInputs[v.platform] = v.username;
+            });
+            setInputs((prev) => ({ ...newInputs, ...prev }));
+          }
+        }
+      } else if (resolvedUserId) {
+        const res = await fetch(`/api/user/social-verifications/public/${resolvedUserId}`, { credentials: "include" });
+        if (res.ok) {
+          const data = await res.json();
+          setLinkedAccounts(Array.isArray(data.accounts) ? data.accounts : []);
+        } else {
+          setLinkedAccounts([]);
         }
       }
     } catch {
+      if (!resolvedOwner) setLinkedAccounts([]);
     } finally {
       setLoadingAccounts(false);
     }
   };
 
   useEffect(() => {
+    if (!requestedParam && authLoading) return;
+    setLinkedAccounts([]);
     fetchProfile();
-    fetchVerifications();
-  }, [requestedParam, user?.id]);
+  }, [requestedParam, user?.id, authLoading]);
 
   const handleImageFileSelect = (file: File | undefined, target: "avatar" | "banner") => {
     if (!file) return;
@@ -1016,11 +1035,13 @@ export default function Profile() {
                     <h3 className="text-lg font-black text-foreground flex items-center gap-2">
                       <Briefcase size={18} className="text-cyan-400" /> Microjobs by {profileUser.name}
                     </h3>
-                    <Link href="/post-microjob">
-                      <Button size="sm" className="bg-cyan-400 text-black font-extrabold rounded-xl">
-                        <Plus size={14} className="mr-1" /> Post Microjob
-                      </Button>
-                    </Link>
+                    {profileUser.isOwner && (user?.accountType === "advertiser" || user?.isAdmin) && (
+                      <Link href="/post-microjob">
+                        <Button size="sm" className="bg-cyan-400 text-black font-extrabold rounded-xl">
+                          <Plus size={14} className="mr-1" /> Post Microjob
+                        </Button>
+                      </Link>
+                    )}
                   </div>
 
                   {loadingPosts ? (

@@ -9,19 +9,31 @@ export default function Jobs() {
   const { user } = useAuth();
   const [jobs, setJobs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("all");
 
+  const accountType = String(user?.accountType || "").toLowerCase();
+  const canPostJob = !user || accountType === "advertiser" || Boolean(user.isAdmin);
+  const postJobHref = accountType === "advertiser" || user?.isAdmin ? "/post-job" : "/register?type=advertiser";
+
   const load = async () => {
     setLoading(true);
+    setLoadError(null);
     const params = new URLSearchParams({ status: "open" });
     if (search.trim()) params.set("search", search.trim());
     if (category && category !== "all") params.set("category", category);
     try {
       const res = await fetch(`/api/jobs?${params.toString()}`);
-      const data = await res.json();
-      setJobs(data?.jobs || []);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setLoadError(data?.error || "Could not load freelance jobs right now. Please try again.");
+        setJobs([]);
+      } else {
+        setJobs(Array.isArray(data?.jobs) ? data.jobs : []);
+      }
     } catch {
+      setLoadError("Could not load freelance jobs right now. Please try again.");
       setJobs([]);
     } finally {
       setLoading(false);
@@ -43,9 +55,9 @@ export default function Jobs() {
               Browse open jobs and get paid in your currency.
             </p>
           </div>
-          {(!user || user.accountType === "advertiser" || user.isAdmin) && (
+          {canPostJob && (
             <Link
-              href={user?.accountType === "advertiser" || user?.isAdmin ? "/post-job" : "/register?type=advertiser"}
+              href={postJobHref}
               className="inline-flex items-center justify-center rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 whitespace-nowrap"
             >
               Post a Job
@@ -84,6 +96,18 @@ export default function Jobs() {
         {loading ? (
           <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
             {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => <div key={i} className="pg-card h-32 animate-pulse bg-muted/60" />)}
+          </div>
+        ) : loadError ? (
+          <div className="pg-card p-10 text-center space-y-3">
+            <h2 className="text-base font-bold text-foreground">Unable to load jobs</h2>
+            <p className="text-xs text-muted-foreground">{loadError}</p>
+            <button
+              type="button"
+              onClick={load}
+              className="rounded-lg bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:opacity-90"
+            >
+              Retry
+            </button>
           </div>
         ) : jobs.length === 0 ? (
           <div className="pg-card p-10 text-center">

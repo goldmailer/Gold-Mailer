@@ -89,165 +89,188 @@ const slugify = (input: string): string => {
     .slice(0, 48) || "freelancer";
 };
 
-export async function ensurePayGigsSchema() {
-  try {
-    await pool.query(`
-      ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "account_type" text NOT NULL DEFAULT 'earner';
-      ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "preferred_currency" text;
-      ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "skills" text;
-      ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "interests" text;
-      ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "hire_goals" text;
-      ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "company_name" text;
-      ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "budget_range" text;
-      ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "hire_categories" text;
-      ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "freelancer_balance" numeric(15,2) NOT NULL DEFAULT 0;
-      ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "theme_preference" text NOT NULL DEFAULT 'system';
-      ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "onboarding_step" integer NOT NULL DEFAULT 0;
+let paygigsSchemaPromise: Promise<void> | null = null;
 
-      ALTER TABLE "marketplace_tasks" ADD COLUMN IF NOT EXISTS "platform" text;
-      ALTER TABLE "marketplace_tasks" ADD COLUMN IF NOT EXISTS "action_type" text;
-      ALTER TABLE "marketplace_tasks" ADD COLUMN IF NOT EXISTS "diamond_reward" integer;
-      ALTER TABLE "marketplace_submissions" ADD COLUMN IF NOT EXISTS "rejection_reason" text;
-      ALTER TABLE "marketplace_submissions" ADD COLUMN IF NOT EXISTS "diamond_reward" integer;
+export async function ensurePayGigsSchema(): Promise<void> {
+  if (paygigsSchemaPromise) return paygigsSchemaPromise;
 
-      CREATE TABLE IF NOT EXISTS "uploaded_images" (
-        "id" text PRIMARY KEY,
-        "user_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
-        "mime_type" text NOT NULL,
-        "data_base64" text NOT NULL,
-        "created_at" timestamptz NOT NULL DEFAULT now()
+  const statements: string[] = [
+    `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "account_type" text NOT NULL DEFAULT 'earner'`,
+    `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "preferred_currency" text`,
+    `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "skills" text`,
+    `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "interests" text`,
+    `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "hire_goals" text`,
+    `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "company_name" text`,
+    `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "budget_range" text`,
+    `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "hire_categories" text`,
+    `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "freelancer_balance" numeric(15,2) NOT NULL DEFAULT 0`,
+    `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "theme_preference" text NOT NULL DEFAULT 'system'`,
+    `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "onboarding_step" integer NOT NULL DEFAULT 0`,
+
+    `ALTER TABLE "marketplace_tasks" ADD COLUMN IF NOT EXISTS "platform" text`,
+    `ALTER TABLE "marketplace_tasks" ADD COLUMN IF NOT EXISTS "action_type" text`,
+    `ALTER TABLE "marketplace_tasks" ADD COLUMN IF NOT EXISTS "diamond_reward" integer`,
+    `ALTER TABLE "marketplace_tasks" ADD COLUMN IF NOT EXISTS "social_platform" text`,
+    `ALTER TABLE "marketplace_tasks" ADD COLUMN IF NOT EXISTS "target_link" text`,
+    `ALTER TABLE "marketplace_tasks" ADD COLUMN IF NOT EXISTS "task_url" text`,
+    `ALTER TABLE "marketplace_tasks" ADD COLUMN IF NOT EXISTS "approval_type" text NOT NULL DEFAULT 'auto'`,
+    `ALTER TABLE "marketplace_submissions" ADD COLUMN IF NOT EXISTS "rejection_reason" text`,
+    `ALTER TABLE "marketplace_submissions" ADD COLUMN IF NOT EXISTS "diamond_reward" integer`,
+
+    `CREATE TABLE IF NOT EXISTS "uploaded_images" (
+      "id" text PRIMARY KEY,
+      "user_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+      "mime_type" text NOT NULL,
+      "data_base64" text NOT NULL,
+      "created_at" timestamptz NOT NULL DEFAULT now()
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS "freelancer_profiles" (
+      "id" serial PRIMARY KEY,
+      "user_id" integer NOT NULL UNIQUE REFERENCES "users"("id") ON DELETE CASCADE,
+      "slug" text NOT NULL UNIQUE,
+      "display_name" text,
+      "title" text NOT NULL,
+      "bio" text NOT NULL DEFAULT '',
+      "category" text NOT NULL DEFAULT 'General',
+      "skills" jsonb NOT NULL DEFAULT '[]'::jsonb,
+      "hourly_rate" numeric(15,2) NOT NULL DEFAULT 0,
+      "starting_price" numeric(15,2) NOT NULL DEFAULT 0,
+      "currency" text NOT NULL DEFAULT 'USD',
+      "country" text NOT NULL DEFAULT 'US',
+      "languages" jsonb NOT NULL DEFAULT '[]'::jsonb,
+      "availability" text NOT NULL DEFAULT 'available',
+      "experience" text,
+      "education" text,
+      "portfolio" jsonb NOT NULL DEFAULT '[]'::jsonb,
+      "social_links" jsonb NOT NULL DEFAULT '{}'::jsonb,
+      "photo_url" text,
+      "is_active" boolean NOT NULL DEFAULT true,
+      "created_at" timestamp NOT NULL DEFAULT now(),
+      "updated_at" timestamp NOT NULL DEFAULT now()
+    )`,
+    `CREATE INDEX IF NOT EXISTS "IDX_freelancer_profiles_category" ON "freelancer_profiles" ("category")`,
+    `CREATE INDEX IF NOT EXISTS "IDX_freelancer_profiles_country" ON "freelancer_profiles" ("country")`,
+
+    `CREATE TABLE IF NOT EXISTS "freelance_jobs" (
+      "id" serial PRIMARY KEY,
+      "client_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+      "title" text NOT NULL,
+      "category" text NOT NULL DEFAULT 'General',
+      "description" text NOT NULL,
+      "skills" jsonb NOT NULL DEFAULT '[]'::jsonb,
+      "budget" numeric(15,2) NOT NULL,
+      "currency" text NOT NULL DEFAULT 'USD',
+      "deadline" text,
+      "attachments" jsonb NOT NULL DEFAULT '[]'::jsonb,
+      "status" text NOT NULL DEFAULT 'open',
+      "created_at" timestamp NOT NULL DEFAULT now(),
+      "updated_at" timestamp NOT NULL DEFAULT now()
+    )`,
+    `CREATE INDEX IF NOT EXISTS "IDX_freelance_jobs_status" ON "freelance_jobs" ("status")`,
+    `CREATE INDEX IF NOT EXISTS "IDX_freelance_jobs_client" ON "freelance_jobs" ("client_id")`,
+
+    `CREATE TABLE IF NOT EXISTS "freelance_contracts" (
+      "id" serial PRIMARY KEY,
+      "job_id" integer REFERENCES "freelance_jobs"("id") ON DELETE SET NULL,
+      "client_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+      "freelancer_user_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+      "freelancer_profile_id" integer REFERENCES "freelancer_profiles"("id") ON DELETE SET NULL,
+      "title" text NOT NULL,
+      "description" text NOT NULL,
+      "budget" numeric(15,2) NOT NULL,
+      "currency" text NOT NULL DEFAULT 'USD',
+      "deadline" text,
+      "attachments" jsonb NOT NULL DEFAULT '[]'::jsonb,
+      "status" text NOT NULL DEFAULT 'pending',
+      "delivery_note" text,
+      "revision_note" text,
+      "dispute_reason" text,
+      "created_at" timestamp NOT NULL DEFAULT now(),
+      "updated_at" timestamp NOT NULL DEFAULT now()
+    )`,
+    `CREATE INDEX IF NOT EXISTS "IDX_contracts_client" ON "freelance_contracts" ("client_id")`,
+    `CREATE INDEX IF NOT EXISTS "IDX_contracts_freelancer" ON "freelance_contracts" ("freelancer_user_id")`,
+
+    `CREATE TABLE IF NOT EXISTS "freelance_messages" (
+      "id" serial PRIMARY KEY,
+      "contract_id" integer REFERENCES "freelance_contracts"("id") ON DELETE SET NULL,
+      "client_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+      "freelancer_user_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+      "sender_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+      "body" text NOT NULL,
+      "attachment_url" text,
+      "is_read" boolean NOT NULL DEFAULT false,
+      "created_at" timestamp NOT NULL DEFAULT now()
+    )`,
+    `CREATE INDEX IF NOT EXISTS "IDX_freelance_messages_pair" ON "freelance_messages" ("client_id", "freelancer_user_id")`,
+
+    `CREATE TABLE IF NOT EXISTS "reviews" (
+      "id" serial PRIMARY KEY,
+      "reviewer_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+      "reviewee_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+      "context_type" text NOT NULL,
+      "context_id" integer NOT NULL,
+      "rating" integer NOT NULL CHECK ("rating" >= 1 AND "rating" <= 5),
+      "comment" text NOT NULL DEFAULT '',
+      "created_at" timestamp NOT NULL DEFAULT now(),
+      CONSTRAINT "UQ_reviews_reviewer_context" UNIQUE ("reviewer_id", "context_type", "context_id")
+    )`,
+    `CREATE INDEX IF NOT EXISTS "IDX_reviews_reviewee" ON "reviews" ("reviewee_id")`,
+
+    `CREATE TABLE IF NOT EXISTS "diamond_transactions" (
+      "id" serial PRIMARY KEY,
+      "user_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+      "type" text NOT NULL,
+      "diamonds" integer NOT NULL,
+      "currency" text NOT NULL DEFAULT 'USD',
+      "local_amount" numeric(15,2) NOT NULL DEFAULT 0,
+      "usd_value" numeric(15,4) NOT NULL DEFAULT 0,
+      "status" text NOT NULL DEFAULT 'pending',
+      "reference" text,
+      "payout_details" text,
+      "notes" text,
+      "created_at" timestamp NOT NULL DEFAULT now()
+    )`,
+    `CREATE INDEX IF NOT EXISTS "IDX_diamond_tx_user" ON "diamond_transactions" ("user_id")`,
+
+    `CREATE TABLE IF NOT EXISTS "support_tickets" (
+      "id" serial PRIMARY KEY,
+      "user_id" integer REFERENCES "users"("id") ON DELETE SET NULL,
+      "name" text NOT NULL,
+      "email" text NOT NULL,
+      "subject" text NOT NULL,
+      "category" text NOT NULL DEFAULT 'general',
+      "message" text NOT NULL,
+      "status" text NOT NULL DEFAULT 'open',
+      "admin_reply" text,
+      "created_at" timestamp NOT NULL DEFAULT now(),
+      "updated_at" timestamp NOT NULL DEFAULT now()
+    )`,
+  ];
+
+  paygigsSchemaPromise = (async () => {
+    for (const stmt of statements) {
+      try {
+        await pool.query(stmt);
+      } catch (err: any) {
+        console.error("[PayGigs Schema Stmt Warning]:", err?.message || err);
+      }
+    }
+    try {
+      await pool.query(
+        `INSERT INTO "settings" ("key", "value")
+         VALUES ('public_stats_toggles', $1)
+         ON CONFLICT ("key") DO NOTHING`,
+        [JSON.stringify(DEFAULT_STATS_TOGGLES)]
       );
+    } catch (err: any) {
+      console.error("[PayGigs Settings Seed Warning]:", err?.message || err);
+    }
+    console.log("[PayGigs Schema]: Verified all tables and columns.");
+  })();
 
-      CREATE TABLE IF NOT EXISTS "freelancer_profiles" (
-        "id" serial PRIMARY KEY,
-        "user_id" integer NOT NULL UNIQUE REFERENCES "users"("id") ON DELETE CASCADE,
-        "slug" text NOT NULL UNIQUE,
-        "display_name" text,
-        "title" text NOT NULL,
-        "bio" text NOT NULL DEFAULT '',
-        "category" text NOT NULL DEFAULT 'General',
-        "skills" jsonb NOT NULL DEFAULT '[]'::jsonb,
-        "hourly_rate" numeric(15,2) NOT NULL DEFAULT 0,
-        "starting_price" numeric(15,2) NOT NULL DEFAULT 0,
-        "currency" text NOT NULL DEFAULT 'USD',
-        "country" text NOT NULL DEFAULT 'US',
-        "languages" jsonb NOT NULL DEFAULT '[]'::jsonb,
-        "availability" text NOT NULL DEFAULT 'available',
-        "experience" text,
-        "education" text,
-        "portfolio" jsonb NOT NULL DEFAULT '[]'::jsonb,
-        "social_links" jsonb NOT NULL DEFAULT '{}'::jsonb,
-        "photo_url" text,
-        "is_active" boolean NOT NULL DEFAULT true,
-        "created_at" timestamp NOT NULL DEFAULT now(),
-        "updated_at" timestamp NOT NULL DEFAULT now()
-      );
-      CREATE INDEX IF NOT EXISTS "IDX_freelancer_profiles_category" ON "freelancer_profiles" ("category");
-      CREATE INDEX IF NOT EXISTS "IDX_freelancer_profiles_country" ON "freelancer_profiles" ("country");
-
-      CREATE TABLE IF NOT EXISTS "freelance_jobs" (
-        "id" serial PRIMARY KEY,
-        "client_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
-        "title" text NOT NULL,
-        "category" text NOT NULL DEFAULT 'General',
-        "description" text NOT NULL,
-        "skills" jsonb NOT NULL DEFAULT '[]'::jsonb,
-        "budget" numeric(15,2) NOT NULL,
-        "currency" text NOT NULL DEFAULT 'USD',
-        "deadline" text,
-        "attachments" jsonb NOT NULL DEFAULT '[]'::jsonb,
-        "status" text NOT NULL DEFAULT 'open',
-        "created_at" timestamp NOT NULL DEFAULT now(),
-        "updated_at" timestamp NOT NULL DEFAULT now()
-      );
-      CREATE INDEX IF NOT EXISTS "IDX_freelance_jobs_status" ON "freelance_jobs" ("status");
-      CREATE INDEX IF NOT EXISTS "IDX_freelance_jobs_client" ON "freelance_jobs" ("client_id");
-
-      CREATE TABLE IF NOT EXISTS "freelance_contracts" (
-        "id" serial PRIMARY KEY,
-        "job_id" integer REFERENCES "freelance_jobs"("id") ON DELETE SET NULL,
-        "client_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
-        "freelancer_user_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
-        "freelancer_profile_id" integer REFERENCES "freelancer_profiles"("id") ON DELETE SET NULL,
-        "title" text NOT NULL,
-        "description" text NOT NULL,
-        "budget" numeric(15,2) NOT NULL,
-        "currency" text NOT NULL DEFAULT 'USD',
-        "deadline" text,
-        "attachments" jsonb NOT NULL DEFAULT '[]'::jsonb,
-        "status" text NOT NULL DEFAULT 'pending',
-        "delivery_note" text,
-        "revision_note" text,
-        "dispute_reason" text,
-        "created_at" timestamp NOT NULL DEFAULT now(),
-        "updated_at" timestamp NOT NULL DEFAULT now()
-      );
-      CREATE INDEX IF NOT EXISTS "IDX_contracts_client" ON "freelance_contracts" ("client_id");
-      CREATE INDEX IF NOT EXISTS "IDX_contracts_freelancer" ON "freelance_contracts" ("freelancer_user_id");
-
-      CREATE TABLE IF NOT EXISTS "freelance_messages" (
-        "id" serial PRIMARY KEY,
-        "contract_id" integer REFERENCES "freelance_contracts"("id") ON DELETE SET NULL,
-        "client_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
-        "freelancer_user_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
-        "sender_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
-        "body" text NOT NULL,
-        "attachment_url" text,
-        "is_read" boolean NOT NULL DEFAULT false,
-        "created_at" timestamp NOT NULL DEFAULT now()
-      );
-      CREATE INDEX IF NOT EXISTS "IDX_freelance_messages_pair" ON "freelance_messages" ("client_id", "freelancer_user_id");
-
-      CREATE TABLE IF NOT EXISTS "reviews" (
-        "id" serial PRIMARY KEY,
-        "reviewer_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
-        "reviewee_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
-        "context_type" text NOT NULL,
-        "context_id" integer NOT NULL,
-        "rating" integer NOT NULL CHECK ("rating" >= 1 AND "rating" <= 5),
-        "comment" text NOT NULL DEFAULT '',
-        "created_at" timestamp NOT NULL DEFAULT now(),
-        CONSTRAINT "UQ_reviews_reviewer_context" UNIQUE ("reviewer_id", "context_type", "context_id")
-      );
-      CREATE INDEX IF NOT EXISTS "IDX_reviews_reviewee" ON "reviews" ("reviewee_id");
-
-      CREATE TABLE IF NOT EXISTS "diamond_transactions" (
-        "id" serial PRIMARY KEY,
-        "user_id" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
-        "type" text NOT NULL,
-        "diamonds" integer NOT NULL,
-        "currency" text NOT NULL DEFAULT 'USD',
-        "local_amount" numeric(15,2) NOT NULL DEFAULT 0,
-        "usd_value" numeric(15,4) NOT NULL DEFAULT 0,
-        "status" text NOT NULL DEFAULT 'pending',
-        "reference" text,
-        "payout_details" text,
-        "notes" text,
-        "created_at" timestamp NOT NULL DEFAULT now()
-      );
-      CREATE INDEX IF NOT EXISTS "IDX_diamond_tx_user" ON "diamond_transactions" ("user_id");
-
-      CREATE TABLE IF NOT EXISTS "support_tickets" (
-        "id" serial PRIMARY KEY,
-        "user_id" integer REFERENCES "users"("id") ON DELETE SET NULL,
-        "name" text NOT NULL,
-        "email" text NOT NULL,
-        "subject" text NOT NULL,
-        "category" text NOT NULL DEFAULT 'general',
-        "message" text NOT NULL,
-        "status" text NOT NULL DEFAULT 'open',
-        "admin_reply" text,
-        "created_at" timestamp NOT NULL DEFAULT now(),
-        "updated_at" timestamp NOT NULL DEFAULT now()
-      );
-
-      INSERT INTO "settings" ("key", "value")
-      VALUES ('public_stats_toggles', $1)
-      ON CONFLICT ("key") DO NOTHING;
-    `, [JSON.stringify(DEFAULT_STATS_TOGGLES)]);
-  } catch (err: any) {
-    console.error("[PayGigs Schema Init Error]:", err?.message || err);
-  }
+  return paygigsSchemaPromise;
 }
 
 ensurePayGigsSchema().catch(() => {});
@@ -417,6 +440,7 @@ router.put("/admin/stats-toggles", requireAdmin, async (req, res) => {
 // ============================================================================
 router.get("/freelancers", async (req, res) => {
   try {
+    await ensurePayGigsSchema();
     const search = String(req.query.search || "").trim().toLowerCase();
     const category = String(req.query.category || "").trim();
     const skill = String(req.query.skill || "").trim().toLowerCase();
@@ -520,6 +544,7 @@ router.get("/freelancers", async (req, res) => {
 // Own freelancer profile
 router.get("/freelancers/me/profile", requireAuth, async (req, res) => {
   try {
+    await ensurePayGigsSchema();
     const userId = req.session.userId!;
     const r = await pool.query(
       `SELECT fp.*, u.first_name, u.last_name, u.username, u.avatar_url
@@ -540,6 +565,7 @@ router.get("/freelancers/me/profile", requireAuth, async (req, res) => {
 
 async function upsertFreelancerProfile(req: any, res: any) {
   try {
+    await ensurePayGigsSchema();
     const userId = req.session.userId!;
     const b = req.body || {};
 
@@ -675,6 +701,7 @@ router.put("/freelancers/profile", requireAuth, upsertFreelancerProfile);
 // Public freelancer profile
 router.get("/freelancers/:idOrSlug", async (req, res) => {
   try {
+    await ensurePayGigsSchema();
     const raw = String(req.params.idOrSlug || "").trim();
     const isNum = /^\d+$/.test(raw);
     const r = await pool.query(
@@ -764,6 +791,7 @@ router.get("/freelancers/:idOrSlug", async (req, res) => {
 // ============================================================================
 router.get("/jobs", async (req, res) => {
   try {
+    await ensurePayGigsSchema();
     const search = String(req.query.search || "").trim().toLowerCase();
     const category = String(req.query.category || "").trim();
     const status = String(req.query.status || "open").trim();
@@ -829,6 +857,7 @@ router.get("/jobs", async (req, res) => {
 
 router.get("/jobs/:id", async (req, res) => {
   try {
+    await ensurePayGigsSchema();
     const id = Number(req.params.id);
     if (!id || Number.isNaN(id)) {
       res.status(400).json({ error: "Invalid job ID" });
@@ -886,6 +915,7 @@ const ALLOWED_IMAGE_MIMES = new Set(["image/png", "image/jpeg", "image/jpg", "im
 
 router.post("/uploads/image", requireAuth, async (req, res) => {
   try {
+    await ensurePayGigsSchema();
     const userId = req.session.userId!;
     const dataUrl = String(req.body?.dataUrl || "").trim();
     const match = dataUrl.match(/^data:(image\/(?:png|jpeg|jpg|webp|gif));base64,([A-Za-z0-9+/=]+)$/i);
@@ -918,6 +948,7 @@ router.post("/uploads/image", requireAuth, async (req, res) => {
 
 router.get("/uploads/:id", async (req, res) => {
   try {
+    await ensurePayGigsSchema();
     const id = String(req.params.id || "").trim();
     if (!/^[a-f0-9]{16,64}$/i.test(id)) {
       res.status(400).json({ error: "Invalid image id" });
@@ -940,6 +971,7 @@ router.get("/uploads/:id", async (req, res) => {
 
 router.post("/jobs", requireAdvertiser, async (req, res) => {
   try {
+    await ensurePayGigsSchema();
     const userId = req.session.userId!;
     const b = req.body || {};
     const title = String(b.title || "").trim().slice(0, 160);
@@ -1813,11 +1845,15 @@ router.post("/wallet/diamonds/withdraw", requireEarner, async (req, res) => {
 // ============================================================================
 router.get("/tasks/public", async (req, res) => {
   try {
+    await ensurePayGigsSchema();
     const search = String(req.query.search || "").trim().toLowerCase();
     const platform = String(req.query.platform || "").trim().toLowerCase();
     const taskType = String(req.query.taskType || "").trim().toLowerCase();
     const params: any[] = [];
-    const where: string[] = ["mt.status IN ('approved', 'active')", "COALESCE(mt.workers_completed, 0) < mt.workers_needed"];
+    const where: string[] = [
+      "LOWER(COALESCE(mt.status, '')) IN ('approved', 'active', 'open')",
+      "COALESCE(mt.workers_completed, 0) < COALESCE(mt.workers_needed, 999999)",
+    ];
 
     if (search) {
       params.push(`%${search}%`);
@@ -1843,7 +1879,7 @@ router.get("/tasks/public", async (req, res) => {
               mt.approval_type AS "approvalType", mt.created_at AS "createdAt",
               u.first_name, u.last_name, u.username, u.avatar_url
        FROM marketplace_tasks mt
-       JOIN users u ON u.id = mt.creator_id
+       LEFT JOIN users u ON u.id = mt.creator_id
        WHERE ${where.join(" AND ")}
        ORDER BY mt.created_at DESC
        LIMIT 60`,
@@ -1872,12 +1908,14 @@ router.get("/tasks/public", async (req, res) => {
       })),
     });
   } catch (err: any) {
+    console.error("[GET /tasks/public Error]:", err?.message || err);
     res.status(500).json({ error: "Failed to load tasks" });
   }
 });
 
 router.get("/tasks/public/:id", async (req, res) => {
   try {
+    await ensurePayGigsSchema();
     const id = Number(req.params.id);
     if (!id) {
       res.status(400).json({ error: "Invalid task ID" });

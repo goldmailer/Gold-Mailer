@@ -67,14 +67,15 @@ export default function MarketplaceHome() {
     (item) => statsData?.toggles?.[item.key] && typeof statsData?.stats?.[item.key] === "number"
   );
 
-  const canPostJobOrTask = !user || user.accountType === "advertiser" || user.isAdmin;
-  const canPostProject = user?.accountType === "hirer";
+  const acct = String(user?.accountType || "").toLowerCase();
+  const canPostJobOrTask = !user || acct === "advertiser" || Boolean(user.isAdmin);
+  const canPostProject = acct === "hirer";
   const postJobHref =
-    user?.accountType === "advertiser" || user?.isAdmin
+    acct === "advertiser" || user?.isAdmin
       ? "/post-job"
       : "/register?type=advertiser&next=/post-job";
   const postTaskHref =
-    user?.accountType === "advertiser" || user?.isAdmin
+    acct === "advertiser" || user?.isAdmin
       ? "/post-task"
       : "/register?type=advertiser&next=/post-task";
   const startEarningHref = user ? getDashboardPath(user.accountType) : "/register?type=earner";

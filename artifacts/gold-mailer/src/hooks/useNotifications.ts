@@ -330,8 +330,8 @@ export function useNotificationPoller() {
   const poll = useCallback(async () => {
     if (!user) return;
     try {
-      // 1. Poll KYC status via /api/me
-      const meRes = await fetch("/api/me", { credentials: "include" });
+      // 1. Poll KYC status via /api/auth/me
+      const meRes = await fetch("/api/auth/me", { credentials: "include" });
       if (!meRes.ok) return;
       const me = await meRes.json();
       const currentSeen = { ...prevState.current };
@@ -469,7 +469,7 @@ export function useNotificationPoller() {
       (async () => {
         try {
           const [meRes, txRes, inboxRes] = await Promise.all([
-            fetch("/api/me", { credentials: "include" }),
+            fetch("/api/auth/me", { credentials: "include" }),
             fetch("/api/transactions?limit=20", { credentials: "include" }),
             fetch("/api/inbox/messages", { credentials: "include" }),
           ]);

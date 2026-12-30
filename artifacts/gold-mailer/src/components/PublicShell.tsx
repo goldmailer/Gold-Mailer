@@ -20,7 +20,7 @@ export function PublicHeader() {
   const dashboardHref = getDashboardPath(user?.accountType);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border pg-glass">
+    <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
         <Link href="/" className="shrink-0" aria-label="PayGigs Home">
           <PayGigsLogo size="md" />
@@ -115,6 +115,9 @@ export function PublicHeader() {
 }
 
 export function PublicFooter() {
+  const { user } = useAuth();
+  const acct = String(user?.accountType || "").toLowerCase();
+  const showPostLink = !user || acct === "advertiser" || Boolean(user.isAdmin);
   return (
     <footer className="mt-16 border-t border-border bg-card/60">
       <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
@@ -138,7 +141,13 @@ export function PublicFooter() {
               <li><Link href="/freelancers" className="hover:text-primary">Hire Freelancers</Link></li>
               <li><Link href="/jobs" className="hover:text-primary">Freelance Jobs</Link></li>
               <li><Link href="/tasks" className="hover:text-primary">Social Media Tasks</Link></li>
-              <li><Link href="/register?type=advertiser" className="hover:text-primary">Post a Job or Task</Link></li>
+              {showPostLink && (
+                <li>
+                  <Link href={user ? "/post-task" : "/register?type=advertiser"} className="hover:text-primary">
+                    Post a Job or Task
+                  </Link>
+                </li>
+              )}
             </ul>
           </div>
 
