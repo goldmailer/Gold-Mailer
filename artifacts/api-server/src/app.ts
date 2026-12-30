@@ -6,6 +6,11 @@ export function roundMoney(val: any): number {
 (globalThis as any).roundMoney = roundMoney;
 
 import webhooksRouter from "./routes/webhooks";
+import healthRouter from "./routes/health";
+import postbacksRouter from "./routes/postbacks";
+import socialBlockReportRouter from "./routes/social-block-report";
+import socialVerificationRouter from "./routes/social-verification";
+import authRouter from "./routes/auth";
 import express, { type Express, type Request, type Response, type NextFunction } from "express";
 import cors from "cors";
 import pinoHttp from "pino-http";
@@ -790,7 +795,18 @@ app.use(sessionMiddleware as any);
 
 app.use(webhooksRouter);
 app.use("/api", router);
-app.use(router);
+// Only mount non-SPA root routes directly. Never mount the full API router at root,
+// otherwise GET /freelancers/:slug, /jobs/:id, /tasks, etc. return raw JSON instead of the React SPA.
+app.use(healthRouter);
+app.use(postbacksRouter);
+app.use(socialBlockReportRouter);
+app.use(socialVerificationRouter);
+app.use((req, res, next) => {
+  if (req.path === "/auth/goldmailer/callback") {
+    return authRouter(req, res, next);
+  }
+  return next();
+});
 
 // Monetag ads standalone scripts (if needed) at /monetag-ads - never intercept /admin
 const monetagDir = path.resolve(process.cwd(), "monetag-ads");

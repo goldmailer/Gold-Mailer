@@ -21,6 +21,8 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { formatCurrency, pgFetch } from "@/lib/paygigs-api";
 import { useToast } from "@/hooks/use-toast";
 import { FreelancerMarketplaceHub } from "@/components/FreelancerMarketplaceHub";
+import { ConnectionsPanel } from "@/components/ConnectionsPanel";
+import { safeExternalUrl } from "@/lib/paygigs-api";
 
 type FreelancerTab =
   | "dashboard"
@@ -50,6 +52,7 @@ export default function FreelancerDashboard() {
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const [profile, setProfile] = useState<any>(null);
+  const [connStats, setConnStats] = useState<{ connectionsCount: number; pendingRequestsCount: number }>({ connectionsCount: 0, pendingRequestsCount: 0 });
   const [orders, setOrders] = useState<any[]>([]);
   const [reviewsData, setReviewsData] = useState<{ averageRating: number; totalReviews: number; reviews: any[] }>({
     averageRating: 0,
@@ -77,6 +80,12 @@ export default function FreelancerDashboard() {
         pgFetch("/api/messages/threads").catch(() => ({ threads: [] })),
       ]);
       setProfile(fpRes?.profile || null);
+      if (fpRes?.profile) {
+        setConnStats({
+          connectionsCount: Number(fpRes.profile.connectionsCount || 0),
+          pendingRequestsCount: Number(fpRes.profile.pendingRequestsCount || 0),
+        });
+      }
       const allContracts = ctRes?.contracts || [];
       setOrders(allContracts.filter((c: any) => c.role === "freelancer"));
       setThreads(thRes?.threads || []);
@@ -406,48 +415,155 @@ export default function FreelancerDashboard() {
               )}
 
               {tab === "profile" && (
-                <div className="pg-card p-5 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <h2 className="text-base font-bold">{profile?.displayName || "Freelancer Profile"}</h2>
-                      <p className="text-xs text-muted-foreground">{profile?.title || "Not configured yet"}</p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {publicProfileHref && (
+                <div className="space-y-4">
+                  <div className="pg-card p-5 space-y-5">
+                    {/* Profile Header */}
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                      <div className="flex items-start gap-3.5 min-w-0">
+                        {(profile?.photoUrl || user?.avatarUrl) ? (
+                          <img
+                            src={profile?.photoUrl || user?.avatarUrl}
+                            alt={profile?.name || user?.firstName || "Profile"}
+                            className="h-16 w-16 rounded-full object-cover border border-border shrink-0"
+                          />
+                        ) : (
+                          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-secondary text-xl font-extrabold text-primary">
+                            {(profile?.name || user?.firstName || user?.username || "F").charAt(0).toUpperCase()}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <h2 className="text-lg font-extrabold text-foreground truncate">
+                            {profile?.name || [user?.firstName, user?.lastName].filter(Boolean).join(" ") || "Freelancer Profile"}
+                          </h2>
+                          <p className="text-xs sm:text-sm font-semibold text-primary truncate">
+                            {profile?.title || "Not configured yet"}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-muted-foreground">
+                            @{profile?.username || user?.username || "member"}
+                            {profile?.country ? ` · ${profile.country}` : ""}
+                            {profile?.availability ? ` · ${String(profile.availability).replace(/_/g, " ")}` : ""}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {publicProfileHref && (
+                          <a
+                            href={publicProfileHref}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-semibold hover:bg-muted"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" /> Public Page
+                          </a>
+                        )}
                         <a
-                          href={publicProfileHref}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 text-xs font-semibold hover:bg-muted"
+                          href="/freelancer/setup"
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-1.5 text-xs font-bold text-primary-foreground hover:opacity-90"
                         >
-                          <ExternalLink className="h-3.5 w-3.5" /> Public Page
+                          Edit Profile
                         </a>
+                      </div>
+                    </div>
+
+                    {/* Live Stats Row */}
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-4 border-t border-border text-center">
+                      <div className="rounded-xl bg-muted/40 p-2.5">
+                        <div className="text-base font-extrabold text-foreground tabular-nums">{connStats.connectionsCount}</div>
+                        <div className="text-[10px] font-semibold uppercase text-muted-foreground">Connections</div>
+                      </div>
+                      <div className="rounded-xl bg-muted/40 p-2.5">
+                        <div className="text-base font-extrabold text-primary tabular-nums">{connStats.pendingRequestsCount}</div>
+                        <div className="text-[10px] font-semibold uppercase text-muted-foreground">Requests</div>
+                      </div>
+                      <div className="rounded-xl bg-muted/40 p-2.5">
+                        <div className="text-base font-extrabold text-foreground tabular-nums">{Number(profile?.followersCount || 0)}</div>
+                        <div className="text-[10px] font-semibold uppercase text-muted-foreground">Followers</div>
+                      </div>
+                      <div className="rounded-xl bg-muted/40 p-2.5">
+                        <div className="text-base font-extrabold text-foreground tabular-nums">{Number(profile?.followingCount || 0)}</div>
+                        <div className="text-[10px] font-semibold uppercase text-muted-foreground">Following</div>
+                      </div>
+                      <div className="rounded-xl bg-muted/40 p-2.5 col-span-2 sm:col-span-1">
+                        <div className="text-base font-extrabold text-foreground tabular-nums">{Number(profile?.completedJobs || completedOrders.length)}</div>
+                        <div className="text-[10px] font-semibold uppercase text-muted-foreground">Completed</div>
+                      </div>
+                    </div>
+
+                    {/* Bio & Core Info */}
+                    <div className="space-y-3 pt-3 border-t border-border">
+                      <div>
+                        <div className="text-[11px] font-bold uppercase text-muted-foreground mb-1">About</div>
+                        <p className="text-sm text-foreground whitespace-pre-line">{profile?.bio || "No bio added yet."}</p>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs pt-2 border-t border-border">
+                        <div>
+                          <span className="text-muted-foreground block">Category</span>
+                          <span className="font-semibold">{profile?.category || "—"}</span>
+                        </div>
+                        <div>
+                          <span className="text-muted-foreground block">Availability</span>
+                          <span className="font-semibold capitalize">{String(profile?.availability || "available").replace(/_/g, " ")}</span>
+                        </div>
+                        <div>
+                          <span className="text-muted-foreground block">Starting Price</span>
+                          <span className="font-semibold tabular-nums">
+                            {formatCurrency(Number(profile?.startingPrice || 0), profile?.currency || currency)}
+                          </span>
+                        </div>
+                      </div>
+
+                      {Array.isArray(profile?.skills) && profile.skills.length > 0 && (
+                        <div className="pt-2 border-t border-border">
+                          <span className="text-muted-foreground text-xs block mb-1.5">Skills</span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {profile.skills.map((sk: string, idx: number) => (
+                              <span key={idx} className="rounded-lg bg-primary/10 px-2.5 py-1 text-[11px] font-bold text-primary">
+                                {sk}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
                       )}
-                      <a
-                        href="/freelancer/setup"
-                        className="inline-flex items-center gap-1 rounded-lg bg-primary px-3.5 py-1.5 text-xs font-bold text-primary-foreground hover:opacity-90"
-                      >
-                        Edit Profile
-                      </a>
+
+                      {Array.isArray(profile?.languages) && profile.languages.length > 0 && (
+                        <div className="pt-2 border-t border-border text-xs">
+                          <span className="text-muted-foreground block">Languages</span>
+                          <span className="font-semibold">{profile.languages.join(", ")}</span>
+                        </div>
+                      )}
+
+                      {profile?.experience && (
+                        <div className="pt-2 border-t border-border text-xs">
+                          <span className="text-muted-foreground block mb-0.5">Experience &amp; Tools</span>
+                          <p className="text-foreground whitespace-pre-line">{profile.experience}</p>
+                        </div>
+                      )}
+
+                      {profile?.socialLinks && Object.values(profile.socialLinks).some(Boolean) && (
+                        <div className="pt-2 border-t border-border">
+                          <span className="text-muted-foreground text-xs block mb-1.5">Social Links</span>
+                          <div className="flex flex-wrap gap-2">
+                            {Object.entries(profile.socialLinks).map(([key, url]) => {
+                              const safe = safeExternalUrl(url as string);
+                              if (!safe) return null;
+                              return (
+                                <a
+                                  key={key}
+                                  href={safe}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1 text-xs font-semibold capitalize text-primary hover:bg-muted"
+                                >
+                                  {key} <ExternalLink className="h-3 w-3" />
+                                </a>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
-                  <p className="text-sm text-foreground whitespace-pre-line">{profile?.bio || "No bio added yet."}</p>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs pt-2 border-t border-border">
-                    <div>
-                      <span className="text-muted-foreground block">Category</span>
-                      <span className="font-semibold">{profile?.category || "—"}</span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground block">Availability</span>
-                      <span className="font-semibold capitalize">{profile?.availability || "available"}</span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground block">Starting Price</span>
-                      <span className="font-semibold tabular-nums">
-                        {formatCurrency(Number(profile?.startingPrice || 0), profile?.currency || currency)}
-                      </span>
-                    </div>
-                  </div>
+
+                  {/* Interactive Connections & Requests Panel */}
+                  <ConnectionsPanel onStatsChange={(stats) => setConnStats(stats)} />
                 </div>
               )}
 

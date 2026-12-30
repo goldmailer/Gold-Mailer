@@ -7,18 +7,24 @@ import {
   MapPin,
   MessageSquare,
   Star,
+  Check,
+  Clock,
   UserCheck,
+  UserMinus,
   UserPlus,
+  Users,
   X,
 } from "lucide-react";
 import { PublicShell } from "@/components/PublicShell";
 import { useAuth } from "@/contexts/AuthContext";
 import { COMMON_CURRENCIES, formatCurrency, pgFetch, safeExternalUrl } from "@/lib/paygigs-api";
+import { useToast } from "@/hooks/use-toast";
 
 export default function FreelancerProfile() {
   const [, params] = useRoute("/freelancers/:id");
   const [, setLocation] = useLocation();
   const { user } = useAuth();
+  const { toast } = useToast();
   const idOrSlug = params?.id || "";
 
   const [freelancer, setFreelancer] = useState<any>(null);
@@ -26,6 +32,11 @@ export default function FreelancerProfile() {
   const [loading, setLoading] = useState(true);
   const [isFollowing, setIsFollowing] = useState(false);
   const [followersCount, setFollowersCount] = useState(0);
+  const [connectionsCount, setConnectionsCount] = useState(0);
+  const [connectionStatus, setConnectionStatus] = useState<"none" | "connected" | "pending_sent" | "pending_received">("none");
+  const [connectionRequestId, setConnectionRequestId] = useState<number | null>(null);
+  const [connections, setConnections] = useState<any[]>([]);
+  const [connBusy, setConnBusy] = useState(false);
   const [hireOpen, setHireOpen] = useState(false);
   const [hireTitle, setHireTitle] = useState("");
   const [hireDesc, setHireDesc] = useState("");
@@ -45,6 +56,10 @@ export default function FreelancerProfile() {
         setReviews(data.reviews || []);
         setIsFollowing(Boolean(data.freelancer?.isFollowing));
         setFollowersCount(Number(data.freelancer?.followersCount || 0));
+        setConnectionsCount(Number(data.freelancer?.connectionsCount || 0));
+        setConnectionStatus(data.freelancer?.connectionStatus || "none");
+        setConnectionRequestId(data.freelancer?.connectionRequestId || null);
+        setConnections(Array.isArray(data.connections) ? data.connections : []);
         setHireCurrency(data.freelancer?.currency || "USD");
       })
       .catch(() => setFreelancer(null))
@@ -66,6 +81,54 @@ export default function FreelancerProfile() {
       setIsFollowing(!isFollowing);
       setFollowersCount((c) => Math.max(0, c + (isFollowing ? -1 : 1)));
     } catch {}
+  };
+
+  const reloadProfile = async () => {
+    try {
+      const data = await pgFetch(`/api/freelancers/${encodeURIComponent(idOrSlug)}`);
+      setFreelancer(data.freelancer);
+      setConnectionsCount(Number(data.freelancer?.connectionsCount || 0));
+      setConnectionStatus(data.freelancer?.connectionStatus || "none");
+      setConnectionRequestId(data.freelancer?.connectionRequestId || null);
+      setConnections(Array.isArray(data.connections) ? data.connections : []);
+    } catch {}
+  };
+
+  const handleConnectionAction = async (action: "request" | "accept" | "decline" | "remove") => {
+    if (!user) {
+      setLocation("/login");
+      return;
+    }
+    if (!freelancer) return;
+    setConnBusy(true);
+    try {
+      if (action === "request") {
+        const res = await pgFetch("/api/connections/request", {
+          method: "POST",
+          body: JSON.stringify({ targetUserId: freelancer.userId }),
+        });
+        toast({
+          title: res?.status === "connected" ? "Connected!" : "Connection request sent",
+          description: res?.status === "connected"
+            ? `You are now connected with ${freelancer.name}.`
+            : `Request sent to ${freelancer.name}.`,
+        });
+      } else if (action === "accept" && connectionRequestId) {
+        await pgFetch(`/api/connections/${connectionRequestId}/accept`, { method: "POST" });
+        toast({ title: "Connection accepted" });
+      } else if (action === "decline" && connectionRequestId) {
+        await pgFetch(`/api/connections/${connectionRequestId}/decline`, { method: "POST" });
+        toast({ title: "Request declined" });
+      } else if (action === "remove") {
+        await pgFetch(`/api/connections/${freelancer.userId}`, { method: "DELETE" });
+        toast({ title: connectionStatus === "connected" ? "Connection removed" : "Request canceled" });
+      }
+      await reloadProfile();
+    } catch (err: any) {
+      toast({ title: "Action failed", description: err.message, variant: "destructive" });
+    } finally {
+      setConnBusy(false);
+    }
   };
 
   const submitHireOffer = async (e: React.FormEvent) => {
@@ -165,6 +228,10 @@ export default function FreelancerProfile() {
                   <Link href={`/profile/${freelancer.userId}/following`} className="hover:text-primary">
                     <strong className="text-foreground tabular-nums">{freelancer.followingCount}</strong> following
                   </Link>
+                  <Link href={`/profile/${freelancer.userId}/followers`} className="hover:text-primary inline-flex items-center gap-1">
+                    <Users className="h-3.5 w-3.5 text-primary" />
+                    <strong className="text-foreground tabular-nums">{connectionsCount}</strong> connections
+                  </Link>
                 </div>
               </div>
             </div>
@@ -215,6 +282,55 @@ export default function FreelancerProfile() {
                   <span className="text-[11px] font-medium text-muted-foreground rounded-lg border border-border bg-muted/40 px-3 py-1.5">
                     Only Freelancer Hiring accounts can hire or message freelancers
                   </span>
+                )}
+                {connectionStatus === "connected" ? (
+                  <button
+                    type="button"
+                    disabled={connBusy}
+                    onClick={() => handleConnectionAction("remove")}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/15 disabled:opacity-50"
+                    title="Click to remove connection"
+                  >
+                    <UserCheck className="h-3.5 w-3.5" /> Connected
+                  </button>
+                ) : connectionStatus === "pending_sent" ? (
+                  <button
+                    type="button"
+                    disabled={connBusy}
+                    onClick={() => handleConnectionAction("remove")}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-muted/50 px-4 py-2 text-xs font-bold text-muted-foreground hover:text-destructive hover:border-destructive/40 disabled:opacity-50"
+                    title="Click to cancel request"
+                  >
+                    <Clock className="h-3.5 w-3.5" /> Request Sent
+                  </button>
+                ) : connectionStatus === "pending_received" ? (
+                  <>
+                    <button
+                      type="button"
+                      disabled={connBusy}
+                      onClick={() => handleConnectionAction("accept")}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 disabled:opacity-50"
+                    >
+                      <Check className="h-3.5 w-3.5" /> Accept Request
+                    </button>
+                    <button
+                      type="button"
+                      disabled={connBusy}
+                      onClick={() => handleConnectionAction("decline")}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-2 text-xs font-bold text-muted-foreground hover:bg-muted disabled:opacity-50"
+                    >
+                      <UserMinus className="h-3.5 w-3.5" /> Decline
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={connBusy}
+                    onClick={() => handleConnectionAction("request")}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-primary/40 bg-primary/10 px-4 py-2 text-xs font-bold text-primary hover:bg-primary/15 disabled:opacity-50"
+                  >
+                    <UserPlus className="h-3.5 w-3.5" /> Add Connection
+                  </button>
                 )}
                 <button
                   type="button"
@@ -324,6 +440,68 @@ export default function FreelancerProfile() {
                 <p className="text-xs text-muted-foreground whitespace-pre-line">{freelancer.education}</p>
               </div>
             )}
+            {freelancer.socialLinks && Object.values(freelancer.socialLinks).some(Boolean) && (
+              <div className="pg-card p-4 space-y-2">
+                <h2 className="text-sm font-bold text-foreground">Links</h2>
+                <div className="flex flex-wrap gap-2">
+                  {Object.entries(freelancer.socialLinks).map(([key, url]) => {
+                    const safe = safeExternalUrl(url as string);
+                    if (!safe) return null;
+                    return (
+                      <a
+                        key={key}
+                        href={safe}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1 text-xs font-semibold capitalize text-primary hover:bg-muted"
+                      >
+                        {key} <ExternalLink className="h-3 w-3" />
+                      </a>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            <div className="pg-card p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-bold text-foreground flex items-center gap-1.5">
+                  <Users className="h-4 w-4 text-primary" />
+                  Connections ({connectionsCount})
+                </h2>
+                <Link href={`/profile/${freelancer.userId}/followers`} className="text-[11px] font-bold text-primary hover:underline">
+                  View all
+                </Link>
+              </div>
+              {connections.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  No connections yet. {isOwn ? "Add people from your Freelancer Profile dashboard." : "Be the first to send a connection request!"}
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {connections.slice(0, 6).map((c) => (
+                    <Link
+                      key={c.id}
+                      href={c.freelancerSlug ? `/freelancers/${c.freelancerSlug}` : `/profile/${c.id}`}
+                      className="flex items-center gap-2.5 rounded-lg p-1.5 hover:bg-muted/60 transition-colors"
+                    >
+                      {c.avatarUrl ? (
+                        <img src={c.avatarUrl} alt={c.name} className="h-8 w-8 rounded-full object-cover border border-border shrink-0" />
+                      ) : (
+                        <div className="h-8 w-8 rounded-full bg-secondary text-primary text-xs font-extrabold flex items-center justify-center shrink-0">
+                          {(c.name || "M").charAt(0).toUpperCase()}
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-foreground truncate">{c.name}</div>
+                        <div className="text-[10px] text-muted-foreground truncate">
+                          {c.freelancerTitle || `@${c.username}`}
+                        </div>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
           </aside>
         </div>
       </div>

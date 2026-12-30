@@ -731,6 +731,7 @@ async function getDisplayName(userId: number): Promise<string> {
 
 // GET /api/connections — Accepted connections for current user (or ?userId=)
 router.get("/api/connections", requireAuth, async (req, res) => {
+  await ensureSocialTables().catch(() => {});
   const currentUserId = req.session.userId!;
   const targetUserId = Number(req.query.userId || currentUserId);
   try {
@@ -766,6 +767,7 @@ router.get("/api/connections", requireAuth, async (req, res) => {
 
 // GET /api/connections/requests — Incoming and outgoing pending requests
 router.get("/api/connections/requests", requireAuth, async (req, res) => {
+  await ensureSocialTables().catch(() => {});
   const currentUserId = req.session.userId!;
   try {
     const incomingRes = await pool.query(
@@ -812,6 +814,7 @@ router.get("/api/connections/requests", requireAuth, async (req, res) => {
 
 // POST /api/connections/request — Send connection request
 router.post("/api/connections/request", requireAuth, async (req, res) => {
+  await ensureSocialTables().catch(() => {});
   const requesterId = req.session.userId!;
   const targetUserId = Number(req.body?.targetUserId);
   if (!targetUserId || targetUserId === requesterId) {
@@ -894,6 +897,7 @@ router.post("/api/connections/request", requireAuth, async (req, res) => {
 
 // POST /api/connections/:id/accept — Accept incoming connection request
 router.post("/api/connections/:id/accept", requireAuth, async (req, res) => {
+  await ensureSocialTables().catch(() => {});
   const userId = req.session.userId!;
   const requestId = Number(req.params.id);
   try {
@@ -922,6 +926,7 @@ router.post("/api/connections/:id/accept", requireAuth, async (req, res) => {
 
 // POST /api/connections/:id/decline — Decline incoming connection request
 router.post("/api/connections/:id/decline", requireAuth, async (req, res) => {
+  await ensureSocialTables().catch(() => {});
   const userId = req.session.userId!;
   const requestId = Number(req.params.id);
   try {
@@ -943,6 +948,7 @@ router.post("/api/connections/:id/decline", requireAuth, async (req, res) => {
 
 // DELETE /api/connections/:targetUserId — Remove connection or cancel pending request
 router.delete("/api/connections/:targetUserId", requireAuth, async (req, res) => {
+  await ensureSocialTables().catch(() => {});
   const userId = req.session.userId!;
   const targetUserId = Number(req.params.targetUserId);
   if (!targetUserId) {

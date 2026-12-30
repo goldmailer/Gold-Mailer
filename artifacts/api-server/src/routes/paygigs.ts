@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { ensureSocialTables } from "./social-block-report";
 import { randomUUID } from "node:crypto";
 import { pool } from "@workspace/db";
 import {
@@ -546,10 +547,32 @@ router.get("/freelancers/me/profile", requireAuth, async (req, res) => {
   try {
     await ensurePayGigsSchema();
     const userId = req.session.userId!;
+    await ensureSocialTables().catch(() => {});
     const r = await pool.query(
-      `SELECT fp.*, u.first_name, u.last_name, u.username, u.avatar_url
+      `SELECT fp.*, u.first_name, u.last_name, u.username, u.avatar_url,
+              COALESCE(rev.avg_rating, 0) AS avg_rating,
+              COALESCE(rev.review_count, 0)::int AS review_count,
+              COALESCE(cnt.completed_jobs, 0)::int AS completed_jobs,
+              COALESCE(fol.followers_count, 0)::int AS followers_count,
+              COALESCE(fing.following_count, 0)::int AS following_count
        FROM freelancer_profiles fp
        JOIN users u ON u.id = fp.user_id
+       LEFT JOIN (
+         SELECT reviewee_id, AVG(rating)::numeric(4,2) AS avg_rating, COUNT(*)::int AS review_count
+         FROM reviews GROUP BY reviewee_id
+       ) rev ON rev.reviewee_id = fp.user_id
+       LEFT JOIN (
+         SELECT freelancer_user_id, COUNT(*)::int AS completed_jobs
+         FROM freelance_contracts WHERE status = 'completed' GROUP BY freelancer_user_id
+       ) cnt ON cnt.freelancer_user_id = fp.user_id
+       LEFT JOIN (
+         SELECT following_id, COUNT(*)::int AS followers_count
+         FROM follows GROUP BY following_id
+       ) fol ON fol.following_id = fp.user_id
+       LEFT JOIN (
+         SELECT follower_id, COUNT(*)::int AS following_count
+         FROM follows GROUP BY follower_id
+       ) fing ON fing.follower_id = fp.user_id
        WHERE fp.user_id = $1 LIMIT 1`,
       [userId]
     );
@@ -557,7 +580,21 @@ router.get("/freelancers/me/profile", requireAuth, async (req, res) => {
       res.json({ profile: null });
       return;
     }
-    res.json({ profile: mapFreelancerRow(r.rows[0]) });
+    let connectionsCount = 0;
+    let pendingRequestsCount = 0;
+    try {
+      const cc = await pool.query(
+        `SELECT COUNT(*)::int AS cnt FROM user_connections WHERE status = 'accepted' AND (requester_id = $1 OR recipient_id = $1)`,
+        [userId]
+      );
+      connectionsCount = Number(cc.rows[0]?.cnt || 0);
+      const pc = await pool.query(
+        `SELECT COUNT(*)::int AS cnt FROM user_connections WHERE status = 'pending' AND recipient_id = $1`,
+        [userId]
+      );
+      pendingRequestsCount = Number(pc.rows[0]?.cnt || 0);
+    } catch {}
+    res.json({ profile: { ...mapFreelancerRow(r.rows[0]), connectionsCount, pendingRequestsCount } });
   } catch (err: any) {
     res.status(500).json({ error: "Failed to load freelancer profile" });
   }
@@ -743,15 +780,64 @@ router.get("/freelancers/:idOrSlug", async (req, res) => {
     }
     const profile = mapFreelancerRow(r.rows[0]);
 
+    await ensureSocialTables().catch(() => {});
     const viewerId = extractUserIdFromReq(req);
     let isFollowing = false;
+    let connectionStatus: "none" | "connected" | "pending_sent" | "pending_received" = "none";
+    let connectionRequestId: number | null = null;
+    let connectionsCount = 0;
+    let connections: any[] = [];
     if (viewerId && viewerId !== profile.userId) {
       const fRes = await pool.query(
         `SELECT id FROM follows WHERE follower_id = $1 AND following_id = $2 LIMIT 1`,
         [viewerId, profile.userId]
       );
       isFollowing = fRes.rows.length > 0;
+      try {
+        const cRel = await pool.query(
+          `SELECT id, requester_id, recipient_id, status FROM user_connections
+           WHERE (requester_id = $1 AND recipient_id = $2) OR (requester_id = $2 AND recipient_id = $1)
+           LIMIT 1`,
+          [viewerId, profile.userId]
+        );
+        if (cRel.rows[0]) {
+          const row = cRel.rows[0];
+          connectionRequestId = Number(row.id);
+          if (row.status === "accepted") {
+            connectionStatus = "connected";
+          } else if (row.status === "pending") {
+            connectionStatus = Number(row.requester_id) === viewerId ? "pending_sent" : "pending_received";
+          }
+        }
+      } catch {}
     }
+    try {
+      const cc = await pool.query(
+        `SELECT COUNT(*)::int AS cnt FROM user_connections
+         WHERE status = 'accepted' AND (requester_id = $1 OR recipient_id = $1)`,
+        [profile.userId]
+      );
+      connectionsCount = Number(cc.rows[0]?.cnt || 0);
+      const cl = await pool.query(
+        `SELECT u.id, u.first_name, u.last_name, u.username, u.avatar_url AS "avatarUrl",
+                fp.slug AS "freelancerSlug", fp.title AS "freelancerTitle"
+         FROM user_connections c
+         JOIN users u ON u.id = CASE WHEN c.requester_id = $1 THEN c.recipient_id ELSE c.requester_id END
+         LEFT JOIN freelancer_profiles fp ON fp.user_id = u.id AND fp.is_active = true
+         WHERE c.status = 'accepted' AND (c.requester_id = $1 OR c.recipient_id = $1)
+         ORDER BY c.updated_at DESC
+         LIMIT 12`,
+        [profile.userId]
+      );
+      connections = cl.rows.map((row: any) => ({
+        id: Number(row.id),
+        name: [row.first_name, row.last_name].filter(Boolean).join(" ").trim() || row.username || "Member",
+        username: row.username || `user_${row.id}`,
+        avatarUrl: SAFE_URL(row.avatarUrl),
+        freelancerSlug: row.freelancerSlug || null,
+        freelancerTitle: row.freelancerTitle || null,
+      }));
+    } catch {}
 
     const reviewsRes = await pool.query(
       `SELECT r.id, r.rating, r.comment, r.context_type AS "contextType", r.created_at AS "createdAt",
@@ -766,7 +852,8 @@ router.get("/freelancers/:idOrSlug", async (req, res) => {
     );
 
     res.json({
-      freelancer: { ...profile, isFollowing },
+      freelancer: { ...profile, isFollowing, connectionsCount, connectionStatus, connectionRequestId },
+      connections,
       reviews: reviewsRes.rows.map((rv: any) => ({
         id: Number(rv.id),
         rating: Number(rv.rating),
