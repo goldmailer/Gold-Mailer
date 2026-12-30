@@ -237,7 +237,7 @@ export async function requireMessagingAccess(req: Request, res: Response, next: 
     const hasFp = Boolean(row.has_fp);
     const isAdmin = Boolean(row.is_admin);
     // Strict policy: messaging is ONLY between Freelancers and Freelancer Hiring accounts (never pure Advertiser accounts)
-    if (!isAdmin && accountType !== "hirer" && !hasFp) {
+    if (!isAdmin && accountType !== "hirer" && accountType !== "freelancer" && !hasFp) {
       res.status(403).json({
         error: "Messaging is only available to Freelancers and Freelancer Hiring accounts.",
         code: "MESSAGING_FORBIDDEN",
@@ -271,6 +271,37 @@ export async function requireEarner(req: Request, res: Response, next: NextFunct
     if (accountType !== "earner" && !row.is_admin) {
       res.status(403).json({
         error: "Access denied. This action is only available to Earner accounts.",
+        code: "FORBIDDEN_ACCOUNT_TYPE",
+      });
+      return;
+    }
+    (req as any).user = { id: userId, accountType, isAdmin: Boolean(row.is_admin) };
+    if (!req.session) (req as any).session = {};
+    req.session.userId = userId;
+    req.session.isAdmin = Boolean(row.is_admin);
+    next();
+  } catch {
+    res.status(500).json({ error: "Failed to verify account permissions" });
+  }
+}
+
+export async function requireFreelancer(req: Request, res: Response, next: NextFunction) {
+  const userId = extractUserIdFromReq(req);
+  if (!userId) {
+    res.status(401).json({ error: "Not authenticated" });
+    return;
+  }
+  try {
+    const result = await pool.query(`SELECT account_type, is_admin FROM users WHERE id = $1 LIMIT 1`, [userId]);
+    const row = result.rows[0];
+    if (!row) {
+      res.status(401).json({ error: "Account not found" });
+      return;
+    }
+    const accountType = String(row.account_type || "earner").toLowerCase();
+    if (accountType !== "freelancer" && !row.is_admin) {
+      res.status(403).json({
+        error: "Access denied. This action is only available to Freelancer accounts.",
         code: "FORBIDDEN_ACCOUNT_TYPE",
       });
       return;

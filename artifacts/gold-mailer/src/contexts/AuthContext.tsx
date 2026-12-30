@@ -15,11 +15,12 @@ export interface LinkedBank {
   linkedAt?: string | null;
 }
 
-export type AccountType = "earner" | "advertiser" | "hirer";
+export type AccountType = "earner" | "advertiser" | "hirer" | "freelancer";
 
 export function getDashboardPath(accountType?: string | null): string {
   if (accountType === "hirer") return "/hirer-dashboard";
   if (accountType === "advertiser") return "/advertiser-dashboard";
+  if (accountType === "freelancer") return "/freelancer/dashboard";
   return "/earner-dashboard";
 }
 

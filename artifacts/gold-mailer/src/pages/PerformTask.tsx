@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
-import { DiamondIcon } from "@/components/DiamondIcon";
+import { DiamondIcon } from "@/components/PayGigsLogo";
 import {
   formatCurrency,
   formatDiamonds,

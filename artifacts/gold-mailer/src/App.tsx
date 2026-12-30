@@ -17,6 +17,7 @@ import {
   AdvertiserOrHirerRoute,
   MessagingRoute,
   EarnerRoute,
+  FreelancerRoute,
   AdminRoute,
 } from "@/components/ProtectedRoute";
 import { PageErrorBoundary } from "@/components/PageErrorBoundary";
@@ -327,10 +328,10 @@ function Router() {
       <Route path="/freelancers" component={Freelancers} />
       <Route path="/freelancers/:id" component={FreelancerProfile} />
       <Route path="/freelancer/dashboard">
-        <ProtectedRoute><FreelancerDashboard /></ProtectedRoute>
+        <FreelancerRoute><FreelancerDashboard /></FreelancerRoute>
       </Route>
       <Route path="/freelancer/setup">
-        <ProtectedRoute><FreelancerSetup /></ProtectedRoute>
+        <FreelancerRoute><FreelancerSetup /></FreelancerRoute>
       </Route>
       <Route path="/register-freelancer">
         <ProtectedRoute><FreelancerSetupRedirect /></ProtectedRoute>

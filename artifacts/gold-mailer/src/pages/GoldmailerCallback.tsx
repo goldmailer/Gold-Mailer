@@ -21,6 +21,7 @@ export default function GoldmailerCallback() {
       setLocation("/confirm-username", { replace: true });
       return;
     }
+    if (accountType === "freelancer" && !user?.hasFreelancerProfile) { setLocation("/freelancer/setup", { replace: true }); return; }
     setLocation(getDashboardPath(accountType), { replace: true });
   };
 
@@ -36,10 +37,10 @@ export default function GoldmailerCallback() {
         const code = params.get("code") || "";
         const state = params.get("state") || "";
         const queryAccountType = params.get("account_type") || params.get("accountType") || "";
-        const storedAccountType = sessionStorage.getItem("pendingAccountType") || "";
+        const storedAccountType = sessionStorage.getItem("pendingAccountType") || localStorage.getItem("pendingAccountType") || "";
         const candidate = queryAccountType || storedAccountType;
         const accountType: AccountType | "" =
-          candidate === "advertiser" || candidate === "hirer" || candidate === "earner"
+          candidate === "advertiser" || candidate === "hirer" || candidate === "earner" || candidate === "freelancer"
             ? candidate
             : "";
 
@@ -63,7 +64,7 @@ export default function GoldmailerCallback() {
           throw new Error(data?.error || "Failed to authenticate with Gold-Mailer.");
         }
 
-        sessionStorage.removeItem("pendingAccountType");
+        // keep pendingAccountType until setup finishes unless dashboard redirect
         login(data.user, data.token);
 
         const ngnRate = getLiveUsdToNgnRate() || 1328.78;
@@ -77,11 +78,12 @@ export default function GoldmailerCallback() {
             : "Signed in securely with your Gold-Mailer account.",
         });
 
-        if (data.needsAccountType) {
+        if (data.needsAccountType && !accountType) {
           setNeedsUsername(Boolean(data.user?.needsUsernameConfirm));
           setStatus("choose_type");
           return;
         }
+        try { sessionStorage.removeItem("pendingAccountType"); localStorage.removeItem("pendingAccountType"); } catch {}
 
         setStatus("success");
         setTimeout(() => {
@@ -194,6 +196,22 @@ export default function GoldmailerCallback() {
                   </div>
                 </button>
 
+                <button
+                  type="button"
+                  disabled={savingType}
+                  onClick={() => handleChooseAccountType("freelancer")}
+                  className="w-full rounded-xl border border-border bg-background/60 p-4 text-left transition-all hover:border-primary/60 hover:bg-secondary/50 disabled:opacity-50"
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
+                      <Briefcase className="h-4.5 w-4.5" />
+                    </div>
+                    <div>
+                      <div className="text-sm font-bold text-foreground">Freelancer</div>
+                      <p className="mt-0.5 text-xs text-muted-foreground">Bid on projects, deliver client work, and get paid.</p>
+                    </div>
+                  </div>
+                </button>
                 <button
                   type="button"
                   disabled={savingType}

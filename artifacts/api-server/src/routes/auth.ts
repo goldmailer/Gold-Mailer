@@ -15,18 +15,21 @@ import { autoFollowAdmin } from "./social-block-report";
 import { fetchLiveExchangeRates } from "../lib/exchange-rates";
 import { checkEmailQuality, checkIpQuality, extractClientIp } from "../lib/ipqs";
 
-export type AccountType = "earner" | "advertiser" | "hirer";
+export type AccountType = "earner" | "advertiser" | "hirer" | "freelancer";
 
 function normalizeAccountType(raw: unknown): AccountType {
   const val = String(raw || "").trim().toLowerCase();
   if (val === "advertiser") return "advertiser";
-  if (val === "hirer") return "hirer";
+  if (val === "hirer" || val === "hiring" || val === "client") return "hirer";
+  if (val === "freelancer") return "freelancer";
   return "earner";
 }
 
 function parseExplicitAccountType(raw: unknown): AccountType | undefined {
   const val = String(raw || "").trim().toLowerCase();
-  if (val === "earner" || val === "advertiser" || val === "hirer") return val;
+  if (val === "earner" || val === "advertiser" || val === "hirer" || val === "freelancer") return val;
+  if (val === "hiring" || val === "client") return "hirer";
+  if (val === "worker") return "earner";
   return undefined;
 }
 
@@ -696,6 +699,7 @@ function buildGoldmailerAuthorizeUrl(req: any, state: string): { url?: string; r
 function getDashboardForAccountType(accountType: string): string {
   if (accountType === "hirer") return "/hirer-dashboard";
   if (accountType === "advertiser") return "/advertiser-dashboard";
+  if (accountType === "freelancer") return "/freelancer/dashboard";
   return "/earner-dashboard";
 }
 
@@ -1275,7 +1279,8 @@ router.get("/auth/goldmailer/callback", async (req, res) => {
       return res.redirect("/setup-profile?choose_account_type=1");
     }
     if (isNewUser) {
-      return res.redirect("/confirm-username");
+      if (user.accountType === "freelancer") return res.redirect("/freelancer/setup");
+      return res.redirect("/setup-profile");
     }
     return res.redirect(getDashboardForAccountType(user.accountType));
   } catch (err: any) {
@@ -1357,7 +1362,7 @@ router.post("/auth/choose-account-type", requireAuth, async (req, res) => {
   try {
     const accountType = parseExplicitAccountType(req.body?.accountType) || null;
     if (!accountType) {
-      res.status(400).json({ error: "Please choose Earner, Advertiser, or Freelancer Hiring." });
+      res.status(400).json({ error: "Please choose Earner, Advertiser, Freelancer, or Hiring (Client)." });
       return;
     }
     const userId = req.session.userId!;

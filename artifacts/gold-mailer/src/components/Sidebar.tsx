@@ -325,20 +325,6 @@ export function Sidebar() {
               })}
 
               <div className="mt-2 border-t border-border pt-2 space-y-1">
-                <a
-                  href={freelancerHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => setOpen(false)}
-                  className="flex items-center gap-2.5 rounded-lg bg-secondary px-3 py-2 text-[13px] font-semibold text-secondary-foreground hover:opacity-90"
-                >
-                  <Briefcase className="h-4 w-4 shrink-0" />
-                  <span className="truncate">
-                    {user?.hasFreelancerProfile
-                      ? "Freelancer Dashboard"
-                      : "Register Freelancer Profile"}
-                  </span>
-                </a>
 
                 {user?.isAdmin && (
                   <Link

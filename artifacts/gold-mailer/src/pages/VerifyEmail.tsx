@@ -107,7 +107,12 @@ export default function VerifyEmail() {
       }
       sessionStorage.removeItem("verify_email");
       sessionStorage.removeItem("verifyEmail");
-      setLocation("/setup-profile", { replace: true });
+      const savedType = data?.user?.accountType || sessionStorage.getItem("pendingAccountType") || localStorage.getItem("pendingAccountType");
+      if (savedType === "freelancer") {
+        setLocation("/freelancer/setup", { replace: true });
+      } else {
+        setLocation("/setup-profile", { replace: true });
+      }
     } catch (err: any) {
       toast({
         title: "Verification Failed",

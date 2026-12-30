@@ -112,30 +112,6 @@ export default function AdvertiserDashboard() {
         </Link>
       </div>
 
-      {/* Freelancer Profile CTA */}
-      <div className="pg-card p-3.5 mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-        <div className="min-w-0">
-          <div className="text-xs font-bold text-foreground">
-            {user?.hasFreelancerProfile ? "Freelancer Studio" : "Also offer services as a Freelancer"}
-          </div>
-          <div className="text-[11px] text-muted-foreground">
-            {user?.hasFreelancerProfile
-              ? "Manage your services, bids, orders, and earnings."
-              : "Offer your skills, bid on projects, and get paid securely."}
-          </div>
-        </div>
-        <a
-          href={freelancerHref}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 shrink-0"
-        >
-          <Briefcase className="h-3.5 w-3.5" />
-          {user?.hasFreelancerProfile ? "Open Freelancer Studio" : "Create Freelancer Profile"}
-          <ExternalLink className="h-3 w-3 opacity-80" />
-        </a>
-      </div>
-
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Recent Social Tasks */}
         <section className="pg-card p-3.5 sm:p-4">

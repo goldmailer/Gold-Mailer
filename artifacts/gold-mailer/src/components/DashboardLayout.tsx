@@ -19,14 +19,14 @@ import {
   Settings,
   Shield,
   Star,
+  Trophy,
   User as UserIcon,
-  UserCheck,
   UserPlus,
   Users,
   Wallet,
   X,
 } from "lucide-react";
-import { useAuth } from "@/contexts/AuthContext";
+import { useAuth, getDashboardPath } from "@/contexts/AuthContext";
 import { PayGigsLogo, DiamondIcon } from "@/components/PayGigsLogo";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { formatCurrency } from "@/lib/paygigs-api";
@@ -51,23 +51,31 @@ export function DashboardLayout({
   const [location, setLocation] = useLocation();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  const accountType = user?.accountType === "advertiser" ? "advertiser" : user?.accountType === "hirer" ? "hirer" : "earner";
+  const rawType = String(user?.accountType || "earner").toLowerCase();
+  const accountType: "earner" | "advertiser" | "freelancer" | "hirer" =
+    rawType === "advertiser"
+      ? "advertiser"
+      : rawType === "hirer"
+        ? "hirer"
+        : rawType === "freelancer"
+          ? "freelancer"
+          : "earner";
+
   const isAdvertiser = accountType === "advertiser";
   const isHirer = accountType === "hirer";
-  const dashboardHref = isHirer ? "/hirer-dashboard" : isAdvertiser ? "/advertiser-dashboard" : "/earner-dashboard";
-  const freelancerHref = user?.hasFreelancerProfile ? "/freelancer/dashboard" : "/freelancer/setup";
+  const isFreelancer = accountType === "freelancer";
+  const dashboardHref = getDashboardPath(accountType);
 
-  // STRICTLY SEPARATED MENUS — Earner, Advertiser, and Freelancer Hiring
+  // STRICTLY SEPARATED MENUS FOR ALL 4 ACCOUNT TYPES — ZERO CROSS-MIXING
   const navItems: NavItem[] = isHirer
     ? [
         { label: "Dashboard", href: "/hirer-dashboard", icon: LayoutDashboard },
         { label: "Post Project", href: "/post-project", icon: PlusCircle },
-        { label: "Contests", href: "/contests", icon: Briefcase },
         { label: "Projects", href: "/projects", icon: ClipboardList },
+        { label: "Contests", href: "/contests", icon: Trophy },
         { label: "Browse Freelancers", href: "/freelancers", icon: Users },
         { label: "Messages", href: "/messages", icon: MessageSquare },
-        { label: "Wallet / Diamonds", href: "/wallet", icon: Wallet },
-        { label: "Deposit", href: "/deposit", icon: ArrowDownToLine },
+        { label: "Deposit Funds", href: "/deposit", icon: ArrowDownToLine },
         { label: "Transactions", href: "/transactions", icon: Receipt },
         { label: "Reviews", href: "/reviews", icon: Star },
         { label: "Connections", href: "/followers", icon: UserPlus },
@@ -83,7 +91,7 @@ export function DashboardLayout({
           { label: "My Tasks", href: "/my-tasks", icon: ListChecks },
           { label: "Post Job", href: "/post-job", icon: Briefcase },
           { label: "My Jobs", href: "/my-jobs", icon: ClipboardList },
-          { label: "Proof Submissions", href: "/my-tasks", icon: FileCheck },
+          { label: "Review Proof", href: "/my-tasks", icon: FileCheck },
           { label: "Wallet / Diamonds", href: "/wallet", icon: Wallet },
           { label: "Deposit", href: "/deposit", icon: ArrowDownToLine },
           { label: "Transactions", href: "/transactions", icon: Receipt },
@@ -94,24 +102,37 @@ export function DashboardLayout({
           { label: "Settings", href: "/settings", icon: Settings },
           { label: "Support", href: "/support", icon: Headphones },
         ]
-      : [
-          { label: "Dashboard", href: "/earner-dashboard", icon: LayoutDashboard },
-          { label: "Social Tasks", href: "/tasks", icon: CheckSquare },
-          { label: "Jobs", href: "/jobs", icon: Briefcase },
-          { label: "Surveys & Offers", href: "/surveys", icon: ClipboardList },
-          { label: "My Submissions", href: "/submissions", icon: FileCheck },
-          { label: "Wallet / Diamonds", href: "/wallet", icon: Wallet },
-          { label: "Withdraw", href: "/withdraw", icon: ArrowUpFromLine },
-          { label: "Transactions", href: "/transactions", icon: Receipt },
-          { label: "Reviews", href: "/reviews", icon: Star },
-          { label: "Connections", href: "/followers", icon: UserPlus },
-          { label: "Notifications", href: "/inbox", icon: Bell },
-          { label: "Profile", href: "/profile", icon: UserIcon },
-          { label: "Settings", href: "/settings", icon: Settings },
-          { label: "Support", href: "/support", icon: Headphones },
-        ];
+      : isFreelancer
+        ? [
+            { label: "Dashboard", href: "/freelancer/dashboard", icon: LayoutDashboard },
+            { label: "Projects", href: "/projects", icon: Briefcase },
+            { label: "Contests", href: "/contests", icon: Trophy },
+            { label: "Messages", href: "/messages", icon: MessageSquare },
+            { label: "Earnings Wallet", href: "/wallet", icon: Wallet },
+            { label: "Transactions", href: "/transactions", icon: Receipt },
+            { label: "Reviews", href: "/reviews", icon: Star },
+            { label: "Connections", href: "/followers", icon: UserPlus },
+            { label: "Notifications", href: "/inbox", icon: Bell },
+            { label: "Edit Services", href: "/freelancer/setup", icon: Settings },
+            { label: "Support", href: "/support", icon: Headphones },
+          ]
+        : [
+            { label: "Dashboard", href: "/earner-dashboard", icon: LayoutDashboard },
+            { label: "Social Tasks", href: "/marketplace", icon: CheckSquare },
+            { label: "Microjobs", href: "/microjobs", icon: Briefcase },
+            { label: "Surveys & Offers", href: "/surveys", icon: ClipboardList },
+            { label: "My Submissions", href: "/submissions", icon: FileCheck },
+            { label: "Wallet / Diamonds", href: "/wallet", icon: Wallet },
+            { label: "Withdraw", href: "/withdraw", icon: ArrowUpFromLine },
+            { label: "Transactions", href: "/transactions", icon: Receipt },
+            { label: "Reviews", href: "/reviews", icon: Star },
+            { label: "Connections", href: "/followers", icon: UserPlus },
+            { label: "Notifications", href: "/inbox", icon: Bell },
+            { label: "Profile", href: "/profile", icon: UserIcon },
+            { label: "Settings", href: "/settings", icon: Settings },
+            { label: "Support", href: "/support", icon: Headphones },
+          ];
 
-  // Mobile bottom nav strictly separated by account type — short labels, Home centered
   const mobileBottom: NavItem[] = isHirer
     ? [
         { label: "Freelancers", href: "/freelancers", icon: Users },
@@ -125,16 +146,24 @@ export function DashboardLayout({
           { label: "Deposit", href: "/deposit", icon: ArrowDownToLine },
           { label: "My Tasks", href: "/my-tasks", icon: ListChecks },
           { label: "Home", href: "/advertiser-dashboard", icon: LayoutDashboard },
-          { label: "Jobs", href: "/my-jobs", icon: Briefcase },
+          { label: "My Jobs", href: "/my-jobs", icon: Briefcase },
           { label: "Profile", href: "/profile", icon: UserIcon },
         ]
-      : [
-          { label: "Withdraw", href: "/withdraw", icon: ArrowUpFromLine },
-          { label: "Tasks", href: "/tasks", icon: CheckSquare },
-          { label: "Home", href: "/earner-dashboard", icon: LayoutDashboard },
-          { label: "Surveys", href: "/surveys", icon: ClipboardList },
-          { label: "Profile", href: "/profile", icon: UserIcon },
-        ];
+      : isFreelancer
+        ? [
+            { label: "Projects", href: "/projects", icon: Briefcase },
+            { label: "Messages", href: "/messages", icon: MessageSquare },
+            { label: "Home", href: "/freelancer/dashboard", icon: LayoutDashboard },
+            { label: "Wallet", href: "/wallet", icon: Wallet },
+            { label: "Profile", href: "/freelancer/setup", icon: UserIcon },
+          ]
+        : [
+            { label: "Withdraw", href: "/withdraw", icon: ArrowUpFromLine },
+            { label: "Tasks", href: "/marketplace", icon: CheckSquare },
+            { label: "Home", href: "/earner-dashboard", icon: LayoutDashboard },
+            { label: "Surveys", href: "/surveys", icon: ClipboardList },
+            { label: "Profile", href: "/profile", icon: UserIcon },
+          ];
 
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST", credentials: "include" }).catch(() => {});
@@ -142,18 +171,33 @@ export function DashboardLayout({
     setLocation("/login");
   };
 
-  const walletUsd = isAdvertiser || isHirer
-    ? Number(user?.advertisingWallet || 0)
-    : Number(user?.balance || 0);
-  const diamondsCount = isAdvertiser || isHirer
-    ? (wallet?.advertiserDiamonds ?? Math.max(0, Math.round(walletUsd * 1000)))
-    : (wallet?.earnerDiamonds ?? Math.max(0, Math.round(walletUsd * 1000)));
   const countryInfo = getCountryInfo(user?.country || "US");
   const localCurrency = String(wallet?.currency || user?.preferredCurrency || countryInfo.currencyCode || "USD");
   const localRate = localCurrency === countryInfo.currencyCode ? countryInfo.exchangeRate : 1;
+
+  const walletUsd = isAdvertiser || isHirer
+    ? Number(user?.advertisingWallet || 0)
+    : isFreelancer
+      ? Number(user?.freelancerBalance || 0)
+      : Number(user?.balance || 0);
+
   const approxLocal = isAdvertiser || isHirer
     ? Number(wallet?.advertiserLocalValue ?? walletUsd * (localRate || 1))
-    : Number(wallet?.earnerLocalValue ?? walletUsd * (localRate || 1));
+    : isFreelancer
+      ? Number(wallet?.freelancerLocalBalance ?? walletUsd * (localRate || 1))
+      : Number(wallet?.earnerLocalValue ?? walletUsd * (localRate || 1));
+
+  const diamondsCount = isAdvertiser
+    ? (wallet?.advertiserDiamonds ?? Math.max(0, Math.round(walletUsd * 1000)))
+    : (wallet?.earnerDiamonds ?? Math.max(0, Math.round(walletUsd * 1000)));
+
+  const roleLabel = isHirer
+    ? "Hiring (Client)"
+    : isAdvertiser
+      ? "Advertiser Account"
+      : isFreelancer
+        ? "Freelancer Account"
+        : "Earner Account";
 
   const sidebarContent = (
     <div className="flex h-full flex-col">
@@ -173,15 +217,29 @@ export function DashboardLayout({
 
       <div className="px-4 py-3 border-b border-border">
         <div className="text-[11px] font-bold uppercase tracking-wider text-primary">
-          {isHirer ? "Freelancer Hiring Account" : isAdvertiser ? "Advertiser Account" : "Earner Account"}
+          {roleLabel}
         </div>
-        <div className="mt-1 flex items-center gap-1.5 text-sm font-bold tabular-nums text-foreground">
-          <DiamondIcon className="h-4 w-4 shrink-0" />
-          <span>{diamondsCount.toLocaleString()} Diamonds</span>
-        </div>
-        <div className="text-[11px] font-medium text-muted-foreground tabular-nums">
-          ≈ {formatCurrency(approxLocal, localCurrency)}
-        </div>
+        {isHirer || isFreelancer ? (
+          <>
+            <div className="mt-1 flex items-center gap-1.5 text-sm font-bold tabular-nums text-foreground">
+              <Wallet className="h-4 w-4 text-primary shrink-0" />
+              <span>{formatCurrency(approxLocal, localCurrency)}</span>
+            </div>
+            <div className="text-[11px] font-medium text-muted-foreground">
+              {isHirer ? "Hiring Balance" : "Freelancer Earnings"}
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="mt-1 flex items-center gap-1.5 text-sm font-bold tabular-nums text-foreground">
+              <DiamondIcon className="h-4 w-4 shrink-0" />
+              <span>{diamondsCount.toLocaleString()} Diamonds</span>
+            </div>
+            <div className="text-[11px] font-medium text-muted-foreground tabular-nums">
+              ≈ {formatCurrency(approxLocal, localCurrency)}
+            </div>
+          </>
+        )}
       </div>
 
       <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-0.5">
@@ -205,31 +263,18 @@ export function DashboardLayout({
           );
         })}
 
-        <div className="pt-2 mt-2 border-t border-border">
-          <a
-            href={freelancerHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => setDrawerOpen(false)}
-            className="flex items-center gap-2.5 rounded-lg bg-secondary px-3 py-2 text-[13px] font-semibold text-secondary-foreground hover:opacity-90"
-          >
-            <Briefcase className="h-4 w-4 shrink-0" />
-            <span className="truncate">
-              {user?.hasFreelancerProfile ? "Freelancer Dashboard" : "Register Freelancer Profile"}
-            </span>
-          </a>
-
-          {user?.isAdmin && (
+        {user?.isAdmin && (
+          <div className="pt-2 mt-2 border-t border-border">
             <Link
               href="/admin"
               onClick={() => setDrawerOpen(false)}
-              className="mt-1 flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-semibold text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-semibold text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <Shield className="h-4 w-4 shrink-0" />
               <span className="truncate">Admin Panel</span>
             </Link>
-          )}
-        </div>
+          </div>
+        )}
       </nav>
 
       <div className="p-3 border-t border-border space-y-2.5">
@@ -251,12 +296,10 @@ export function DashboardLayout({
 
   return (
     <div className="min-h-screen bg-background text-foreground flex overflow-x-clip">
-      {/* Desktop Sidebar */}
       <aside className="hidden lg:flex w-60 shrink-0 flex-col border-r border-border pg-glass sticky top-0 h-screen">
         {sidebarContent}
       </aside>
 
-      {/* Mobile Drawer */}
       {drawerOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div className="fixed inset-0 bg-black/50 backdrop-blur-xs" onClick={() => setDrawerOpen(false)} />
@@ -266,7 +309,6 @@ export function DashboardLayout({
         </div>
       )}
 
-      {/* Main Content */}
       <div className="flex-1 min-w-0 flex flex-col">
         <header className="sticky top-0 z-30 h-14 border-b border-border pg-glass px-3 sm:px-4 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
@@ -289,7 +331,6 @@ export function DashboardLayout({
               {subtitle && <p className="text-[11px] text-muted-foreground truncate hidden sm:block">{subtitle}</p>}
             </div>
           </div>
-
           <div className="flex items-center gap-2 shrink-0">
             <div className="hidden sm:block">
               <ThemeToggle compact />
@@ -297,7 +338,7 @@ export function DashboardLayout({
             <Link
               href="/support"
               className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-semibold text-foreground hover:bg-muted"
-              title="Open full PayGigs Support Center"
+              title="Open PayGigs Support Center"
             >
               <Headphones className="h-3.5 w-3.5 text-primary" />
               <span className="hidden sm:inline">Support</span>
@@ -309,7 +350,6 @@ export function DashboardLayout({
           {children}
         </main>
 
-        {/* Mobile Bottom Navigation */}
         <nav
           className="fixed bottom-0 left-0 right-0 z-30 border-t border-border pg-glass lg:hidden safe-bottom"
           aria-label="Mobile navigation"

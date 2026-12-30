@@ -178,7 +178,7 @@ export function MessagingRoute({ children }: { children: React.ReactNode }) {
   const notifiedRef = useRef(false);
 
   const allowed = Boolean(
-    user && (user.accountType === "hirer" || user.hasFreelancerProfile || user.isAdmin)
+    user && (user.accountType === "hirer" || user.accountType === "freelancer" || user.hasFreelancerProfile || user.isAdmin)
   );
 
   useEffect(() => {
@@ -204,6 +204,36 @@ export function MessagingRoute({ children }: { children: React.ReactNode }) {
     return <RouteLoader text={loading ? "Loading..." : "Redirecting to your dashboard..."} />;
   }
 
+  return <PageErrorBoundary>{children}</PageErrorBoundary>;
+}
+
+export function FreelancerRoute({ children }: { children: React.ReactNode }) {
+  const { user, loading } = useAuth();
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
+  const notifiedRef = useRef(false);
+  const allowed = Boolean(user && (user.accountType === "freelancer" || user.isAdmin));
+  useEffect(() => {
+    if (loading) return;
+    if (!user) {
+      setLocation("/login");
+      return;
+    }
+    if (!allowed) {
+      if (!notifiedRef.current) {
+        notifiedRef.current = true;
+        toast({
+          title: "Access denied",
+          description: "This page is only available to Freelancer accounts.",
+          variant: "destructive",
+        });
+      }
+      setLocation(getDashboardPath(user.accountType), { replace: true });
+    }
+  }, [user, loading, allowed, setLocation, toast]);
+  if (loading || !user || !allowed) {
+    return <RouteLoader text={loading ? "Loading..." : "Redirecting to your dashboard..."} />;
+  }
   return <PageErrorBoundary>{children}</PageErrorBoundary>;
 }
 
