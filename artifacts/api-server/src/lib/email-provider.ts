@@ -549,7 +549,6 @@ export async function getEmailFailoverState(): Promise<EmailFailoverState> {
   }
 
   const [smtp, brevo] = await Promise.all([getSmtpConfig(), getBrevoConfig()]);
-  const effectiveProvider: EmailProvider = brevo.apiKey ? "brevo" : "smtp";
   const brevoSummary = {
     configured: Boolean(brevo.apiKey),
     keyConfigured: Boolean(brevo.apiKey),
@@ -561,8 +560,8 @@ export async function getEmailFailoverState(): Promise<EmailFailoverState> {
 
   if (row) {
     const daily = await resetDailyCountersIfNewDay(row);
-    memoryState.activeProvider = effectiveProvider;
-    memoryState.providerOrder = ["brevo", "smtp"];
+    memoryState.activeProvider = "brevo";
+    memoryState.providerOrder = ["brevo"];
     memoryState.fallbackEnabled = false;
     memoryState.limits = {
       smtp: Number(row.smtp_daily_limit || 500),
@@ -573,11 +572,11 @@ export async function getEmailFailoverState(): Promise<EmailFailoverState> {
     memoryState.lastFailoverAt = null;
 
     return {
-      activeProvider: effectiveProvider,
-      providerOrder: ["brevo", "smtp"],
+      activeProvider: "brevo",
+      providerOrder: ["brevo"],
       fallbackEnabled: false,
-      senderEmail: effectiveProvider === "brevo" ? brevo.senderEmail : smtp.fromEmail || row.sender_email || SENDER_EMAIL,
-      senderName: effectiveProvider === "brevo" ? brevo.senderName : smtp.fromName || row.sender_name || SENDER_NAME,
+      senderEmail: brevo.senderEmail,
+      senderName: brevo.senderName,
       limits: memoryState.limits,
       sentToday: daily.sentToday,
       exhaustedProviders: [],
@@ -598,11 +597,11 @@ export async function getEmailFailoverState(): Promise<EmailFailoverState> {
   }
 
   return {
-    activeProvider: effectiveProvider,
-    providerOrder: ["brevo", "smtp"],
+    activeProvider: "brevo",
+    providerOrder: ["brevo"],
     fallbackEnabled: false,
-    senderEmail: effectiveProvider === "brevo" ? brevo.senderEmail : smtp.fromEmail || SENDER_EMAIL,
-    senderName: effectiveProvider === "brevo" ? brevo.senderName : smtp.fromName || SENDER_NAME,
+    senderEmail: brevo.senderEmail,
+    senderName: brevo.senderName,
     limits: memoryState.limits,
     sentToday: memoryState.sentToday,
     exhaustedProviders: [],
@@ -623,17 +622,16 @@ export async function getEmailFailoverState(): Promise<EmailFailoverState> {
 }
 
 export async function getActiveEmailProvider(): Promise<EmailProvider> {
-  const brevo = await getBrevoConfig();
-  return brevo.apiKey ? "brevo" : "smtp";
+  return "brevo";
 }
 
 export async function setActiveEmailProvider(
-  provider: EmailProvider = "brevo",
+  _provider: EmailProvider = "brevo",
   _options?: { clearExhaustedForProvider?: boolean; failoverReason?: string | null }
 ): Promise<void> {
-  const normalized: EmailProvider = provider === "brevo" ? "brevo" : "smtp";
+  const normalized: EmailProvider = "brevo";
   memoryState.activeProvider = normalized;
-  memoryState.providerOrder = ["brevo", "smtp"];
+  memoryState.providerOrder = ["brevo"];
   memoryState.exhaustedProviders = [];
 
   if (process.env.DATABASE_URL) {
@@ -898,8 +896,19 @@ export function formatBrevoError(status: number, body: any, senderEmail?: string
   const raw = String(body?.message || body?.code || body || `Brevo API error (${status})`).trim();
   const lower = raw.toLowerCase();
 
+  // Check IP allowlist rejection BEFORE generic 401 key error so the user gets the real fix.
+  if (
+    lower.includes("unrecognised ip") ||
+    lower.includes("unrecognized ip") ||
+    lower.includes("authorised_ips") ||
+    lower.includes("authorized_ips")
+  ) {
+    const ipMatch = raw.match(/\b(?:\d{1,3}\.){3}\d{1,3}\b/);
+    const ipNote = ipMatch ? ` (server IP: ${ipMatch[0]})` : "";
+    return `Brevo blocked this server's IP address${ipNote}. Open https://app.brevo.com/security/authorised_ips and turn off IP restriction (recommended for Render because outbound IPs can change), or add the IP address listed there.`;
+  }
   if (status === 401 || status === 403 || lower.includes("key not found") || lower.includes("unauthorized")) {
-    return `Brevo authentication failed (${raw}). Make sure you are using a Brevo v3 API key (starts with "xkeysib-"), not an SMTP key ("xsmtpsib-").`;
+    return `Brevo authentication failed (${raw}). Make sure you are using a valid Brevo v3 API key (starts with "xkeysib-"), not an SMTP key ("xsmtpsib-").`;
   }
   if (lower.includes("sender") || lower.includes("not valid") || lower.includes("not verified")) {
     return `Brevo sender rejected (${raw}). Verify "${senderEmail || "your sender email"}" in Brevo → Settings → Senders & IP, then try again.`;
@@ -1051,15 +1060,10 @@ export async function sendWithBrevo(options: SendEmailOptions): Promise<EmailSen
 }
 
 /**
- * Dispatches email via Brevo HTTPS API (port 443) when BREVO_API_KEY is
- * configured; otherwise falls back to custom SMTP.
+ * Dispatches all outgoing emails exclusively via Brevo.
  */
 export async function sendEmail(options: SendEmailOptions): Promise<EmailSendResult> {
-  const brevo = await getBrevoConfig();
-  if (brevo.apiKey) {
-    return await sendWithBrevo(options);
-  }
-  return await sendWithSmtp(options);
+  return await sendWithBrevo(options);
 }
 
 export async function resetEmailQuotaCounters(_targetProvider?: EmailProvider): Promise<void> {

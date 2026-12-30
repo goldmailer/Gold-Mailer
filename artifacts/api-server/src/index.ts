@@ -29,11 +29,8 @@ if (Number.isNaN(port) || port <= 0) {
 }
 
 const brevoApiKeySet = Boolean((process.env.BREVO_API_KEY || "").trim());
-const smtpUser = (process.env.SMTP_USER || process.env.GOOGLE_EMAIL || "").trim();
-const smtpPass = (process.env.SMTP_PASS || process.env.GOOGLE_PASSWORD || "").trim();
-const smtpHost = (process.env.SMTP_HOST || (process.env.GOOGLE_EMAIL ? "smtp.gmail.com" : "")).trim();
 console.log(
-  `[BOOT] Server starting on port ${port}. Brevo API env: ${brevoApiKeySet ? "YES" : "NO"}. SMTP env: ${smtpHost && smtpUser && smtpPass ? "YES (" + smtpHost + ")" : "NO"}`
+  `[BOOT] Server starting on port ${port}. Brevo API env: ${brevoApiKeySet ? "YES" : "NO (configure in Admin or BREVO_API_KEY env var)"}`
 );
 
 process.on("unhandledRejection", (reason) => {

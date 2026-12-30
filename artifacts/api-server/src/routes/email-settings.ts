@@ -304,18 +304,18 @@ router.post(["/admin/email-settings", "/email-settings"], requireAdmin, async (r
       );
     }
 
-    const updatedBeforeSet = await getEmailFailoverState();
-    await setActiveEmailProvider(updatedBeforeSet.activeProvider);
+    await setActiveEmailProvider("brevo");
+    const updated = await getEmailFailoverState();
 
     res.json({
       success: true,
-      message: brevo ? "Brevo HTTPS API settings saved." : "SMTP settings saved.",
-      activeProvider: updatedBeforeSet.activeProvider,
-      provider: updatedBeforeSet.activeProvider,
-      providerOrder: ["brevo", "smtp"],
+      message: "Brevo email settings saved.",
+      activeProvider: "brevo",
+      provider: "brevo",
+      providerOrder: ["brevo"],
       fallbackEnabled: false,
-      brevoConfig: updatedBeforeSet.brevo,
-      smtpConfig: updatedBeforeSet.smtp,
+      brevoConfig: updated.brevo,
+      smtpConfig: updated.smtp,
       updatedAt: new Date().toISOString(),
     });
   } catch (err: any) {
@@ -403,58 +403,47 @@ router.post(["/admin/email-settings/verify-smtp", "/email-settings/verify-smtp"]
 router.post(["/admin/email-settings/test", "/email-settings/test"], requireAdmin, async (req, res) => {
   try {
     const toEmail = String(req.body?.to || req.body?.recipient || "").trim();
-    const requestedProvider = String(req.body?.provider || "").toLowerCase().trim();
 
     if (!toEmail || !toEmail.includes("@")) {
       res.status(400).json({ error: "Valid recipient email address is required" });
       return;
     }
 
-    const useBrevo = requestedProvider === "brevo" ? true : requestedProvider === "smtp" ? false : undefined;
-    const providerLabel = useBrevo === true ? "Brevo HTTPS API" : useBrevo === false ? "SMTP" : "Active Provider";
-    const testSubject = `PayGigs Email Test (${new Date().toLocaleTimeString()})`;
+    const testSubject = `PayGigs Brevo Test (${new Date().toLocaleTimeString()})`;
     const testHtml = `
       <div style="font-family: Arial, sans-serif; background-color: #0a0a0a; color: #ffffff; padding: 24px; border-radius: 12px; border: 1px solid #262626;">
         <div style="display: flex; align-items: center; margin-bottom: 16px;">
           <div style="width: 36px; height: 36px; border-radius: 8px; background: #0ea5e9; color: #fff; font-weight: 900; line-height: 36px; text-align: center; margin-right: 12px;">P</div>
-          <h2 style="margin: 0; color: #38bdf8;">PayGigs Live Email Test</h2>
+          <h2 style="margin: 0; color: #38bdf8;">PayGigs Brevo Test Email</h2>
         </div>
         <p style="color: #d4d4d8; font-size: 14px; line-height: 1.6;">
-          This is a live test email sent directly through your PayGigs email configuration (${providerLabel}).
+          This is a live test email sent directly through Brevo.
         </p>
         <div style="background: #141414; border: 1px solid #333; border-radius: 8px; padding: 14px; margin: 16px 0;">
-          <p style="margin: 4px 0; font-size: 13px;"><strong>Transport:</strong> ${providerLabel}</p>
+          <p style="margin: 4px 0; font-size: 13px;"><strong>Provider:</strong> Brevo</p>
           <p style="margin: 4px 0; font-size: 13px;"><strong>Time:</strong> ${new Date().toUTCString()}</p>
         </div>
-        <p style="color: #71717a; font-size: 12px;">If you received this message, your transactional email delivery pipeline is working properly.</p>
+        <p style="color: #71717a; font-size: 12px;">If you received this message, your Brevo email delivery is working properly.</p>
       </div>
     `;
 
-    const mailOptions = {
+    const result = await sendWithBrevo({
       to: toEmail,
       subject: testSubject,
       html: testHtml,
-      text: `PayGigs Live Email Test (${providerLabel}) dispatched to ${toEmail}`,
-    };
+      text: `PayGigs Brevo Test dispatched to ${toEmail}`,
+    });
 
-    const result =
-      useBrevo === true
-        ? await sendWithBrevo(mailOptions)
-        : useBrevo === false
-        ? await sendWithSmtp(mailOptions)
-        : await sendEmail(mailOptions);
-
-    const usedName = result.provider === "brevo" ? "Brevo HTTPS API" : "SMTP";
     res.json({
       success: true,
-      message: `Test email sent successfully via ${usedName}!`,
+      message: "Test email sent successfully via Brevo!",
       details: result,
     });
   } catch (err: any) {
     console.error("[Email Settings Test Error]:", err);
     res.status(500).json({
       success: false,
-      error: err?.message || "Failed to dispatch test email",
+      error: err?.message || "Failed to dispatch Brevo test email",
     });
   }
 });

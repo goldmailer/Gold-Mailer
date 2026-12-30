@@ -5560,16 +5560,16 @@ export default function Admin() {
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
                     <Mail size={20} className="text-primary" />
-                    <h2 className="text-xl font-black">Email Settings</h2>
+                    <h2 className="text-xl font-black">Brevo Email Settings</h2>
                     <span className="text-xs px-2.5 py-0.5 rounded-full bg-primary/15 text-primary border border-primary/30 font-bold">
-                      {emailSettings?.activeProvider === "brevo" ? "Brevo HTTPS API" : "Custom SMTP"}
+                      Brevo Only
                     </span>
                   </div>
                   <p className="text-xs text-muted-foreground mt-1">
-                    Uses Brevo HTTPS API (port 443) when configured — works on Render Free Tier where SMTP ports are blocked.
+                    All verification codes, password resets, and notifications are sent directly through Brevo.
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <Button
                     variant="outline"
                     size="sm"
@@ -5592,14 +5592,11 @@ export default function Admin() {
                 </div>
               </div>
 
-              {/* Active Email Provider Status Banner */}
+              {/* Brevo Status Banner */}
               {(() => {
                 const sentToday = emailSettings?.sentToday?.smtp ?? 0;
                 const limitToday = emailSettings?.limits?.smtp ?? 500;
                 const brevoConfigured = Boolean(emailSettings?.brevoConfig?.configured);
-                const smtpConfigured = Boolean(emailSettings?.providers?.smtp?.configured);
-                const activeIsBrevo = emailSettings?.activeProvider === "brevo" && brevoConfigured;
-                const anyConfigured = brevoConfigured || smtpConfigured;
                 const sourceLabel =
                   emailSettings?.brevoConfig?.source === "env"
                     ? "Render Env"
@@ -5611,41 +5608,46 @@ export default function Admin() {
                     <div className="mt-6 p-5 rounded-2xl bg-background/80 border border-border flex flex-col md:flex-row md:items-center justify-between gap-4">
                       <div>
                         <span className="text-[11px] font-bold uppercase tracking-wider text-primary">
-                          {anyConfigured ? "Active Email Provider" : "Setup Required"}
+                          {brevoConfigured ? "Active Email Provider" : "Setup Required"}
                         </span>
                         <div className="flex items-center gap-3 mt-1 flex-wrap">
-                          <h3 className="text-2xl font-black">
-                            {activeIsBrevo ? "Brevo HTTPS API" : "Custom SMTP"}
-                          </h3>
+                          <h3 className="text-2xl font-black">Brevo</h3>
                           <span className="px-3 py-0.5 rounded-full text-xs font-black bg-primary/15 text-primary border border-primary/30">
                             {sentToday} / {limitToday} today
                           </span>
                         </div>
                         <p className="text-xs text-muted-foreground mt-1">
-                          {activeIsBrevo
-                            ? `Connected via HTTPS (port 443) · Sender: ${emailSettings?.brevoConfig?.senderEmail || "not set"}${sourceLabel ? ` (${sourceLabel})` : ""}`
-                            : smtpConfigured
-                            ? `Fallback SMTP: ${emailSettings?.smtpConfig?.host}:${emailSettings?.smtpConfig?.port} (${emailSettings?.smtpConfig?.secure ? "SSL/TLS" : "STARTTLS"})`
-                            : "Add your Brevo API key below (or set BREVO_API_KEY on Render) to send emails reliably."}
+                          {brevoConfigured
+                            ? `Sender: ${emailSettings?.brevoConfig?.senderEmail || "not set"}${sourceLabel ? ` (${sourceLabel})` : ""}`
+                            : "Add your Brevo API key below (or set BREVO_API_KEY on Render) to start sending emails."}
                         </p>
                       </div>
                       <Button
                         size="sm"
                         variant="outline"
-                        disabled={emailTesting || !anyConfigured}
-                        onClick={() => handleSendEmailTest(activeIsBrevo ? "brevo" : "smtp")}
+                        disabled={emailTesting || !brevoConfigured}
+                        onClick={() => handleSendEmailTest("brevo")}
                       >
-                        <Send size={13} className="mr-1.5" /> {activeIsBrevo ? "Test Brevo" : "Test SMTP"}
+                        <Send size={13} className="mr-1.5" /> Test Brevo
                       </Button>
                     </div>
 
-                    {/* Brevo HTTPS API Section */}
+                    {/* Brevo Credentials */}
                     <div className="mt-6 pt-6 border-t border-border space-y-4">
                       <div className="flex items-center justify-between flex-wrap gap-2">
                         <div>
-                          <h4 className="font-bold text-sm">Brevo HTTPS API (Recommended for Render)</h4>
+                          <h4 className="font-bold text-sm">Brevo Credentials</h4>
                           <p className="text-xs text-muted-foreground">
-                            Paste your Brevo v3 API key (starts with xkeysib-) and a sender email verified in Brevo → Settings → Senders &amp; IP.
+                            Use a Brevo v3 API key (starts with xkeysib-) and a sender verified in Brevo → Settings → Senders &amp; IP. If Brevo blocks Render's IP, disable IP restriction at{" "}
+                            <a
+                              href="https://app.brevo.com/security/authorised_ips"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-primary underline"
+                            >
+                              app.brevo.com/security/authorised_ips
+                            </a>
+                            .
                           </p>
                         </div>
                         {emailSettings?.brevoConfig?.keyConfigured && (
@@ -5709,114 +5711,13 @@ export default function Admin() {
                         </Button>
                       </div>
                     </div>
-
-                    {/* SMTP Config Section */}
-                    <div className="mt-6 pt-6 border-t border-border space-y-4">
-                      <div className="flex items-center justify-between flex-wrap gap-2">
-                        <div>
-                          <h4 className="font-bold text-sm">SMTP Credentials (Optional Fallback)</h4>
-                          <p className="text-xs text-muted-foreground">
-                            Only used if no Brevo API key is configured. Note: Render Free Tier blocks ports 25, 465, and 587.
-                          </p>
-                        </div>
-                        {emailSettings?.smtpConfig?.passConfigured && (
-                          <span className="text-[11px] font-bold text-primary bg-primary/10 border border-primary/30 px-2.5 py-0.5 rounded-full">
-                            SMTP Password Saved
-                          </span>
-                        )}
-                      </div>
-                      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                        <div className="space-y-1">
-                          <label className="text-[11px] font-bold text-muted-foreground">SMTP Host</label>
-                          <Input
-                            placeholder="smtp.gmail.com"
-                            value={smtpForm.host}
-                            onChange={(e) => setSmtpForm((p) => ({ ...p, host: e.target.value }))}
-                            className="h-9 text-xs"
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <label className="text-[11px] font-bold text-muted-foreground">SMTP Port</label>
-                          <Input
-                            type="number"
-                            placeholder="Port (587 or 465)"
-                            value={smtpForm.port}
-                            onChange={(e) => {
-                              const portVal = Number(e.target.value) || 587;
-                              setSmtpForm((p) => ({
-                                ...p,
-                                port: portVal,
-                                secure: portVal === 465 ? true : portVal === 587 || portVal === 2525 ? false : p.secure,
-                              }));
-                            }}
-                            className="h-9 text-xs"
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <label className="text-[11px] font-bold text-muted-foreground">Encryption</label>
-                          <select
-                            value={smtpForm.secure ? "ssl" : "starttls"}
-                            onChange={(e) => {
-                              const isSsl = e.target.value === "ssl";
-                              setSmtpForm((p) => ({
-                                ...p,
-                                secure: isSsl,
-                                port: isSsl ? (p.port === 587 || p.port === 2525 ? 465 : p.port) : p.port === 465 ? 587 : p.port,
-                              }));
-                            }}
-                            className="h-9 w-full rounded-md border border-input bg-background px-3 text-xs"
-                          >
-                            <option value="starttls">STARTTLS (Port 587)</option>
-                            <option value="ssl">SSL/TLS (Port 465)</option>
-                          </select>
-                        </div>
-                        <div className="space-y-1">
-                          <label className="text-[11px] font-bold text-muted-foreground">SMTP Username / Email</label>
-                          <Input
-                            placeholder="you@gmail.com"
-                            value={smtpForm.user}
-                            onChange={(e) => setSmtpForm((p) => ({ ...p, user: e.target.value }))}
-                            className="h-9 text-xs"
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <label className="text-[11px] font-bold text-muted-foreground">SMTP Password / App Password</label>
-                          <Input
-                            type="password"
-                            placeholder={emailSettings?.smtpConfig?.passConfigured ? "•••••• (leave blank to keep)" : "16-character App Password"}
-                            value={smtpForm.pass}
-                            onChange={(e) => setSmtpForm((p) => ({ ...p, pass: e.target.value }))}
-                            className="h-9 text-xs"
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <label className="text-[11px] font-bold text-muted-foreground">From Email</label>
-                          <Input
-                            placeholder="you@gmail.com or noreply@paygigs.online"
-                            value={smtpForm.fromEmail}
-                            onChange={(e) => setSmtpForm((p) => ({ ...p, fromEmail: e.target.value }))}
-                            className="h-9 text-xs"
-                          />
-                        </div>
-                      </div>
-                      <div className="flex justify-end">
-                        <Button
-                          size="sm"
-                          disabled={smtpSaving || !smtpForm.host.trim() || !smtpForm.user.trim()}
-                          onClick={handleSaveSmtpConfig}
-                          className="font-bold text-xs"
-                        >
-                          {smtpSaving ? "Saving SMTP..." : "Save SMTP Configuration"}
-                        </Button>
-                      </div>
-                    </div>
                   </>
                 );
               })()}
 
               {/* Test Dispatch Console */}
               <div className="mt-6 pt-6 border-t border-border">
-                <h4 className="font-bold text-sm mb-2">Send Live Test Email</h4>
+                <h4 className="font-bold text-sm mb-2">Send Live Brevo Test</h4>
                 <div className="flex flex-wrap gap-2 items-center">
                   <Input
                     placeholder="Recipient email address"
@@ -5827,10 +5728,10 @@ export default function Admin() {
                   <Button
                     size="sm"
                     disabled={emailTesting || !emailTestTo.trim()}
-                    onClick={() => handleSendEmailTest()}
+                    onClick={() => handleSendEmailTest("brevo")}
                     className="font-bold gap-1 text-xs"
                   >
-                    <Send size={13} /> {emailTesting ? "Sending..." : "Send Test Email"}
+                    <Send size={13} /> {emailTesting ? "Sending..." : "Send Brevo Test"}
                   </Button>
                 </div>
               </div>
@@ -5845,7 +5746,7 @@ export default function Admin() {
                     <h3 className="text-lg font-black">Surveys, Tasks &amp; Jobs, and Daily World News Emails</h3>
                   </div>
                   <p className="text-xs text-muted-foreground mt-1">
-                    Dispatches automated and manual alerts to opted-in users via your active email provider.
+                    Dispatches automated and manual alerts to opted-in users via Brevo.
                   </p>
                 </div>
                 <Button variant="outline" size="sm" onClick={() => refetchNotifJobs()} className="text-xs gap-1.5">
