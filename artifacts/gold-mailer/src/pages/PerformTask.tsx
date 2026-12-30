@@ -5,7 +5,9 @@ import {
   AlertTriangle,
   ArrowLeft,
   Calendar,
+  Check,
   CheckCircle2,
+  Copy,
   Clock,
   ExternalLink,
   Image as ImageIcon,
@@ -153,6 +155,19 @@ function clearDraft(key: string) {
   } catch {
     // Ignore
   }
+}
+
+function extractFirstUrlFromText(...texts: Array<string | null | undefined>): string | null {
+  for (const t of texts) {
+    if (!t) continue;
+    const match = String(t).match(/(?:https?:\/\/[^\s<>"'\)]+|www\.[^\s<>"'\)]+)/i);
+    if (match) {
+      const cleaned = match[0].replace(/[.,;:!?)]+$/, "");
+      const safe = safeExternalUrl(cleaned);
+      if (safe) return safe;
+    }
+  }
+  return null;
 }
 
 function formatTimer(seconds: number): string {
@@ -304,6 +319,7 @@ export default function PerformTask({ mode = "task" }: { mode?: "task" | "job" }
   const [draft, setDraft] = useState<DraftState>(() => readDraft(draftKey));
   const [agreeChecked, setAgreeChecked] = useState<boolean>(() => readDraft(draftKey).agreed);
   const [highlightAgreement, setHighlightAgreement] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   const [uploadingImage, setUploadingImage] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -396,7 +412,7 @@ export default function PerformTask({ mode = "task" }: { mode?: "task" | "job" }
             proofType: "screenshot",
             proofRequirements: [],
             proofsRequired: 1,
-            taskUrl: safeExternalUrl(foundTask?.url || foundSub?.websiteUrl),
+            taskUrl: safeExternalUrl(foundTask?.url) || safeExternalUrl(foundTask?.taskUrl) || safeExternalUrl(foundSub?.websiteUrl) || extractFirstUrlFromText(foundTask?.name),
             rewardUsd: Number(foundTask?.earn ?? foundSub?.earnedAmount ?? 0),
             rewardCurrency: "USD",
             diamonds: null,
@@ -618,7 +634,16 @@ export default function PerformTask({ mode = "task" }: { mode?: "task" | "job" }
       proofType: String(t.proofType || "screenshot"),
       proofRequirements: normalizedProofReqs,
       proofsRequired: Math.max(1, Number(t.proofsRequired || 1)),
-      taskUrl: safeExternalUrl(t.taskUrl || t.targetLink || t.url),
+      taskUrl:
+        safeExternalUrl(t.taskUrl) ||
+        safeExternalUrl(t.task_url) ||
+        safeExternalUrl(t.targetLink) ||
+        safeExternalUrl(t.target_link) ||
+        safeExternalUrl(t.url) ||
+        safeExternalUrl(t.websiteUrl) ||
+        safeExternalUrl(t.website_url) ||
+        safeExternalUrl(t.link) ||
+        extractFirstUrlFromText(t.description, t.requirementText, t.requirement_text),
       rewardUsd: payUsd > 0 ? payUsd : diamonds ? diamonds / 1000 : 0,
       rewardCurrency: "USD",
       diamonds,
@@ -702,6 +727,18 @@ export default function PerformTask({ mode = "task" }: { mode?: "task" | "job" }
     setTimeout(() => {
       proofSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 80);
+  };
+
+  const handleCopyLink = async () => {
+    if (!item?.taskUrl) return;
+    try {
+      await navigator.clipboard.writeText(item.taskUrl);
+      setCopiedLink(true);
+      toast({ title: "Task link copied" });
+      setTimeout(() => setCopiedLink(false), 1800);
+    } catch {
+      toast({ title: "Copy failed", description: "Select and copy the link manually." });
+    }
   };
 
   const handleOpenPerformLink = () => {
@@ -1293,6 +1330,48 @@ export default function PerformTask({ mode = "task" }: { mode?: "task" | "job" }
           )}
         </section>
 
+        {/* 2b. TASK LINK BOX (Always clearly visible) */}
+        {item.kind !== "freelance" && (
+          <section className="pg-card p-4 sm:p-5 space-y-3 border-primary/35 bg-primary/5">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-extrabold text-foreground inline-flex items-center gap-1.5">
+                <Link2 className="h-4 w-4 text-primary" />
+                Task Link
+              </h3>
+              {item.taskUrl && (
+                <button
+                  type="button"
+                  onClick={handleCopyLink}
+                  className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1 text-[11px] font-bold text-foreground hover:bg-muted"
+                >
+                  {copiedLink ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
+                  {copiedLink ? "Copied" : "Copy Link"}
+                </button>
+              )}
+            </div>
+            {item.taskUrl ? (
+              <div className="space-y-2.5">
+                <div className="rounded-xl border border-border bg-background/90 px-3 py-2 text-xs text-primary font-mono break-all select-all">
+                  {item.taskUrl}
+                </div>
+                <button
+                  type="button"
+                  onClick={handleOpenPerformLink}
+                  className="w-full h-11 inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-extrabold text-primary-foreground shadow-sm shadow-primary/25 hover:opacity-90"
+                >
+                  {!draft.agreed && <Lock className="h-3.5 w-3.5" />}
+                  <span>{draft.agreed ? (draft.taskOpened ? "Re-open Task Link" : "Open Task Link & Perform") : "Perform Task (Agree Below to Unlock)"}</span>
+                  <ExternalLink className="h-4 w-4" />
+                </button>
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                No external website link was attached to this task. Follow the instructions below carefully and submit your proof on this page.
+              </p>
+            )}
+          </section>
+        )}
+
         {/* 3. FULL TASK INSTRUCTIONS */}
         <section className="pg-card p-4 sm:p-5 space-y-3">
           <h3 className="text-sm font-extrabold text-foreground">Full Instructions</h3>
@@ -1477,6 +1556,22 @@ export default function PerformTask({ mode = "task" }: { mode?: "task" | "job" }
               </div>
             ) : (
               <form id="perform-proof-form" onSubmit={handleSubmitProof} className="space-y-4">
+                {item.taskUrl && (
+                  <div className="rounded-xl border border-primary/25 bg-primary/5 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="min-w-0 flex-1">
+                      <div className="font-bold text-foreground">Task link ready</div>
+                      <div className="text-[11px] text-primary truncate">{item.taskUrl}</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleOpenPerformLink}
+                      className="inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground hover:opacity-90 shrink-0"
+                    >
+                      Open ↗
+                    </button>
+                  </div>
+                )}
+
                 {/* Fake Proof Warning */}
                 <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 flex items-start gap-2.5 text-xs text-amber-800 dark:text-amber-200 leading-relaxed">
                   <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />

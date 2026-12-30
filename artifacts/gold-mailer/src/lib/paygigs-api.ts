@@ -47,9 +47,15 @@ export function formatCurrency(amount: number, currency = "USD"): string {
 
 export function safeExternalUrl(raw?: string | null): string | null {
   if (!raw) return null;
-  const trimmed = String(raw).trim();
+  let trimmed = String(raw).trim();
   if (!trimmed) return null;
+  // Block dangerous schemes explicitly
+  if (/^(javascript|data|vbscript|file):/i.test(trimmed)) return null;
   if (trimmed.startsWith("/")) return trimmed;
+  if (trimmed.startsWith("//")) trimmed = "https:" + trimmed;
+  else if (!/^https?:\/\//i.test(trimmed) && /^[a-z0-9-]+(\.[a-z0-9-]+)+([\/:?#].*)?$/i.test(trimmed)) {
+    trimmed = "https://" + trimmed;
+  }
   try {
     const parsed = new URL(trimmed);
     if (parsed.protocol === "https:" || parsed.protocol === "http:") return parsed.toString();

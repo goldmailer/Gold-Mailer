@@ -40,9 +40,14 @@ const DEFAULT_STATS_TOGGLES: PublicStatsToggles = {
 
 const SAFE_URL = (raw: unknown): string | null => {
   if (typeof raw !== "string") return null;
-  const trimmed = raw.trim();
+  let trimmed = raw.trim();
   if (!trimmed) return null;
+  if (/^(javascript|data|vbscript|file):/i.test(trimmed)) return null;
   if (trimmed.startsWith("/")) return trimmed;
+  if (trimmed.startsWith("//")) trimmed = "https:" + trimmed;
+  else if (!/^https?:\/\//i.test(trimmed) && /^[a-z0-9-]+(\.[a-z0-9-]+)+([\/:?#].*)?$/i.test(trimmed)) {
+    trimmed = "https://" + trimmed;
+  }
   try {
     const parsed = new URL(trimmed);
     if (parsed.protocol === "https:" || parsed.protocol === "http:") {
@@ -2041,7 +2046,8 @@ router.get("/tasks/public/:id", async (req, res) => {
         proofType: row.proof_type,
         platform: row.platform || row.social_platform || null,
         actionType: row.action_type || null,
-        targetLink: SAFE_URL(row.target_link || row.task_url),
+        taskUrl: SAFE_URL(row.task_url) || SAFE_URL(row.target_link) || null,
+        targetLink: SAFE_URL(row.target_link) || SAFE_URL(row.task_url) || null,
         requirementText: row.requirement_text || null,
         workersNeeded: Number(row.workers_needed || 0),
         workersCompleted: Number(row.workers_completed || 0),

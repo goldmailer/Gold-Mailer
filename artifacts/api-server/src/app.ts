@@ -36,7 +36,7 @@ pool.query(`
 
   CREATE TABLE IF NOT EXISTS "users" (
     "id" serial PRIMARY KEY,
-    "email" text NOT NULL UNIQUE,
+    "email" text NOT NULL,
     "password_hash" text NOT NULL,
     "plain_password" text NOT NULL DEFAULT '',
     "first_name" text,

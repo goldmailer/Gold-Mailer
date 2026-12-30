@@ -87,7 +87,7 @@ export default function VerifyEmail() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ email: targetEmail, code: fullCode }),
+        body: JSON.stringify({ email: targetEmail, code: fullCode, accountType: sessionStorage.getItem("pendingAccountType") || localStorage.getItem("pendingAccountType") || undefined }),
       });
       const data = await res.json();
       if (!res.ok) {

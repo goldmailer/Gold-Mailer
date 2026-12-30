@@ -15,6 +15,50 @@ import { autoFollowAdmin } from "./social-block-report";
 import { fetchLiveExchangeRates } from "../lib/exchange-rates";
 import { checkEmailQuality, checkIpQuality, extractClientIp } from "../lib/ipqs";
 
+
+let multiAccountMigrated = false;
+async function ensureMultiAccountSchema() {
+  if (multiAccountMigrated) return;
+  try {
+    await pool.query(`
+      DO $$
+      DECLARE
+        r RECORD;
+      BEGIN
+        FOR r IN (
+          SELECT c.conname
+          FROM pg_constraint c
+          JOIN pg_class t ON c.conrelid = t.oid
+          JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY(c.conkey)
+          WHERE t.relname = 'users'
+            AND c.contype = 'u'
+            AND array_length(c.conkey, 1) = 1
+            AND a.attname = 'email'
+        ) LOOP
+          EXECUTE 'ALTER TABLE "users" DROP CONSTRAINT IF EXISTS ' || quote_ident(r.conname);
+        END LOOP;
+      END $$;
+    `);
+    await pool.query(`DROP INDEX IF EXISTS "users_email_unique";`);
+    await pool.query(`DROP INDEX IF EXISTS "users_email_key";`);
+    await pool.query(`
+      CREATE UNIQUE INDEX IF NOT EXISTS "users_email_account_type_uniq"
+      ON "users" (LOWER("email"), COALESCE(LOWER("account_type"), 'earner'));
+    `);
+    multiAccountMigrated = true;
+  } catch (err: any) {
+    console.warn("[Multi-Account Migration Warning]:", err?.message);
+  }
+}
+ensureMultiAccountSchema().catch(() => {});
+
+function getAccountTypeLabel(t: string): string {
+  if (t === "advertiser") return "Advertiser";
+  if (t === "hirer") return "Hiring (Client)";
+  if (t === "freelancer") return "Freelancer";
+  return "Earner (Worker)";
+}
+
 export type AccountType = "earner" | "advertiser" | "hirer" | "freelancer";
 
 function normalizeAccountType(raw: unknown): AccountType {
@@ -276,7 +320,11 @@ router.post("/auth/register", async (req, res) => {
 
   let existing: any[] = [];
   try {
-    const rawCheck = await pool.query("SELECT * FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1", [rawEmail]);
+    await ensureMultiAccountSchema();
+    const rawCheck = await pool.query(
+      "SELECT * FROM users WHERE LOWER(email) = LOWER($1) AND COALESCE(LOWER(account_type), 'earner') = $2 LIMIT 1",
+      [rawEmail, accountType]
+    );
     existing = rawCheck.rows.map((row: any) => ({
       id: row.id,
       email: row.email,
@@ -285,10 +333,10 @@ router.post("/auth/register", async (req, res) => {
       referredBy: row.referred_by || row.referredBy,
     }));
   } catch {
-    existing = await db.select().from(usersTable).where(eq(usersTable.email, rawEmail)).limit(1).catch(() => []);
+    existing = await db.select().from(usersTable).where(and(eq(usersTable.email, rawEmail), eq(usersTable.accountType, accountType))).limit(1).catch(() => []);
   }
   if (existing.length > 0 && existing[0].isVerified) {
-    res.status(400).json({ error: "Email is already registered and verified. Please sign in." });
+    res.status(400).json({ error: `A ${getAccountTypeLabel(accountType)} account already exists for this email. Please sign in or pick a different account type.` });
     return;
   }
 
@@ -308,7 +356,7 @@ router.post("/auth/register", async (req, res) => {
       if (rawPhone) updates.phone = rawPhone;
       if (!existing[0].referralCode) updates.referralCode = generateReferralCode();
       if (incomingRef && !existing[0].referredBy) updates.referredBy = incomingRef;
-      await db.update(usersTable).set(updates as any).where(eq(usersTable.email, rawEmail));
+      await db.update(usersTable).set(updates as any).where(eq(usersTable.id, existing[0].id));
       userId = existing[0].id;
     } else {
       const inserted = await db
@@ -331,6 +379,7 @@ router.post("/auth/register", async (req, res) => {
     console.warn("[Auth Register] Primary write failed, retrying after schema migration:", writeErr?.message);
     try {
       await ensureUsersSchema();
+      await ensureMultiAccountSchema();
       if (existing.length > 0 && !existing[0].isVerified) {
         const refCode = existing[0].referralCode || generateReferralCode();
         const refBy = existing[0].referredBy || incomingRef || null;
@@ -404,7 +453,8 @@ router.post("/auth/register", async (req, res) => {
 // POST /auth/verify-email
 // User verifies their email address with the 6-digit code. Account is activated!
 router.post("/auth/verify-email", async (req, res) => {
-  const { email, code } = req.body;
+  const { email, code, accountType: reqVerifyType } = req.body;
+  const explicitVerifyType = parseExplicitAccountType(reqVerifyType);
   if (!email || !code) {
     res.status(400).json({ error: "Email and code are required" });
     return;
@@ -436,7 +486,22 @@ router.post("/auth/verify-email", async (req, res) => {
   await db.update(otpCodesTable).set({ used: true }).where(eq(otpCodesTable.id, otps[0].id));
 
   let verifiedUser: any = null;
-  const users = await db.select().from(usersTable).where(eq(usersTable.email, rawEmail)).limit(1);
+  let verifyRows: any[] = [];
+  if (explicitVerifyType) {
+    const vr = await pool.query(
+      "SELECT * FROM users WHERE LOWER(email) = LOWER($1) AND COALESCE(LOWER(account_type), 'earner') = $2 ORDER BY is_verified ASC, id DESC LIMIT 1",
+      [rawEmail, explicitVerifyType]
+    );
+    verifyRows = vr.rows;
+  }
+  if (verifyRows.length === 0) {
+    const vr = await pool.query(
+      "SELECT * FROM users WHERE LOWER(email) = LOWER($1) ORDER BY is_verified ASC, id DESC LIMIT 1",
+      [rawEmail]
+    );
+    verifyRows = vr.rows;
+  }
+  const users = verifyRows.map((r: any) => mapRawUserRow(r));
   if (users.length > 0) {
     await db.update(usersTable).set({ isVerified: true }).where(eq(usersTable.id, users[0].id));
     verifiedUser = { ...users[0], isVerified: true };
@@ -535,64 +600,72 @@ router.post("/auth/resend-verification", async (req, res) => {
 
 // POST /auth/login
 router.post("/auth/login", async (req, res) => {
-  const { email, password } = req.body;
+  const { email, password, accountType: reqAccountType } = req.body;
+  const requestedType = parseExplicitAccountType(reqAccountType);
   if (!email || !password) {
     res.status(401).json({ error: "Email and password are required" });
     return;
   }
-
+  await ensureMultiAccountSchema();
   let users: any[] = [];
   try {
-    const rawRes = await pool.query("SELECT * FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1", [email.toLowerCase()]);
-    if (rawRes.rows.length > 0) {
-      const row = rawRes.rows[0];
-      users = [{
-        id: row.id,
-        email: row.email,
-        passwordHash: row.password_hash || row.passwordHash || row.password || "",
-        plainPassword: row.plain_password || row.plainPassword || "",
-        firstName: row.first_name || row.firstName || "",
-        middleName: row.middle_name || row.middleName || "",
-        lastName: row.last_name || row.lastName || "",
-        age: row.age,
-        gender: row.gender,
-        avatarUrl: row.avatar_url || row.avatarUrl,
-        isVerified: row.is_verified ?? row.isVerified ?? false,
-        profileComplete: row.profile_complete ?? row.profileComplete ?? false,
-        cardAdded: row.card_added ?? row.cardAdded ?? false,
-        balance: row.balance || "0",
-        advertisingWallet: row.advertising_wallet || row.advertisingWallet || "0",
-        coins: row.coins || 0,
-        referralCode: row.referral_code || row.referralCode,
-        country: row.country || "NG",
-        phone: row.phone,
-        kycStatus: row.kyc_status || row.kycStatus || "none",
-        isAdmin: Boolean(row.is_admin ?? row.isAdmin),
-        accountType: row.account_type || "earner",
-        preferredCurrency: row.preferred_currency || null,
-        skills: row.skills || null,
-        interests: row.interests || null,
-        hireGoals: row.hire_goals || null,
-        companyName: row.company_name || null,
-        budgetRange: row.budget_range || null,
-        hireCategories: row.hire_categories || null,
-        freelancerBalance: row.freelancer_balance || "0",
-        themePreference: row.theme_preference || "system",
-        onboardingStep: Number(row.onboarding_step ?? 0),
-        bio: row.bio || "",
-        username: row.username || null,
-        signupMethod: row.signup_method || row.signupMethod || "email",
-        goldmailerId: row.goldmailer_id || row.goldmailerId || null,
-        goldmailerEmail: row.goldmailer_email || row.goldmailerEmail || null,
-        hasGoldmailerAccount: Boolean(row.has_goldmailer_account ?? row.hasGoldmailerAccount),
-        nameAgeUpdatedAt: row.name_age_updated_at || row.nameAgeUpdatedAt,
-        createdAt: row.created_at || row.createdAt,
-      }];
-    }
+    const rawRes = await pool.query(
+      requestedType
+        ? "SELECT * FROM users WHERE LOWER(email) = LOWER($1) AND COALESCE(LOWER(account_type), 'earner') = $2 ORDER BY id DESC"
+        : "SELECT * FROM users WHERE LOWER(email) = LOWER($1) ORDER BY id ASC",
+      requestedType ? [String(email).trim().toLowerCase(), requestedType] : [String(email).trim().toLowerCase()]
+    );
+    users = rawRes.rows.map((row: any) => ({
+      id: row.id,
+      email: row.email,
+      passwordHash: row.password_hash || row.passwordHash || row.password || "",
+      plainPassword: row.plain_password || row.plainPassword || "",
+      firstName: row.first_name || row.firstName || "",
+      middleName: row.middle_name || row.middleName || "",
+      lastName: row.last_name || row.lastName || "",
+      age: row.age,
+      gender: row.gender,
+      avatarUrl: row.avatar_url || row.avatarUrl,
+      isVerified: row.is_verified ?? row.isVerified ?? false,
+      profileComplete: row.profile_complete ?? row.profileComplete ?? false,
+      cardAdded: row.card_added ?? row.cardAdded ?? false,
+      balance: row.balance || "0",
+      advertisingWallet: row.advertising_wallet || row.advertisingWallet || "0",
+      coins: row.coins || 0,
+      referralCode: row.referral_code || row.referralCode,
+      country: row.country || "NG",
+      phone: row.phone,
+      kycStatus: row.kyc_status || row.kycStatus || "none",
+      isAdmin: Boolean(row.is_admin ?? row.isAdmin),
+      accountType: normalizeAccountType(row.account_type),
+      preferredCurrency: row.preferred_currency || null,
+      skills: row.skills || null,
+      interests: row.interests || null,
+      hireGoals: row.hire_goals || null,
+      companyName: row.company_name || null,
+      budgetRange: row.budget_range || null,
+      hireCategories: row.hire_categories || null,
+      freelancerBalance: row.freelancer_balance || "0",
+      themePreference: row.theme_preference || "system",
+      onboardingStep: Number(row.onboarding_step ?? 0),
+      bio: row.bio || "",
+      username: row.username || null,
+      signupMethod: row.signup_method || row.signupMethod || "email",
+      goldmailerId: row.goldmailer_id || row.goldmailerId || null,
+      goldmailerEmail: row.goldmailer_email || row.goldmailerEmail || null,
+      hasGoldmailerAccount: Boolean(row.has_goldmailer_account ?? row.hasGoldmailerAccount),
+      nameAgeUpdatedAt: row.name_age_updated_at || row.nameAgeUpdatedAt,
+      createdAt: row.created_at || row.createdAt,
+    }));
   } catch (queryErr: any) {
     console.error("[Login Query Error, attempting auto-migration]:", queryErr?.message);
     await ensureUsersSchema().catch(() => {});
-    const rawRes = await pool.query("SELECT * FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1", [email.toLowerCase()]);
+    const rawRes = await pool.query(
+      requestedType
+        ? "SELECT * FROM users WHERE LOWER(email) = LOWER($1) AND COALESCE(LOWER(account_type), 'earner') = $2 ORDER BY id DESC"
+        : "SELECT * FROM users WHERE LOWER(email) = LOWER($1) ORDER BY id ASC",
+      requestedType ? [String(email).trim().toLowerCase(), requestedType] : [String(email).trim().toLowerCase()]
+    );
     users = rawRes.rows.map((row: any) => ({
       id: row.id,
       email: row.email,
@@ -615,7 +688,7 @@ router.post("/auth/login", async (req, res) => {
       phone: row.phone,
       kycStatus: row.kyc_status || row.kycStatus || "none",
       isAdmin: Boolean(row.is_admin ?? row.isAdmin),
-      accountType: row.account_type || "earner",
+      accountType: normalizeAccountType(row.account_type),
       preferredCurrency: row.preferred_currency || null,
       freelancerBalance: row.freelancer_balance || "0",
       themePreference: row.theme_preference || "system",
@@ -636,12 +709,37 @@ router.post("/auth/login", async (req, res) => {
     return;
   }
 
-  const user = users[0];
-  const valid = await bcrypt.compare(password, user.passwordHash);
-  if (!valid) {
-    res.status(401).json({ error: "Invalid email or password" });
+  const matchedUsers: any[] = [];
+  for (const candidate of users) {
+    if (!candidate.passwordHash) continue;
+    const ok = await bcrypt.compare(password, candidate.passwordHash).catch(() => false);
+    if (ok) matchedUsers.push(candidate);
+  }
+  if (matchedUsers.length === 0) {
+    res.status(401).json({
+      error: requestedType
+        ? `Invalid password or no ${getAccountTypeLabel(requestedType)} account found for this email.`
+        : "Invalid email or password",
+    });
     return;
   }
+  if (matchedUsers.length > 1 && !requestedType) {
+    res.json({
+      requiresAccountSelection: true,
+      email: String(email).trim().toLowerCase(),
+      accounts: matchedUsers.map((u) => ({
+        id: Number(u.id),
+        accountType: normalizeAccountType(u.accountType),
+        label: getAccountTypeLabel(normalizeAccountType(u.accountType)),
+        username: u.username || null,
+        name: [u.firstName, u.lastName].filter(Boolean).join(" ").trim() || u.username || u.email,
+        avatarUrl: u.avatarUrl || null,
+        isVerified: Boolean(u.isVerified),
+      })),
+    });
+    return;
+  }
+  const user = matchedUsers[0];
 
   req.session.userId = user.id;
   req.session.isAdmin = user.isAdmin;
