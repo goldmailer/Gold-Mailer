@@ -201,7 +201,7 @@ router.get("/admin/analytics/traffic", requireAdmin, async (_req, res) => {
       })),
       googleAnalytics: {
         measurementId: "G-SMVYQKQ7ES",
-        gtmId: "GTM-PWZTCVRK",
+        gtmId: "GTM-NW2PXS8K",
         active: true,
       },
     });

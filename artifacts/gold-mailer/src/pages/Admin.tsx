@@ -2697,7 +2697,7 @@ export default function Admin() {
                       Google Analytics: {trafficAnalytics?.googleAnalytics?.measurementId || "G-SMVYQKQ7ES"}
                     </span>
                     <span className="text-[11px] px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/30 font-mono">
-                      GTM: {trafficAnalytics?.googleAnalytics?.gtmId || "GTM-PWZTCVRK"}
+                      GTM: {trafficAnalytics?.googleAnalytics?.gtmId || "GTM-NW2PXS8K"}
                     </span>
                   </div>
                   <p className="text-xs text-muted-foreground mt-1">
