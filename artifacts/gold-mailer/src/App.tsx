@@ -3,6 +3,7 @@ import { useAuth, getDashboardPath } from "@/contexts/AuthContext";
 import { useLocation } from "wouter";
 import GoldmailerCallback from "@/pages/GoldmailerCallback";
 import AdminEmail from "@/pages/AdminEmail";
+import PerformTask from "@/pages/PerformTask";
 import { Switch, Route, Router as WouterRouter } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
@@ -346,6 +347,12 @@ function Router() {
       </Route>
       <Route path="/freelancer/plans" component={MembershipPlans} />
       <Route path="/jobs" component={Jobs} />
+      <Route path="/earner/jobs/:id/perform">
+        {() => <PerformTask mode="job" />}
+      </Route>
+      <Route path="/jobs/:id/perform">
+        {() => <PerformTask mode="job" />}
+      </Route>
       <Route path="/jobs/:id" component={JobDetails} />
       <Route path="/post-job">
         <AdvertiserRoute><PostJob /></AdvertiserRoute>
@@ -354,7 +361,15 @@ function Router() {
         <AdvertiserRoute><MyJobs /></AdvertiserRoute>
       </Route>
       <Route path="/tasks" component={PublicTasks} />
-      <Route path="/tasks/:id" component={TaskDetails} />
+      <Route path="/earner/tasks/:id/perform">
+        {() => <PerformTask mode="task" />}
+      </Route>
+      <Route path="/tasks/:id/perform">
+        {() => <PerformTask mode="task" />}
+      </Route>
+      <Route path="/tasks/:id">
+        {() => <PerformTask mode="task" />}
+      </Route>
       <Route path="/marketplace">
         <EarnerRoute><Marketplace feedType="task" /></EarnerRoute>
       </Route>

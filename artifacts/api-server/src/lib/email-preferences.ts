@@ -52,10 +52,10 @@ export function buildUnsubscribeUrl(
   category?: UnsubscribeCategory
 ): string {
   const clean = normalizeEmail(email);
-  if (!clean) return "https://tasknest.name.ng/unsubscribe";
+  if (!clean) return "https://paygigs.online/unsubscribe";
   const sig = signUnsubscribeToken(clean);
   const catParam = category && category !== "all" ? `&cat=${encodeURIComponent(category)}` : "";
-  return `https://tasknest.name.ng/unsubscribe?e=${encodeURIComponent(clean)}&sig=${sig}${catParam}`;
+  return `https://paygigs.online/unsubscribe?e=${encodeURIComponent(clean)}&sig=${sig}${catParam}`;
 }
 
 export async function getUserEmailPreferences(userId: number): Promise<EmailPreferences> {

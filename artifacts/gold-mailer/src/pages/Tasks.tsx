@@ -1,6 +1,6 @@
 import {
   RotateCcw, useState, useRef } from "react";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Sidebar } from "@/components/Sidebar";
 import { Button } from "@/components/ui/button";
@@ -57,207 +57,12 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
-function SubmitProofModal({
-  task,
-  onClose,
-  onSubmit,
-  isPending,
-}: {
-  task: Task;
-  onClose: () => void;
-  onSubmit: (data: { screenshotUrl: string; submittedUsername: string; proofText: string }) => void;
-  isPending: boolean;
-}) {
-  const { user } = useAuth();
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-  // Auto-fill username if available from social handles
-  const getDefaultUsername = () => {
-    const t = (task.name + " " + (task.taskType || "")).toLowerCase();
-    if (t.includes("telegram")) return (user as any)?.telegramHandle || "";
-    if (t.includes("instagram")) return (user as any)?.instagramHandle || "";
-    if (t.includes("tiktok")) return (user as any)?.tiktokHandle || "";
-    if (t.includes("twitter") || t.includes(" x ")) return (user as any)?.twitterHandle || "";
-    if (t.includes("youtube")) return (user as any)?.youtubeLink || "";
-    if (t.includes("facebook")) return (user as any)?.facebookLink || "";
-    return "";
-  };
-
-  const [submittedUsername, setSubmittedUsername] = useState(getDefaultUsername());
-  const [screenshotUrl, setScreenshotUrl] = useState("");
-  const [proofText, setProofText] = useState("");
-  const [imagePreview, setImagePreview] = useState<string | null>(null);
-  // Define secondsLeft variable before using it in tasks page submit proof flow
-  const [secondsLeft, setSecondsLeft] = useState<number>(0);
-
-  const isTelegram = task.name.toLowerCase().includes("telegram") ||
-    task.url.toLowerCase().includes("t.me") ||
-    Boolean(task.taskType && task.taskType.toLowerCase().includes("telegram"));
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const dataUrl = event.target?.result as string;
-      setImagePreview(dataUrl);
-      setScreenshotUrl(dataUrl);
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (secondsLeft > 0) {
-      alert("Please wait " + secondsLeft + "s before submitting");
-      return;
-    }
-    if (!screenshotUrl) {
-      alert("Screenshot upload is required.");
-      return;
-    }
-    if (!submittedUsername.trim()) {
-      alert("Please enter the username you used for this task.");
-      return;
-    }
-    onSubmit({
-      screenshotUrl,
-      submittedUsername: submittedUsername.trim(),
-      proofText: proofText.trim(),
-    });
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4 overflow-y-auto">
-      <div className="bg-card border border-border rounded-3xl p-6 sm:p-8 w-full max-w-lg shadow-2xl my-8">
-        <div className="flex items-start justify-between gap-4 mb-4">
-          <div>
-            <span className="text-[10px] font-bold uppercase tracking-widest text-primary bg-primary/10 px-2 py-0.5 rounded">
-              Submit Proof
-            </span>
-            <h2 className="text-xl font-black text-foreground mt-1.5">{task.name}</h2>
-          </div>
-          <p className="text-xl font-black text-primary shrink-0">+${task.earn.toFixed(2)}</p>
-        </div>
-
-        {isTelegram && (
-          <div className="mb-5 rounded-2xl bg-sky-500/10 border border-sky-500/20 p-3.5 text-xs text-sky-300 leading-relaxed">
-            <strong>Telegram Bot Auto-Check:</strong> We verify Telegram tasks automatically using the Telegram Bot API. Ensure your submitted username matches your Telegram handle.
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-5">
-          {/* Upload Screenshot (Required) */}
-          <div>
-            <label className="block text-sm font-bold text-foreground mb-1.5">
-              Upload Screenshot <span className="text-red-400">*</span>
-            </label>
-            <p className="text-xs text-muted-foreground mb-2.5">
-              Proof image showing you completed the task (e.g. joined group, liked, or posted comment).
-            </p>
-
-            <input
-              type="file"
-              ref={fileInputRef}
-              accept="image/*"
-              className="hidden"
-              onChange={handleFileChange}
-            />
-
-            {imagePreview ? (
-              <div className="relative rounded-2xl border border-primary/40 bg-background p-3 text-center">
-                <img
-                  src={imagePreview}
-                  alt="Proof preview"
-                  className="max-h-48 mx-auto rounded-xl object-contain border border-border"
-                />
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="mt-2 text-xs font-bold text-primary hover:underline"
-                >
-                  Change screenshot
-                </button>
-              </div>
-            ) : (
-              <div
-                onClick={() => fileInputRef.current?.click()}
-                className="rounded-2xl border-2 border-dashed border-border hover:border-primary bg-background p-6 text-center cursor-pointer transition-colors"
-              >
-                <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mx-auto mb-2 text-primary">
-                  <Upload size={20} />
-                </div>
-                <p className="text-sm font-bold text-foreground">Click to upload screenshot</p>
-                <p className="text-xs text-[#71717a] mt-1">PNG, JPG, or WEBP (Max 5MB)</p>
-              </div>
-            )}
-          </div>
-
-          {/* Enter your username used for task */}
-          <div>
-            <label className="block text-sm font-bold text-foreground mb-1.5">
-              Enter your username used for task <span className="text-red-400">*</span>
-            </label>
-            <div className="relative">
-              <input
-                type="text"
-                value={submittedUsername}
-                onChange={(e) => setSubmittedUsername(e.target.value)}
-                placeholder="e.g. @john_doe or your profile name"
-                className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm text-foreground placeholder:text-zinc-600 focus:outline-none focus:border-primary transition-colors"
-                required
-              />
-            </div>
-            <p className="text-[11px] text-[#71717a] mt-1">
-              Enter the exact account name or handle used on this website/social platform.
-            </p>
-          </div>
-
-          {/* Additional details */}
-          <div>
-            <label className="block text-sm font-bold text-foreground mb-1.5">
-              Additional notes (optional)
-            </label>
-            <textarea
-              value={proofText}
-              onChange={(e) => setProofText(e.target.value)}
-              placeholder="Any extra details, reference link, or comment text you posted..."
-              rows={3}
-              className="w-full bg-background border border-border rounded-xl p-3 text-sm text-foreground placeholder:text-zinc-600 focus:outline-none focus:border-primary resize-none"
-            />
-          </div>
-
-          <div className="flex gap-3 pt-2">
-            <Button
-              type="button"
-              variant="outline"
-              className="flex-1 bg-transparent border-border text-foreground hover:bg-white/5 h-12"
-              onClick={onClose}
-              disabled={isPending}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              className="flex-1 bg-primary hover:bg-sky-600 text-primary-foreground font-black hover:bg-sky-600 h-12"
-              disabled={isPending || !screenshotUrl || !submittedUsername.trim()}
-            >
-              {isPending ? "Submitting..." : "Submit Proof"}
-            </Button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-}
-
 export default function Tasks() {
   const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
-  const [selectedTask, setSelectedTask] = useState<Task | null>(null);
+  const [, setLocation] = useLocation();
   const [activeTab, setActiveTab] = useState<"available" | "history">("available");
 
   const { data: tasks = [], isLoading: tasksLoading } = useQuery<Task[]>({
@@ -275,48 +80,6 @@ export default function Tasks() {
       const res = await fetch("/api/tasks/my", { credentials: "include" });
       if (!res.ok) return [];
       return res.json();
-    },
-  });
-
-  const submitMutation = useMutation({
-    mutationFn: async (data: { screenshotUrl: string; submittedUsername: string; proofText: string }) => {
-      if (!selectedTask) throw new Error("No task selected");
-      const res = await fetch("/api/tasks/submit", {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          taskId: selectedTask.id,
-          websiteName: selectedTask.name,
-          websiteUrl: selectedTask.url,
-          screenshotUrl: data.screenshotUrl,
-          submittedUsername: data.submittedUsername,
-          proofText: data.proofText,
-          taskType: selectedTask.taskType,
-        }),
-      });
-      const resData = await res.json();
-      if (!res.ok) throw new Error(resData.error || "Submission failed");
-      return resData;
-    },
-    onSuccess: (data) => {
-      if (data.autoApproved) {
-        toast({
-          title: "Task Verified & Approved! 🎉",
-          description: data.message || "Reward has been credited to your balance instantly.",
-        });
-      } else {
-        toast({
-          title: "Proof submitted!",
-          description: "Awaiting admin approval. Reward will be added to your balance upon approval.",
-        });
-      }
-      queryClient.invalidateQueries({ queryKey: ["tasks-my"] });
-      queryClient.invalidateQueries({ queryKey: ["tasks-list"] });
-      setSelectedTask(null);
-    },
-    onError: (e: any) => {
-      toast({ title: "Submission Error", description: e.message, variant: "destructive" });
     },
   });
 
@@ -355,14 +118,9 @@ export default function Tasks() {
       });
       return;
     }
-
-    // 2. Open task link in new tab
-    if (task.url) {
-      window.open(task.url, "_blank", "noopener,noreferrer");
-    }
-
-    // 3. Open Submit Proof modal
-    setSelectedTask(task);
+    // Navigate to dedicated full-page Perform Task screen (no modal/popup)
+    const targetId = task.id ? `partner-${task.id}` : "0";
+    setLocation(`/earner/tasks/${targetId}/perform`);
   };
 
   const pendingMap: Record<string, boolean> = {};
@@ -381,17 +139,7 @@ export default function Tasks() {
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-primary selection:text-primary-foreground">
       <Sidebar />
-
-      {selectedTask && (
-        <SubmitProofModal
-          task={selectedTask}
-          onClose={() => setSelectedTask(null)}
-          onSubmit={(data) => submitMutation.mutate(data)}
-          isPending={submitMutation.isPending}
-        />
-      )}
-
-      <main className="px-4 pb-28 pt-20 sm:px-8">
+<main className="px-4 pb-28 pt-20 sm:px-8">
         <div className="mx-auto max-w-5xl">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
             <div>

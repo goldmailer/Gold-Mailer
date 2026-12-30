@@ -10,6 +10,7 @@ export interface NotificationPayload {
   type?: "verification" | "password_reset" | "security_alert" | "transaction" | "general";
   code?: string;
   meta?: Record<string, any>;
+  skipDirectEmail?: boolean;
 }
 
 export interface RouteResult {
@@ -20,20 +21,49 @@ export interface RouteResult {
   error?: string;
 }
 
-/**
- * Universal Notification Router
- * 
- * Enforces strict routing:
- * IF signup_method == 'goldmailer':
- *   - ALL notifications MUST go to their Goldmailer account
- *   - Use Gold-Mailer repo API to send: verification codes, password reset, security alerts, all notifications
- *   - Do NOT send to direct Gmail
- * 
- * IF signup_method == 'gmail':
- *   - Send notifications directly to Gmail via SMTP/Gmail API / Provider
- */
+function escapeBasic(s: string): string {
+  return String(s || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function buildBrandedHtml(title: string, message: string, code?: string): string {
+  return `<!DOCTYPE html><html lang="en"><body style="margin:0;padding:0;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f1f5f9;">
+      <tr><td align="center" style="padding:28px 14px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:540px;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e2e8f0;">
+          <tr><td style="background:linear-gradient(135deg,#0369a1 0%,#0ea5e9 100%);padding:20px 24px;text-align:center;">
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto;">
+              <tr>
+                <td style="padding-right:10px;vertical-align:middle;"><img src="https://paygigs.online/icon-192.png" width="36" height="36" alt="PayGigs" style="display:block;border-radius:9px;background:#fff;" /></td>
+                <td style="vertical-align:middle;text-align:left;"><p style="margin:0;font-size:20px;font-weight:900;color:#ffffff;">PayGigs</p></td>
+              </tr>
+            </table>
+          </td></tr>
+          <tr><td style="padding:26px 24px;color:#0f172a;">
+            <h2 style="margin:0 0 10px;font-size:20px;font-weight:800;color:#0f172a;">${escapeBasic(title)}</h2>
+            <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#475569;">${escapeBasic(message)}</p>
+            ${
+              code
+                ? `<div style="background:#f8fafc;border:2px solid #0ea5e9;border-radius:12px;padding:18px;text-align:center;margin:16px 0;">
+                    <div style="display:inline-block;background:#0f172a;color:#ffffff;font-size:34px;font-weight:900;letter-spacing:8px;font-family:'Courier New',monospace;padding:10px 20px;border-radius:8px;">${escapeBasic(code)}</div>
+                   </div>`
+                : ""
+            }
+          </td></tr>
+          <tr><td style="background:#0f172a;padding:16px 24px;text-align:center;font-size:11px;color:#94a3b8;">
+            PayGigs &middot; <a href="https://paygigs.online" style="color:#38bdf8;text-decoration:none;">paygigs.online</a> &middot; partner@paygigs.online
+          </td></tr>
+        </table>
+      </td></tr>
+    </table>
+  </body></html>`;
+}
+
 export async function routeNotification(payload: NotificationPayload): Promise<RouteResult> {
-  const { toEmail, userId, subject, title, message, type = "general", code } = payload;
+  const { toEmail, userId, subject, title, message, type = "general", code, skipDirectEmail } = payload;
   const targetEmail = (toEmail || "").trim().toLowerCase();
 
   let signupMethod = "email";
@@ -74,13 +104,7 @@ export async function routeNotification(payload: NotificationPayload): Promise<R
   const notificationTitle = title || subject;
   console.log(`[Notification Router] Route notification "${subject}" for ${targetEmail} (method: ${signupMethod})`);
 
-  // =========================================================================
-  // IF signup_method == 'goldmailer'
-  // =========================================================================
   if (signupMethod === "goldmailer") {
-    console.log(`[Notification Router] -> Routing to Goldmailer account only. Suppressing direct Gmail.`);
-
-    // 1. Deliver to Gold-Mailer Account Inbox (user_inbox in DB)
     let inboxDelivered = false;
     if (resolvedUserId) {
       try {
@@ -94,13 +118,11 @@ export async function routeNotification(payload: NotificationPayload): Promise<R
           ]
         );
         inboxDelivered = true;
-        console.log(`[Notification Router] Delivered to Goldmailer account user_inbox for user #${resolvedUserId}`);
       } catch (inboxErr) {
         console.error("[Notification Router] Goldmailer user_inbox insert error:", inboxErr);
       }
     }
 
-    // 2. Dispatch via Gold-Mailer Repo API
     let externalDelivered = false;
     try {
       const gmApiUrl = process.env.GOLDMAILER_API_URL || "https://goldmailer.xyz/api/notifications";
@@ -124,29 +146,22 @@ export async function routeNotification(payload: NotificationPayload): Promise<R
       });
       if (apiRes.ok) {
         externalDelivered = true;
-        console.log("[Notification Router] Goldmailer API dispatch success");
       }
-    } catch {
-      // Offline/sandbox fallback
-    }
+    } catch {}
 
-    // 3. Deliver to linked Goldmailer inbox email if configured (from noreply@mail.goldmailer.xyz)
     const targetGoldmailerEmail = goldmailerEmail || (targetEmail.endsWith("@goldmailer.xyz") ? targetEmail : null);
     if (targetGoldmailerEmail) {
       try {
         await sendEmailViaSmtp({
-          from: "GoldMailer <noreply@mail.goldmailer.xyz>",
+          from: "PayGigs <partner@paygigs.online>",
           to: targetGoldmailerEmail,
-          subject: `GoldMailer: ${subject}`,
-          html: `<div style="background:#111;color:#fff;padding:24px;border-radius:12px;font-family:sans-serif;"><h2 style="color:#f59e0b;">${notificationTitle}</h2><p>${message}</p>${code ? `<div style="font-size:32px;font-weight:900;letter-spacing:6px;color:#f59e0b;padding:12px 24px;background:#1a1a1a;display:inline-block;border-radius:8px;margin:16px 0;">${code}</div>` : ""}<p style="font-size:12px;color:#888;">Delivered directly to your Goldmailer.xyz account.</p></div>`,
-          text: `${notificationTitle}\n\n${message}\n${code ? `Code: ${code}\n` : ""}\nDelivered to your Goldmailer account.`,
+          subject: `PayGigs: ${subject}`,
+          html: buildBrandedHtml(notificationTitle, message, code),
+          text: `${notificationTitle}\n\n${message}\n${code ? `Code: ${code}\n` : ""}\nPayGigs — https://paygigs.online`,
         });
-      } catch (emailErr) {
-        console.warn("[Notification Router] Goldmailer email deliver note:", emailErr);
-      }
+      } catch {}
     }
 
-    // STRICT: Do NOT send to direct Gmail
     return {
       success: true,
       channel: "goldmailer",
@@ -155,16 +170,21 @@ export async function routeNotification(payload: NotificationPayload): Promise<R
     };
   }
 
-  // =========================================================================
-  // IF signup_method == 'gmail' (or default email)
-  // =========================================================================
-  console.log(`[Notification Router] -> Sending directly via SMTP for ${targetEmail}`);
+  // Avoid sending a duplicate plain email when caller sends the full rich template right after.
+  if (skipDirectEmail) {
+    return {
+      success: true,
+      channel: signupMethod === "gmail" ? "gmail" : "email",
+      externalDelivered: false,
+    };
+  }
+
   try {
-    const res = await sendEmailViaSmtp({
+    await sendEmailViaSmtp({
       to: targetEmail,
       subject,
-      html: `<div style="background:#111;color:#fff;padding:24px;border-radius:12px;font-family:sans-serif;"><h2 style="color:#00ff88;">${notificationTitle}</h2><p>${message}</p>${code ? `<div style="font-size:32px;font-weight:900;letter-spacing:6px;color:#00ff88;padding:12px 24px;background:#1a1a1a;display:inline-block;border-radius:8px;margin:16px 0;">${code}</div>` : ""}</div>`,
-      text: `${notificationTitle}\n\n${message}\n${code ? `Code: ${code}` : ""}`,
+      html: buildBrandedHtml(notificationTitle, message, code),
+      text: `${notificationTitle}\n\n${message}\n${code ? `Code: ${code}` : ""}\n\nPayGigs — https://paygigs.online`,
     });
     return {
       success: true,
@@ -181,8 +201,7 @@ export async function routeNotification(payload: NotificationPayload): Promise<R
   }
 }
 
-
-export async function sendNotification(user: any, message: string, subject: string = "TaskNest Notification") {
+export async function sendNotification(user: any, message: string, subject: string = "PayGigs Notification") {
   if (user?.signup_method === "goldmailer" || user?.signupMethod === "goldmailer") {
     const to = user.goldmailer_email || user.goldmailerEmail || user.email;
     try {
@@ -195,7 +214,6 @@ export async function sendNotification(user: any, message: string, subject: stri
       console.warn("[Goldmailer Notification Warning]:", e);
     }
   } else {
-    // Send to gmail directly
     const to = user?.email;
     if (to) {
       routeNotification({

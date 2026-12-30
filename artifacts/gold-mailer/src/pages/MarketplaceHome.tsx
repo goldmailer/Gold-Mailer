@@ -334,7 +334,7 @@ export default function MarketplaceHome() {
           ) : (
             <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
               {tasks.map((t) => (
-                <Link key={t.id} href={`/tasks/${t.id}`} className="pg-card p-2 sm:p-2.5 transition-all hover:border-primary/50 flex flex-col min-h-[112px]">
+                <Link key={t.id} href={`/earner/tasks/${t.id}/perform`} className="pg-card p-2 sm:p-2.5 transition-all hover:border-primary/50 flex flex-col min-h-[112px]">
                   <div className="flex items-center justify-between text-[9px] sm:text-[10px] gap-1">
                     <span className="font-semibold text-primary truncate">{t.platform || t.taskType}</span>
                     <span className="text-muted-foreground tabular-nums shrink-0">

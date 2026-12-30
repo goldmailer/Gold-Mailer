@@ -167,7 +167,7 @@ export default function EarnerDashboard() {
           ) : (
             <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
               {tasks.map((t) => (
-                <Link key={t.id} href={`/tasks/${t.id}`} className="rounded-lg border border-border p-2 hover:border-primary/50 flex flex-col justify-between min-h-[88px] min-w-0">
+                <Link key={t.id} href={`/earner/tasks/${t.id}/perform`} className="rounded-lg border border-border p-2 hover:border-primary/50 flex flex-col justify-between min-h-[88px] min-w-0">
                   <div className="min-w-0">
                     <div className="text-[10px] font-bold text-muted-foreground truncate">{t.platform || t.taskType}</div>
                     <div className="text-[11px] font-bold line-clamp-2 leading-tight mt-0.5">{t.title}</div>

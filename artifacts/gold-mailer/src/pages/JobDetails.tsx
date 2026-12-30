@@ -92,6 +92,12 @@ export default function JobDetails() {
             )}
 
             <div className="border-t border-border pt-4 flex flex-wrap gap-2.5">
+              <Link
+                href={`/earner/jobs/${job.id}/perform`}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-primary/40 bg-primary/10 px-4 py-2 text-xs font-bold text-primary hover:bg-primary/15"
+              >
+                Start Job <ExternalLink className="h-3.5 w-3.5" />
+              </Link>
               {user?.id === job.clientId ? (
                 <span className="text-xs text-muted-foreground font-medium">You posted this job.</span>
               ) : user?.hasFreelancerProfile ? (

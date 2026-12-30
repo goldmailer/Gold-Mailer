@@ -7,6 +7,11 @@ import {
 import { buildUnsubscribeUrl, type UnsubscribeCategory } from "./email-preferences";
 export { sendEmail, sendWithSmtp, getActiveEmailProvider };
 
+const SITE_URL = "https://paygigs.online";
+const LOGO_URL = "https://paygigs.online/icon-192.png";
+const BANNER_URL = "https://paygigs.online/opengraph.jpg";
+const SUPPORT_EMAIL = "partner@paygigs.online";
+
 function escapeHtml(str: string): string {
   return String(str || "")
     .replace(/&/g, "&amp;")
@@ -16,7 +21,7 @@ function escapeHtml(str: string): string {
     .replace(/'/g, "&#x27;");
 }
 
-function sanitizeHttpUrl(rawUrl: string, fallback = "https://paygigs.online"): string {
+function sanitizeHttpUrl(rawUrl: string, fallback = SITE_URL): string {
   const trimmed = String(rawUrl || "").trim();
   if (!trimmed) return fallback;
   try {
@@ -29,14 +34,14 @@ function sanitizeHttpUrl(rawUrl: string, fallback = "https://paygigs.online"): s
 }
 
 export function getFromAddress(): string {
-  const configured = (process.env.FROM_EMAIL || "").trim().replace(/^["']|["']$/g, "");
+  const configured = (process.env.BREVO_SENDER_EMAIL || process.env.FROM_EMAIL || "").trim().replace(/^["']|["']$/g, "");
   if (configured) {
     if (configured.includes("<") && configured.includes(">")) {
       return configured;
     }
     return `PayGigs <${configured}>`;
   }
-  return "PayGigs <noreply@paygigs.online>";
+  return `PayGigs <${SUPPORT_EMAIL}>`;
 }
 
 export async function sendEmailViaSmtp(options: {
@@ -60,59 +65,89 @@ export async function sendEmailViaSmtp(options: {
   };
 }
 
-const FROM = "PayGigs <noreply@paygigs.online>";
-const ADMIN_EMAIL = "partner@paygigs.online";
+function renderSteps(steps: Array<{ num: string; title: string; detail: string }>): string {
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:18px 0 6px;">
+    ${steps
+      .map(
+        (s) => `<tr>
+          <td width="36" valign="top" style="padding:0 12px 14px 0;">
+            <div style="width:28px;height:28px;border-radius:50%;background-color:#e0f2fe;border:1px solid #bae6fd;color:#0284c7;font-size:13px;font-weight:800;line-height:28px;text-align:center;">
+              ${escapeHtml(s.num)}
+            </div>
+          </td>
+          <td valign="top" style="padding:0 0 14px 0;">
+            <p style="margin:0;font-size:13px;font-weight:700;color:#0f172a;line-height:1.4;">${escapeHtml(s.title)}</p>
+            <p style="margin:2px 0 0;font-size:12px;color:#475569;line-height:1.5;">${escapeHtml(s.detail)}</p>
+          </td>
+        </tr>`
+      )
+      .join("")}
+  </table>`;
+}
 
-function baseHtml(title: string, preheader: string, bodyContent: string, unsubscribeUrl?: string): string {
-  const safeUnsub = sanitizeHttpUrl(unsubscribeUrl || "https://paygigs.online/unsubscribe", "https://paygigs.online/unsubscribe");
+export function buildPayGigsEmailHtml(
+  title: string,
+  preheader: string,
+  bodyContent: string,
+  options?: { unsubscribeUrl?: string; showBanner?: boolean }
+): string {
+  const safeUnsub = sanitizeHttpUrl(options?.unsubscribeUrl || `${SITE_URL}/unsubscribe`, `${SITE_URL}/unsubscribe`);
+  const showBanner = Boolean(options?.showBanner);
   return `<!DOCTYPE html><html lang="en"><head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtml(title)}</title>
 </head><body style="margin:0;padding:0;background-color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
   <span style="display:none;max-height:0;overflow:hidden;opacity:0;font-size:1px;color:#f1f5f9;">${escapeHtml(preheader)}&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;</span>
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f1f5f9;min-height:100vh;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f1f5f9;">
     <tr>
-      <td align="center" style="padding:32px 16px;">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background-color:#ffffff;border-radius:18px;overflow:hidden;border:1px solid #e2e8f0;box-shadow:0 12px 32px rgba(15,23,42,0.08);">
-          <!-- Header with Logo and Brand -->
+      <td align="center" style="padding:28px 14px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:580px;background-color:#ffffff;border-radius:18px;overflow:hidden;border:1px solid #e2e8f0;box-shadow:0 10px 28px rgba(15,23,42,0.07);">
+          <!-- Header -->
           <tr>
-            <td style="background:linear-gradient(135deg,#0284c7 0%,#0ea5e9 100%);padding:24px 30px;text-align:center;">
+            <td style="background:linear-gradient(135deg,#0369a1 0%,#0ea5e9 100%);padding:22px 28px;">
               <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto;">
                 <tr>
                   <td style="vertical-align:middle;padding-right:12px;">
-                    <div style="width:42px;height:42px;border-radius:12px;background:#ffffff;color:#0284c7;font-weight:900;font-size:22px;line-height:42px;text-align:center;">
-                      P
-                    </div>
+                    <img src="${LOGO_URL}" width="40" height="40" alt="PayGigs" style="display:block;width:40px;height:40px;border-radius:10px;background:#ffffff;border:1px solid rgba(255,255,255,0.4);" />
                   </td>
                   <td style="vertical-align:middle;text-align:left;">
-                    <p style="margin:0;font-size:22px;font-weight:900;letter-spacing:0.5px;color:#ffffff;font-family:Arial,sans-serif;">
+                    <p style="margin:0;font-size:21px;font-weight:900;letter-spacing:0.3px;color:#ffffff;line-height:1.1;">
                       PayGigs
                     </p>
-                    <p style="margin:2px 0 0;font-size:11px;color:#e0f2fe;font-weight:600;letter-spacing:0.6px;text-transform:uppercase;">
-                      Freelancing, Jobs &amp; Social Media Tasks
+                    <p style="margin:2px 0 0;font-size:11px;color:#e0f2fe;font-weight:600;letter-spacing:0.5px;text-transform:uppercase;">
+                      Freelance Jobs &amp; Paid Tasks
                     </p>
                   </td>
                 </tr>
               </table>
             </td>
           </tr>
-          <!-- Main Body -->
+          ${
+            showBanner
+              ? `<tr>
+                  <td style="padding:0;line-height:0;background-color:#0f172a;">
+                    <img src="${BANNER_URL}" width="580" alt="PayGigs — Complete tasks, hire talent & earn" style="display:block;width:100%;max-width:580px;height:auto;border:0;" />
+                  </td>
+                </tr>`
+              : ""
+          }
+          <!-- Body -->
           <tr>
-            <td style="padding:30px;color:#1e293b;">
+            <td style="padding:28px 28px 24px;color:#1e293b;">
               ${bodyContent}
             </td>
           </tr>
-          <!-- Quick Platform Links -->
+          <!-- Quick Links -->
           <tr>
-            <td style="background-color:#f8fafc;border-top:1px solid #e2e8f0;padding:18px 30px;">
+            <td style="background-color:#f8fafc;border-top:1px solid #e2e8f0;padding:16px 24px;">
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                 <tr>
-                  <td align="center" style="font-size:12px;color:#64748b;">
-                    <a href="https://paygigs.online/freelancers" style="color:#0284c7;text-decoration:none;font-weight:700;margin:0 8px;">Freelancers</a> &bull;
-                    <a href="https://paygigs.online/jobs" style="color:#0284c7;text-decoration:none;font-weight:700;margin:0 8px;">Jobs</a> &bull;
-                    <a href="https://paygigs.online/tasks" style="color:#0f172a;text-decoration:none;font-weight:600;margin:0 8px;">Tasks</a> &bull;
-                    <a href="https://paygigs.online/support" style="color:#0f172a;text-decoration:none;font-weight:600;margin:0 8px;">Support</a>
+                  <td align="center" style="font-size:12px;color:#64748b;line-height:1.8;">
+                    <a href="${SITE_URL}/tasks" style="color:#0284c7;text-decoration:none;font-weight:700;margin:0 8px;">Tasks</a> &bull;
+                    <a href="${SITE_URL}/jobs" style="color:#0284c7;text-decoration:none;font-weight:700;margin:0 8px;">Jobs</a> &bull;
+                    <a href="${SITE_URL}/freelancers" style="color:#0284c7;text-decoration:none;font-weight:700;margin:0 8px;">Freelancers</a> &bull;
+                    <a href="${SITE_URL}/support" style="color:#334155;text-decoration:none;font-weight:600;margin:0 8px;">Support</a>
                   </td>
                 </tr>
               </table>
@@ -120,15 +155,15 @@ function baseHtml(title: string, preheader: string, bodyContent: string, unsubsc
           </tr>
           <!-- Footer -->
           <tr>
-            <td style="background-color:#0d0d0d;border-top:1px solid #1f1f1f;padding:22px 30px;text-align:center;">
-              <p style="margin:0 0 6px;font-size:12px;color:#888888;">
-                Need help? Contact our support desk at <a href="mailto:${ADMIN_EMAIL}" style="color:#00ff88;text-decoration:none;">${ADMIN_EMAIL}</a>
+            <td style="background-color:#0f172a;padding:22px 28px;text-align:center;">
+              <p style="margin:0 0 6px;font-size:12px;color:#cbd5e1;">
+                Need help? Email us at <a href="mailto:${SUPPORT_EMAIL}" style="color:#38bdf8;text-decoration:none;font-weight:600;">${SUPPORT_EMAIL}</a>
               </p>
-              <p style="margin:0 0 8px;font-size:11px;color:#555555;">
-                &copy; ${new Date().getFullYear()} Task Nest. All rights reserved. Connecting workers and advertisers worldwide.
+              <p style="margin:0 0 8px;font-size:11px;color:#94a3b8;">
+                &copy; ${new Date().getFullYear()} PayGigs &middot; <a href="${SITE_URL}" style="color:#94a3b8;text-decoration:none;">paygigs.online</a> &middot; All rights reserved.
               </p>
-              <p style="margin:0;font-size:11px;color:#666666;">
-                <a href="${escapeHtml(safeUnsub)}" style="color:#888888;text-decoration:underline;">Manage Email Preferences / Unsubscribe</a>
+              <p style="margin:0;font-size:11px;color:#64748b;">
+                <a href="${escapeHtml(safeUnsub)}" style="color:#94a3b8;text-decoration:underline;">Manage Email Preferences / Unsubscribe</a>
               </p>
             </td>
           </tr>
@@ -139,13 +174,17 @@ function baseHtml(title: string, preheader: string, bodyContent: string, unsubsc
 </body></html>`;
 }
 
+function baseHtml(title: string, preheader: string, bodyContent: string, unsubscribeUrl?: string): string {
+  return buildPayGigsEmailHtml(title, preheader, bodyContent, { unsubscribeUrl });
+}
+
 function getSharedHeaders(ref: string, recipientEmail?: string, category?: UnsubscribeCategory) {
-  const unsubUrl = recipientEmail ? buildUnsubscribeUrl(recipientEmail, category) : "https://tasknest.name.ng/unsubscribe";
+  const unsubUrl = recipientEmail ? buildUnsubscribeUrl(recipientEmail, category) : `${SITE_URL}/unsubscribe`;
   return {
-    "List-Unsubscribe": `<mailto:${ADMIN_EMAIL}?subject=unsubscribe>, <${unsubUrl}>`,
+    "List-Unsubscribe": `<mailto:${SUPPORT_EMAIL}?subject=unsubscribe>, <${unsubUrl}>`,
     "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
     "X-Entity-Ref-ID": `${ref}-${Date.now()}`,
-    "X-Mailer": "Task Nest Notification System",
+    "X-Mailer": "PayGigs Notification System",
     "Precedence": "transactional",
   };
 }
@@ -156,82 +195,95 @@ export async function sendVerificationEmail(email: string, code: string) {
     throw new Error("Recipient email address is required");
   }
 
-  // Routing Condition:
-  // IF signup_method == "goldmailer": dispatch via Gold-Mailer account/API, NOT direct Gmail.
-  // IF signup_method == "gmail": direct to Gmail.
+  // Only suppress direct email when user is on Goldmailer inbox routing.
   const routeRes = await routeNotification({
     toEmail: targetEmail,
-    subject: "Task Nest Email Verification",
-    title: "Verify Your Email Address",
+    subject: `PayGigs — Your Verification Code (${code})`,
+    title: "Verify Your PayGigs Email",
     message: `Your verification code is ${code}. It expires in 10 minutes.`,
     code,
     type: "verification",
+    skipDirectEmail: true,
   });
   if (routeRes.channel === "goldmailer") {
     return { data: { id: "goldmailer_account_routed" }, error: null };
   }
+
   const safeCode = escapeHtml(code);
-  const plainText = `Welcome to Task Nest! Your verification code is ${code}. It expires in 10 minutes. Use this code to verify your account and start completing paid tasks. - Task Nest Team`;
+  const plainText = [
+    "Welcome to PayGigs!",
+    "",
+    `Your 6-digit verification code is: ${code}`,
+    "This code expires in 10 minutes.",
+    "",
+    "How to verify:",
+    `1. Open ${SITE_URL}/verify-email`,
+    "2. Enter the 6-digit code shown above",
+    "3. Start completing tasks, jobs, and earning rewards",
+    "",
+    "Security tip: Never share this code with anyone.",
+    `Need help? Contact ${SUPPORT_EMAIL}`,
+  ].join("\n");
+
   const bodyContent = `
-    <div style="text-align:left;margin-bottom:20px;">
-      <h1 style="margin:0 0 8px;font-size:24px;font-weight:800;color:#ffffff;letter-spacing:-0.5px;">
-        Verify Your Email Address
-      </h1>
-      <p style="margin:0;font-size:14px;line-height:1.6;color:#a1a1aa;">
-        Thank you for joining <strong>Task Nest</strong> — the micro-task platform where you earn cash by completing simple online actions. Use the verification code below to activate your account:
+    <span style="display:inline-block;background-color:#e0f2fe;color:#0369a1;font-size:11px;font-weight:800;letter-spacing:1.2px;padding:4px 12px;border-radius:999px;text-transform:uppercase;">
+      Account Verification
+    </span>
+    <h1 style="margin:12px 0 8px;font-size:23px;font-weight:800;color:#0f172a;letter-spacing:-0.3px;">
+      Verify your email address
+    </h1>
+    <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#475569;">
+      Welcome to <strong>PayGigs</strong>! Enter the 6-digit verification code below to confirm <strong>${escapeHtml(targetEmail)}</strong> and unlock your account.
+    </p>
+
+    <!-- Verification Code Card -->
+    <div style="background-color:#f8fafc;border:2px solid #0ea5e9;border-radius:14px;padding:24px 20px;text-align:center;margin:0 0 22px;">
+      <p style="margin:0 0 8px;font-size:11px;font-weight:800;letter-spacing:2px;color:#0284c7;text-transform:uppercase;">
+        Your Verification Code
       </p>
-    </div>
-    <!-- OTP Code Box -->
-    <div style="background-color:#18181b;border:2px solid #00ff88;border-radius:14px;padding:26px;text-align:center;margin:24px 0;box-shadow:0 0 25px rgba(0,255,136,0.15);">
-      <p style="margin:0 0 6px;font-size:12px;font-weight:800;letter-spacing:2.5px;color:#00ff88;text-transform:uppercase;">
-        Your 6-Digit Verification Code
-      </p>
-      <div style="margin:12px auto;font-size:42px;font-weight:900;letter-spacing:10px;color:#ffffff;font-family:'Courier New',Courier,monospace;background:#0d0d0d;padding:12px 24px;border-radius:10px;display:inline-block;border:1px solid #333333;">
+      <div style="display:inline-block;background-color:#0f172a;color:#ffffff;font-size:38px;font-weight:900;letter-spacing:10px;font-family:'Courier New',Courier,monospace;padding:12px 24px;border-radius:10px;line-height:1.2;">
         ${safeCode}
       </div>
-      <p style="margin:10px 0 0;font-size:12px;color:#888888;">
-        This code is valid for <strong>10 minutes</strong>. Never share this code with anyone.
+      <p style="margin:12px 0 0;font-size:12px;color:#64748b;">
+        Expires in <strong style="color:#0f172a;">10 minutes</strong> &middot; One-time use only
       </p>
     </div>
-    <!-- What is Task Nest Section -->
-    <div style="background-color:#161616;border:1px solid #262626;border-radius:12px;padding:20px;margin-bottom:24px;">
-      <h3 style="margin:0 0 10px;font-size:14px;font-weight:700;color:#00ff88;letter-spacing:0.5px;text-transform:uppercase;">
-        About Task Nest
-      </h3>
-      <p style="margin:0 0 12px;font-size:13px;line-height:1.6;color:#cccccc;">
-        Task Nest connects global advertisers and content creators with enthusiastic workers worldwide. You can complete tasks on social media (Telegram, YouTube, TikTok, Facebook), submit proofs, and withdraw your earnings directly to your bank account or crypto wallet.
+
+    <!-- Step-by-step Visual Guide -->
+    <div style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:18px 20px 6px;margin:0 0 22px;">
+      <p style="margin:0 0 4px;font-size:12px;font-weight:800;color:#0f172a;text-transform:uppercase;letter-spacing:0.6px;">
+        How to finish setup
       </p>
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size:12px;color:#a1a1aa;">
-        <tr>
-          <td style="padding:4px 0;">&bull; <strong>Micro Tasks:</strong> Earn per follow, like, review, and comment</td>
-        </tr>
-        <tr>
-          <td style="padding:4px 0;">&bull; <strong>Partner Offerwall:</strong> Complete instant surveys and sponsor offers</td>
-        </tr>
-        <tr>
-          <td style="padding:4px 0;">&bull; <strong>Instant Tracking:</strong> Real-time task review and instant dashboard updates</td>
-        </tr>
-        <tr>
-          <td style="padding:4px 0;">&bull; <strong>Referral Rewards:</strong> Invite your friends and earn commissions</td>
-        </tr>
-      </table>
+      ${renderSteps([
+        { num: "1", title: "Return to the verification screen", detail: "Tap the button below or go back to the open PayGigs tab." },
+        { num: "2", title: "Enter your 6-digit code", detail: `Type ${code} carefully and tap Verify Email.` },
+        { num: "3", title: "Start earning on PayGigs", detail: "Browse social tasks, microjobs, and freelance opportunities right away." },
+      ])}
     </div>
-    <!-- Action Button -->
-    <div style="text-align:center;margin:28px 0 16px;">
-      <a href="https://tasknest.name.ng/verify-email" style="display:inline-block;background-color:#00ff88;color:#000000;font-size:15px;font-weight:800;text-decoration:none;padding:14px 32px;border-radius:10px;box-shadow:0 4px 15px rgba(0,255,136,0.3);">
+
+    <!-- CTA -->
+    <div style="text-align:center;margin:24px 0 20px;">
+      <a href="${SITE_URL}/verify-email" style="display:inline-block;background-color:#0284c7;color:#ffffff;font-size:14px;font-weight:800;text-decoration:none;padding:13px 32px;border-radius:10px;">
         Verify My Account &rarr;
       </a>
     </div>
-    <p style="margin:24px 0 0;font-size:13px;color:#888888;text-align:center;">
-      If you did not create an account on Task Nest, you can safely ignore this email.
-    </p>
+
+    <!-- Security Notice -->
+    <div style="background-color:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:12px 14px;font-size:12px;color:#92400e;line-height:1.5;">
+      <strong>Security notice:</strong> PayGigs will never call or message you asking for this code. If you didn&apos;t sign up for PayGigs, you can safely ignore this email.
+    </div>
   `;
 
   return await sendEmailViaSmtp({
     from: getFromAddress(),
     to: targetEmail,
-    subject: `Task Nest - Your Verification Code (${code})`,
-    html: baseHtml("Task Nest - Your Verification Code", `Your verification code is ${code}. Welcome to Task Nest!`, bodyContent),
+    subject: `${code} is your PayGigs verification code`,
+    html: buildPayGigsEmailHtml(
+      "Verify Your PayGigs Email",
+      `Your PayGigs verification code is ${code}. Expires in 10 minutes.`,
+      bodyContent,
+      { showBanner: true }
+    ),
     text: plainText,
     headers: getSharedHeaders("verify"),
   });
@@ -241,19 +293,23 @@ export async function sendAdminNewSignupEmail(userEmail: string) {
   const safeEmail = escapeHtml(userEmail);
   const now = new Date().toUTCString();
   const bodyContent = `
-    <h2 style="margin:0 0 12px;font-size:20px;font-weight:800;color:#ffffff;">New User Verified</h2>
-    <p style="margin:0 0 16px;font-size:14px;color:#a1a1aa;">A new user has verified their email and joined Task Nest.</p>
-    <div style="background:#18181b;border:1px solid #27272a;border-radius:10px;padding:16px;">
-      <p style="margin:0;font-size:14px;color:#ededed;"><strong>Email:</strong> ${safeEmail}</p>
-      <p style="margin:6px 0 0;font-size:12px;color:#71717a;"><strong>Time:</strong> ${now}</p>
+    <span style="display:inline-block;background-color:#e0f2fe;color:#0369a1;font-size:11px;font-weight:800;padding:4px 10px;border-radius:999px;text-transform:uppercase;">Admin Alert</span>
+    <h2 style="margin:12px 0 8px;font-size:20px;font-weight:800;color:#0f172a;">New User Verified</h2>
+    <p style="margin:0 0 16px;font-size:14px;color:#475569;">A new member has verified their email address and joined PayGigs.</p>
+    <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:16px;">
+      <p style="margin:0;font-size:13px;color:#0f172a;"><strong>Email:</strong> ${safeEmail}</p>
+      <p style="margin:6px 0 0;font-size:12px;color:#64748b;"><strong>Verified at:</strong> ${now}</p>
+    </div>
+    <div style="text-align:center;margin:22px 0 4px;">
+      <a href="${SITE_URL}/admin" style="display:inline-block;background-color:#0284c7;color:#ffffff;font-size:13px;font-weight:700;text-decoration:none;padding:10px 24px;border-radius:8px;">Open Admin Panel &rarr;</a>
     </div>
   `;
   try {
     await sendEmail({
-      to: ADMIN_EMAIL,
-      subject: `New User Signup — ${userEmail}`,
-      html: baseHtml("New User Signup — Task Nest", `New user verified: ${userEmail}`, bodyContent),
-      text: `New Task Nest signup\n\nEmail: ${userEmail}\nTime: ${now}`,
+      to: SUPPORT_EMAIL,
+      subject: `PayGigs — New Verified User (${userEmail})`,
+      html: baseHtml("New User Signup — PayGigs", `New user verified: ${userEmail}`, bodyContent),
+      text: `New PayGigs signup\n\nEmail: ${userEmail}\nTime: ${now}`,
       headers: getSharedHeaders("admin-signup"),
     });
   } catch {}
@@ -261,20 +317,26 @@ export async function sendAdminNewSignupEmail(userEmail: string) {
 
 export async function sendAdminKycSubmissionEmail(userEmail: string, kycData: { docType: string; fullName: string; country: string }) {
   const bodyContent = `
-    <h2 style="margin:0 0 12px;font-size:20px;font-weight:800;color:#ffffff;">New KYC Document Submitted</h2>
-    <div style="background:#18181b;border:1px solid #27272a;border-radius:10px;padding:16px;">
-      <p style="margin:0;font-size:14px;color:#ededed;"><strong>User:</strong> ${escapeHtml(userEmail)}</p>
-      <p style="margin:6px 0 0;font-size:14px;color:#ededed;"><strong>Full Name:</strong> ${escapeHtml(kycData.fullName)}</p>
-      <p style="margin:6px 0 0;font-size:14px;color:#ededed;"><strong>Document:</strong> ${escapeHtml(kycData.docType)}</p>
-      <p style="margin:6px 0 0;font-size:14px;color:#ededed;"><strong>Country:</strong> ${escapeHtml(kycData.country)}</p>
+    <span style="display:inline-block;background-color:#fef3c7;color:#92400e;font-size:11px;font-weight:800;padding:4px 10px;border-radius:999px;text-transform:uppercase;">Action Needed</span>
+    <h2 style="margin:12px 0 10px;font-size:20px;font-weight:800;color:#0f172a;">New KYC Document Submitted</h2>
+    <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:16px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size:13px;">
+        <tr><td style="padding:5px 0;color:#64748b;">User</td><td align="right" style="padding:5px 0;color:#0f172a;font-weight:700;">${escapeHtml(userEmail)}</td></tr>
+        <tr><td style="padding:5px 0;color:#64748b;">Full Name</td><td align="right" style="padding:5px 0;color:#0f172a;font-weight:700;">${escapeHtml(kycData.fullName)}</td></tr>
+        <tr><td style="padding:5px 0;color:#64748b;">Document</td><td align="right" style="padding:5px 0;color:#0f172a;font-weight:700;">${escapeHtml(kycData.docType)}</td></tr>
+        <tr><td style="padding:5px 0;color:#64748b;">Country</td><td align="right" style="padding:5px 0;color:#0f172a;font-weight:700;">${escapeHtml(kycData.country)}</td></tr>
+      </table>
+    </div>
+    <div style="text-align:center;margin:22px 0 4px;">
+      <a href="${SITE_URL}/admin/kyc" style="display:inline-block;background-color:#0284c7;color:#ffffff;font-size:13px;font-weight:700;text-decoration:none;padding:10px 24px;border-radius:8px;">Review KYC &rarr;</a>
     </div>
   `;
   try {
     await sendEmail({
-      to: ADMIN_EMAIL,
-      subject: `New KYC Submission — ${userEmail}`,
-      html: baseHtml("New KYC Submission — Task Nest", `KYC submitted by ${userEmail}`, bodyContent),
-      text: `New KYC submission on Task Nest for ${userEmail}`,
+      to: SUPPORT_EMAIL,
+      subject: `PayGigs — New KYC Submission (${userEmail})`,
+      html: baseHtml("New KYC Submission — PayGigs", `KYC submitted by ${userEmail}`, bodyContent),
+      text: `New KYC submission on PayGigs for ${userEmail}`,
       headers: getSharedHeaders("admin-kyc"),
     });
   } catch {}
@@ -282,38 +344,62 @@ export async function sendAdminKycSubmissionEmail(userEmail: string, kycData: { 
 
 export async function sendUserKycReceivedEmail(email: string, firstName?: string | null) {
   const bodyContent = `
-    <h2 style="margin:0 0 12px;font-size:20px;font-weight:800;color:#ffffff;">KYC Document Under Review</h2>
-    <p style="margin:0 0 16px;font-size:14px;color:#a1a1aa;line-height:1.6;">
-      Hi ${escapeHtml(firstName || "there")}, we've received your identity document and are reviewing it. You'll hear from us within 24–48 hours.
+    <span style="display:inline-block;background-color:#e0f2fe;color:#0369a1;font-size:11px;font-weight:800;padding:4px 10px;border-radius:999px;text-transform:uppercase;">Verification Received</span>
+    <h2 style="margin:12px 0 8px;font-size:21px;font-weight:800;color:#0f172a;">Your KYC document is under review</h2>
+    <p style="margin:0 0 18px;font-size:14px;color:#475569;line-height:1.6;">
+      Hi ${escapeHtml(firstName || "there")}, we received your identity document and our verification team is reviewing it. Most reviews are completed within <strong>24&ndash;48 hours</strong>.
     </p>
+    <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:16px 18px;">
+      ${renderSteps([
+        { num: "1", title: "Submitted", detail: "Your document has been uploaded securely." },
+        { num: "2", title: "In review", detail: "Our team verifies your details match your profile." },
+        { num: "3", title: "Notification", detail: "We will email you as soon as your KYC status updates." },
+      ])}
+    </div>
   `;
   try {
     await sendEmail({
       to: email,
-      subject: "Your Task Nest KYC document is under review",
-      html: baseHtml("KYC Submitted — Task Nest", "We've received your identity document and are reviewing it.", bodyContent),
-      text: `Hi ${firstName || "there"},\n\nWe've received your KYC document and our team is reviewing it.\n\nTask Nest Team\nhttps://tasknest.name.ng`,
+      subject: "PayGigs — Your KYC document is under review",
+      html: baseHtml("KYC Submitted — PayGigs", "We've received your identity document and are reviewing it.", bodyContent),
+      text: `Hi ${firstName || "there"},\n\nWe've received your KYC document and our team is reviewing it (24-48 hours).\n\nPayGigs Team\n${SITE_URL}`,
       headers: getSharedHeaders("kyc-received"),
     });
   } catch {}
 }
 
 export async function sendWelcomeEmail(email: string, firstName?: string | null) {
+  const safeName = escapeHtml(firstName || "there");
   const bodyContent = `
-    <h2 style="margin:0 0 12px;font-size:20px;font-weight:800;color:#ffffff;">Welcome to Task Nest!</h2>
-    <p style="margin:0 0 16px;font-size:14px;color:#a1a1aa;line-height:1.6;">
-      Hi ${escapeHtml(firstName || "there")}, your email address has been confirmed and your Task Nest account is now active.
+    <span style="display:inline-block;background-color:#dcfce7;color:#166534;font-size:11px;font-weight:800;padding:4px 12px;border-radius:999px;text-transform:uppercase;">Account Active</span>
+    <h1 style="margin:12px 0 8px;font-size:23px;font-weight:800;color:#0f172a;">Welcome to PayGigs, ${safeName}!</h1>
+    <p style="margin:0 0 18px;font-size:14px;color:#475569;line-height:1.6;">
+      Your email address is verified and your PayGigs account is ready to go. Here is how to get started in under 2 minutes:
     </p>
-    <div style="text-align:center;margin:24px 0;">
-      <a href="https://tasknest.name.ng/dashboard" style="display:inline-block;background-color:#00ff88;color:#0a0a0a;font-size:15px;font-weight:800;text-decoration:none;padding:14px 40px;border-radius:10px;">Go to Dashboard</a>
+    <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:18px 20px 6px;margin-bottom:22px;">
+      ${renderSteps([
+        { num: "1", title: "Complete your profile", detail: "Add your photo and link your social accounts so you qualify for more paid tasks." },
+        { num: "2", title: "Browse open tasks & jobs", detail: "Pick social tasks, microjobs, or freelance gigs with clear rewards." },
+        { num: "3", title: "Submit genuine proof & get paid", detail: "Follow the task instructions, upload clear proof, and withdraw your earnings." },
+      ])}
+    </div>
+    <div style="text-align:center;margin:24px 0 8px;">
+      <a href="${SITE_URL}/dashboard" style="display:inline-block;background-color:#0284c7;color:#ffffff;font-size:14px;font-weight:800;text-decoration:none;padding:13px 34px;border-radius:10px;">
+        Go to My Dashboard &rarr;
+      </a>
     </div>
   `;
   try {
     await sendEmail({
       to: email,
-      subject: "Welcome to Task Nest — Your account is active!",
-      html: baseHtml("Account Verified — Task Nest", "Your Task Nest email has been verified.", bodyContent),
-      text: `Hi ${firstName || "there"},\n\nYour email has been verified and your Task Nest account is active!\n\nVisit: https://tasknest.name.ng/dashboard\n\nThe Task Nest Team`,
+      subject: "Welcome to PayGigs — Your account is active!",
+      html: buildPayGigsEmailHtml(
+        "Welcome to PayGigs",
+        "Your PayGigs email is verified and your account is active.",
+        bodyContent,
+        { showBanner: true }
+      ),
+      text: `Hi ${firstName || "there"},\n\nYour email has been verified and your PayGigs account is active!\n\nVisit: ${SITE_URL}/dashboard\n\nThe PayGigs Team`,
       headers: getSharedHeaders("welcome"),
     });
   } catch {}
@@ -321,20 +407,21 @@ export async function sendWelcomeEmail(email: string, firstName?: string | null)
 
 export async function sendKycApprovedEmail(email: string, firstName?: string | null, bonusAmount = "$20.00") {
   const bodyContent = `
-    <h2 style="margin:0 0 12px;font-size:20px;font-weight:800;color:#ffffff;">KYC Approved!</h2>
-    <p style="margin:0 0 16px;font-size:14px;color:#a1a1aa;line-height:1.6;">
-      Hi ${escapeHtml(firstName || "there")}, your KYC verification is approved and ${bonusAmount} has been credited to your balance.
+    <span style="display:inline-block;background-color:#dcfce7;color:#166534;font-size:11px;font-weight:800;padding:4px 12px;border-radius:999px;text-transform:uppercase;">KYC Approved</span>
+    <h2 style="margin:12px 0 8px;font-size:22px;font-weight:800;color:#0f172a;">Your identity is verified!</h2>
+    <p style="margin:0 0 18px;font-size:14px;color:#475569;line-height:1.6;">
+      Hi ${escapeHtml(firstName || "there")}, great news — your KYC verification has been approved and <strong>${escapeHtml(bonusAmount)}</strong> has been credited to your PayGigs balance.
     </p>
-    <div style="text-align:center;margin:24px 0;">
-      <a href="https://tasknest.name.ng/dashboard" style="display:inline-block;background-color:#00ff88;color:#0a0a0a;font-size:15px;font-weight:800;text-decoration:none;padding:14px 40px;border-radius:10px;">Go to Dashboard</a>
+    <div style="text-align:center;margin:24px 0 8px;">
+      <a href="${SITE_URL}/dashboard" style="display:inline-block;background-color:#0284c7;color:#ffffff;font-size:14px;font-weight:800;text-decoration:none;padding:13px 34px;border-radius:10px;">Go to Dashboard &rarr;</a>
     </div>
   `;
   try {
     await sendEmail({
       to: email,
-      subject: "Your Task Nest KYC is Approved — Bonus Credited!",
-      html: baseHtml("KYC Approved — Task Nest", `Your KYC is approved and ${bonusAmount} has been credited.`, bodyContent),
-      text: `Hi ${firstName || "there"},\n\nYour KYC is approved! Bonus credited.\n\nTask Nest Team\nhttps://tasknest.name.ng`,
+      subject: "PayGigs — Your KYC is Approved!",
+      html: baseHtml("KYC Approved — PayGigs", `Your KYC is approved and ${bonusAmount} has been credited.`, bodyContent),
+      text: `Hi ${firstName || "there"},\n\nYour KYC is approved and ${bonusAmount} has been credited.\n\nPayGigs Team\n${SITE_URL}`,
       headers: getSharedHeaders("kyc-approved"),
     });
   } catch {}
@@ -342,17 +429,24 @@ export async function sendKycApprovedEmail(email: string, firstName?: string | n
 
 export async function sendKycRejectedEmail(email: string, firstName?: string | null, notes?: string | null) {
   const bodyContent = `
-    <h2 style="margin:0 0 12px;font-size:20px;font-weight:800;color:#ffffff;">KYC Verification Update</h2>
-    <p style="margin:0 0 16px;font-size:14px;color:#a1a1aa;line-height:1.6;">
-      Hi ${escapeHtml(firstName || "there")}, we were unable to verify your identity.${notes ? ` Reason: ${escapeHtml(notes)}` : ""}
+    <span style="display:inline-block;background-color:#fee2e2;color:#991b1b;font-size:11px;font-weight:800;padding:4px 12px;border-radius:999px;text-transform:uppercase;">Action Required</span>
+    <h2 style="margin:12px 0 8px;font-size:21px;font-weight:800;color:#0f172a;">KYC verification needs another look</h2>
+    <p style="margin:0 0 14px;font-size:14px;color:#475569;line-height:1.6;">
+      Hi ${escapeHtml(firstName || "there")}, we were unable to approve your submitted document.${notes ? ` <strong>Reason:</strong> ${escapeHtml(notes)}` : ""}
     </p>
+    <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px 16px;font-size:12px;color:#475569;line-height:1.6;">
+      Make sure your photo is bright, uncropped, and clearly shows your full name and document details before resubmitting.
+    </div>
+    <div style="text-align:center;margin:22px 0 6px;">
+      <a href="${SITE_URL}/settings" style="display:inline-block;background-color:#0284c7;color:#ffffff;font-size:14px;font-weight:800;text-decoration:none;padding:12px 28px;border-radius:10px;">Resubmit KYC &rarr;</a>
+    </div>
   `;
   try {
     await sendEmail({
       to: email,
-      subject: "Action Required: Re-submit your Task Nest KYC",
-      html: baseHtml("KYC Update — Task Nest", "Your KYC verification was unsuccessful.", bodyContent),
-      text: `Hi ${firstName || "there"},\n\nPlease re-submit your KYC.\n\nTask Nest Team\nhttps://tasknest.name.ng`,
+      subject: "PayGigs — Action Required on Your KYC",
+      html: baseHtml("KYC Update — PayGigs", "Please review and resubmit your KYC document.", bodyContent),
+      text: `Hi ${firstName || "there"},\n\nPlease resubmit your KYC.${notes ? ` Reason: ${notes}` : ""}\n\nPayGigs Team\n${SITE_URL}`,
       headers: getSharedHeaders("kyc-rejected"),
     });
   } catch {}
@@ -366,49 +460,66 @@ export async function sendPasswordResetEmail(email: string, code: string) {
 
   const routeRes = await routeNotification({
     toEmail: targetEmail,
-    subject: `${code} — Your Task Nest password reset code`,
+    subject: `${code} is your PayGigs password reset code`,
     title: "Reset Your Password",
     message: `Your password reset code is ${code}. It expires in 10 minutes.`,
     code,
     type: "password_reset",
+    skipDirectEmail: true,
   });
   if (routeRes.channel === "goldmailer") {
     return { data: { id: "goldmailer_account_routed" }, error: null };
   }
+
   const safeCode = escapeHtml(code);
   const bodyContent = `
-    <h2 style="margin:0 0 12px;font-size:20px;font-weight:800;color:#ffffff;">Reset Your Password</h2>
-    <div style="background-color:#18181b;border:1px solid #27272a;border-radius:12px;padding:24px;text-align:center;margin:16px 0;">
-      <p style="margin:0 0 6px;font-size:12px;font-weight:700;letter-spacing:2px;color:#a1a1aa;text-transform:uppercase;">Reset Code</p>
-      <p style="margin:8px 0;font-size:40px;font-weight:900;letter-spacing:8px;color:#00ff88;font-family:'Courier New',Courier,monospace;">${safeCode}</p>
-      <p style="margin:4px 0 0;font-size:12px;color:#71717a;">Expires in 10 minutes</p>
+    <span style="display:inline-block;background-color:#e0f2fe;color:#0369a1;font-size:11px;font-weight:800;padding:4px 12px;border-radius:999px;text-transform:uppercase;">Password Reset</span>
+    <h1 style="margin:12px 0 8px;font-size:22px;font-weight:800;color:#0f172a;">Reset your password</h1>
+    <p style="margin:0 0 20px;font-size:14px;color:#475569;line-height:1.6;">
+      We received a request to reset the password for your PayGigs account. Use the code below to choose a new password:
+    </p>
+    <div style="background-color:#f8fafc;border:2px solid #0ea5e9;border-radius:14px;padding:22px;text-align:center;margin:0 0 20px;">
+      <p style="margin:0 0 8px;font-size:11px;font-weight:800;letter-spacing:2px;color:#0284c7;text-transform:uppercase;">Reset Code</p>
+      <div style="display:inline-block;background-color:#0f172a;color:#ffffff;font-size:38px;font-weight:900;letter-spacing:10px;font-family:'Courier New',Courier,monospace;padding:12px 24px;border-radius:10px;">
+        ${safeCode}
+      </div>
+      <p style="margin:10px 0 0;font-size:12px;color:#64748b;">Expires in <strong style="color:#0f172a;">10 minutes</strong></p>
     </div>
-    <p style="margin:16px 0;font-size:14px;color:#a1a1aa;">Enter this code on the password reset page.</p>
+    <div style="text-align:center;margin:20px 0 18px;">
+      <a href="${SITE_URL}/reset-password" style="display:inline-block;background-color:#0284c7;color:#ffffff;font-size:14px;font-weight:800;text-decoration:none;padding:12px 30px;border-radius:10px;">Reset Password &rarr;</a>
+    </div>
+    <div style="background-color:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:12px 14px;font-size:12px;color:#92400e;">
+      If you didn&apos;t request a password reset, ignore this email — your account stays secure.
+    </div>
   `;
 
   return await sendEmailViaSmtp({
     from: getFromAddress(),
     to: targetEmail,
-    subject: `${code} — Your Task Nest password reset code`,
-    html: baseHtml("Reset Your Password — Task Nest", `Your password reset code is ${code}`, bodyContent),
-    text: `Your Task Nest password reset code is ${code}. It expires in 10 minutes.`,
+    subject: `${code} is your PayGigs password reset code`,
+    html: baseHtml("Reset Your Password — PayGigs", `Your password reset code is ${code}.`, bodyContent),
+    text: `Your PayGigs password reset code is ${code}. It expires in 10 minutes.\n\nVisit: ${SITE_URL}/reset-password`,
     headers: getSharedHeaders("password-reset"),
   });
 }
 
 export async function sendAdminMessageEmail(email: string, firstName: string | null, subject: string, message: string) {
   const bodyContent = `
-    <h2 style="margin:0 0 12px;font-size:20px;font-weight:800;color:#ffffff;">${escapeHtml(subject)}</h2>
-    <div style="background:#18181b;border:1px solid #27272a;border-radius:10px;padding:16px;white-space:pre-wrap;color:#ededed;">
+    <span style="display:inline-block;background-color:#e0f2fe;color:#0369a1;font-size:11px;font-weight:800;padding:4px 10px;border-radius:999px;text-transform:uppercase;">Message from PayGigs</span>
+    <h2 style="margin:12px 0 10px;font-size:20px;font-weight:800;color:#0f172a;">${escapeHtml(subject)}</h2>
+    <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:16px;white-space:pre-wrap;color:#1e293b;font-size:14px;line-height:1.6;">
       ${escapeHtml(message)}
+    </div>
+    <div style="text-align:center;margin:22px 0 4px;">
+      <a href="${SITE_URL}/inbox" style="display:inline-block;background-color:#0284c7;color:#ffffff;font-size:13px;font-weight:700;text-decoration:none;padding:11px 26px;border-radius:8px;">Open Inbox &rarr;</a>
     </div>
   `;
   try {
     await sendEmail({
       to: email,
-      subject: `Task Nest: ${subject}`,
-      html: baseHtml(subject + " — Task Nest", message.slice(0, 100), bodyContent),
-      text: `Hi ${firstName || "there"},\n\n${message}\n\nTask Nest\nhttps://tasknest.name.ng`,
+      subject: `PayGigs — ${subject}`,
+      html: baseHtml(`${subject} — PayGigs`, message.slice(0, 100), bodyContent),
+      text: `Hi ${firstName || "there"},\n\n${message}\n\nPayGigs\n${SITE_URL}`,
       headers: getSharedHeaders("admin-message"),
     });
   } catch {}
@@ -417,69 +528,53 @@ export async function sendAdminMessageEmail(email: string, firstName: string | n
 export const sendUserAccountVerifiedEmail = sendWelcomeEmail;
 export const sendInboxNotificationEmail = sendAdminMessageEmail;
 
-
 export async function sendNewTaskBroadcastEmail(
   users: Array<{ email: string; firstName?: string | null }>,
   task: { title: string; taskType: string; itemType?: "task" | "microjob"; payPerTask: number; description: string; id: number }
 ): Promise<{ sentCount: number }> {
   if (!users || users.length === 0) return { sentCount: 0 };
   const isMicrojob = task.itemType === "microjob";
-  const labelNoun = isMicrojob ? "Microjob" : "Task";
+  const labelNoun = isMicrojob ? "Job" : "Task";
   const safeTitle = escapeHtml(task.title);
   const safeType = escapeHtml(task.taskType);
   const safePay = Number(task.payPerTask).toFixed(2);
   const safeDesc = escapeHtml(task.description);
-  const taskUrl = isMicrojob ? "https://tasknest.name.ng/microjobs" : "https://tasknest.name.ng/tasks";
+  const taskUrl = isMicrojob
+    ? `${SITE_URL}/earner/jobs/${task.id}/perform`
+    : `${SITE_URL}/earner/tasks/${task.id}/perform`;
 
   const bodyContent = `
-    <div style="text-align:left;margin-bottom:20px;">
-      <span style="display:inline-block;background-color:rgba(0,255,136,0.15);color:#00ff88;font-size:11px;font-weight:800;letter-spacing:1.5px;padding:4px 10px;border-radius:20px;text-transform:uppercase;border:1px solid rgba(0,255,136,0.3);">
-        New ${labelNoun} Alert &bull; ${safeType}
-      </span>
-      <h1 style="margin:12px 0 6px;font-size:22px;font-weight:800;color:#ffffff;">New Paid ${labelNoun} Available!</h1>
-      <p style="margin:0;font-size:14px;color:#a1a1aa;">
-        A new ${labelNoun.toLowerCase()} has just been posted on Task Nest. Spots are limited, so start now to secure your reward!
-      </p>
-    </div>
-
-    <!-- Task/Job Card in Email -->
-    <div style="background-color:#18181b;border:1px solid #00ff88;border-radius:14px;padding:24px;margin:20px 0;box-shadow:0 0 20px rgba(0,255,136,0.1);">
+    <span style="display:inline-block;background-color:#e0f2fe;color:#0369a1;font-size:11px;font-weight:800;letter-spacing:1px;padding:4px 12px;border-radius:999px;text-transform:uppercase;">
+      New ${labelNoun} &middot; ${safeType}
+    </span>
+    <h1 style="margin:12px 0 6px;font-size:22px;font-weight:800;color:#0f172a;">New paid ${labelNoun.toLowerCase()} available</h1>
+    <p style="margin:0 0 18px;font-size:14px;color:#475569;">
+      Spots are limited — complete it early on PayGigs to claim your reward.
+    </p>
+    <div style="background-color:#f8fafc;border:1px solid #bae6fd;border-radius:14px;padding:20px;margin:0 0 20px;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
         <tr>
           <td style="vertical-align:top;">
-            <p style="margin:0 0 4px;font-size:11px;font-weight:700;color:#00ff88;text-transform:uppercase;letter-spacing:1px;">
-              ${safeType}
-            </p>
-            <h2 style="margin:0 0 10px;font-size:18px;font-weight:800;color:#ffffff;">
-              ${safeTitle}
-            </h2>
-            <p style="margin:0;font-size:13px;line-height:1.6;color:#bbbbbb;">
-              ${safeDesc}
-            </p>
+            <p style="margin:0 0 4px;font-size:11px;font-weight:700;color:#0284c7;text-transform:uppercase;">${safeType}</p>
+            <h2 style="margin:0 0 8px;font-size:17px;font-weight:800;color:#0f172a;">${safeTitle}</h2>
+            <p style="margin:0;font-size:13px;line-height:1.55;color:#475569;">${safeDesc}</p>
           </td>
-          <td style="vertical-align:top;text-align:right;padding-left:16px;">
-            <div style="background:#00ff88;color:#000000;font-size:18px;font-weight:900;padding:8px 14px;border-radius:8px;display:inline-block;white-space:nowrap;">
+          <td style="vertical-align:top;text-align:right;padding-left:14px;">
+            <div style="background:#0284c7;color:#ffffff;font-size:16px;font-weight:900;padding:8px 14px;border-radius:8px;display:inline-block;white-space:nowrap;">
               +$${safePay}
             </div>
           </td>
         </tr>
       </table>
     </div>
-
-    <!-- Instructions / Next Steps -->
-    <div style="background-color:#151515;border:1px solid #262626;border-radius:12px;padding:18px;margin-bottom:24px;">
-      <p style="margin:0 0 8px;font-size:13px;font-weight:700;color:#ffffff;">How to complete this ${labelNoun.toLowerCase()}:</p>
-      <ol style="margin:0;padding-left:20px;font-size:12px;line-height:1.8;color:#a1a1aa;">
-        <li>Open the Task Nest marketplace and click <strong>Start ${labelNoun}</strong>.</li>
-        <li>Follow the instructions and perform the requested action.</li>
-        <li>Submit your proof to have $${safePay} credited directly to your balance!</li>
-      </ol>
-    </div>
-
-    <!-- CTA -->
-    <div style="text-align:center;margin:28px 0 16px;">
-      <a href="${taskUrl}" style="display:inline-block;background-color:#00ff88;color:#000000;font-size:15px;font-weight:800;text-decoration:none;padding:14px 34px;border-radius:10px;box-shadow:0 4px 15px rgba(0,255,136,0.3);">
-        Start ${labelNoun} Now &rarr;
+    ${renderSteps([
+      { num: "1", title: `Open the ${labelNoun.toLowerCase()} page`, detail: "Review the instructions and required proof." },
+      { num: "2", title: "Agree & perform the action", detail: "Tap Agree & Continue, then open the link and complete the task." },
+      { num: "3", title: "Upload clear proof", detail: `Submit your screenshot or proof to earn $${safePay}.` },
+    ])}
+    <div style="text-align:center;margin:22px 0 6px;">
+      <a href="${taskUrl}" style="display:inline-block;background-color:#0284c7;color:#ffffff;font-size:14px;font-weight:800;text-decoration:none;padding:13px 32px;border-radius:10px;">
+        Perform ${labelNoun} Now &rarr;
       </a>
     </div>
   `;
@@ -491,15 +586,13 @@ export async function sendNewTaskBroadcastEmail(
       const unsubUrl = buildUnsubscribeUrl(user.email, "tasks");
       await sendEmail({
         to: user.email,
-        subject: `New ${labelNoun} Alert: "${task.title}" — Earn $${safePay}`,
-        html: baseHtml(`New ${labelNoun} Alert — Task Nest`, `A new ${labelNoun.toLowerCase()} "${task.title}" is available on Task Nest. Earn $${safePay}!`, bodyContent, unsubUrl),
-        text: `New ${labelNoun} on Task Nest: ${task.title}. Reward: $${safePay}. Open ${taskUrl} to complete and earn.\n\nUnsubscribe: ${unsubUrl}`,
+        subject: `PayGigs — New ${labelNoun}: "${task.title}" (+$${safePay})`,
+        html: baseHtml(`New ${labelNoun} — PayGigs`, `Earn $${safePay} on PayGigs: ${task.title}`, bodyContent, unsubUrl),
+        text: `New ${labelNoun} on PayGigs: ${task.title}. Reward: $${safePay}. Perform: ${taskUrl}\n\nUnsubscribe: ${unsubUrl}`,
         headers: getSharedHeaders("task-alert", user.email, "tasks"),
       });
       sentCount += 1;
-    } catch {
-      // Continue next user
-    }
+    } catch {}
   }
   return { sentCount };
 }
@@ -510,50 +603,38 @@ export async function sendTasksAndJobsDigestEmail(
 ): Promise<{ sentCount: number }> {
   if (!users || users.length === 0 || !items || items.length === 0) return { sentCount: 0 };
 
-  const cardsHtml = items.slice(0, 6).map((item) => {
-    const isJob = item.itemType === "microjob";
-    const href = isJob ? "https://tasknest.name.ng/microjobs" : "https://tasknest.name.ng/tasks";
-    return `
-      <div style="background-color:#18181b;border:1px solid #27272a;border-radius:12px;padding:16px;margin-bottom:12px;">
+  const cardsHtml = items
+    .slice(0, 6)
+    .map((item) => {
+      const isJob = item.itemType === "microjob";
+      const href = isJob
+        ? `${SITE_URL}/earner/jobs/${item.id}/perform`
+        : `${SITE_URL}/earner/tasks/${item.id}/perform`;
+      return `<div style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:14px 16px;margin-bottom:10px;">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
           <tr>
             <td style="vertical-align:top;">
-              <span style="display:inline-block;background-color:${isJob ? "rgba(59,130,246,0.18)" : "rgba(0,255,136,0.15)"};color:${isJob ? "#60a5fa" : "#00ff88"};font-size:10px;font-weight:800;letter-spacing:1px;padding:3px 8px;border-radius:12px;text-transform:uppercase;">
-                ${isJob ? "Microjob" : "Task"} &bull; ${escapeHtml(item.taskType)}
-              </span>
-              <h3 style="margin:8px 0 6px;font-size:16px;font-weight:800;color:#ffffff;">${escapeHtml(item.title)}</h3>
-              <p style="margin:0 0 10px;font-size:12px;line-height:1.5;color:#a1a1aa;">${escapeHtml(item.description.slice(0, 140))}${item.description.length > 140 ? "..." : ""}</p>
-              <a href="${href}" style="color:#00ff88;font-size:12px;font-weight:700;text-decoration:none;">Open ${isJob ? "Microjobs" : "Tasks"} &rarr;</a>
+              <p style="margin:0 0 3px;font-size:10px;font-weight:800;color:#0284c7;text-transform:uppercase;">${isJob ? "Job" : "Task"} &middot; ${escapeHtml(item.taskType)}</p>
+              <p style="margin:0 0 4px;font-size:14px;font-weight:700;color:#0f172a;">${escapeHtml(item.title)}</p>
+              <p style="margin:0;font-size:12px;color:#475569;line-height:1.45;">${escapeHtml(item.description).slice(0, 110)}</p>
             </td>
-            <td style="vertical-align:top;text-align:right;padding-left:12px;">
-              <div style="background:#00ff88;color:#000000;font-size:15px;font-weight:900;padding:6px 12px;border-radius:8px;white-space:nowrap;">
-                +$${Number(item.payPerTask).toFixed(2)}
-              </div>
+            <td style="vertical-align:middle;text-align:right;padding-left:12px;white-space:nowrap;">
+              <a href="${href}" style="display:inline-block;background-color:#0284c7;color:#ffffff;font-size:12px;font-weight:800;text-decoration:none;padding:7px 12px;border-radius:8px;">+$${Number(item.payPerTask || 0).toFixed(2)}</a>
             </td>
           </tr>
         </table>
-      </div>
-    `;
-  }).join("");
+      </div>`;
+    })
+    .join("");
 
   const bodyContent = `
-    <div style="margin-bottom:18px;">
-      <span style="display:inline-block;background-color:rgba(0,255,136,0.15);color:#00ff88;font-size:11px;font-weight:800;letter-spacing:1.5px;padding:4px 10px;border-radius:20px;text-transform:uppercase;border:1px solid rgba(0,255,136,0.3);">
-        Tasks &amp; Microjobs Alert
-      </span>
-      <h1 style="margin:12px 0 6px;font-size:22px;font-weight:800;color:#ffffff;">Fresh Paid Tasks &amp; Microjobs Open Now</h1>
-      <p style="margin:0;font-size:14px;color:#a1a1aa;line-height:1.6;">
-        New paid social tasks and microjobs are open on Task Nest. Claim your spots before worker limits fill up.
-      </p>
-    </div>
+    <span style="display:inline-block;background-color:#e0f2fe;color:#0369a1;font-size:11px;font-weight:800;padding:4px 12px;border-radius:999px;text-transform:uppercase;">Daily Digest</span>
+    <h1 style="margin:12px 0 6px;font-size:21px;font-weight:800;color:#0f172a;">Fresh tasks &amp; jobs on PayGigs</h1>
+    <p style="margin:0 0 18px;font-size:13px;color:#475569;">Tap any reward button below to open the full task page and start earning.</p>
     ${cardsHtml}
-    <div style="text-align:center;margin:24px 0 8px;">
-      <a href="https://tasknest.name.ng/tasks" style="display:inline-block;background-color:#00ff88;color:#000000;font-size:14px;font-weight:800;text-decoration:none;padding:12px 24px;border-radius:10px;margin:4px;">
-        Browse Tasks &rarr;
-      </a>
-      <a href="https://tasknest.name.ng/microjobs" style="display:inline-block;background-color:#1f2937;color:#ffffff;border:1px solid #374151;font-size:14px;font-weight:800;text-decoration:none;padding:12px 24px;border-radius:10px;margin:4px;">
-        Browse Microjobs &rarr;
-      </a>
+    <div style="text-align:center;margin:20px 0 4px;">
+      <a href="${SITE_URL}/tasks" style="display:inline-block;background-color:#0284c7;color:#ffffff;font-size:13px;font-weight:800;text-decoration:none;padding:11px 22px;border-radius:8px;margin:4px;">Browse Tasks</a>
+      <a href="${SITE_URL}/jobs" style="display:inline-block;background-color:#0f172a;color:#ffffff;font-size:13px;font-weight:800;text-decoration:none;padding:11px 22px;border-radius:8px;margin:4px;">Browse Jobs</a>
     </div>
   `;
 
@@ -564,17 +645,13 @@ export async function sendTasksAndJobsDigestEmail(
       const unsubUrl = buildUnsubscribeUrl(user.email, "tasks");
       await sendEmail({
         to: user.email,
-        subject: `TaskNest Jobs Alert: ${items.length} Paid Tasks & Microjobs Open Now`,
-        html: baseHtml("Tasks & Microjobs Alert — Task Nest", "Fresh paid tasks and microjobs are live on Task Nest.", bodyContent, unsubUrl),
-        text: `Fresh paid tasks & microjobs on Task Nest:\n` +
-          items.slice(0, 6).map((i) => `- [${i.itemType.toUpperCase()}] ${i.title} (+$${Number(i.payPerTask).toFixed(2)})`).join("\n") +
-          `\n\nTasks: https://tasknest.name.ng/tasks\nMicrojobs: https://tasknest.name.ng/microjobs\nUnsubscribe: ${unsubUrl}`,
-        headers: getSharedHeaders("tasks-jobs-digest", user.email, "tasks"),
+        subject: "PayGigs — Fresh Paid Tasks & Jobs Available",
+        html: baseHtml("Tasks & Jobs Alert — PayGigs", "Fresh paid tasks and jobs are live on PayGigs.", bodyContent, unsubUrl),
+        text: `Fresh paid tasks & jobs on PayGigs:\n` + items.slice(0, 6).map((i) => `- ${i.title} ($${Number(i.payPerTask || 0).toFixed(2)})`).join("\n") + `\n\nTasks: ${SITE_URL}/tasks\nJobs: ${SITE_URL}/jobs\nUnsubscribe: ${unsubUrl}`,
+        headers: getSharedHeaders("tasks-digest", user.email, "tasks"),
       });
       sentCount += 1;
-    } catch {
-      // Continue
-    }
+    } catch {}
   }
   return { sentCount };
 }
@@ -585,42 +662,26 @@ export async function sendNewSurveyBroadcastEmail(
 ): Promise<{ sentCount: number }> {
   if (!users || users.length === 0 || !surveys || surveys.length === 0) return { sentCount: 0 };
 
-  const cardsHtml = surveys.slice(0, 5).map((s) => `
-    <div style="background-color:#18181b;border:1px solid #27272a;border-radius:12px;padding:16px;margin-bottom:12px;">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-        <tr>
-          <td style="vertical-align:top;">
-            <span style="display:inline-block;background-color:rgba(0,255,136,0.14);color:#00ff88;font-size:10px;font-weight:800;letter-spacing:1px;padding:3px 8px;border-radius:12px;text-transform:uppercase;">
-              ${escapeHtml(s.provider)} &bull; ${escapeHtml(s.category)}
-            </span>
-            <h3 style="margin:8px 0 4px;font-size:16px;font-weight:800;color:#ffffff;">${escapeHtml(s.title)}</h3>
-            <p style="margin:0;font-size:12px;color:#a1a1aa;">Estimated time: ${escapeHtml(s.time)}</p>
-          </td>
-          <td style="vertical-align:top;text-align:right;padding-left:12px;">
-            <div style="background:#00ff88;color:#000000;font-size:16px;font-weight:900;padding:7px 12px;border-radius:8px;white-space:nowrap;">
-              ${escapeHtml(s.reward)}
-            </div>
-          </td>
-        </tr>
-      </table>
-    </div>
-  `).join("");
+  const cardsHtml = surveys
+    .slice(0, 5)
+    .map(
+      (s) => `<div style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:14px 16px;margin-bottom:10px;">
+        <span style="display:inline-block;background-color:#e0f2fe;color:#0369a1;font-size:10px;font-weight:800;padding:3px 8px;border-radius:999px;text-transform:uppercase;">
+          ${escapeHtml(s.provider)} &middot; ${escapeHtml(s.category)}
+        </span>
+        <p style="margin:6px 0 3px;font-size:14px;font-weight:700;color:#0f172a;">${escapeHtml(s.title)}</p>
+        <p style="margin:0;font-size:12px;color:#475569;">Reward: <strong>${escapeHtml(s.reward)}</strong> &middot; Est. time: ${escapeHtml(s.time)}</p>
+      </div>`
+    )
+    .join("");
 
   const bodyContent = `
-    <div style="margin-bottom:18px;">
-      <span style="display:inline-block;background-color:rgba(0,255,136,0.15);color:#00ff88;font-size:11px;font-weight:800;letter-spacing:1.5px;padding:4px 10px;border-radius:20px;text-transform:uppercase;border:1px solid rgba(0,255,136,0.3);">
-        New Survey Alert &bull; Instant Payouts
-      </span>
-      <h1 style="margin:12px 0 6px;font-size:22px;font-weight:800;color:#ffffff;">New Paid Surveys Are Ready For You!</h1>
-      <p style="margin:0;font-size:14px;color:#a1a1aa;line-height:1.6;">
-        New research surveys from our active survey partners are available now. Complete them directly on Task Nest for instant balance credits.
-      </p>
-    </div>
+    <span style="display:inline-block;background-color:#e0f2fe;color:#0369a1;font-size:11px;font-weight:800;padding:4px 12px;border-radius:999px;text-transform:uppercase;">New Surveys</span>
+    <h1 style="margin:12px 0 6px;font-size:21px;font-weight:800;color:#0f172a;">Paid surveys ready for you</h1>
+    <p style="margin:0 0 18px;font-size:13px;color:#475569;">Complete short research surveys on PayGigs to earn instant rewards.</p>
     ${cardsHtml}
-    <div style="text-align:center;margin:26px 0 10px;">
-      <a href="https://tasknest.name.ng/surveys" style="display:inline-block;background-color:#00ff88;color:#000000;font-size:15px;font-weight:800;text-decoration:none;padding:14px 34px;border-radius:10px;box-shadow:0 4px 15px rgba(0,255,136,0.3);">
-        Take Paid Surveys Now &rarr;
-      </a>
+    <div style="text-align:center;margin:22px 0 6px;">
+      <a href="${SITE_URL}/surveys" style="display:inline-block;background-color:#0284c7;color:#ffffff;font-size:14px;font-weight:800;text-decoration:none;padding:13px 32px;border-radius:10px;">Start Surveys &rarr;</a>
     </div>
   `;
 
@@ -631,17 +692,13 @@ export async function sendNewSurveyBroadcastEmail(
       const unsubUrl = buildUnsubscribeUrl(user.email, "surveys");
       await sendEmail({
         to: user.email,
-        subject: `New Paid Surveys Live on TaskNest (Earn ${surveys[0]?.reward || "Rewards"})`,
-        html: baseHtml("New Paid Surveys — Task Nest", `New paid surveys are ready on Task Nest!`, bodyContent, unsubUrl),
-        text: `New Paid Surveys Available on Task Nest!\n\n` +
-          surveys.slice(0, 5).map((s) => `- ${s.title} (${s.reward} · ${s.time})`).join("\n") +
-          `\n\nStart earning: https://tasknest.name.ng/surveys\nUnsubscribe: ${unsubUrl}`,
-        headers: getSharedHeaders("survey-alert", user.email, "surveys"),
+        subject: "PayGigs — New Paid Surveys Available",
+        html: baseHtml("New Paid Surveys — PayGigs", "New paid surveys are ready on PayGigs!", bodyContent, unsubUrl),
+        text: `New Paid Surveys Available on PayGigs!\n\n` + surveys.slice(0, 5).map((s) => `- ${s.title} (${s.reward})`).join("\n") + `\n\nStart earning: ${SITE_URL}/surveys\nUnsubscribe: ${unsubUrl}`,
+        headers: getSharedHeaders("surveys-alert", user.email, "surveys"),
       });
       sentCount += 1;
-    } catch {
-      // Continue
-    }
+    } catch {}
   }
   return { sentCount };
 }
@@ -661,55 +718,26 @@ export async function sendDailyWorldNewsEmail(
     timeZone: "UTC",
   });
 
-  const newsHtml = articles.slice(0, 6).map((art) => {
-    const safeLink = sanitizeHttpUrl(art.link, "https://tasknest.name.ng");
-    return `
-      <div style="background-color:#18181b;border:1px solid #27272a;border-radius:12px;padding:16px;margin-bottom:12px;">
-        <span style="display:inline-block;background-color:rgba(0,255,136,0.12);color:#00ff88;font-size:10px;font-weight:800;letter-spacing:1px;padding:3px 8px;border-radius:10px;text-transform:uppercase;">
-          ${escapeHtml(art.source)}
-        </span>
-        <h3 style="margin:8px 0 6px;font-size:15px;font-weight:800;line-height:1.4;color:#ffffff;">
-          ${escapeHtml(art.title)}
-        </h3>
-        ${art.summary ? `<p style="margin:0 0 10px;font-size:12px;line-height:1.6;color:#a1a1aa;">${escapeHtml(art.summary)}</p>` : ""}
-        <a href="${escapeHtml(safeLink)}" style="color:#00ff88;font-size:12px;font-weight:700;text-decoration:none;">
-          Read Full Story &rarr;
-        </a>
-      </div>
-    `;
-  }).join("");
-
-  const openTasks = Number(highlights?.openTasksCount || 0);
-  const openJobs = Number(highlights?.openMicrojobsCount || 0);
+  const newsHtml = articles
+    .slice(0, 6)
+    .map((art) => {
+      const safeLink = sanitizeHttpUrl(art.link, SITE_URL);
+      return `<div style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:14px 16px;margin-bottom:10px;">
+        <p style="margin:0 0 4px;font-size:10px;font-weight:800;color:#0284c7;text-transform:uppercase;">${escapeHtml(art.source)}</p>
+        <a href="${safeLink}" style="color:#0f172a;text-decoration:none;font-size:14px;font-weight:700;line-height:1.4;display:block;">${escapeHtml(art.title)}</a>
+        ${art.summary ? `<p style="margin:5px 0 0;font-size:12px;color:#475569;line-height:1.5;">${escapeHtml(art.summary).slice(0, 140)}</p>` : ""}
+      </div>`;
+    })
+    .join("");
 
   const bodyContent = `
-    <div style="margin-bottom:20px;">
-      <span style="display:inline-block;background-color:rgba(0,255,136,0.15);color:#00ff88;font-size:11px;font-weight:800;letter-spacing:1.5px;padding:4px 10px;border-radius:20px;text-transform:uppercase;border:1px solid rgba(0,255,136,0.3);">
-        Daily Worldwide Random News &bull; ${escapeHtml(todayLabel)}
-      </span>
-      <h1 style="margin:12px 0 6px;font-size:22px;font-weight:800;color:#ffffff;">Today&apos;s Global News Briefing</h1>
-      <p style="margin:0;font-size:14px;color:#a1a1aa;line-height:1.6;">
-        Here is your random daily selection of international headlines from around the world, paired with today&apos;s earning opportunities on Task Nest.
-      </p>
-    </div>
-
+    <span style="display:inline-block;background-color:#e0f2fe;color:#0369a1;font-size:11px;font-weight:800;padding:4px 12px;border-radius:999px;text-transform:uppercase;">${escapeHtml(todayLabel)}</span>
+    <h1 style="margin:12px 0 6px;font-size:21px;font-weight:800;color:#0f172a;">Daily World News &amp; Earning Highlights</h1>
+    <p style="margin:0 0 18px;font-size:13px;color:#475569;">Today&apos;s headlines paired with fresh opportunities on PayGigs${highlights?.openTasksCount ? ` (${highlights.openTasksCount} open tasks)` : ""}.</p>
     ${newsHtml}
-
-    <div style="background-color:#151515;border:1px solid rgba(0,255,136,0.28);border-radius:14px;padding:18px;margin-top:20px;text-align:center;">
-      <p style="margin:0 0 6px;font-size:12px;font-weight:800;letter-spacing:1px;color:#00ff88;text-transform:uppercase;">
-        Ready to Earn Today?
-      </p>
-      <p style="margin:0 0 14px;font-size:13px;color:#d4d4d8;">
-        ${openTasks > 0 || openJobs > 0
-          ? `${openTasks} paid tasks &amp; ${openJobs} microjobs plus live partner surveys are open right now.`
-          : "Live paid surveys, social tasks, and microjobs are open on your dashboard."}
-      </p>
-      <a href="https://tasknest.name.ng/surveys" style="display:inline-block;background-color:#00ff88;color:#000000;font-size:13px;font-weight:800;text-decoration:none;padding:10px 18px;border-radius:10px;margin:4px;">
-        Open Surveys &rarr;
-      </a>
-      <a href="https://tasknest.name.ng/tasks" style="display:inline-block;background-color:#262626;color:#ffffff;font-size:13px;font-weight:800;text-decoration:none;padding:10px 18px;border-radius:10px;margin:4px;">
-        Tasks &amp; Microjobs &rarr;
-      </a>
+    <div style="text-align:center;margin:20px 0 4px;">
+      <a href="${SITE_URL}/surveys" style="display:inline-block;background-color:#0284c7;color:#ffffff;font-size:13px;font-weight:800;text-decoration:none;padding:10px 20px;border-radius:8px;margin:4px;">Take Surveys</a>
+      <a href="${SITE_URL}/tasks" style="display:inline-block;background-color:#0f172a;color:#ffffff;font-size:13px;font-weight:800;text-decoration:none;padding:10px 20px;border-radius:8px;margin:4px;">Browse Tasks</a>
     </div>
   `;
 
@@ -720,86 +748,55 @@ export async function sendDailyWorldNewsEmail(
       const unsubUrl = buildUnsubscribeUrl(user.email, "news");
       await sendEmail({
         to: user.email,
-        subject: `TaskNest Daily World News — ${articles[0]?.title.slice(0, 60) || todayLabel}`,
-        html: baseHtml(`Daily Worldwide News — ${todayLabel}`, `Today's random world headlines & earning highlights on Task Nest.`, bodyContent, unsubUrl),
-        text: `TaskNest Daily Worldwide News (${todayLabel})\n\n` +
-          articles.slice(0, 6).map((a, idx) => `${idx + 1}. [${a.source}] ${a.title}\n${a.link}`).join("\n\n") +
-          `\n\nEarn on TaskNest: https://tasknest.name.ng/surveys\nUnsubscribe: ${unsubUrl}`,
-        headers: getSharedHeaders("daily-world-news", user.email, "news"),
+        subject: `PayGigs Daily Briefing — ${todayLabel}`,
+        html: baseHtml(`Daily Worldwide News — ${todayLabel}`, "Today's world headlines & earning highlights on PayGigs.", bodyContent, unsubUrl),
+        text: `Daily Worldwide News — ${todayLabel}\n\n` + articles.slice(0, 6).map((a) => `- ${a.title} (${a.source})`).join("\n") + `\n\nEarn on PayGigs: ${SITE_URL}/tasks\nUnsubscribe: ${unsubUrl}`,
+        headers: getSharedHeaders("world-news", user.email, "news"),
       });
       sentCount += 1;
-    } catch {
-      // Continue
-    }
+    } catch {}
   }
   return { sentCount };
 }
 
 export async function sendUnverifiedReminderEmail(email: string, code: string) {
-  const targetEmail = (email || "").trim().toLowerCase();
-  if (!targetEmail) {
-    throw new Error("Recipient email address is required");
-  }
   const safeCode = escapeHtml(code);
-  const plainText = `Task Nest Account Verification Reminder: Your new verification code is ${code}. Please complete your verification to start earning rewards. Visit https://tasknest.name.ng/verify-email`;
+  const plainText = `PayGigs Verification Reminder: Your new verification code is ${code}. Complete your verification at ${SITE_URL}/verify-email to start earning.`;
   const bodyContent = `
-    <div style="text-align:left;margin-bottom:20px;">
-      <div style="display:inline-block;background-color:rgba(0,255,136,0.15);border:1px solid #00ff88;padding:4px 12px;border-radius:20px;font-size:12px;font-weight:700;color:#00ff88;margin-bottom:12px;">
-        ACTION REQUIRED
-      </div>
-      <h1 style="margin:0 0 8px;font-size:22px;font-weight:800;color:#ffffff;">Complete Your Task Nest Verification 🚀</h1>
-      <p style="margin:0;font-size:14px;line-height:1.6;color:#a1a1aa;">
-        You recently registered on <strong>Task Nest</strong>, but your account is not yet verified. Our email delivery system is now fully upgraded with direct inbox delivery.
-      </p>
-    </div>
-
-    <!-- OTP Code Box -->
-    <div style="background-color:#18181b;border:2px solid #00ff88;border-radius:14px;padding:26px;text-align:center;margin:24px 0;box-shadow:0 0 25px rgba(0,255,136,0.15);">
-      <p style="margin:0 0 6px;font-size:12px;font-weight:800;letter-spacing:2.5px;color:#00ff88;text-transform:uppercase;">
-        Your New 6-Digit Verification Code
-      </p>
-      <div style="margin:12px auto;font-size:42px;font-weight:900;letter-spacing:10px;color:#ffffff;font-family:'Courier New',Courier,monospace;background:#0d0d0d;padding:12px 24px;border-radius:10px;display:inline-block;border:1px solid #333333;">
+    <span style="display:inline-block;background-color:#fef3c7;color:#92400e;font-size:11px;font-weight:800;padding:4px 12px;border-radius:999px;text-transform:uppercase;">Verification Reminder</span>
+    <h1 style="margin:12px 0 8px;font-size:22px;font-weight:800;color:#0f172a;">Finish activating your PayGigs account</h1>
+    <p style="margin:0 0 18px;font-size:14px;color:#475569;line-height:1.6;">
+      You recently signed up on <strong>PayGigs</strong>, and your account is just one step away from being active. Use your new verification code below:
+    </p>
+    <div style="background-color:#f8fafc;border:2px solid #0ea5e9;border-radius:14px;padding:22px;text-align:center;margin:0 0 20px;">
+      <p style="margin:0 0 8px;font-size:11px;font-weight:800;letter-spacing:2px;color:#0284c7;text-transform:uppercase;">Your New Verification Code</p>
+      <div style="display:inline-block;background-color:#0f172a;color:#ffffff;font-size:38px;font-weight:900;letter-spacing:10px;font-family:'Courier New',Courier,monospace;padding:12px 24px;border-radius:10px;">
         ${safeCode}
       </div>
-      <p style="margin:10px 0 0;font-size:12px;color:#888888;">
-        This code is valid for <strong>10 minutes</strong>.
-      </p>
+      <p style="margin:10px 0 0;font-size:12px;color:#64748b;">Expires in 10 minutes</p>
     </div>
-
-    <!-- Action Button -->
-    <div style="text-align:center;margin:28px 0 16px;">
-      <a href="https://tasknest.name.ng/verify-email" style="display:inline-block;background-color:#00ff88;color:#000000;font-size:15px;font-weight:800;text-decoration:none;padding:14px 32px;border-radius:10px;box-shadow:0 4px 15px rgba(0,255,136,0.3);">
-        Verify My Account Now &rarr;
+    <div style="text-align:center;margin:22px 0 6px;">
+      <a href="${SITE_URL}/verify-email" style="display:inline-block;background-color:#0284c7;color:#ffffff;font-size:14px;font-weight:800;text-decoration:none;padding:13px 32px;border-radius:10px;">
+        Verify My Account &rarr;
       </a>
     </div>
-
-    <div style="background-color:#161616;border:1px solid #262626;border-radius:12px;padding:16px;margin-top:20px;text-align:left;">
-      <p style="margin:0;font-size:13px;color:#a1a1aa;line-height:1.5;">
-        💡 <strong>Start Earning Immediately:</strong> Once verified, you will immediately have access to perform tasks, invite friends for bonus rewards, and withdraw your earnings directly to your bank or crypto wallet.
-      </p>
-    </div>
   `;
-
   const res = await sendEmail({
-    to: targetEmail,
-    subject: `Task Nest Reminder - Complete Your Verification (${code})`,
-    html: baseHtml("Complete Your Task Nest Verification", `Your verification code is ${code}. Verify your account now!`, bodyContent),
+    to: email,
+    subject: `${code} — Complete your PayGigs verification`,
+    html: buildPayGigsEmailHtml("Complete Your PayGigs Verification", `Your verification code is ${code}.`, bodyContent, { showBanner: true }),
     text: plainText,
     headers: getSharedHeaders("unverified-reminder"),
   });
   return res.data || { id: res.messageId, provider: res.provider };
 }
 
-
 // Aliases for KYC emails
 export const sendUserKycApprovedEmail = sendKycApprovedEmail;
 export const sendUserKycDeclinedEmail = sendKycRejectedEmail;
 export const sendUserKycSubmittedEmail = sendUserKycReceivedEmail;
 
-// ============================================================================
-// TRUSTPILOT AUTOMATIC REVIEW INVITATIONS (BCC ONLY — NEVER EXPOSED IN UI/BODY)
-// Applied strictly to the 5 completed-action transactional emails below.
-// ============================================================================
+// Trustpilot BCC helper (strictly hidden from UI/body)
 export function getTrustpilotBcc(): string[] {
   const raw = String(process.env.TRUSTPILOT_BCC_EMAIL || "").trim().replace(/^["']|["']$/g, "");
   if (!raw || !raw.includes("@")) return [];
@@ -821,34 +818,29 @@ async function sendCompletedActionEmail(params: {
 
   const safeHeadline = escapeHtml(params.headline);
   const safeSummary = escapeHtml(params.summary);
-  const safeCtaUrl = sanitizeHttpUrl(params.ctaUrl, "https://paygigs.online");
+  const safeCtaUrl = sanitizeHttpUrl(params.ctaUrl, SITE_URL);
   const safeCtaLabel = escapeHtml(params.ctaLabel);
   const rowsHtml = params.details
     .map(
-      (d) => `
-      <tr>
-        <td style="padding:8px 0;color:#94a3b8;font-size:13px;border-bottom:1px solid #1e293b;">${escapeHtml(d.label)}</td>
-        <td style="padding:8px 0;color:#f8fafc;font-size:13px;font-weight:700;text-align:right;border-bottom:1px solid #1e293b;">${escapeHtml(d.value)}</td>
+      (d) => `<tr>
+        <td style="padding:9px 0;color:#64748b;font-size:13px;border-bottom:1px solid #e2e8f0;">${escapeHtml(d.label)}</td>
+        <td style="padding:9px 0;color:#0f172a;font-size:13px;font-weight:700;text-align:right;border-bottom:1px solid #e2e8f0;">${escapeHtml(d.value)}</td>
       </tr>`
     )
     .join("");
 
   const bodyContent = `
-    <div style="text-align:left;margin-bottom:20px;">
-      <h1 style="margin:0 0 8px;font-size:21px;font-weight:800;color:#f8fafc;">${safeHeadline}</h1>
-      <p style="margin:0;font-size:14px;line-height:1.6;color:#cbd5e1;">${safeSummary}</p>
+    <span style="display:inline-block;background-color:#dcfce7;color:#166534;font-size:11px;font-weight:800;padding:4px 12px;border-radius:999px;text-transform:uppercase;">Completed</span>
+    <h1 style="margin:12px 0 8px;font-size:21px;font-weight:800;color:#0f172a;">${safeHeadline}</h1>
+    <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#475569;">${safeSummary}</p>
+    <div style="background-color:#f8fafc;border:1px solid #bae6fd;border-radius:12px;padding:16px 18px;margin:0 0 22px;">
+      <table role="presentation" style="width:100%;border-collapse:collapse;">${rowsHtml}</table>
     </div>
-    <div style="background-color:#0f172a;border:1px solid #38bdf8;border-radius:12px;padding:18px;margin:20px 0;">
-      <table style="width:100%;border-collapse:collapse;">${rowsHtml}</table>
-    </div>
-    <div style="text-align:center;margin:24px 0 12px;">
-      <a href="${safeCtaUrl}" style="display:inline-block;background-color:#38bdf8;color:#082f49;font-size:14px;font-weight:800;text-decoration:none;padding:12px 26px;border-radius:10px;">
-        ${safeCtaLabel}
+    <div style="text-align:center;margin:22px 0 8px;">
+      <a href="${safeCtaUrl}" style="display:inline-block;background-color:#0284c7;color:#ffffff;font-size:14px;font-weight:800;text-decoration:none;padding:12px 28px;border-radius:10px;">
+        ${safeCtaLabel} &rarr;
       </a>
     </div>
-    <p style="margin:14px 0 0;font-size:12px;color:#94a3b8;text-align:center;">
-      Need help? Contact us at partner@paygigs.online
-    </p>
   `;
 
   const plainLines = [
@@ -859,7 +851,7 @@ async function sendCompletedActionEmail(params: {
     ...params.details.map((d) => `${d.label}: ${d.value}`),
     "",
     `${params.ctaLabel}: ${safeCtaUrl}`,
-    "Support: partner@paygigs.online",
+    `Support: ${SUPPORT_EMAIL}`,
   ].join("\n");
 
   const bcc = getTrustpilotBcc();
@@ -886,7 +878,7 @@ export async function sendWithdrawalPaidEmail(email: string, amountUsd: number, 
       ...(reference ? [{ label: "Reference", value: String(reference) }] : []),
     ],
     ctaLabel: "View Transactions",
-    ctaUrl: "https://paygigs.online/transactions",
+    ctaUrl: `${SITE_URL}/transactions`,
     category: "withdrawal-paid",
   });
 }
@@ -903,7 +895,7 @@ export async function sendDepositCompletedEmail(email: string, amountUsd: number
       ...(reference ? [{ label: "Reference", value: String(reference) }] : []),
     ],
     ctaLabel: "Open Wallet",
-    ctaUrl: "https://paygigs.online/transactions",
+    ctaUrl: `${SITE_URL}/transactions`,
     category: "deposit-completed",
   });
 }
@@ -920,7 +912,7 @@ export async function sendTaskApprovedPaidEmail(email: string, taskTitle: string
       { label: "Status", value: "Approved & Paid" },
     ],
     ctaLabel: "Browse More Tasks",
-    ctaUrl: "https://paygigs.online/tasks",
+    ctaUrl: `${SITE_URL}/tasks`,
     category: "task-approved-paid",
   });
 }
@@ -937,7 +929,7 @@ export async function sendJobCompletedPaidEmail(email: string, jobTitle: string,
       { label: "Status", value: "Completed & Paid" },
     ],
     ctaLabel: "View Jobs",
-    ctaUrl: "https://paygigs.online/jobs",
+    ctaUrl: `${SITE_URL}/jobs`,
     category: "job-completed-paid",
   });
 }
@@ -954,8 +946,7 @@ export async function sendFreelancerOrderCompletedEmail(email: string, orderTitl
       { label: "Status", value: "Completed" },
     ],
     ctaLabel: "View Freelancer Orders",
-    ctaUrl: "https://paygigs.online/freelancers",
+    ctaUrl: `${SITE_URL}/freelancers`,
     category: "freelancer-order-completed",
   });
 }
-
