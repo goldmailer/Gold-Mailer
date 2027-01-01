@@ -482,7 +482,7 @@ function RouteAnalyticsTracker() {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (token) headers["Authorization"] = `Bearer ${token}`;
 
-      const isCrawler = /bot|crawl|spider|slurp|googlebot|bingbot|yandex|baidu|duckduckbot/i.test(navigator.userAgent || "");
+      const isCrawler = /bot|crawl|spider|slurp|googlebot|google-inspectiontool|inspectiontool|googleother|adsbot|mediapartners|bingbot|yandex|baidu|duckduckbot|lighthouse|headlesschrome/i.test(navigator.userAgent || "");
       if (!isCrawler) fetch("/api/analytics/pageview", {
         method: "POST",
         headers,

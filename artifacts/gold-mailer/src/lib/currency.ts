@@ -125,7 +125,7 @@ if (typeof window !== "undefined") {
       }
     }
     // Async IP geo lookup (skip for search engine crawlers so they do not log third-party XHR errors)
-    const isCrawler = /bot|crawl|spider|slurp|googlebot|bingbot|yandex|baidu|duckduckbot/i.test(navigator.userAgent || "");
+    const isCrawler = /bot|crawl|spider|slurp|googlebot|google-inspectiontool|inspectiontool|googleother|adsbot|mediapartners|bingbot|yandex|baidu|duckduckbot|lighthouse|headlesschrome/i.test(navigator.userAgent || "");
     if (!isCrawler) fetch("https://ipapi.co/json/")
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
